@@ -421,9 +421,6 @@ func isLikelyDial(token string, transport network.TransportKind) bool {
 	if strings.ContainsAny(token, "[]:") {
 		return true
 	}
-	if transport == network.TransportPlain {
-		return true
-	}
 	return strings.Contains(token, ".")
 }
 

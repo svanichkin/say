@@ -22,10 +22,8 @@ const (
 	Failure
 	JackIn
 	YggMesh
-	RawLink
 	NodeOnline
 	HandOver
-	Listening
 	Dialing
 	Punching
 	Redial
@@ -166,10 +164,8 @@ var en = map[Key]string{
 	Failure:             "SYSTEM FAILURE",
 	JackIn:              "JACKING IN",
 	YggMesh:             "Yggdrasil mesh",
-	RawLink:             "Raw TCP/UDP link",
 	NodeOnline:          "NODE ONLINE",
 	HandOver:            "Hand this line to whoever calls in",
-	Listening:           "Listening on port %d",
 	Dialing:             "DIALING",
 	Punching:            "Punching through the mesh",
 	Redial:              "REDIAL",

@@ -50,7 +50,6 @@ say "Jordan Lee"                    # call a contact: the device called last, el
 | Option | |
 | --- | --- |
 | `-port N` | The TCP/UDP port, 7777 by default |
-| `-transport ygg\|plain` | The embedded Yggdrasil node (default), or ordinary TCP/UDP over IP: `say -transport plain -port 7001 127.0.0.1:7000` |
 | `-nolan` | No Yggdrasil discovery in the local network |
 | `-nodirect` | No direct calls: the call stays on its Yggdrasil route, and the IP addresses stay hidden (see [How it works](network.md#direct-calls)) |
 | `-netsim[=NAME]` | Testing: this side's outgoing media through a simulated bad path: `loss`, `narrow`, `switch`, `mixed`, `heavy` (bare) |

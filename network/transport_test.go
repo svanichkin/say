@@ -15,8 +15,4 @@ func TestLocalPeerDetection(t *testing.T) {
 			t.Errorf("%s: local=%v, want %v", uri, got, want)
 		}
 	}
-	p := &plainTransport{}
-	if !p.IsLocalPeer("127.0.0.1") || !p.IsLocalPeer("[::1]") || p.IsLocalPeer("8.8.8.8") {
-		t.Fatal("plain transport: wrong local peer classification")
-	}
 }

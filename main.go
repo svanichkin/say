@@ -389,11 +389,7 @@ func run() (err error) {
 		ui.HomeRefresh()
 	}
 	defer transport.Close()
-	if transport.Kind() == network.TransportYggdrasil {
-		ui.SetStatusMessage(lang.T(lang.JackIn) + "\n" + lang.T(lang.YggMesh))
-	} else {
-		ui.SetStatusMessage(lang.T(lang.JackIn) + "\n" + lang.T(lang.RawLink))
-	}
+	ui.SetStatusMessage(lang.T(lang.JackIn) + "\n" + lang.T(lang.YggMesh))
 	if err := transport.WaitReady(appCtx, 30*time.Second); err != nil {
 		if errors.Is(err, context.Canceled) {
 			return nil
@@ -411,8 +407,6 @@ func run() (err error) {
 		if localAddr != "" {
 			hint := formatSayHint(opts.Transport, localAddr, opts.ListenPort)
 			ui.SetCopyableStatus(lang.T(lang.NodeOnline)+"\n"+hint+"\n"+lang.T(lang.HandOver), hint)
-		} else if opts.Transport == network.TransportPlain {
-			ui.SetStatusMessage(lang.T(lang.NodeOnline) + "\n" + lang.T(lang.RawLink) + "\n" + lang.T(lang.Listening, opts.ListenPort))
 		}
 	}
 
@@ -587,9 +581,6 @@ func resolveLogPath(configPath, role string, logEnabled bool) (string, error) {
 
 func formatSayHint(transport network.TransportKind, addr string, port int) string {
 	target := formatPeerAddr(addr, port)
-	if transport == network.TransportPlain {
-		return fmt.Sprintf("say -transport plain \"%s\"", target)
-	}
 	return fmt.Sprintf("say \"%s\"", target)
 }
 

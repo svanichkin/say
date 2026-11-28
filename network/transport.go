@@ -11,10 +11,11 @@ import (
 
 type TransportKind string
 
-const (
-	TransportYggdrasil TransportKind = "ygg"
-	TransportPlain     TransportKind = "plain"
-)
+// TransportYggdrasil is the only one: calls go over the embedded
+// Yggdrasil node, encrypted end to end. A plain TCP/UDP transport over IP,
+// once kept for debugging, is gone: nothing in it was encrypted, and it
+// showed each side the other's IP address.
+const TransportYggdrasil TransportKind = "ygg"
 
 func (k TransportKind) String() string {
 	return string(k)
@@ -25,7 +26,7 @@ func ParseTransportKind(raw string) (TransportKind, error) {
 	case "", "ygg", "yggdrasil":
 		return TransportYggdrasil, nil
 	case "plain", "ip", "tcp", "tcpudp", "udp":
-		return TransportPlain, nil
+		return "", fmt.Errorf("transport %q is gone: calls go over Yggdrasil only (encrypted)", raw)
 	default:
 		return "", fmt.Errorf("unsupported transport %q", raw)
 	}
@@ -85,8 +86,6 @@ func SetupTransport(kind TransportKind, verbose bool, cfgPath string) (Transport
 	switch kind {
 	case "", TransportYggdrasil:
 		return newYggTransport(verbose, cfgPath)
-	case TransportPlain:
-		return newPlainTransport(verbose, cfgPath)
 	default:
 		return nil, fmt.Errorf("unsupported transport %q", kind)
 	}
