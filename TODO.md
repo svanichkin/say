@@ -205,3 +205,8 @@ works in this terminal; on Plan 9, what vt passes.
   out of the call a member we called and who joined.
 - The chat goes to every member, not to one peer; with the senders' names
   (Messages, above).
+
+## Anonymous mode
+
+- Feature: in "anonymous" mode a black rectangle with the p2p ban is shown in
+  front of the caller's eyes, and the caller's voice is changed.
