@@ -106,6 +106,10 @@ address being typed into **Call an address**:
     for a new person.
 - **Say's icon**: **In the Dock**, or **In the tray** (macOS). See
   [Window, tray and terminal](window.md).
+- **Menu sounds** (✓ on, `x` off): a short quiet sound for each thing done
+  in a menu — moving, opening, back, closing, a choice, a switch, copied,
+  something not possible, `+`, `−`, a field set, a key typed. Also in the
+  tray's **Settings**.
 - **Local network** and **P2P** (✓ on, `x` off; Enter turns them): finding
   Say in the local network, and direct links in calls (see
   [How it works](network.md)). Also in the tray's **Settings**, ticked when
