@@ -7,27 +7,38 @@ import (
 	"github.com/svanichkin/say/lang"
 )
 
-// A call coming in rings on the status screen: its heading, who calls and
-// their address, and under a line ✓ (answer) and x (decline), as a menu's
-// last items: ↑ and ↓ choose, Enter or a click does it, Esc declines.
-// While it rings the home screen is not shown.
+// A call coming in rings on the status screen: its heading (in ghost mode
+// when the caller is), who calls and their address, and under a line
+// "✓ Accept the call", "✓ Accept the call in ghost mode" ("… too" when the
+// caller is in it) and "x Decline the call", as a menu's last items: ↑ and
+// ↓ choose, Enter or a click does it, Esc declines. While it rings the home
+// screen is not shown.
 
 var ringing struct {
 	sync.Mutex
-	on     bool
-	sel    int    // 0 ✓, 1 x
-	before string // the status message it replaced
-	answer func(bool)
+	on        bool
+	sel       int // 0 accept, 1 accept in ghost mode, 2 decline
+	peerGhost bool
+	before    string // the status message it replaced
+	answer    func(yes, ghost bool)
 }
 
-// Ringing shows a call from who (lines: a name, an address) ringing; answer
-// gets the user's choice, once (true: ✓).
-func Ringing(who string, answer func(bool)) {
+// Ringing shows a call from who (lines: a name, an address) ringing; the
+// caller is in ghost mode (peerGhost), and answering in it is chosen first
+// (ghostFirst). answer gets the user's choice, once.
+func Ringing(who string, peerGhost, ghostFirst bool, answer func(yes, ghost bool)) {
 	ringing.Lock()
-	ringing.on, ringing.sel, ringing.answer = true, 0, answer
+	ringing.on, ringing.sel, ringing.answer, ringing.peerGhost = true, 0, answer, peerGhost
+	if ghostFirst {
+		ringing.sel = 1
+	}
 	ringing.before = currentStatusMessage()
 	ringing.Unlock()
-	SetStatusMessage(lang.T(lang.IncomingCall) + "\n" + who)
+	heading := lang.T(lang.IncomingCall)
+	if peerGhost {
+		heading = lang.T(lang.IncomingGhost)
+	}
+	SetStatusMessage(heading + "\n" + who)
 	if f := showWindow.get(); f != nil {
 		f() // a hidden window comes back to ring
 	}
@@ -58,22 +69,32 @@ func ringingOn() bool {
 }
 
 // ringAnswer gives the user's choice to the ringing call.
-func ringAnswer(yes bool) {
+func ringAnswer(yes, ghost bool) {
 	ringing.Lock()
 	answer := ringing.answer
 	ringing.answer = nil
 	ringing.Unlock()
 	if answer != nil {
-		answer(yes)
+		answer(yes, ghost)
 	}
 }
 
 // statusAction is an item under the status screen's line: its mark, the
-// mark's colour, what it does.
+// mark's colour, its text after the mark (none: the mark alone), what it
+// does.
 type statusAction struct {
 	mark   string
 	colour [3]int
+	text   string
 	do     func()
+}
+
+// label is what the item shows: its mark, then its text.
+func (a statusAction) label() string {
+	if a.text == "" {
+		return a.mark
+	}
+	return a.mark + " " + a.text
 }
 
 // statusActions are the status screen's items under its line and the one
@@ -83,16 +104,21 @@ func statusActions() ([]statusAction, int) {
 		return nil, 0
 	}
 	ringing.Lock()
-	on, sel := ringing.on, ringing.sel
+	on, sel, peerGhost := ringing.on, ringing.sel, ringing.peerGhost
 	ringing.Unlock()
 	if on {
+		ghostText := lang.T(lang.AnswerGhost)
+		if peerGhost {
+			ghostText = lang.T(lang.AnswerGhostToo)
+		}
 		return []statusAction{
-			{"✓", homeMarkColour, func() { ringAnswer(true) }},
-			{"x", homeCloseColour, func() { ringAnswer(false) }},
+			{"✓", homeMarkColour, lang.T(lang.AnswerPlain), func() { ringAnswer(true, false) }},
+			{"✓", homeMarkColour, ghostText, func() { ringAnswer(true, true) }},
+			{"x", homeCloseColour, lang.T(lang.Decline), func() { ringAnswer(false, false) }},
 		}, sel
 	}
 	if dialCancel.get() != nil {
-		return []statusAction{{"x", homeCloseColour, cancelDial}}, 0
+		return []statusAction{{"x", homeCloseColour, "", cancelDial}}, 0
 	}
 	return nil, 0
 }

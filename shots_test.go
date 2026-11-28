@@ -132,7 +132,7 @@ func TestShots(t *testing.T) {
 	ui.SetDialCancel(func() {})
 	shot("dialing", low)
 	ui.SetDialCancel(nil)
-	ui.Ringing("Jordan Lee · laptop\n"+shotPeer, func(bool) {})
+	ui.Ringing("Jordan Lee · laptop\n"+shotPeer, false, false, func(bool, bool) {})
 	shot("incoming", low)
 	ui.RingingOver()
 

@@ -13,6 +13,10 @@ say "[200:abcd:1234:…]:7001"        # with a port other than 7777
 say "Jordan Lee"                    # a contact: the device called last, else the first
 ```
 
+Choosing a device, or an address typed or pasted, opens two ways to call it:
+**Call** and **Call in ghost mode** (see [Ghost mode](#ghost-mode)); the one
+used last with that address is chosen first.
+
 While the call is dialled, Say shows **DIALING**, who is called and how far it
 got. `x` under the line (Enter, a click, or Esc) cancels it.
 
@@ -32,8 +36,11 @@ once when it starts or the contacts change.
 ## Answering
 
 A call coming in shows **INCOMING CALL**, who is calling and their address,
-with ✓ (answer) and `x` (decline) under a line. Use ↑ ↓ and Enter, or click;
-Esc declines. If the window was hidden, it comes back.
+and under a line **✓ Accept the call**, **✓ Accept the call in ghost mode**
+and **x Decline the call**. Use ↑ ↓ and Enter, or click; Esc declines. The way
+used last with that address is chosen first. A caller in ghost mode shows
+**INCOMING CALL IN GHOST MODE**, with **Accept the call in ghost mode too**
+chosen first. If the window was hidden, it comes back.
 
 | Window | Terminal |
 | --- | --- |
@@ -42,6 +49,21 @@ Esc declines. If the window was hidden, it comes back.
 While a call rings, or while one is on, any other caller gets a busy answer.
 Say of protocol 14–16 does not ring: its calls are answered at once, as
 before.
+
+## Ghost mode
+
+A call in ghost mode, made or answered so, gives the other side nothing of
+you but your Yggdrasil address:
+
+- your voice is the one chosen in **Settings → Ghost mode → Voice**, made
+  from your speech before it is sent: the words stay, your voice does not;
+- no direct link (P2P), on either side's ghost mode, so neither learns the
+  other's IP address;
+- no cards either way, no computer's name and no Say version in the
+  handshake.
+
+The way chosen is kept per address. `-ghost` puts every call in ghost mode.
+Peers before protocol 18 do not know it: they see a caller named "ghost".
 
 ## The call view
 

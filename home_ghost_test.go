@@ -3,6 +3,7 @@
 package main
 
 import (
+	"github.com/svanichkin/say/contacts"
 	"image/png"
 	"math"
 	"os"
@@ -131,6 +132,18 @@ func TestGhostMenus(t *testing.T) {
 	text := ui.Shot(cols, rows)
 	if !strings.Contains(text, "Робот") {
 		t.Fatalf("the voices' list not drawn after going back")
+	}
+	if shotsDir != "" { // the incoming screen of a call in ghost mode, the call's column of two
+		ui.ShowHome(false)
+		ui.Ringing("ghost\n201:8c3a:15f2:e9b0:4d71:a6c8:3f05:92de", true, true, func(bool, bool) {})
+		shot("incoming-ghost")
+		ui.RingingOver()
+		ui.ShowHome(true)
+		ui.SetHome(func() []ui.HomeItem { return a.callModeMenu(contacts.Device{Host: "201::8", Port: 7777}) }, func(string) {}, func() {})
+		ui.HomeRefresh()
+		shot("call-mode")
+		ui.SetHome(a.ghostVoicesMenu, func(string) {}, func() {})
+		ui.HomeRefresh()
 	}
 	// + makes «Голос 2» and opens it, its name first, typed in at once
 	pressKeys(t, keys.Down, '\r')

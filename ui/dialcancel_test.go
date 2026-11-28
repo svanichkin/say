@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/lang"
 	"strings"
 	"testing"
 	"time"
@@ -57,13 +58,19 @@ func TestRinging(t *testing.T) {
 	cols, rows := 100, 24
 	SetStatusMessage("WAITING")
 	defer SetStatusMessage("")
+	type answer struct{ yes, ghost bool }
 	for _, tc := range []struct {
 		name string
 		keys []rune
-		want bool
-	}{{"enter", []rune{'\r'}, true}, {"down enter", []rune{keys.Down, '\r'}, false}, {"esc", []rune{keys.Esc}, false}} {
-		got := make(chan bool, 2)
-		Ringing("Alice\n200::1", func(yes bool) { got <- yes })
+		want answer
+	}{
+		{"enter", []rune{'\r'}, answer{true, false}},
+		{"down enter", []rune{keys.Down, '\r'}, answer{true, true}},
+		{"down down enter", []rune{keys.Down, keys.Down, '\r'}, answer{false, false}},
+		{"esc", []rune{keys.Esc}, answer{false, false}},
+	} {
+		got := make(chan answer, 2)
+		Ringing("Alice\n200::1", false, false, func(yes, ghost bool) { got <- answer{yes, ghost} })
 		if HomeShown() {
 			t.Fatal("home shown while ringing")
 		}
@@ -71,15 +78,15 @@ func TestRinging(t *testing.T) {
 		if !strings.Contains(screen, "Alice") || !strings.Contains(screen, "✓") {
 			t.Fatalf("%s: the ringing screen lacks who or ✓", tc.name)
 		}
-		if at := drawnItems(); len(at) != 2 || at[1].row <= at[0].row {
+		if at := drawnItems(); len(at) != 3 || at[1].row <= at[0].row || at[2].row <= at[1].row {
 			t.Fatalf("%s: items %v", tc.name, at)
 		}
 		for _, r := range tc.keys {
 			chatKey(r)
 		}
 		chatKey('\r') // a second answer is not given
-		if yes := <-got; yes != tc.want || len(got) != 0 {
-			t.Fatalf("%s: answered %v, want %v once", tc.name, yes, tc.want)
+		if a := <-got; a != tc.want || len(got) != 0 {
+			t.Fatalf("%s: answered %+v, want %+v once", tc.name, a, tc.want)
 		}
 		RingingOver()
 		if currentStatusMessage() != "WAITING" {
@@ -87,12 +94,33 @@ func TestRinging(t *testing.T) {
 		}
 	}
 	got := make(chan bool, 1)
-	Ringing("Bob", func(yes bool) { got <- yes })
+	Ringing("Bob", false, false, func(yes, _ bool) { got <- yes })
 	renderConnectionScreen(cols, rows, currentStatusMessage())
 	at := drawnItems()
-	statusClick(at[1].from, at[1].row)
+	statusClick(at[2].from, at[2].row)
 	if <-got {
 		t.Fatal("a click on x answered")
 	}
 	RingingOver()
+}
+
+// A call from someone in ghost mode: its heading says so, and answering in
+// ghost mode too is chosen first, by that name.
+func TestRingingGhost(t *testing.T) {
+	lang.Set("ru")
+	defer lang.Set("en")
+	got := make(chan [2]bool, 1)
+	Ringing("ghost\n200::9", true, true, func(yes, ghost bool) { got <- [2]bool{yes, ghost} })
+	defer RingingOver()
+	if !strings.HasPrefix(currentStatusMessage(), lang.T(lang.IncomingGhost)) {
+		t.Fatalf("heading %q", currentStatusMessage())
+	}
+	acts, sel := statusActions()
+	if len(acts) != 3 || sel != 1 || acts[1].text != lang.T(lang.AnswerGhostToo) {
+		t.Fatalf("items %+v, chosen %d", acts, sel)
+	}
+	chatKey('\r')
+	if a := <-got; a != [2]bool{true, true} {
+		t.Fatalf("answered %v, want in ghost mode", a)
+	}
 }

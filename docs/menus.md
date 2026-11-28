@@ -21,8 +21,9 @@ The first column has four lines:
 
 - **Contacts**: your card, then the people, then `+` to add one. See
   [Contacts](contacts.md).
-- **Call an address**: a field. Type or paste an address and press Enter to
-  call it. If it is not an address, the line blinks.
+- **Call an address**: a field. Type or paste an address and press Enter: it
+  shows under the field, opened to **Call** and **Call in ghost mode**. If it
+  is not an address, the line blinks.
 - **My address**: this Say's address, `[address]:port`, with the port only
   when it is not 7777. Enter or a click copies it.
 - **Settings**: where the contacts come from and how names are shown, editing
@@ -42,7 +43,7 @@ terminal it quits.
 | ← or Esc | Go back a column |
 | Letters | Jump to a name that starts with them (in a list of names) |
 | Typing on a field | Edit it at once: no Enter needed to start |
-| Pasting an address | Call it at once |
+| Pasting an address | Open the two ways to call it |
 
 A click on a line does what Enter does. In the window, hovering over a video
 pane during a call shows that pane's menu.
@@ -105,6 +106,10 @@ address being typed into **Call an address**:
     for a new person.
 - **Say's icon**: **In the Dock**, or **In the tray** (macOS). See
   [Window, tray and terminal](window.md).
+- **Local network** and **P2P** (✓ on, `x` off; Enter turns them): finding
+  Say in the local network, and direct links in calls (see
+  [How it works](network.md)). Also in the tray's **Settings**, ticked when
+  on. Off on the command line (`-nolan`, `-nodirect`), they stay off.
 - **Ghost mode** → **Voice**: the voice the peer hears instead of yours in
   ghost mode (for now `-ghost`, see [Options](options.md)). It is made from
   your speech before it is sent: the words stay, your voice does not, and it

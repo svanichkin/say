@@ -8,7 +8,9 @@ Say carries its own [Yggdrasil](https://yggdrasil-network.github.io/) node
 ([ygg](https://github.com/svanichkin/ygg)); no separate daemon is needed. An
 address comes from its owner's public key, and all traffic is encrypted end
 to end by Yggdrasil. Peers in the same local network (or on the same machine)
-find each other by multicast and connect directly (`-nolan` turns this off).
+find each other by multicast and connect directly (**Local network** in the
+settings and the tray's **Settings**, or `-nolan`, turns this off; it shows
+those peers your local address from the moment Say starts).
 
 ## Direct calls
 
@@ -18,7 +20,8 @@ punching, as WebRTC does), for lower latency and fewer drop-outs, and fall
 back to the Yggdrasil route when the direct link does not get through or is
 worse. Each side then sees the other's public IP address, which Yggdrasil
 otherwise hides, and Say asks public STUN servers (Google, Cloudflare, Sipnet)
-for its own. With `-nodirect` on either side, the call stays on Yggdrasil.
+for its own. With **P2P** off in the settings (or `-nodirect`) on either
+side, or a call in ghost mode on either side, the call stays on Yggdrasil.
 
 ## A call
 
@@ -92,6 +95,7 @@ The protocol's history is in `network/tcp/hello.go`; the main steps:
 | 15 | Each side sends its own card after the handshake |
 | 16 | PING / PONG: is Say running there |
 | 17 | A call rings before it is answered: RING, OK, DECLINED |
+| 18 | Ghost mode: `ghost=1` in HELLO and OK; no direct link, no cards |
 
 ## Audio diagnostics
 

@@ -153,6 +153,7 @@ type controlSession struct {
 	peerLabel string
 	peerHost  string       // the peer's address (its card is told where it came from)
 	peerBye   *atomic.Bool // set when the peer hangs up (not when the line drops)
+	peerGhost bool         // the peer is in ghost mode: no cards
 }
 
 // serveControlFrames parses the control stream until the connection closes.
@@ -194,7 +195,9 @@ func serveControlFrames(br *bufio.Reader, s controlSession) {
 		handling, handlingType = time.Now(), t // DEBUG-TEMP: checked at the top of the loop
 		switch t {
 		case frameLogWant: // DEBUG-TEMP
-			sendLog(s.conn, s.peerLabel)
+			if !CallGhost() { // in ghost mode nothing of ours goes: our log names us
+				sendLog(s.conn, s.peerLabel)
+			}
 		case frameLog: // DEBUG-TEMP
 			receiveLog(payload)
 		case frameBye:
@@ -209,7 +212,7 @@ func serveControlFrames(br *bufio.Reader, s controlSession) {
 		case frameVideoCtl:
 			ui.NotePeerVideoCtl(payload)
 		case frameCard:
-			if !cardTaken { // one card a call
+			if !cardTaken && !CallGhost() && !s.peerGhost { // one card a call, none in ghost mode
 				cardTaken = true
 				receiveCard(s.peerHost, payload)
 			}

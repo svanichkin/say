@@ -47,7 +47,7 @@ func StartSignalClientTCP(ctx context.Context, localName string, peerAddr string
 	unwatch := context.AfterFunc(ctx, func() { conn.Close() })
 	defer unwatch()
 	// Send HELLO with our protocol version and voice codec.
-	fmt.Fprint(conn, helloLine("HELLO", localName))
+	fmt.Fprint(conn, helloLine("HELLO", ourName(localName)))
 	logs.LogV("[p2p] sent HELLO %q", localName)
 	// Expect OK
 	conn.SetReadDeadline(time.Now().Add(10 * time.Second))
@@ -145,7 +145,7 @@ func clientHandleIncoming(conn net.Conn, br *bufio.Reader, host string, port int
 	var incoming *incomingFile
 	defer abortIncoming(&incoming)
 	notePeer(peer)
-	sendCard(conn)
+	sendCard(conn, peer)
 	askPeerLog(conn) // DEBUG-TEMP
 
 	tcpKA, stopKeepalive := startTCPKeepalive(sessionCtx, conn, keepaliveInterval, keepaliveTimeout, true, pacer.active)
@@ -179,5 +179,6 @@ func clientHandleIncoming(conn net.Conn, br *bufio.Reader, host string, port int
 		peerLabel: prettyAddr(host, port),
 		peerHost:  strings.Trim(host, "[]"),
 		peerBye:   peerBye,
+		peerGhost: peer.Ghost,
 	})
 }

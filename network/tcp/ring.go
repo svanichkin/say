@@ -46,18 +46,25 @@ func rings(peer PeerInfo) bool { return peer.Proto >= ringProto }
 // caller (RING) once it shows: the screen asks whether to answer it, until
 // the user does, the caller hangs up (its line closes: it sends nothing
 // before our answer) or ringTimeout and a little more pass. It reports whether the call was answered; br is left as it
-// was, for the call.
-func awaitAnswer(conn net.Conn, br *bufio.Reader, who string) bool {
-	answer := make(chan bool, 1)
-	ui.Ringing(who, func(yes bool) {
+// was, for the call. ghost: answered in ghost mode (host's choice kept;
+// offered first as the one made last with host, or as the caller's when it
+// calls in ghost mode, peerGhost).
+func awaitAnswer(conn net.Conn, br *bufio.Reader, who, host string, peerGhost bool) (yes, ghost bool) {
+	type choice struct{ yes, ghost bool }
+	answer := make(chan choice, 1)
+	ui.Ringing(who, peerGhost, peerGhost || ghostFor(host), func(yes, ghost bool) {
 		select {
-		case answer <- yes:
+		case answer <- choice{yes, ghost}:
 		default:
 		}
 	})
 	defer ui.RingingOver()
-	defer playTone(tones.Ring(), tones.Rate, true)()              // stopped before the call's sound starts
-	fmt.Fprint(conn, helloLine(ringReply, conf.HostnameOr("me"))) // ringing here: told once it shows
+	defer playTone(tones.Ring(), tones.Rate, true)() // stopped before the call's sound starts
+	name := ourName(conf.HostnameOr("me"))
+	if peerGhost || ghostFor(host) { // it may be answered in ghost mode: nothing of us yet
+		name = ghostName
+	}
+	fmt.Fprint(conn, helloLine(ringReply, name)) // ringing here: told once it shows
 
 	gone := make(chan struct{})
 	go func() {
@@ -73,11 +80,14 @@ func awaitAnswer(conn net.Conn, br *bufio.Reader, who string) bool {
 	timer := time.NewTimer(ringTimeout + 5*time.Second)
 	defer timer.Stop()
 	select {
-	case yes := <-answer:
-		return yes
+	case c := <-answer:
+		if c.yes {
+			keepGhostFor(host, c.ghost)
+		}
+		return c.yes, c.ghost
 	case <-gone:
-		return false
+		return false, false
 	case <-timer.C:
-		return false
+		return false, false
 	}
 }

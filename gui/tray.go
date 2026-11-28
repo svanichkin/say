@@ -10,6 +10,7 @@ type TrayItem struct {
 	ID    int        `json:"id"`
 	On    bool       `json:"on"`
 	Dot   int        `json:"dot,omitempty"`
+	Check bool       `json:"check,omitempty"` // a tick before it (a switch on)
 	Sub   []TrayItem `json:"sub,omitempty"`
 }
 

@@ -164,6 +164,9 @@ type settings struct {
 	Voice  string  `json:"voice,omitempty"` // the chosen one's ID
 	Voices []Voice `json:"voices,omitempty"`
 	Sample string  `json:"sample,omitempty"`
+	// For: by address, calls with it in ghost mode (the choice made last,
+	// calling or answering).
+	For map[string]bool `json:"for,omitempty"`
 }
 
 var store struct {
@@ -374,6 +377,31 @@ func Delete(id string) {
 	store.s.Voices = slices.Delete(store.s.Voices, i, i+1)
 	if store.s.Voice == id {
 		store.s.Voice = "ghost"
+	}
+	saveLocked()
+}
+
+// For reports whether calls with host were last in ghost mode.
+func For(host string) bool {
+	store.Lock()
+	defer store.Unlock()
+	return store.s.For[host]
+}
+
+// SetFor keeps whether the call with host is in ghost mode.
+func SetFor(host string, on bool) {
+	store.Lock()
+	defer store.Unlock()
+	if store.s.For[host] == on {
+		return
+	}
+	if on {
+		if store.s.For == nil {
+			store.s.For = map[string]bool{}
+		}
+		store.s.For[host] = true
+	} else {
+		delete(store.s.For, host)
 	}
 	saveLocked()
 }

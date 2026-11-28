@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/svanichkin/say/ui"
 )
@@ -60,11 +61,16 @@ import (
 //	   replies RING, then OK (answered) or DECLINED; the caller waits up to
 //	   30 s and hangs up (network/tcp/ring.go); a caller of 14-16 is
 //	   answered OK at once, a peer of 14-16 called answers OK as before
+//	18 ghost mode: a caller in it says so (ghost=1 in HELLO) and the one
+//	   called is offered to answer in it too; one who answers in it says so
+//	   in OK; while either side is in it the caller asks no direct link, so
+//	   neither learns the other's IP address (peers of 14-17 ignore the
+//	   field, and are still talked to)
 //
 // Peers from MinProtocolVersion on are accepted: the video formats of
 // older ones are gone.
 const (
-	ProtocolVersion    = 17
+	ProtocolVersion    = 18
 	MinProtocolVersion = 14
 )
 
@@ -86,12 +92,76 @@ type PeerInfo struct {
 	// MonoView: the peer shows video through a colour filter, which keeps
 	// only brightness ("view=mono"; peers that do not know it ignore it).
 	MonoView bool
+	// Ghost: the peer is in ghost mode in this call ("ghost=1").
+	Ghost bool
 }
 
 var localInfo struct {
 	sync.RWMutex
 	app, codec string
 	mono       bool
+}
+
+// callGhost: this side is in ghost mode in the call being made or
+// answered (SetCallGhost), announced in HELLO and OK.
+var callGhost atomic.Bool
+
+// SetCallGhost puts this side's next HELLO, RING and OK in ghost mode or
+// out of it: set before dialling, and as a call is answered.
+func SetCallGhost(on bool) { callGhost.Store(on) }
+
+// CallGhost reports whether this side is in ghost mode in the call.
+func CallGhost() bool { return callGhost.Load() || ghostAlways.Load() }
+
+// ghostName is the name a side in ghost mode gives in the handshake, in
+// place of its computer's.
+const ghostName = "ghost"
+
+// ourName is the name to give in the handshake: name, or ghostName in
+// ghost mode.
+func ourName(name string) string {
+	if CallGhost() {
+		return ghostName
+	}
+	return name
+}
+
+// ghostAlways: every call in ghost mode (-ghost).
+var ghostAlways atomic.Bool
+
+// SetGhostAlways puts every call in ghost mode (-ghost).
+func SetGhostAlways(on bool) { ghostAlways.Store(on) }
+
+// ghostMemory remembers, by address, whether calls with it are in ghost
+// mode (the incoming screen's choice made first); nil: none.
+var ghostMemory struct {
+	sync.Mutex
+	get func(host string) bool
+	set func(host string, on bool)
+}
+
+// SetGhostMemory gives the incoming screen the choice made last for an
+// address, and keeps the one made.
+func SetGhostMemory(get func(host string) bool, set func(host string, on bool)) {
+	ghostMemory.Lock()
+	ghostMemory.get, ghostMemory.set = get, set
+	ghostMemory.Unlock()
+}
+
+func ghostFor(host string) bool {
+	ghostMemory.Lock()
+	get := ghostMemory.get
+	ghostMemory.Unlock()
+	return get != nil && get(host)
+}
+
+func keepGhostFor(host string, on bool) {
+	ghostMemory.Lock()
+	set := ghostMemory.set
+	ghostMemory.Unlock()
+	if set != nil {
+		set(host, on)
+	}
 }
 
 // SetLocalMonoView announces that this side shows video through a colour
@@ -127,7 +197,9 @@ func helloFields() string {
 	localInfo.RLock()
 	defer localInfo.RUnlock()
 	f := fmt.Sprintf("proto=%d min=%d", ProtocolVersion, MinProtocolVersion)
-	if localInfo.app != "" {
+	// In ghost mode only what the call cannot do without: not our Say's
+	// version (a mark of who we are), nor our name (ourName), nor our card.
+	if localInfo.app != "" && !CallGhost() {
 		f += " app=" + localInfo.app
 	}
 	if localInfo.codec != "" {
@@ -135,6 +207,9 @@ func helloFields() string {
 	}
 	if localInfo.mono {
 		f += " view=mono"
+	}
+	if CallGhost() {
+		f += " ghost=1"
 	}
 	return f
 }
@@ -170,6 +245,8 @@ func parseHello(rest string) PeerInfo {
 			info.AudioCodec = v
 		case "view":
 			info.MonoView = v == "mono"
+		case "ghost":
+			info.Ghost = v == "1"
 		}
 	}
 	return info

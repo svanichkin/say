@@ -1094,6 +1094,15 @@ func homeMark(it HomeItem) string {
 // homeMarkColour is the marks' green (the call's menu's).
 var homeMarkColour = [3]int{40, 200, 70}
 
+// OnOff is an item's mark for a switch: a green ✓ on, a red x off
+// (CLAUDE.md, Интерфейс 7).
+func OnOff(on bool) (mark string, colour [3]int) {
+	if on {
+		return "✓", homeMarkColour
+	}
+	return "x", homeCloseColour
+}
+
 // homeMenuFrame frames a menu's column (the home screen's, a call view's):
 // its items' rows, the chosen one (cur) on row mid, and its block's cells
 // l..r, with the padding round them (homePadCols, homePadRows); a

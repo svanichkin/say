@@ -1886,7 +1886,7 @@ func buildStatusScreen(cols, rows int, message string) string {
 		}
 		cancelLine = len(lines)
 		for _, a := range acts {
-			lines = append(lines, a.mark)
+			lines = append(lines, a.label())
 		}
 	}
 
@@ -1956,11 +1956,15 @@ func buildStatusScreen(cols, rows int, message string) string {
 				from, to = 1+(cols-1)/2, 1+(cols-1)/2
 			}
 			mid := from + (to-from)/2
-			if k == chosenAct { // chosen: on a block of its mark's colour, the mark the block's text's
+			at := mid - displayWidth(acts[k].label())/2 // centred, its text after the mark
+			if k == chosenAct {                         // chosen: on a block of its mark's colour, the mark and text the block's text's
 				homePut(&out, row, from, cols, strings.Repeat(" ", to-from+1), homeChosen(acts[k].colour)) // its mark's colour
-				homePut(&out, row, mid, cols, acts[k].mark, homeChosen(acts[k].colour))
-			} else { // the active menu's mark: its own colour
-				homePut(&out, row, mid, cols, acts[k].mark, homeNormal()+homeFg(acts[k].colour))
+				homePut(&out, row, at, cols, acts[k].label(), homeChosen(acts[k].colour))
+			} else { // the active menu's: the mark its own colour, the text the frame's inverted (Интерфейс 7, 8)
+				homePut(&out, row, at, cols, acts[k].mark, homeNormal()+homeFg(acts[k].colour))
+				if acts[k].text != "" {
+					homePut(&out, row, at+displayWidth(acts[k].mark)+1, cols, acts[k].text, homeNormal()+homeFg(BrickColour(ChatAccent())))
+				}
 			}
 			items = append(items, statusItemAt{row, from, to})
 			continue

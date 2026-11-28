@@ -27,8 +27,13 @@ func SetCards(mine func() []byte, received func(host string, card []byte)) {
 	cards.Unlock()
 }
 
-// sendCard sends our card, if we have one.
-func sendCard(conn net.Conn) {
+// sendCard sends our card, if we have one; in ghost mode (ours or the
+// peer's) no cards go either way.
+func sendCard(conn net.Conn, peer PeerInfo) {
+	if CallGhost() || peer.Ghost {
+		log.Printf("[p2p] no cards: ghost mode")
+		return
+	}
 	cards.Lock()
 	mine := cards.mine
 	cards.Unlock()

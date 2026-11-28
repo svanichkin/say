@@ -116,7 +116,7 @@ func serverHandleIncoming(conn net.Conn, owner *callOwner, nameOf func(host stri
 	if !compatible(peer) {
 		log.Printf("[p2p] rejected call from %s (%s): %s", friendLabel, hostOnly, strings.ReplaceAll(incompatibleText(peer, lang.En), "\n", " · "))
 		_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
-		fmt.Fprint(conn, helloLine(incompatibleReply, conf.HostnameOr("me")))
+		fmt.Fprint(conn, helloLine(incompatibleReply, ourName(conf.HostnameOr("me"))))
 		return
 	}
 
@@ -125,7 +125,7 @@ func serverHandleIncoming(conn net.Conn, owner *callOwner, nameOf func(host stri
 	if !ok {
 		log.Printf("[p2p] rejected call from %s (%s): busy", friendLabel, hostOnly)
 		_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
-		fmt.Fprintf(conn, "%s %s\n", busyReply, conf.HostnameOr("me"))
+		fmt.Fprintf(conn, "%s %s\n", busyReply, ourName(conf.HostnameOr("me")))
 		return
 	}
 	// Deferred before the media session, so it runs after the session stops.
@@ -133,23 +133,28 @@ func serverHandleIncoming(conn net.Conn, owner *callOwner, nameOf func(host stri
 
 	// A caller of 17 on waits while the call rings (ring.go).
 	if rings(peer) {
-		if !awaitAnswer(conn, br, friendLabel+"\n"+strings.Trim(hostOnly, "[]")) {
+		yes, ghost := awaitAnswer(conn, br, friendLabel+"\n"+strings.Trim(hostOnly, "[]"), strings.Trim(hostOnly, "[]"), peer.Ghost)
+		if ghost {
+			SetCallGhost(true) // our OK says so; the call's voice and links follow it
+			defer SetCallGhost(false)
+		}
+		if !yes {
 			log.Printf("[p2p] call from %s (%s) not answered", friendLabel, hostOnly)
 			_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
-			fmt.Fprint(conn, helloLine(declinedReply, conf.HostnameOr("me")))
+			fmt.Fprint(conn, helloLine(declinedReply, ourName(conf.HostnameOr("me"))))
 			return
 		}
 	}
 
 	// Reply OK and keep the socket open (this is our P2P channel for future audio)
-	fmt.Fprint(conn, helloLine("OK", conf.HostnameOr("me")))
+	fmt.Fprint(conn, helloLine("OK", ourName(conf.HostnameOr("me"))))
 	pacer := newAdaptiveFilePacer()
 	installChatActions(conn, pacer)
 	defer ui.SetChatActions(nil, nil)
 	var incoming *incomingFile
 	defer abortIncoming(&incoming)
 	notePeer(peer)
-	sendCard(conn)
+	sendCard(conn, peer)
 
 	// Start media session (audio/video) on incoming side, learning peer address from first packet.
 	if mediaFactory != nil {
@@ -179,5 +184,6 @@ func serverHandleIncoming(conn net.Conn, owner *callOwner, nameOf func(host stri
 		incoming:  &incoming,
 		peerLabel: friendLabel,
 		peerHost:  strings.Trim(hostOnly, "[]"),
+		peerGhost: peer.Ghost,
 	})
 }

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"github.com/svanichkin/say/ghost"
+	tcpsignal "github.com/svanichkin/say/network/tcp"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -383,7 +385,13 @@ func TestDialTyped(t *testing.T) {
 	for _, r := range "[201::7]:7002" {
 		pressKeys(t, r)
 	}
-	pressKeys(t, '\r')
+	pressKeys(t, '\r') // how to call it: a column of two
+	select {
+	case d := <-called:
+		t.Fatalf("called %+v before the way to call was chosen", d)
+	case <-time.After(200 * time.Millisecond):
+	}
+	pressKeys(t, '\r') // «Позвонить»
 	select {
 	case d := <-called:
 		if d.Host != "201::7" || d.Port != 7002 {
@@ -533,5 +541,35 @@ func TestTrayChoiceKept(t *testing.T) {
 	b.initTray(path, nil)
 	if !b.trayOn() {
 		t.Fatal("the tray choice not kept")
+	}
+}
+
+// A call in ghost mode: chosen in the column of two, in ghost mode while it
+// is dialled (our HELLO says so), the choice kept for the address and chosen
+// first next time.
+func TestCallInGhostMode(t *testing.T) {
+	if err := ghost.Load(filepath.Join(t.TempDir(), "g.json")); err != nil {
+		t.Fatal(err)
+	}
+	a := newHomeApp(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
+	inGhost := make(chan bool, 1)
+	a.setDial(func(ctx context.Context, d contacts.Device) error { inGhost <- tcpsignal.CallGhost(); return nil })
+	d := contacts.Device{Host: "201::8", Port: 7777}
+	items := a.callModeMenu(d)
+	if !items[0].Start || items[1].Start {
+		t.Fatal("not «Call» first with no choice made yet")
+	}
+	items[1].Do()
+	select {
+	case g := <-inGhost:
+		if !g {
+			t.Fatal("dialled not in ghost mode")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("not called")
+	}
+	eventually(t, "the call over", func() bool { return !tcpsignal.CallGhost() })
+	if items := a.callModeMenu(d); !items[1].Start {
+		t.Fatal("ghost mode not chosen first the next time")
 	}
 }

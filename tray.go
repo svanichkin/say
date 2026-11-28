@@ -11,6 +11,7 @@ import (
 	"github.com/svanichkin/say/conf"
 	"github.com/svanichkin/say/contacts"
 	"github.com/svanichkin/say/device"
+	"github.com/svanichkin/say/ghost"
 	"github.com/svanichkin/say/gui"
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/ui"
@@ -44,6 +45,7 @@ func trayPath(args []string) string {
 
 // initTray reads the choice and, in the tray, puts the icon there.
 func (a *homeApp) initTray(path string, quit func()) {
+	onNetPrefs(func() { a.refreshTray(); ui.HomeRefresh() }) // a switch turned in the tray or the menu
 	a.tray.mu.Lock()
 	a.tray.path, a.tray.quit = path, quit
 	if data, err := os.ReadFile(path); err == nil {
@@ -111,10 +113,15 @@ func (a *homeApp) refreshTray() {
 		for _, d := range p.Devices {
 			d := d
 			callable := d.Host != sn.Self && !a.deviceOffline(d.Host)
+			// a device opens the two ways to call it, the one made last ticked
+			last := ghost.For(d.Host)
 			sub = append(sub, gui.TrayItem{
 				Title: lang.T(lang.HomeCallOn, labelText(d)), On: callable,
 				Dot: dot(a.deviceOnline(d.Host), d.Host != sn.Self && !a.deviceOnline(d.Host)),
-				ID:  add(func() { gui.ShowWindow(); a.call(d) }),
+				Sub: []gui.TrayItem{
+					{Title: lang.T(lang.CallPlain), On: callable, Check: !last, ID: add(func() { gui.ShowWindow(); a.call(d, false) })},
+					{Title: lang.T(lang.CallGhost), On: callable, Check: last, ID: add(func() { gui.ShowWindow(); a.call(d, true) })},
+				},
 			})
 		}
 		items = append(items, gui.TrayItem{Title: p.Display(sn.Display), On: len(sub) > 0,
@@ -133,6 +140,13 @@ func (a *homeApp) refreshTray() {
 			{Title: addr, On: true, ID: add(func() { device.CopyToClipboard(addr) })},
 		}}, gui.TrayItem{})
 	}
+	// The settings: the network's switches, ticked when on (netprefs.go).
+	var settings []gui.TrayItem
+	for _, it := range netItems() {
+		do := it.Do
+		settings = append(settings, gui.TrayItem{Title: it.Text, On: !it.Off, Check: it.Mark == "✓", ID: add(do)})
+	}
+	items = append(items, gui.TrayItem{Title: lang.T(lang.HomeSettings), On: true, Sub: settings}, gui.TrayItem{})
 	items = append(items,
 		gui.TrayItem{Title: lang.T(lang.TrayOpen), On: true, ID: add(gui.ShowWindow)},
 		gui.TrayItem{},

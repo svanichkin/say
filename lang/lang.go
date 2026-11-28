@@ -139,6 +139,15 @@ const (
 	GhostEcho
 	GhostTremolo
 	GhostOff
+	HomeLAN
+	HomeP2P
+	CallPlain
+	CallGhost
+	AnswerPlain
+	AnswerGhost
+	AnswerGhostToo
+	Decline
+	IncomingGhost
 	TrayOpen
 	TrayQuit
 	HomeShowGivenFamily
@@ -274,6 +283,15 @@ var en = map[Key]string{
 	GhostEcho:           "Echo",
 	GhostTremolo:        "Tremolo",
 	GhostOff:            "Off",
+	HomeLAN:             "Local network",
+	HomeP2P:             "P2P",
+	CallPlain:           "Call",
+	CallGhost:           "Call in ghost mode",
+	AnswerPlain:         "Accept the call",
+	AnswerGhost:         "Accept the call in ghost mode",
+	AnswerGhostToo:      "Accept the call in ghost mode too",
+	Decline:             "Decline the call",
+	IncomingGhost:       "INCOMING CALL IN GHOST MODE",
 	TrayOpen:            "Open Say",
 	TrayQuit:            "Quit",
 	HomeShowGivenFamily: "First last",

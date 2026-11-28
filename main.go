@@ -22,6 +22,7 @@ import (
 	"github.com/svanichkin/say/contacts"
 	"github.com/svanichkin/say/dbg"
 	"github.com/svanichkin/say/device"
+	"github.com/svanichkin/say/ghost"
 	"github.com/svanichkin/say/gui"
 	"github.com/svanichkin/say/logs"
 	"github.com/svanichkin/say/network"
@@ -303,7 +304,8 @@ func run() (err error) {
 
 	udptransport.Configure(true, true)
 	udptransport.SetMicrophone(!opts.NoMic)
-	udptransport.SetGhostVoice(opts.Ghost)
+	tcpsignal.SetGhostAlways(opts.Ghost) // every call in ghost mode
+	tcpsignal.SetGhostMemory(ghost.For, ghost.SetFor)
 	if opts.Ghost {
 		// Ghost mode hides who we are: no direct link, no peering in the
 		// local network, so the peer never learns our IP address, only
@@ -330,8 +332,10 @@ func run() (err error) {
 		return err
 	}
 	udptransport.SetVideoHoldDebug(opts.HoldDebug)
-	network.SetLAN(!opts.NoLAN)
-	network.SetDirect(!opts.NoDirect)
+	// The settings' switches (netprefs.go), the command line's off over them.
+	loadNetPrefs(netPrefsPath(os.Args[1:]), opts.NoLAN, opts.NoDirect)
+	network.SetLAN(netLAN())
+	network.SetDirect(netDirect())
 	ui.SetColorFilter(opts.ColorFilter)
 	tcpsignal.SetLocalMonoView(ui.ColorFilterActive())
 	ui.SetColorMode(opts.Colors)
@@ -456,6 +460,8 @@ func run() (err error) {
 			}
 			// We decode the peer's voice with the codec it announced (an
 			// older peer announces none and expects ours).
+			// Ghost mode, ours in this call: our voice masked (package ghost).
+			udptransport.SetGhostVoice(tcpsignal.CallGhost())
 			sess, err := udptransport.StartSession(udpConn, remote, peer.AudioCodec, peer.Proto, peer.MonoView)
 			if err != nil {
 				return nil, err
@@ -467,6 +473,12 @@ func run() (err error) {
 			}
 			// The caller asks for a direct link (unless -nodirect on either
 			// side); it lasts as long as the call.
+			if tcpsignal.CallGhost() || peer.Ghost {
+				// Ghost mode on either side: no direct link, which would
+				// show each side the other's IP address.
+				log.Printf("[p2p] ghost mode: no direct link")
+				return sess, nil
+			}
 			return &directSession{MediaSession: sess, stopDirect: transport.StartDirect(peerHost)}, nil
 		}
 	}

@@ -32,6 +32,7 @@ type homeApp struct {
 	mu      sync.Mutex
 	dial    func(ctx context.Context, d contacts.Device) error // calls a device; returns when the call is over
 	calling context.CancelFunc
+	typed   *contacts.Device // an address typed or pasted, its call's mode being chosen (home_call.go)
 
 	browsed map[string][]string // the folder chooser's folders, read once while it is open
 
@@ -125,14 +126,20 @@ func (a *homeApp) noted(host string) { a.store.Noted(host) }
 // lookup is the address of a person (by name) for `say <name>`.
 func (a *homeApp) lookup(name string) (contacts.Device, bool) { return a.store.Lookup(name) }
 
-// call dials a device from the menu: the status screen while it rings,
-// the call, then the home screen again.
-func (a *homeApp) call(d contacts.Device) {
+// call dials a device from the menu, in ghost mode or not (the choice
+// kept for its address): the status screen while it rings, the call, then
+// the home screen again.
+func (a *homeApp) call(d contacts.Device, ghostMode bool) {
+	ghost.SetFor(d.Host, ghostMode)
 	a.mu.Lock()
 	dial := a.dial
 	a.mu.Unlock()
 	if dial != nil { // nil: the node not up yet
-		a.place(d, dial)
+		a.place(d, func(ctx context.Context, d contacts.Device) error {
+			tcpsignal.SetCallGhost(ghostMode) // our HELLO says so; the voice and links follow it
+			defer tcpsignal.SetCallGhost(false)
+			return dial(ctx, d)
+		})
 	}
 }
 
@@ -186,7 +193,7 @@ func (a *homeApp) paste(s string) {
 	if err != nil {
 		return
 	}
-	a.call(contacts.Device{Host: host, Port: port})
+	a.chooseMode(contacts.Device{Host: host, Port: port})
 }
 
 // ---- the menu ----
@@ -200,18 +207,23 @@ func closeItem() ui.HomeItem { return ui.HomeItem{Key: "x", Close: true} }
 // (contacts.DefaultFolder); the system asks for its book the first time
 // the contacts are opened.
 func (a *homeApp) root() []ui.HomeItem {
-	return []ui.HomeItem{
+	items := []ui.HomeItem{
 		{Key: "contacts", Text: lang.T(lang.HomeContacts), Start: true, Open: a.contactsMenu, Enter: func() {
 			if a.store.Snapshot().NeedAccess {
 				go a.store.AskAccess()
 			}
 		}},
-		// An address typed and Enter: called (not an address: it blinks).
+		// An address typed and Enter: how to call it (not an address: it blinks).
 		{Key: "dial", Field: &ui.HomeField{Placeholder: lang.T(lang.HomeDial), Submit: a.dialTyped}},
-		{Key: "myaddr", Text: lang.T(lang.HomeMyAddress), Open: a.myAddressMenu},
-		{Key: "settings", Text: lang.T(lang.HomeSettings), Open: a.settingsMenu},
-		closeItem(),
 	}
+	if it, ok := a.typedItem(); ok {
+		items = append(items, it)
+	}
+	return append(items,
+		ui.HomeItem{Key: "myaddr", Text: lang.T(lang.HomeMyAddress), Open: a.myAddressMenu},
+		ui.HomeItem{Key: "settings", Text: lang.T(lang.HomeSettings), Open: a.settingsMenu},
+		closeItem(),
+	)
 }
 
 // myAddressMenu is this Say's address (as it is given to others: the port
@@ -236,7 +248,7 @@ func (a *homeApp) dialTyped(v string) {
 		ui.HomeBlink("dial")
 		return
 	}
-	a.call(contacts.Device{Host: host, Port: port})
+	a.chooseMode(contacts.Device{Host: host, Port: port})
 }
 
 // contactsMenu: our card first, the people, add one.
@@ -348,9 +360,10 @@ func (a *homeApp) personMenu(uid string) []ui.HomeItem {
 	var items []ui.HomeItem
 	for _, d := range p.Devices {
 		d := d
-		it := ui.HomeItem{Key: "call:" + d.Host, Text: lang.T(lang.HomeCallOn, labelText(d)), Online: a.deviceOnline(d.Host), Do: func() { a.call(d) },
-			Offline: d.Host != sn.Self && !a.deviceOnline(d.Host), // a red ● until it answers
-			Off:     d.Host == sn.Self || a.deviceOffline(d.Host)} // this device, or one not there: not called
+		it := ui.HomeItem{Key: "call:" + d.Host, Text: lang.T(lang.HomeCallOn, labelText(d)), Online: a.deviceOnline(d.Host),
+			Open:    func() []ui.HomeItem { return a.callModeMenu(d) }, // a call or one in ghost mode
+			Offline: d.Host != sn.Self && !a.deviceOnline(d.Host),      // a red ● until it answers
+			Off:     d.Host == sn.Self || a.deviceOffline(d.Host)}      // this device, or one not there: not called
 		it.Start = d.Host == sn.LastHost[uid]
 		items = append(items, it)
 	}
@@ -688,6 +701,7 @@ func (a *homeApp) settingsMenu() []ui.HomeItem {
 	if it, ok := a.iconItem(); ok {
 		items = append(items, it)
 	}
+	items = append(items, netItems()...)
 	items = append(items, ui.HomeItem{Key: "ghost", Text: lang.T(lang.HomeGhost), Open: a.ghostMenu})
 	return append(items, back(), closeItem())
 }

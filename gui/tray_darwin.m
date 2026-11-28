@@ -46,6 +46,9 @@ static NSMenu *sayTrayMenu(NSArray *items) {
 		item.target = sayTrayTarget;
 		item.tag = [d[@"id"] intValue];
 		item.enabled = [d[@"on"] boolValue];
+		if ([d[@"check"] boolValue]) {
+			item.state = NSControlStateValueOn;
+		}
 		int dot = [d[@"dot"] intValue];
 		if (dot != 0) { // a coloured ● before it: green there, red not
 			NSColor *colour = dot == 1 ? [NSColor systemGreenColor] : [NSColor systemRedColor];
