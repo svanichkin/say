@@ -126,6 +126,7 @@ var home struct {
 	typed     string
 	typedAt   time.Time
 
+	sound   string // the menu's sound of what was just done (homeSoundLocked)
 	hovered string // the path to the item under the cursor, for Hover
 	unhover func() // what to do as the cursor leaves it
 
@@ -428,6 +429,7 @@ func homeKey(r rune) {
 	home.Lock()
 	act := homeKeyLocked(r)
 	home.Unlock()
+	playHomeSound()
 	if act != nil {
 		act()
 		HomeRefresh()
@@ -456,25 +458,29 @@ func homeKeyLocked(r rune) func() {
 		set := setFieldLocked()
 		if top.cur > 0 {
 			top.cur--
+			homeSoundLocked("move")
 		}
 		return set
 	case keys.Down:
 		set := setFieldLocked()
 		if top.cur < len(top.items)-1 {
 			top.cur++
+			homeSoundLocked("move")
 		}
 		return set
 	case keys.Left, keys.Esc:
 		leave := mayLeaveLocked()
 		set := setFieldLocked()
-		if leave {
+		if leave && len(home.stack) > 1 {
 			popLocked()
+			homeSoundLocked("back")
 		}
 		return set
 	case 0x7f, 0x08:
 		if !field {
-			if mayLeaveLocked() {
+			if mayLeaveLocked() && len(home.stack) > 1 {
 				popLocked()
+				homeSoundLocked("back")
 			}
 			return nil
 		}
@@ -482,6 +488,7 @@ func homeKeyLocked(r rune) func() {
 		if home.edit != "" {
 			_, n := utf8.DecodeLastRuneInString(home.edit)
 			home.edit = home.edit[:len(home.edit)-n]
+			homeSoundLocked("type")
 		}
 	case '\r', '\n':
 		if !field {
@@ -495,8 +502,10 @@ func homeKeyLocked(r rune) func() {
 				v = strings.TrimSpace(home.edit)
 			}
 			home.editing, home.edit = false, ""
+			homeSoundLocked("set")
 			return func() { submit(v) }
 		}
+		homeSoundLocked("set")
 		set := setFieldLocked() // and on to the next line
 		if top.cur < len(top.items)-1 {
 			top.cur++
@@ -513,6 +522,7 @@ func homeKeyLocked(r rune) func() {
 		if field {
 			typeLocked(it)
 			home.edit += string(r)
+			homeSoundLocked("type")
 			return nil
 		}
 		jumpLocked(r)
@@ -590,10 +600,12 @@ func HomeBlink(key string) {
 	home.Lock()
 	blinkLocked(map[string]bool{key: true})
 	home.Unlock()
+	playHomeSound()
 }
 
 // blinkLocked makes the items keys blink, as a character hit in a game.
 func blinkLocked(keys map[string]bool) {
+	homeSoundLocked("no")
 	home.need, home.needAt = keys, time.Now()
 	go func() { // the blinking
 		t := time.NewTicker(33 * time.Millisecond)
@@ -735,6 +747,9 @@ func jumpLocked(r rune) {
 	for i := 0; i < n; i++ {
 		j := (from + i) % n
 		if strings.HasPrefix(strings.ToLower(top.items[j].Text), home.typed) {
+			if top.cur != j {
+				homeSoundLocked("move")
+			}
 			top.cur = j
 			return
 		}
@@ -751,13 +766,16 @@ func activateLocked() func() {
 	case (it.Back || it.Close) && !mayLeaveLocked():
 	case it.Back:
 		popLocked()
+		homeSoundLocked("back")
 	case it.Close && it.CloseTo != "":
+		homeSoundLocked("close")
 		for len(home.stack) > 1 && !hasKey(home.stack[len(home.stack)-1].items, it.CloseTo) {
 			truncateLocked(len(home.stack) - 1)
 		}
 	case it.Close:
 		if len(home.stack) > 1 {
 			truncateLocked(1)
+			homeSoundLocked("close")
 		} else if home.quit != nil {
 			return home.quit
 		}
@@ -769,6 +787,11 @@ func activateLocked() func() {
 			return it.Enter
 		}
 		pushLocked(col)
+		if it.Bottom && it.Text == "+" {
+			homeSoundLocked("add")
+		} else {
+			homeSoundLocked("open")
+		}
 		if it.Enter != nil {
 			return it.Enter
 		}
@@ -776,8 +799,10 @@ func activateLocked() func() {
 		blinkLocked(map[string]bool{it.key(): true})
 	case it.Do != nil && it.Confirm != "" && home.armed != fieldKeyLocked(it):
 		home.armed = fieldKeyLocked(it) // pressed once: it reads its Confirm
+		homeSoundLocked("arm")
 	case it.Do != nil:
 		home.armed = ""
+		homeSoundLocked(doSound(it, home.stack[len(home.stack)-1].items))
 		if it.Flash != "" {
 			home.flashAt, home.flashText, home.flashTo = it.key(), "", time.Now().Add(1200*time.Millisecond)
 			time.AfterFunc(1300*time.Millisecond, RequestRedraw)
@@ -872,6 +897,9 @@ func homeClick(col, row int) {
 		}
 		switch {
 		case a.level == top:
+			if home.stack[top].cur != a.item {
+				homeSoundLocked("move")
+			}
 			home.stack[top].cur = a.item
 			act = activateLocked()
 		case a.level < top:
@@ -888,6 +916,7 @@ func homeClick(col, row int) {
 		break
 	}
 	home.Unlock()
+	playHomeSound()
 	if set != nil {
 		set()
 	}
@@ -1384,3 +1413,60 @@ func cancelDial() {
 
 // SetHangup is what the self view's menu item Hang up does (nil: no item).
 func SetHangup(f func()) { hangupFunc.set(f) }
+
+// ---- the menus' sounds (tones/menu.go) ----
+
+// homeSound plays a menu's sound by name (SetMenuSound); nil: none.
+var homeSound struct {
+	sync.Mutex
+	play func(name string)
+}
+
+// SetMenuSound is how the menus' sounds are played (nil: silent).
+func SetMenuSound(play func(name string)) {
+	homeSound.Lock()
+	homeSound.play = play
+	homeSound.Unlock()
+}
+
+// homeSoundLocked marks the sound of what was just done, played once the
+// menu's lock is let go (playHomeSound); the last one marked wins.
+func homeSoundLocked(name string) { home.sound = name }
+
+// playHomeSound plays the sound marked, if any.
+func playHomeSound() {
+	home.Lock()
+	name := home.sound
+	home.sound = ""
+	home.Unlock()
+	homeSound.Lock()
+	play := homeSound.play
+	homeSound.Unlock()
+	if name != "" && play != nil {
+		play(name)
+	}
+}
+
+// doSound is the sound of an item done (Enter on it): deleting (−, its
+// second press), adding (+), a switch (its ✓ turned off, its x on), copied
+// (Flash), a new tick among ticked items, else a field-like "set".
+func doSound(it HomeItem, col []HomeItem) string {
+	switch {
+	case it.Danger:
+		return "delete"
+	case it.Bottom && it.Text == "+":
+		return "add"
+	case it.Mark == "✓":
+		return "off"
+	case it.Mark == "x" && !it.Close:
+		return "on"
+	case it.Flash != "":
+		return "copied"
+	}
+	for _, o := range col {
+		if o.Tick {
+			return "tick"
+		}
+	}
+	return "set"
+}

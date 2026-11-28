@@ -347,6 +347,15 @@ func run() (err error) {
 	}
 	ui.SetStatusMessage(initialStatus)
 	device.WarmTones(tones.Rate) // a call's ring starts at once
+	menuSounds := map[string][]int16{}
+	for _, s := range tones.MenuSounds {
+		menuSounds[s.Name] = s.Make()
+	}
+	ui.SetMenuSound(func(name string) { // the menus' sounds, over whatever plays
+		if pcm := menuSounds[name]; pcm != nil && menuSoundsOn() {
+			device.PlayEffect(pcm, tones.Rate)
+		}
+	})
 	defer func() {
 		if err != nil {
 			ui.ShowHome(false) // the reason, not the menu

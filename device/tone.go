@@ -52,6 +52,7 @@ var tonePlayer struct {
 	mu    sync.Mutex
 	rate  int
 	track *toneTrack
+	fx    *toneTrack // a short sound over the track (PlayEffect)
 }
 
 // WarmTones opens the tones' device aside, at rate (the tones' own); a
@@ -83,6 +84,15 @@ func PlayTone(pcm []int16, rate int, loop bool) (stop func()) {
 		}
 		tonePlayer.mu.Unlock()
 	}
+}
+
+// PlayEffect plays a short sound once over whatever plays (a menu's
+// sound): mixed in, not replacing it; a new one replaces the one before.
+func PlayEffect(pcm []int16, rate int) {
+	WarmTones(rate)
+	tonePlayer.mu.Lock()
+	tonePlayer.fx = &toneTrack{pcm: pcm}
+	tonePlayer.mu.Unlock()
 }
 
 // PlayStream plays what gen makes, as it is needed (a little ahead of the
@@ -139,46 +149,65 @@ func runTones(rate int) {
 	defer tick.Stop()
 	for range tick.C {
 		tonePlayer.mu.Lock()
-		t := tonePlayer.track
+		t, fx := tonePlayer.track, tonePlayer.fx
 		tonePlayer.mu.Unlock()
-		if t == nil {
+		if t == nil && fx == nil {
 			continue // the device plays silence
 		}
 		st := ring.State()
 		room := ahead - int(st.Written-st.Played)
-		if t.gen != nil {
-			if room > 0 {
-				t.gen(buf[:room])
-				ring.Write(buf[:room])
-			}
+		if room <= 0 {
 			continue
 		}
+		clear(buf[:room])
 		n := 0
-		for n < room {
-			if t.pos >= len(t.pcm) {
-				if !t.loop {
-					break
+		switch {
+		case t != nil && t.gen != nil:
+			t.gen(buf[:room])
+			n = room
+		case t != nil:
+			for n < room {
+				if t.pos >= len(t.pcm) {
+					if !t.loop {
+						break
+					}
+					t.pos = 0
 				}
-				t.pos = 0
+				v := float64(t.pcm[t.pos])
+				if t.loop && t.total < rise {
+					v *= toneGain(t.total, rise)
+				}
+				buf[n] = int16(v)
+				n++
+				t.pos++
+				t.total++
 			}
-			v := float64(t.pcm[t.pos])
-			if t.loop && t.total < rise {
-				v *= toneGain(t.total, rise)
+			if !t.loop && t.pos >= len(t.pcm) {
+				tonePlayer.mu.Lock()
+				if tonePlayer.track == t {
+					tonePlayer.track = nil // all queued: played out within toneAhead
+				}
+				tonePlayer.mu.Unlock()
 			}
-			buf[n] = int16(v)
-			n++
-			t.pos++
-			t.total++
+		}
+		if fx != nil { // a menu's sound over whatever plays
+			k := 0
+			for ; k < room && fx.pos < len(fx.pcm); k++ {
+				v := int32(buf[k]) + int32(fx.pcm[fx.pos])
+				buf[k] = int16(max(-32768, min(32767, v)))
+				fx.pos++
+			}
+			n = max(n, k)
+			if fx.pos >= len(fx.pcm) {
+				tonePlayer.mu.Lock()
+				if tonePlayer.fx == fx {
+					tonePlayer.fx = nil
+				}
+				tonePlayer.mu.Unlock()
+			}
 		}
 		if n > 0 {
 			ring.Write(buf[:n])
-		}
-		if !t.loop && t.pos >= len(t.pcm) {
-			tonePlayer.mu.Lock()
-			if tonePlayer.track == t {
-				tonePlayer.track = nil // all queued: played out within toneAhead
-			}
-			tonePlayer.mu.Unlock()
 		}
 	}
 }

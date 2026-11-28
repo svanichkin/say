@@ -14,7 +14,7 @@ import (
 	"github.com/svanichkin/say/ui"
 )
 
-// The network's switches in the settings (and the tray's Settings): the
+// The settings' switches (and the tray's Settings): the menus' sounds; the
 // local network (Yggdrasil's discovery of Say nodes in it, which shows them
 // our local address) and P2P (direct links through the NATs, which show a
 // peer in a call our public address). Kept beside the configuration
@@ -23,12 +23,13 @@ import (
 
 var netPrefs struct {
 	sync.Mutex
-	path      string
-	LAN       bool `json:"lan"`
-	Direct    bool `json:"direct"`
-	forcedLAN bool // off by the command line
-	forcedP2P bool
-	onChange  []func()
+	path       string
+	LAN        bool `json:"lan"`
+	Direct     bool `json:"direct"`
+	MenuSounds bool `json:"menu_sounds"`
+	forcedLAN  bool // off by the command line
+	forcedP2P  bool
+	onChange   []func()
 }
 
 // netPrefsPath is the file keeping them ("": no configuration).
@@ -45,12 +46,12 @@ func netPrefsPath(args []string) string {
 func loadNetPrefs(path string, noLAN, noDirect bool) {
 	netPrefs.Lock()
 	defer netPrefs.Unlock()
-	netPrefs.path, netPrefs.LAN, netPrefs.Direct = path, true, true
+	netPrefs.path, netPrefs.LAN, netPrefs.Direct, netPrefs.MenuSounds = path, true, true, true
 	netPrefs.forcedLAN, netPrefs.forcedP2P = noLAN, noDirect
 	if data, err := os.ReadFile(path); err == nil {
 		if err := json.Unmarshal(data, &netPrefs); err != nil {
 			log.Printf("[net] %s: %v", path, err)
-			netPrefs.LAN, netPrefs.Direct = true, true
+			netPrefs.LAN, netPrefs.Direct, netPrefs.MenuSounds = true, true, true
 		}
 	}
 }
@@ -62,27 +63,45 @@ func netLAN() bool {
 	return netPrefs.LAN && !netPrefs.forcedLAN
 }
 
+// menuSoundsOn reports whether the menus make their sounds.
+func menuSoundsOn() bool {
+	netPrefs.Lock()
+	defer netPrefs.Unlock()
+	return netPrefs.MenuSounds
+}
+
 func netDirect() bool {
 	netPrefs.Lock()
 	defer netPrefs.Unlock()
 	return netPrefs.Direct && !netPrefs.forcedP2P
 }
 
-// setNetPref turns a switch, keeps it and applies it (network.SetLAN and
+// The switches (setPref).
+const (
+	prefLAN = iota
+	prefDirect
+	prefMenuSounds
+)
+
+// setPref turns a switch, keeps it and applies it (network.SetLAN and
 // SetDirect: the Yggdrasil node takes them as it starts; once it takes
 // them as it runs, at once).
-func setNetPref(lan bool, on bool) {
+func setPref(which int, on bool) {
 	netPrefs.Lock()
-	if lan {
+	switch which {
+	case prefLAN:
 		netPrefs.LAN = on
-	} else {
+	case prefDirect:
 		netPrefs.Direct = on
+	case prefMenuSounds:
+		netPrefs.MenuSounds = on
 	}
 	path := netPrefs.path
 	data, _ := json.Marshal(struct {
-		LAN    bool `json:"lan"`
-		Direct bool `json:"direct"`
-	}{netPrefs.LAN, netPrefs.Direct})
+		LAN        bool `json:"lan"`
+		Direct     bool `json:"direct"`
+		MenuSounds bool `json:"menu_sounds"`
+	}{netPrefs.LAN, netPrefs.Direct, netPrefs.MenuSounds})
 	hooks := append([]func(){}, netPrefs.onChange...)
 	netPrefs.Unlock()
 	if path != "" {
@@ -110,11 +129,13 @@ func netItems() []ui.HomeItem {
 	netPrefs.Lock()
 	forcedLAN, forcedP2P := netPrefs.forcedLAN, netPrefs.forcedP2P
 	netPrefs.Unlock()
-	lan, p2p := netLAN(), netDirect()
+	lan, p2p, snd := netLAN(), netDirect(), menuSoundsOn()
 	lm, lc := ui.OnOff(lan)
 	pm, pc := ui.OnOff(p2p)
+	sm, sc := ui.OnOff(snd)
 	return []ui.HomeItem{
-		{Key: "lan", Text: lang.T(lang.HomeLAN), Mark: lm, MarkColour: lc, Off: forcedLAN, Do: func() { setNetPref(true, !lan) }},
-		{Key: "p2p", Text: lang.T(lang.HomeP2P), Mark: pm, MarkColour: pc, Off: forcedP2P, Do: func() { setNetPref(false, !p2p) }},
+		{Key: "sounds", Text: lang.T(lang.HomeMenuSounds), Mark: sm, MarkColour: sc, Do: func() { setPref(prefMenuSounds, !snd) }},
+		{Key: "lan", Text: lang.T(lang.HomeLAN), Mark: lm, MarkColour: lc, Off: forcedLAN, Do: func() { setPref(prefLAN, !lan) }},
+		{Key: "p2p", Text: lang.T(lang.HomeP2P), Mark: pm, MarkColour: pc, Off: forcedP2P, Do: func() { setPref(prefDirect, !p2p) }},
 	}
 }

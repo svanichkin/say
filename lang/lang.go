@@ -139,6 +139,7 @@ const (
 	GhostOff
 	HomeLAN
 	HomeP2P
+	HomeMenuSounds
 	CallPlain
 	CallGhost
 	AnswerPlain
@@ -281,6 +282,7 @@ var en = map[Key]string{
 	GhostOff:            "Off",
 	HomeLAN:             "Local network",
 	HomeP2P:             "P2P",
+	HomeMenuSounds:      "Menu sounds",
 	CallPlain:           "Call",
 	CallGhost:           "Call in ghost mode",
 	AnswerPlain:         "Accept the call",

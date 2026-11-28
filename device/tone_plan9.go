@@ -11,3 +11,6 @@ func WarmTones(rate int) {}
 
 // PlayStream is a sound made as it plays; Plan 9 plays no tones.
 func PlayStream(gen func(dst []int16), rate int) (stop func()) { return func() {} }
+
+// PlayEffect is a short sound over the rest; Plan 9 plays no tones.
+func PlayEffect(pcm []int16, rate int) {}
