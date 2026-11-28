@@ -26,7 +26,8 @@ The first column has four lines:
 - **My address**: this Say's address, `[address]:port`, with the port only
   when it is not 7777. Enter or a click copies it.
 - **Settings**: where the contacts come from and how names are shown, editing
-  the contacts, and Say's icon (in the Dock or in the tray).
+  the contacts, Say's icon (in the Dock or in the tray), and ghost mode's
+  voices.
 
 Under a line at the bottom is `x`. In the window it hides the window; Say
 keeps waiting for calls (see [Window, tray and terminal](window.md)). In a
@@ -104,6 +105,28 @@ address being typed into **Call an address**:
     for a new person.
 - **Say's icon**: **In the Dock**, or **In the tray** (macOS). See
   [Window, tray and terminal](window.md).
+- **Ghost mode** → **Voice**: the voice the peer hears instead of yours in
+  ghost mode (for now `-ghost`, see [Options](options.md)). It is made from
+  your speech before it is sent: the words stay, your voice does not, and it
+  keeps changing, so it cannot be tuned back.
+  - **Voice sample**: what the voices are heard on here: a female or a male
+    voice, or your own (**Record**: five seconds from the microphone). Each
+    plays as it is as the cursor comes onto it.
+  - **Ghost** (a low bass robot, the default), **Robot** (a near-monotone
+    computer), and your own voices, **Voice 2**, **Voice 3**… (`+` adds one
+    with random settings). The one in use is ticked. Moving onto a voice plays
+    it; entering one makes it the voice and plays the sample through it,
+    round and round.
+  - In a voice: its name (your own voices: a field), then its settings as
+    "name value", each opening its values; a value is heard as soon as the
+    cursor is on it, without the sample starting over, and kept with Enter.
+    **Pitch**, **Timbre**, **Variability** (steady to wandering and jumping),
+    **Depth** (one voice, a bass under it, bass and a chorus), **Metal**,
+    **Softness**, **Whisper**, **Glitch** (stutters and drop-outs, as a bad
+    link), **Source** (saw, square, pulses, noise), **Steps** (the pitch in
+    steps, as notes), **Radio**, **Echo**, **Tremolo**. **Random** and
+    **Reset** (back to how it was on entering) under them; **Default** for
+    Ghost (its own settings as Say comes); `−` deletes a voice of your own.
 
 ## Colours
 

@@ -15,6 +15,7 @@ import (
 
 	"github.com/svanichkin/say/contacts"
 	"github.com/svanichkin/say/device"
+	"github.com/svanichkin/say/ghost"
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/logs"
 	tcpsignal "github.com/svanichkin/say/network/tcp"
@@ -74,6 +75,9 @@ func (a *homeApp) newDraft(form string) func() {
 
 func newHomeApp(configPath, contactsDir, self string, port int) *homeApp {
 	a := &homeApp{presenceKick: make(chan struct{}, 1)}
+	if err := ghost.Load(strings.TrimSuffix(configPath, filepath.Ext(configPath)) + "-ghost.json"); err != nil {
+		log.Printf("[ghost] the voices: %v", err)
+	}
 	a.store = contacts.NewStore(contacts.SettingsPath(configPath), expandHome(contactsDir), kindLabel(), port, func() {
 		ui.HomeRefresh()
 		a.refreshTray()
@@ -684,6 +688,7 @@ func (a *homeApp) settingsMenu() []ui.HomeItem {
 	if it, ok := a.iconItem(); ok {
 		items = append(items, it)
 	}
+	items = append(items, ui.HomeItem{Key: "ghost", Text: lang.T(lang.HomeGhost), Open: a.ghostMenu})
 	return append(items, back(), closeItem())
 }
 

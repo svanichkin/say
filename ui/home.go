@@ -37,7 +37,12 @@ type HomeItem struct {
 
 	Open  func() []HomeItem // opens a column of its own (also to show it: no side effects)
 	Enter func()            // done as the column is opened by the user
-	Leave func()            // done as the column it opened is closed (under the menu's lock: no menu calls)
+	// Hover is done when the cursor comes onto the item (keys, a click, the
+	// menu built again), Unhover when it leaves; both outside the menu's
+	// lock (a voice heard as it is chosen in a list).
+	Hover   func()
+	Unhover func()
+	Leave   func() // done as the column it opened is closed (under the menu's lock: no menu calls)
 	// Leaf: a column with nothing but < and x is not opened, only Enter
 	// done (a folder without folders).
 	Leaf  bool
@@ -121,6 +126,9 @@ var home struct {
 	typed     string
 	typedAt   time.Time
 
+	hovered string // the path to the item under the cursor, for Hover
+	unhover func() // what to do as the cursor leaves it
+
 	animFrom int       // the columns' offset as the slide began (cells)
 	animAt   time.Time // when it began
 	shift    int       // the offset of this drawing
@@ -146,6 +154,7 @@ func ShowHome(on bool) {
 	home.Lock()
 	home.shown = on
 	home.Unlock()
+	homeHover() // a call: what was heard as the cursor was on it stops
 	RequestRedraw()
 }
 
@@ -177,7 +186,84 @@ func HomeRefresh() {
 	home.Lock()
 	refreshLocked()
 	home.Unlock()
+	homeHover()
 	RequestRedraw()
+}
+
+// homeHover does Hover of the item the cursor is on once it has come onto
+// it, and Unhover of the one it left; nothing when it did not move. They
+// run outside the menu's lock, one after another in the order the cursor
+// moved (hovers), however many goroutines move it.
+func homeHover() {
+	home.Lock()
+	defer home.Unlock()
+	if len(home.stack) > 0 && home.shown {
+		if it, ok := currentLocked(); ok {
+			key := strings.Join(homePath(len(home.stack)), "\x00")
+			if key == home.hovered {
+				return
+			}
+			unhover := home.unhover
+			home.hovered, home.unhover = key, it.Unhover
+			hovers.add(unhover, it.Hover)
+			return
+		}
+	}
+	unhover := home.unhover
+	home.hovered, home.unhover = "", nil
+	hovers.add(unhover)
+}
+
+// hovers is the queue of Hover and Unhover to do, done by one goroutine at
+// a time (taken under the menu's lock, never taking it).
+var hovers hoverQueue
+
+type hoverQueue struct {
+	sync.Mutex
+	fns     []func()
+	running bool
+}
+
+func (q *hoverQueue) add(fns ...func()) {
+	q.Lock()
+	defer q.Unlock()
+	for _, f := range fns {
+		if f != nil {
+			q.fns = append(q.fns, f)
+		}
+	}
+	if !q.running && len(q.fns) > 0 {
+		q.running = true
+		go q.run()
+	}
+}
+
+func (q *hoverQueue) run() {
+	for {
+		q.Lock()
+		if len(q.fns) == 0 {
+			q.running = false
+			q.Unlock()
+			return
+		}
+		f := q.fns[0]
+		q.fns = q.fns[1:]
+		q.Unlock()
+		f()
+	}
+}
+
+// HomeHoversDone waits for the Hover and Unhover queued so far (tests).
+func HomeHoversDone() {
+	for {
+		hovers.Lock()
+		idle := !hovers.running
+		hovers.Unlock()
+		if idle {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
 }
 
 // HomeFlash shows text in place of the item key for a moment (a reason it
@@ -345,6 +431,8 @@ func homeKey(r rune) {
 	if act != nil {
 		act()
 		HomeRefresh()
+	} else {
+		homeHover()
 	}
 	RequestRedraw()
 }
@@ -808,6 +896,8 @@ func homeClick(col, row int) {
 	}
 	if set != nil || act != nil {
 		HomeRefresh() // a form may have changed: built again
+	} else {
+		homeHover()
 	}
 	RequestRedraw()
 }

@@ -105,6 +105,40 @@ const (
 	HomeIcon
 	HomeInDock
 	HomeInTray
+	HomeGhost
+	GhostVoice
+	GhostNameGhost
+	GhostNameRobot
+	GhostVoiceN
+	GhostSample
+	GhostSampleFemale
+	GhostSampleMale
+	GhostSampleOwn
+	GhostRecord
+	GhostSpeak
+	GhostRecorded
+	GhostNoMic
+	GhostRandom
+	GhostReset
+	GhostDefault
+	GhostPitch
+	GhostFormant
+	GhostVary
+	GhostDepth
+	GhostMetal
+	GhostSoft
+	GhostWhisper
+	GhostGlitch
+	GhostSource
+	GhostSaw
+	GhostSquare
+	GhostPulse
+	GhostNoise
+	GhostSteps
+	GhostRadio
+	GhostEcho
+	GhostTremolo
+	GhostOff
 	TrayOpen
 	TrayQuit
 	HomeShowGivenFamily
@@ -206,6 +240,40 @@ var en = map[Key]string{
 	HomeIcon:            "Say's icon",
 	HomeInDock:          "In the Dock",
 	HomeInTray:          "In the tray",
+	HomeGhost:           "Ghost mode",
+	GhostVoice:          "Voice",
+	GhostNameGhost:      "Ghost",
+	GhostNameRobot:      "Robot",
+	GhostVoiceN:         "Voice %d",
+	GhostSample:         "Voice sample",
+	GhostSampleFemale:   "Female voice",
+	GhostSampleMale:     "Male voice",
+	GhostSampleOwn:      "My voice",
+	GhostRecord:         "Record",
+	GhostSpeak:          "Speak…",
+	GhostRecorded:       "Recorded",
+	GhostNoMic:          "No microphone",
+	GhostRandom:         "Random",
+	GhostReset:          "Reset",
+	GhostDefault:        "Default",
+	GhostPitch:          "Pitch",
+	GhostFormant:        "Timbre",
+	GhostVary:           "Variability",
+	GhostDepth:          "Depth",
+	GhostMetal:          "Metal",
+	GhostSoft:           "Softness",
+	GhostWhisper:        "Whisper",
+	GhostGlitch:         "Glitch",
+	GhostSource:         "Source",
+	GhostSaw:            "Saw",
+	GhostSquare:         "Square",
+	GhostPulse:          "Pulses",
+	GhostNoise:          "Noise",
+	GhostSteps:          "Steps",
+	GhostRadio:          "Radio",
+	GhostEcho:           "Echo",
+	GhostTremolo:        "Tremolo",
+	GhostOff:            "Off",
 	TrayOpen:            "Open Say",
 	TrayQuit:            "Quit",
 	HomeShowGivenFamily: "First last",

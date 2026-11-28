@@ -43,6 +43,7 @@ say "Jordan Lee"                    # call a contact: the device called last, el
 | `-audio-codec amrnb\|opus\|g722` | Your voice's codec: AMR-NB 4.75 kbit/s (default), Opus 12 kbit/s, G.722 48 kbit/s. Each side may choose its own |
 | `-sysaudio on\|off` | The system's voice processing (echo cancellation, noise suppression, gain), on by default on macOS and Windows; `off` uses miniaudio and Say's own echo canceller |
 | `-nomic` | Listen only: no microphone, no audio sent |
+| `-ghost` | Ghost mode for every call: the peer hears the voice chosen in the settings (Ghost mode → Voice), changed before it is sent, never yours; and, as with `-nodirect -nolan`, no direct link and no local network, so the peer never learns your IP address |
 
 ### Network
 

@@ -303,6 +303,13 @@ func run() (err error) {
 
 	udptransport.Configure(true, true)
 	udptransport.SetMicrophone(!opts.NoMic)
+	udptransport.SetGhostVoice(opts.Ghost)
+	if opts.Ghost {
+		// Ghost mode hides who we are: no direct link, no peering in the
+		// local network, so the peer never learns our IP address, only
+		// our Yggdrasil one.
+		opts.NoDirect, opts.NoLAN = true, true
+	}
 	udptransport.SetSystemVoice(opts.SysAudio)
 	udptransport.SetVideoShapeHold(opts.VideoHold)
 	udptransport.SetVideoBandRows(opts.VideoBand)

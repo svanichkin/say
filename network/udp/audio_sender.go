@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/svanichkin/say/device"
+	"github.com/svanichkin/say/ghost"
 	"github.com/svanichkin/say/logs"
 	"github.com/svanichkin/say/mediactrl"
 	"github.com/svanichkin/say/ui"
@@ -146,6 +147,8 @@ func startAudioSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 		var timelineValid bool
 		need := frameSamples * audioChannels
 		aecSamples := make([]int16, need)
+		var mask *ghost.Mask // ghost mode's voice, made when first needed
+		ghostSamples := make([]int16, need)
 		encoded := make([]byte, maxAudioPacket)
 		for {
 			select {
@@ -196,6 +199,17 @@ func startAudioSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 						} else {
 							pcm = aecSamples
 						}
+					}
+					if GhostVoice() {
+						// After the echo canceller (it needs the real
+						// microphone), before the encoder: the peer never
+						// gets our voice.
+						if mask == nil {
+							mask = ghost.NewMask(time.Now().UnixNano(), ghost.ChosenParams())
+						}
+						copy(ghostSamples, pcm)
+						mask.Process(ghostSamples)
+						pcm = ghostSamples
 					}
 					addr := getPeer()
 					if addr != nil {

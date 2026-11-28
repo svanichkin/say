@@ -40,6 +40,7 @@ func toneGain(i, rise int) float64 {
 
 // toneTrack is a tone being played.
 type toneTrack struct {
+	gen   func(dst []int16) // a stream made as it plays (PlayStream), instead of pcm
 	pcm   []int16
 	loop  bool
 	pos   int // the next sample to queue
@@ -73,6 +74,25 @@ func PlayTone(pcm []int16, rate int, loop bool) (stop func()) {
 	if tonePlayer.rate != rate {
 		log.Printf("[audio] tone at %d Hz on a device at %d Hz", rate, tonePlayer.rate)
 	}
+	tonePlayer.track = t
+	tonePlayer.mu.Unlock()
+	return func() {
+		tonePlayer.mu.Lock()
+		if tonePlayer.track == t {
+			tonePlayer.track = nil
+		}
+		tonePlayer.mu.Unlock()
+	}
+}
+
+// PlayStream plays what gen makes, as it is needed (a little ahead of the
+// device, toneAhead), until stop: a sound that changes while it plays (a
+// voice being tuned). It replaces a tone playing, and a ring replaces it.
+// gen runs on the tones' goroutine.
+func PlayStream(gen func(dst []int16), rate int) (stop func()) {
+	WarmTones(rate)
+	t := &toneTrack{gen: gen}
+	tonePlayer.mu.Lock()
 	tonePlayer.track = t
 	tonePlayer.mu.Unlock()
 	return func() {
@@ -126,6 +146,13 @@ func runTones(rate int) {
 		}
 		st := ring.State()
 		room := ahead - int(st.Written-st.Played)
+		if t.gen != nil {
+			if room > 0 {
+				t.gen(buf[:room])
+				ring.Write(buf[:room])
+			}
+			continue
+		}
 		n := 0
 		for n < room {
 			if t.pos >= len(t.pcm) {
