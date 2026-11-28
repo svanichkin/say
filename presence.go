@@ -6,12 +6,12 @@ import (
 	"time"
 
 	"github.com/svanichkin/say/contacts"
-	tcpsignal "github.com/svanichkin/say/network/tcp"
+	"github.com/svanichkin/say/network/tcp"
 	"github.com/svanichkin/say/ui"
 )
 
 // Who is online: every device in the contacts (but this one) is asked
-// whether Say runs there (tcpsignal.Probe: PING, no call) now and then,
+// whether Say runs there (tcp.Probe: PING, no call) now and then,
 // while no call is on; the people with one that answers have a green dot
 // in the list, and so have their devices to call. A mesh peer cannot tell
 // us it came up, so asking is the only way to know.
@@ -46,7 +46,7 @@ func (a *homeApp) watchPresence(ctx context.Context, probe func(host string, por
 				}
 			}
 		}
-		if !tcpsignal.InCall() {
+		if !tcp.InCall() {
 			a.askPresence(probe)
 		}
 		if time.Since(started) < presenceStartup {

@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"github.com/svanichkin/say/ghost"
-	tcpsignal "github.com/svanichkin/say/network/tcp"
+	"github.com/svanichkin/say/network/tcp"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -553,7 +553,7 @@ func TestCallInGhostMode(t *testing.T) {
 	}
 	a := newHomeApp(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
 	inGhost := make(chan bool, 1)
-	a.setDial(func(ctx context.Context, d contacts.Device) error { inGhost <- tcpsignal.CallGhost(); return nil })
+	a.setDial(func(ctx context.Context, d contacts.Device) error { inGhost <- tcp.CallGhost(); return nil })
 	d := contacts.Device{Host: "201::8", Port: 7777}
 	items := a.callModeMenu(d)
 	if !items[0].Start || items[1].Start {
@@ -568,7 +568,7 @@ func TestCallInGhostMode(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("not called")
 	}
-	eventually(t, "the call over", func() bool { return !tcpsignal.CallGhost() })
+	eventually(t, "the call over", func() bool { return !tcp.CallGhost() })
 	if items := a.callModeMenu(d); !items[1].Start {
 		t.Fatal("ghost mode not chosen first the next time")
 	}

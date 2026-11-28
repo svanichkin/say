@@ -8,9 +8,12 @@ Say carries its own [Yggdrasil](https://yggdrasil-network.github.io/) node
 ([ygg](https://github.com/svanichkin/ygg)); no separate daemon is needed. An
 address comes from its owner's public key, and all traffic is encrypted end
 to end by Yggdrasil. Peers in the same local network (or on the same machine)
-find each other by multicast and connect directly (**Local network** in the
-settings and the tray's **Settings**, or `-nolan`, turns this off; it shows
-those peers your local address from the moment Say starts).
+find each other by multicast and connect directly. At rest Say keeps this
+off, and direct links too: it shows no one its local or public address. A
+call turns them on for its time, as **Local network** and **P2P** in the
+settings (or `-nolan`, `-nodirect`) allow, unless it is in ghost mode, and
+the end of the call turns them off. So two machines with only a local
+network between them and no internet do not find each other at rest.
 
 ## Direct calls
 
@@ -22,6 +25,9 @@ worse. Each side then sees the other's public IP address, which Yggdrasil
 otherwise hides, and Say asks public STUN servers (Google, Cloudflare, Sipnet)
 for its own. With **P2P** off in the settings (or `-nodirect`) on either
 side, or a call in ghost mode on either side, the call stays on Yggdrasil.
+Each side lets only the peer of the call have a direct link with it, from
+just before the call is answered to its end; any other node's request is
+refused.
 
 ## A call
 

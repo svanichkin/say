@@ -146,6 +146,9 @@ func serverHandleIncoming(conn net.Conn, owner *callOwner, nameOf func(host stri
 		}
 	}
 
+	// The call begins: the links for it (SetCallLinks) before our OK, as the
+	// caller asks for a direct link right after it; over after the media.
+	defer beginCallLinks(strings.Trim(hostOnly, "[]"))()
 	// Reply OK and keep the socket open (this is our P2P channel for future audio)
 	fmt.Fprint(conn, helloLine("OK", ourName(conf.HostnameOr("me"))))
 	pacer := newAdaptiveFilePacer()

@@ -116,6 +116,8 @@ func StartSignalClientTCP(ctx context.Context, localName string, peerAddr string
 	go func() {
 		defer close(ended)
 		defer release()
+		// The call begins (SetCallLinks); over after the media.
+		defer beginCallLinks(strings.Trim(peerAddr, "[]"))()
 		clientHandleIncoming(fc, br, peerAddr, port, peer, termSync, mediaFactory, &bye)
 	}()
 

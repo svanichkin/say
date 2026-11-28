@@ -26,8 +26,8 @@ import (
 	"github.com/svanichkin/say/gui"
 	"github.com/svanichkin/say/logs"
 	"github.com/svanichkin/say/network"
-	tcpsignal "github.com/svanichkin/say/network/tcp"
-	udptransport "github.com/svanichkin/say/network/udp"
+	"github.com/svanichkin/say/network/tcp"
+	"github.com/svanichkin/say/network/udp"
 	"github.com/svanichkin/say/tones"
 	"github.com/svanichkin/say/ui"
 	"golang.org/x/term"
@@ -227,8 +227,8 @@ func run() (err error) {
 	}
 	defer releaseConfig()
 
-	udptransport.SetMaxVideoFPS(opts.MaxVideoFPS)
-	if err := udptransport.SetAudioCodec(opts.AudioCodec); err != nil {
+	udp.SetMaxVideoFPS(opts.MaxVideoFPS)
+	if err := udp.SetAudioCodec(opts.AudioCodec); err != nil {
 		return err
 	}
 	switch {
@@ -239,7 +239,7 @@ func run() (err error) {
 		os.Setenv("GOCAM_DEVICE", opts.Camera)
 	}
 	// The handshake tells the peer our version and the codec we send.
-	tcpsignal.SetLocalInfo(appVersion(), opts.AudioCodec)
+	tcp.SetLocalInfo(appVersion(), opts.AudioCodec)
 	ui.SetVideoFPSLimit(opts.MaxVideoFPS)
 	ui.SetVersion(appVersion())
 
@@ -273,24 +273,24 @@ func run() (err error) {
 
 	viewportFeed := ui.NewViewportFeed(appCtx)
 	defer viewportFeed.Stop()
-	termUpdates := make(chan tcpsignal.TermSize, 4)
+	termUpdates := make(chan tcp.TermSize, 4)
 	go func() {
 		defer close(termUpdates)
 		for ts := range viewportFeed.Updates {
-			termUpdates <- tcpsignal.TermSize{Cols: ts.Cols, Rows: ts.Rows}
+			termUpdates <- tcp.TermSize{Cols: ts.Cols, Rows: ts.Rows}
 		}
 	}()
-	var initialTerm *tcpsignal.TermSize
+	var initialTerm *tcp.TermSize
 	if viewportFeed.Initial != nil {
-		initial := tcpsignal.TermSize{Cols: viewportFeed.Initial.Cols, Rows: viewportFeed.Initial.Rows}
+		initial := tcp.TermSize{Cols: viewportFeed.Initial.Cols, Rows: viewportFeed.Initial.Rows}
 		initialTerm = &initial
 	}
-	termSync := &tcpsignal.TermSizeSync{
+	termSync := &tcp.TermSizeSync{
 		Local:   termUpdates,
 		Initial: initialTerm,
-		Current: func() (tcpsignal.TermSize, bool) {
+		Current: func() (tcp.TermSize, bool) {
 			vs, ok := ui.CurrentViewport()
-			return tcpsignal.TermSize{Cols: vs.Cols, Rows: vs.Rows}, ok
+			return tcp.TermSize{Cols: vs.Cols, Rows: vs.Rows}, ok
 		},
 		OnPeer: func(cols, rows int) {
 			ui.SetPeerTermSize(cols, rows)
@@ -302,42 +302,41 @@ func run() (err error) {
 		initialStatus = lang.T(lang.BootClient)
 	}
 
-	udptransport.Configure(true, true)
-	udptransport.SetMicrophone(!opts.NoMic)
-	tcpsignal.SetGhostAlways(opts.Ghost) // every call in ghost mode
-	tcpsignal.SetGhostMemory(ghost.For, ghost.SetFor)
+	udp.Configure(true, true)
+	udp.SetMicrophone(!opts.NoMic)
+	tcp.SetGhostAlways(opts.Ghost) // every call in ghost mode
+	tcp.SetGhostMemory(ghost.For, ghost.SetFor)
 	if opts.Ghost {
 		// Ghost mode hides who we are: no direct link, no peering in the
 		// local network, so the peer never learns our IP address, only
 		// our Yggdrasil one.
 		opts.NoDirect, opts.NoLAN = true, true
 	}
-	udptransport.SetSystemVoice(opts.SysAudio)
-	udptransport.SetVideoShapeHold(opts.VideoHold)
-	udptransport.SetVideoBandRows(opts.VideoBand)
-	if err := udptransport.SetVideoCodec(opts.VideoCodec, opts.VideoQ, opts.VideoQMax); err != nil {
+	udp.SetSystemVoice(opts.SysAudio)
+	udp.SetVideoShapeHold(opts.VideoHold)
+	udp.SetVideoBandRows(opts.VideoBand)
+	if err := udp.SetVideoCodec(opts.VideoCodec, opts.VideoQ, opts.VideoQMax); err != nil {
 		return err
 	}
 	// Smooth video in the window: the peer is asked for pixels, not cells;
 	// and told when it asks the same of us.
-	tcpsignal.SetPixelVideo(opts.VideoCodec != "say" && ui.PixelMode())
-	tcpsignal.SetOnPeerPixels(udptransport.SetPeerPixels)
+	tcp.SetPixelVideo(opts.VideoCodec != "say" && ui.PixelMode())
+	tcp.SetOnPeerPixels(udp.SetPeerPixels)
 	if err := gui.SetVideoEffect(opts.VideoFX); err != nil {
 		return err
 	}
 	gui.SetVideoLight(opts.VideoLight)
 	gui.SetVideoSharp(opts.VideoSharp)
 	gui.SetVideoDelay(ui.VideoLagSnapshot)
-	if err := udptransport.SetNetSim(opts.NetSim); err != nil {
+	if err := udp.SetNetSim(opts.NetSim); err != nil {
 		return err
 	}
-	udptransport.SetVideoHoldDebug(opts.HoldDebug)
+	udp.SetVideoHoldDebug(opts.HoldDebug)
 	// The settings' switches (netprefs.go), the command line's off over them.
+	// They take effect during calls (call_links.go); at rest both are off.
 	loadNetPrefs(netPrefsPath(os.Args[1:]), opts.NoLAN, opts.NoDirect)
-	network.SetLAN(netLAN())
-	network.SetDirect(netDirect())
 	ui.SetColorFilter(opts.ColorFilter)
-	tcpsignal.SetLocalMonoView(ui.ColorFilterActive())
+	tcp.SetLocalMonoView(ui.ColorFilterActive())
 	ui.SetColorMode(opts.Colors)
 	ui.EnsureRenderer(appCtx)
 	if logWriter != nil {
@@ -434,7 +433,7 @@ func run() (err error) {
 	// Our card goes to whoever we talk to, and theirs comes to us, into the
 	// book (a known address's additions written, an unknown one's card
 	// waiting to be confirmed). The chat is only what people write.
-	tcpsignal.SetCards(homeSide.store.MyCard, func(host string, card []byte) {
+	tcp.SetCards(homeSide.store.MyCard, func(host string, card []byte) {
 		homeSide.store.Received(host, card)
 	})
 	if opts.FriendName != "" {
@@ -447,13 +446,13 @@ func run() (err error) {
 		}
 	}
 
-	var mediaFactory tcpsignal.MediaSessionFactory
+	var mediaFactory tcp.MediaSessionFactory
 	if udpConn != nil {
-		mediaFactory = func(peerHost string, remote *net.UDPAddr, peer tcpsignal.PeerInfo) (tcpsignal.MediaSession, error) {
+		mediaFactory = func(peerHost string, remote *net.UDPAddr, peer tcp.PeerInfo) (tcp.MediaSession, error) {
 			// Every call starts with the default audio buffers (-audio
 			// changes last one call). Where the peer is only matters for
 			// the log: a LAN peer means multicast found a direct link.
-			udptransport.ResetAudioSettings()
+			udp.ResetAudioSettings()
 			ui.SetAccentAddresses(localAddr, peerHost)
 			homeSide.noted(peerHost)
 			if transport.IsLocalPeer(peerHost) {
@@ -464,8 +463,8 @@ func run() (err error) {
 			// We decode the peer's voice with the codec it announced (an
 			// older peer announces none and expects ours).
 			// Ghost mode, ours in this call: our voice masked (package ghost).
-			udptransport.SetGhostVoice(tcpsignal.CallGhost())
-			sess, err := udptransport.StartSession(udpConn, remote, peer.AudioCodec, peer.Proto, peer.MonoView)
+			udp.SetGhostVoice(tcp.CallGhost())
+			sess, err := udp.StartSession(udpConn, remote, peer.AudioCodec, peer.Proto, peer.MonoView)
 			if err != nil {
 				return nil, err
 			}
@@ -476,7 +475,7 @@ func run() (err error) {
 			}
 			// The caller asks for a direct link (unless -nodirect on either
 			// side); it lasts as long as the call.
-			if tcpsignal.CallGhost() || peer.Ghost {
+			if tcp.CallGhost() || peer.Ghost {
 				// Ghost mode on either side: no direct link, which would
 				// show each side the other's IP address.
 				log.Printf("[p2p] ghost mode: no direct link")
@@ -490,9 +489,9 @@ func run() (err error) {
 	// the command line redials while the line drops, until hung up; then
 	// the home screen. Its port may be taken (a server of the same
 	// machine): it calls out all the same.
-	tcp, err := transport.ListenTCP(opts.ListenPort)
+	ln, err := transport.ListenTCP(opts.ListenPort)
 	if err == nil {
-		stopServer, serr := tcpsignal.StartSignalServerTCP(tcp, homeSide.nameOf, opts.ListenPort, termSync, mediaFactory)
+		stopServer, serr := tcp.StartSignalServerTCP(ln, homeSide.nameOf, opts.ListenPort, termSync, mediaFactory)
 		if serr != nil {
 			err = serr
 		} else {
@@ -512,7 +511,7 @@ func run() (err error) {
 	})
 	// Who of the contacts is online: asked now and then (presence.go).
 	go homeSide.watchPresence(appCtx, func(host string, port int) bool {
-		return tcpsignal.Probe(host, port, transport.DialTCP, presenceTimeout)
+		return tcp.Probe(host, port, transport.DialTCP, presenceTimeout)
 	})
 	if opts.DialAddr != "" {
 		host, port, err := conf.ParseDialTarget(opts.DialAddr, opts.ListenPort)
@@ -613,7 +612,7 @@ func normalizeHost(addr string) string {
 	return host
 }
 
-func autodial(ctx context.Context, host string, port int, termSync *tcpsignal.TermSizeSync, mediaFactory tcpsignal.MediaSessionFactory, dial tcpsignal.TCPDialFunc) error {
+func autodial(ctx context.Context, host string, port int, termSync *tcp.TermSizeSync, mediaFactory tcp.MediaSessionFactory, dial tcp.TCPDialFunc) error {
 	const (
 		initialDelay = time.Second
 		maxDelay     = 15 * time.Second
@@ -648,7 +647,7 @@ func autodial(ctx context.Context, host string, port int, termSync *tcpsignal.Te
 		dialed := make(chan dialResult, 1)
 		ring := &ringer{}
 		go func() {
-			stop, done, hungUp, err := tcpsignal.StartSignalClientTCP(ctx, conf.HostnameOr("me"), host, port, termSync, mediaFactory, dial, func() {
+			stop, done, hungUp, err := tcp.StartSignalClientTCP(ctx, conf.HostnameOr("me"), host, port, termSync, mediaFactory, dial, func() {
 				ui.SetStatusMessage(lang.T(lang.Dialing) + "\n" + target + "\n" + lang.T(lang.RingingThere))
 				ring.start() // it rings there
 			})
@@ -694,19 +693,19 @@ func autodial(ctx context.Context, host string, port int, termSync *tcpsignal.Te
 			}
 		}
 
-		var incompatible *tcpsignal.IncompatibleError
+		var incompatible *tcp.IncompatibleError
 		if errors.As(err, &incompatible) {
 			// Redialing cannot help until one side is updated.
 			log.Printf("[p2p] %s: %v", target, err)
 			ui.SetStatusMessage(err.Error())
 			return err
 		}
-		if errors.Is(err, tcpsignal.ErrDeclined) || errors.Is(err, tcpsignal.ErrNoAnswer) {
+		if errors.Is(err, tcp.ErrDeclined) || errors.Is(err, tcp.ErrNoAnswer) {
 			// Not taken: no redial.
 			log.Printf("[p2p] %s: %v", target, err)
 			return err
 		}
-		if errors.Is(err, tcpsignal.ErrPeerBusy) {
+		if errors.Is(err, tcp.ErrPeerBusy) {
 			log.Printf("[p2p] %s is busy with another call", target)
 			ui.SetStatusMessage(lang.T(lang.LineBusy) + "\n" + target + "\n" + lang.T(lang.BusyRetry, int(delay.Seconds())))
 		} else {
@@ -736,7 +735,7 @@ func autodial(ctx context.Context, host string, port int, termSync *tcpsignal.Te
 // dialOnce makes a call from the home screen: a few tries while the line
 // cannot be reached, then the call until either side hangs up or it drops
 // (no redial: the home screen is back). ctx ends it at any time (Esc).
-func dialOnce(ctx context.Context, d contacts.Device, termSync *tcpsignal.TermSizeSync, mediaFactory tcpsignal.MediaSessionFactory, dial tcpsignal.TCPDialFunc) error {
+func dialOnce(ctx context.Context, d contacts.Device, termSync *tcp.TermSizeSync, mediaFactory tcp.MediaSessionFactory, dial tcp.TCPDialFunc) error {
 	const tries = 3
 	target := formatPeerAddr(d.Host, d.Port)
 	ring := &ringer{}
@@ -754,7 +753,7 @@ func dialOnce(ctx context.Context, d contacts.Device, termSync *tcpsignal.TermSi
 		}
 		dialed := make(chan dialResult, 1)
 		go func() {
-			stop, done, hungUp, err := tcpsignal.StartSignalClientTCP(ctx, conf.HostnameOr("me"), d.Host, d.Port, termSync, mediaFactory, dial, func() {
+			stop, done, hungUp, err := tcp.StartSignalClientTCP(ctx, conf.HostnameOr("me"), d.Host, d.Port, termSync, mediaFactory, dial, func() {
 				ui.SetStatusMessage(lang.T(lang.Dialing) + "\n" + target + "\n" + lang.T(lang.RingingThere))
 			})
 			dialed <- dialResult{stop, done, hungUp, err}
@@ -782,7 +781,7 @@ func dialOnce(ctx context.Context, d contacts.Device, termSync *tcpsignal.TermSi
 			log.Printf("[p2p] the call with %s is over", target)
 			return nil
 		}
-		var incompatible *tcpsignal.IncompatibleError
+		var incompatible *tcp.IncompatibleError
 		switch {
 		case errors.As(res.err, &incompatible):
 			ui.SetStatusMessage(res.err.Error())
@@ -832,7 +831,7 @@ func (r *ringer) end() {
 // call declined or unanswered. No redial: the home screen comes back at
 // once.
 func failed(err error) bool {
-	return errors.Is(err, tcpsignal.ErrPeerBusy) || errors.Is(err, tcpsignal.ErrDeclined) || errors.Is(err, tcpsignal.ErrNoAnswer)
+	return errors.Is(err, tcp.ErrPeerBusy) || errors.Is(err, tcp.ErrDeclined) || errors.Is(err, tcp.ErrNoAnswer)
 }
 
 func appVersion() string {
@@ -956,7 +955,7 @@ func logCallHealth(peer string, done <-chan struct{}) {
 }
 
 type directSession struct {
-	tcpsignal.MediaSession
+	tcp.MediaSession
 	stopDirect func()
 }
 

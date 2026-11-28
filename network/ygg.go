@@ -24,27 +24,34 @@ type yggTransport struct {
 	statsStop chan struct{}
 }
 
-// lanEnabled turns on Yggdrasil LAN discovery (multicast); see SetLAN.
-var lanEnabled = true
-
 // lanPassword is the LAN discovery password of Say nodes: they peer over the
 // local network only with each other.
 const lanPassword = "say-lan-v1"
 
-// SetLAN enables or disables LAN discovery for transports set up afterwards.
-func SetLAN(enabled bool) {
-	lanEnabled = enabled
+// SetLinks turns the node's local network and direct links on or off, at
+// once (a running node; one set up afterwards starts with both off).
+//
+//   - Local network: Yggdrasil's discovery of Say nodes in it, which peers
+//     with them directly instead of through public peers on the internet
+//     (latency and jitter cut) and shows them our local address.
+//   - Direct links: a call to a peer that has them on too goes straight
+//     between the two machines, through their NATs, instead of through
+//     public Yggdrasil peers; each side then sees the other's public IP
+//     address. Only with the peers allowed (AllowDirect).
+//
+// Off closes every such link. A node at rest has both off: it shows no one
+// its local or public address; a call turns them on for its time.
+func SetLinks(lan, direct bool) {
+	if err := ygg.SetLAN(lan, lanPassword); err != nil {
+		log.Printf("[net] local network: %v", err)
+	}
+	ygg.SetDirect(direct)
 }
 
-// directEnabled turns on direct links (see SetDirect).
-var directEnabled = true
-
-// SetDirect enables or disables direct links for transports set up
-// afterwards: a call to a peer that has them on too goes straight between
-// the two machines, through their NATs, instead of through public Yggdrasil
-// peers. Each side then sees the other's public IP address.
-func SetDirect(enabled bool) {
-	directEnabled = enabled
+// AllowDirect lets the peer at host have a direct link with us until undo
+// (the last undo closes it); other nodes are refused.
+func AllowDirect(host string) (undo func()) {
+	return ygg.AllowDirect(host)
 }
 
 func newYggTransport(verbose bool, cfgPath string) (Transport, error) {
@@ -61,13 +68,12 @@ func newYggTransport(verbose bool, cfgPath string) (Transport, error) {
 	// popular transit router (with dozens of fast peers it was). The library
 	// keeps the ranked backups and replaces lost peers within seconds.
 	ygg.SetMaxPeers(3)
-	// LAN discovery: peers in the same local network (or on the same machine)
-	// find each other by multicast and connect directly instead of through
-	// public peers on the internet, which cuts latency and jitter. The
-	// password limits it to Say nodes: another Yggdrasil node nearby (the
-	// system's own, say) would otherwise peer too and route through us.
-	ygg.SetLAN(lanEnabled, lanPassword)
-	ygg.SetDirect(directEnabled)
+	// The local network and direct links start off: a call turns them on
+	// (SetLinks). The LAN password limits discovery to Say nodes: another
+	// Yggdrasil node nearby (the system's own, say) would otherwise peer too
+	// and route through us.
+	_ = ygg.SetLAN(false, lanPassword)
+	ygg.SetDirect(false)
 	ygg.SetConnectivityHandler(func(connected bool) {
 		if yggConnected.Swap(connected) != connected { // DEBUG-TEMP
 			log.Printf("[debug] ygg: connected to the network: %v", connected)

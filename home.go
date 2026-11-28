@@ -18,7 +18,7 @@ import (
 	"github.com/svanichkin/say/ghost"
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/logs"
-	tcpsignal "github.com/svanichkin/say/network/tcp"
+	"github.com/svanichkin/say/network/tcp"
 	"github.com/svanichkin/say/tones"
 	"github.com/svanichkin/say/ui"
 )
@@ -136,8 +136,8 @@ func (a *homeApp) call(d contacts.Device, ghostMode bool) {
 	a.mu.Unlock()
 	if dial != nil { // nil: the node not up yet
 		a.place(d, func(ctx context.Context, d contacts.Device) error {
-			tcpsignal.SetCallGhost(ghostMode) // our HELLO says so; the voice and links follow it
-			defer tcpsignal.SetCallGhost(false)
+			tcp.SetCallGhost(ghostMode) // our HELLO says so; the voice and links follow it
+			defer tcp.SetCallGhost(false)
 			return dial(ctx, d)
 		})
 	}
@@ -152,7 +152,7 @@ func (a *homeApp) hangup() {
 	if cancel != nil {
 		cancel()
 	}
-	tcpsignal.HangUp()
+	tcp.HangUp()
 }
 
 // place makes a call with dial (the menu's few tries, or the command

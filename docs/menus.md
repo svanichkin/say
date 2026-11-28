@@ -110,9 +110,9 @@ address being typed into **Call an address**:
   in a menu — moving, opening, back, closing, a choice, a switch, copied,
   something not possible, `+`, `−`, a field set, a key typed. Also in the
   tray's **Settings**.
-- **Local network** and **P2P** (✓ on, `x` off; Enter turns them): finding
-  Say in the local network, and direct links in calls (see
-  [How it works](network.md)). Also in the tray's **Settings**, ticked when
+- **Local network** and **P2P** (✓ on, `x` off; Enter turns them): what a
+  call may turn on: finding Say in the local network, and direct links (at
+  rest both are off; see [How it works](network.md)). Also in the tray's **Settings**, ticked when
   on. Off on the command line (`-nolan`, `-nodirect`), they stay off.
 - **Ghost mode** → **Voice**: the voice the peer hears instead of yours in
   ghost mode (for now `-ghost`, see [Options](options.md)). It is made from

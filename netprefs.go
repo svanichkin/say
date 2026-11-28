@@ -10,7 +10,6 @@ import (
 
 	"github.com/svanichkin/say/conf"
 	"github.com/svanichkin/say/lang"
-	"github.com/svanichkin/say/network"
 	"github.com/svanichkin/say/ui"
 )
 
@@ -83,9 +82,9 @@ const (
 	prefMenuSounds
 )
 
-// setPref turns a switch, keeps it and applies it (network.SetLAN and
-// SetDirect: the Yggdrasil node takes them as it starts; once it takes
-// them as it runs, at once).
+// setPref turns a switch, keeps it and applies it: the local network and
+// P2P are what a call may turn on (call_links.go); a call in progress
+// takes them at once.
 func setPref(which int, on bool) {
 	netPrefs.Lock()
 	switch which {
@@ -109,9 +108,7 @@ func setPref(which int, on bool) {
 			log.Printf("[net] the switches not kept: %v", err)
 		}
 	}
-	network.SetLAN(netLAN())
-	network.SetDirect(netDirect())
-	for _, f := range hooks {
+	for _, f := range hooks { // a call in progress takes them at once (call_links.go)
 		f()
 	}
 }
