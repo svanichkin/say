@@ -6,18 +6,24 @@ import (
 	"context"
 	"flag"
 	"image"
+	"image/color"
 	_ "image/jpeg"
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/svanichkin/say/codec"
 	"github.com/svanichkin/say/contacts"
+	"github.com/svanichkin/say/ghost"
 	"github.com/svanichkin/say/gui"
 	"github.com/svanichkin/say/keys"
 	"github.com/svanichkin/say/lang"
+	"github.com/svanichkin/say/network/udp"
 	"github.com/svanichkin/say/ui"
+	"golang.org/x/image/draw"
 )
 
 // The documentation's screenshots (docs/images): Say's screens as it draws
@@ -25,14 +31,18 @@ import (
 // kept out of the repository) as the cameras, cut to the panes, never
 // stretched. The window's by the
 // software renderer, as on Plan 9 (the window's Unifont, its frames, its
-// HUD); the terminal's its cells. make shots runs both:
+// HUD); the terminal's its cells. Ghost mode's Appearance shows -face (an
+// open face: its eyes are found and covered; -self when not given). make
+// shots runs both:
 //
-//	make shots SELF=me.jpg PEER=them.jpg
+//	make shots SELF=me.jpg PEER=them.jpg FACE=face.jpg
 var (
 	shotsDir  = flag.String("shots", "", "write the documentation's screenshots into this folder")
 	shotsGUI  = flag.Bool("gui", false, "with -shots: the window's, not the terminal's")
 	shotsSelf = flag.String("self", "", "with -shots: the picture of our camera")
 	shotsPeer = flag.String("peer", "", "with -shots: the picture of the peer's camera")
+	shotsFace = flag.String("face", "", "with -shots: the camera's picture in ghost mode's Appearance (an open face; -self when empty)")
+	shotsOnly = flag.String("only", "", "with -shots: write only the screenshots whose names begin so (ghost: ghost mode's; -self and -peer then -face when empty)")
 )
 
 const (
@@ -46,6 +56,14 @@ const (
 func TestShots(t *testing.T) {
 	if *shotsDir == "" {
 		t.Skip("pass -shots <folder> to draw the documentation's screenshots")
+	}
+	if *shotsOnly != "" && *shotsFace != "" {
+		if *shotsSelf == "" {
+			*shotsSelf = *shotsFace
+		}
+		if *shotsPeer == "" {
+			*shotsPeer = *shotsFace
+		}
 	}
 	if *shotsSelf == "" || *shotsPeer == "" {
 		t.Fatal("-self and -peer: the pictures of the two cameras")
@@ -97,6 +115,10 @@ func TestShots(t *testing.T) {
 	}
 	shot := func(name string, rows int) {
 		t.Helper()
+		if !strings.HasPrefix(name, *shotsOnly) {
+			ui.Shot(cols, rows) // drawn all the same (what follows may need it), not written
+			return
+		}
 		img, err := gui.Shot(ui.Shot(cols, rows), cols, rows, 16, 32, in, *shotsGUI)
 		if err != nil {
 			t.Fatal(err)
@@ -125,6 +147,27 @@ func TestShots(t *testing.T) {
 	shot("dial", low)
 	pressKeys(t, keys.Down, keys.Down, '\r', keys.Down) // Say's icon
 	shot("settings", low)
+
+	// Ghost mode: a voice and its settings (heard nowhere), and Appearance
+	// with the camera's picture covered (no camera started).
+	wasPlay := ghostPlayStream
+	ghostPlayStream = func(func([]int16), int) func() { return func() {} }
+	defer func() { ghostPlayStream = wasPlay }()
+	ui.SetHomeCamera(nil)
+	ui.SetHome(a.root, a.paste, func() {})
+	ui.HomeDescend([]string{"settings", "ghost", "voices", "v:ghost"})
+	shot("ghost-voice", rows)
+	ui.SetHome(a.root, a.paste, func() {})
+	ui.HomeDescend([]string{"settings", "ghost", "look"})
+	ui.Shot(cols, rows) // laid out: the picture's size
+	face := *shotsFace
+	if face == "" {
+		face = *shotsSelf
+	}
+	if c, r, ok := ui.HomeCameraSlot(); ok {
+		ui.SetHomeCameraFrame(shotCovered(t, shotImage(t, face), c, r))
+	}
+	shot("ghost-look", rows)
 	ui.ShowHome(false)
 	ui.SetHome(nil, nil, nil)
 
@@ -154,6 +197,40 @@ func TestShots(t *testing.T) {
 	ui.ShotVideo(self, peer, cols, rows)
 	shot("call-menu", rows)
 	ui.SetChatActions(nil, nil)
+}
+
+// shotCovered is img as our camera's frame (352x288, its middle) covered as
+// ghost mode covers it, shown at cols x rows cells as our own view.
+func shotCovered(t *testing.T, img image.Image, cols, rows int) *codec.TextFrame {
+	t.Helper()
+	const w, h = 352, 288
+	b := img.Bounds()
+	cw, ch := b.Dx(), b.Dx()*h/w
+	if ch > b.Dy() {
+		ch, cw = b.Dy(), b.Dy()*w/h
+	}
+	crop := image.Rect(b.Min.X+(b.Dx()-cw)/2, b.Min.Y+(b.Dy()-ch)/2, 0, 0)
+	crop.Max = crop.Min.Add(image.Pt(cw, ch))
+	rgb := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.CatmullRom.Scale(rgb, rgb.Bounds(), img, crop, draw.Src, nil)
+	ycc := make([]byte, 3*w*h)
+	for i := range w * h {
+		ycc[3*i], ycc[3*i+1], ycc[3*i+2] = color.RGBToYCbCr(rgb.Pix[4*i], rgb.Pix[4*i+1], rgb.Pix[4*i+2])
+	}
+	e := ghost.NewEyes()
+	var out []byte
+	shown := false
+	for i := range 12 { // found, and sure of
+		out, shown = e.Frame(ycc, w, h, time.Duration(i)*time.Second/30)
+	}
+	if !shown {
+		t.Fatalf("no face found in the ghost mode's picture: -face an open one")
+	}
+	f, err := udp.SelfView(codec.Frame{Data: out, Width: w, Height: h}, cols, rows, udp.NewSelfViewEncoder())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
 }
 
 func shotImage(t *testing.T, path string) image.Image {

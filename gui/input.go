@@ -14,6 +14,7 @@ type Input struct {
 	Click     func(col, row int) // a click on a cell (1-based)
 	Hover     func(col, row int) // the pointer moved to a cell (1-based; 0, 0: out of the window)
 	Interrupt func()             // Ctrl+C or the window closed
+	Closed    func()             // the window's close button (the window hides): a call ends
 	Resized   func()             // the screen changed size or font: redraw
 	Detail    func(delta int)    // Cmd+ / Cmd-: add or remove one detail step
 

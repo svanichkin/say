@@ -29,8 +29,47 @@ import (
 func (a *homeApp) ghostMenu() []ui.HomeItem {
 	return []ui.HomeItem{
 		{Key: "voices", Text: lang.T(lang.GhostVoice), Open: a.ghostVoicesMenu, Leave: ghostPreview.stop},
+		{Key: "look", Text: lang.T(lang.GhostLook), Open: a.ghostLookMenu, Camera: true}, // our camera over it (ghost_look.go)
 		back(), closeItem(),
 	}
+}
+
+// ghostLookMenu is the picture's settings: what it hides and with what, each
+// as "name value", opening its choices; for the eyes, whether their rectangle
+// turns with them (Enter turns it).
+func (a *homeApp) ghostLookMenu() []ui.HomeItem {
+	items := []ui.HomeItem{
+		{Key: "cover", Text: lang.T(lang.GhostCover) + " " + lang.T(ghostCoverName[ghost.Cover()]), Open: func() []ui.HomeItem {
+			return ghostChoiceMenu(ghost.Covers, ghostCoverName, ghost.Cover(), ghost.SetCover, func(v, was string) { ghostTry(true, v, was) })
+		}},
+	}
+	if ghost.Cover() == ghost.CoverEyes {
+		on := ghost.Tilt()
+		mark, colour := ui.OnOff(on)
+		items = append(items, ui.HomeItem{Key: "tilt", Text: lang.T(lang.GhostTilt), Mark: mark, MarkColour: colour, Do: func() { ghost.SetTilt(!on) }})
+	}
+	return append(items,
+		ui.HomeItem{Key: "fill", Text: lang.T(lang.GhostFill) + " " + lang.T(ghostFillName[ghost.Fill()]), Open: func() []ui.HomeItem {
+			return ghostChoiceMenu(ghost.Fills, ghostFillName, ghost.Fill(), ghost.SetFill, func(v, was string) { ghostTry(false, v, was) })
+		}},
+		back(), closeItem())
+}
+
+// What ghost mode's picture hides and with what, by their keys.
+var (
+	ghostCoverName = map[string]lang.Key{ghost.CoverEyes: lang.GhostCoverEyes, ghost.CoverFace: lang.GhostCoverFace}
+	ghostFillName  = map[string]lang.Key{ghost.FillBlack: lang.GhostFillBlack, ghost.FillAccent: lang.GhostFillAccent, ghost.FillNoise: lang.GhostNoise, ghost.FillMosaic: lang.GhostFillMosaic}
+)
+
+// ghostChoiceMenu: the choices, the one kept ticked; each tried in the
+// camera's picture while the cursor is on it (try(k, ""); leaving it,
+// try("", k)).
+func ghostChoiceMenu(keys []string, names map[string]lang.Key, at string, set func(string), try func(v, was string)) (items []ui.HomeItem) {
+	for _, k := range keys {
+		items = append(items, ui.HomeItem{Key: "c:" + k, Text: lang.T(names[k]), Tick: k == at, Start: k == at, Do: func() { set(k) },
+			Hover: func() { try(k, "") }, Unhover: func() { try("", k) }})
+	}
+	return append(items, back(), closeItem())
 }
 
 // ghostVoiceName is a voice's name in the list.

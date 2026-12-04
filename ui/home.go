@@ -35,8 +35,11 @@ type HomeItem struct {
 	Mark       string
 	MarkColour [3]int
 
-	Open  func() []HomeItem // opens a column of its own (also to show it: no side effects)
-	Enter func()            // done as the column is opened by the user
+	Open func() []HomeItem // opens a column of its own (also to show it: no side effects)
+	// Camera: while the column it opens is open (and those opened from
+	// it), our camera's picture stands over the middle column (homecam.go).
+	Camera bool
+	Enter  func() // done as the column is opened by the user
 	// Hover is done when the cursor comes onto the item (keys, a click, the
 	// menu built again), Unhover when it leaves; both outside the menu's
 	// lock (a voice heard as it is chosen in a list).
@@ -1006,9 +1009,16 @@ func renderHomeScreen(cols, rows int) string {
 	drawFrame := func(items []HomeItem, cur, l, r int, style string, colour [3]int, seed uint64) {
 		homeMenuFrame(&out, items, cur, l, r, mid, top, bottom, cols, style, colour, seed)
 	}
-	// The middle column, centred.
+	// The middle column, centred; our camera's picture over it, both
+	// centred then.
 	width := homeColumnWidth(cur.items)
 	left := centre - width/2
+	if homeCamWantedLocked(level) {
+		if cc, cr, m, ok := homeCamPlace(cur.items, cur.cur, width, top, bottom); ok {
+			mid = m
+			writeHomeCam(&out, mid-homeSlot(cur.items, cur.cur), left+width/2, cc, cr, cols)
+		}
+	}
 	for i, it := range cur.items {
 		row := mid + homeSlot(cur.items, i) - homeSlot(cur.items, cur.cur)
 		if row < top || row > bottom {

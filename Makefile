@@ -36,7 +36,7 @@ TARGETS := \
 	plan9/386 \
 	plan9/arm
 
-.PHONY: build debug app notarize shots icons install-desktop run test tidy fmt clean build-all $(TARGETS:%=build-%)
+.PHONY: build debug app notarize shots shots-ghost icons install-desktop run test tidy fmt clean build-all $(TARGETS:%=build-%)
 
 build:
 	@mkdir -p $(BIN_DIR)
@@ -69,10 +69,17 @@ app: build
 
 # shots: the documentation's screenshots into docs/images, the terminal's
 # and the window's (shots_test.go): again after the interface changed.
-# SELF and PEER are the two cameras' pictures (not in the repository).
+# SELF and PEER are the two cameras' pictures (not in the repository); FACE
+# an open face for ghost mode's Appearance (SELF when not given).
 shots:
-	$(GO) test -count=1 -run TestShots . -args -shots docs/images -self "$(SELF)" -peer "$(PEER)"
-	$(GO) test -count=1 -run TestShots . -args -shots docs/images -self "$(SELF)" -peer "$(PEER)" -gui
+	$(GO) test -count=1 -run TestShots . -args -shots docs/images -self "$(SELF)" -peer "$(PEER)" -face "$(FACE)"
+	$(GO) test -count=1 -run TestShots . -args -shots docs/images -self "$(SELF)" -peer "$(PEER)" -face "$(FACE)" -gui
+
+# shots-ghost: ghost mode's screenshots alone (its voice, its Appearance with
+# FACE covered), the others left as they are.
+shots-ghost:
+	$(GO) test -count=1 -run TestShots . -args -shots docs/images -only ghost -face "$(FACE)"
+	$(GO) test -count=1 -run TestShots . -args -shots docs/images -only ghost -face "$(FACE)" -gui
 
 # notarize: Say.app signed with the Developer ID, notarized by Apple, the
 # ticket stapled, packed into bin/Say-macos.zip (scripts/notarize.sh).

@@ -1,7 +1,8 @@
 //go:build darwin
 
 // Say's icon in the menu bar (the tray): its menu built from what Go gives
-// (JSON), a pick handed back to Go (sayTrayPick); with it on, no Dock icon.
+// (JSON), a pick handed back to Go (sayTrayPick); with it on, a Dock icon
+// only while the window is on the screen (the app not hidden).
 
 #import <Cocoa/Cocoa.h>
 #include "_cgo_export.h"
@@ -18,6 +19,34 @@
 static NSStatusItem *sayTrayItem;
 static SayTrayTarget *sayTrayTarget;
 static NSImage *sayTrayImage; // Say's bubble (gui/icon/tray.png), a template
+static BOOL sayTrayOn;         // Say lives in the tray
+static BOOL sayTrayWatching;   // the app's hiding watched
+
+// sayTrayPolicy: in the Dock always, or, in the tray, while the window is
+// on the screen; hidden, the tray's icon alone (on the main queue).
+static void sayTrayPolicy(void) {
+	NSApplicationActivationPolicy p = NSApplicationActivationPolicyRegular;
+	if (sayTrayOn && [NSApp isHidden]) {
+		p = NSApplicationActivationPolicyAccessory;
+	}
+	if (NSApp.activationPolicy != p) {
+		[NSApp setActivationPolicy:p];
+	}
+}
+
+// sayTrayWatch follows the window's hiding and coming back (on the main
+// queue, once).
+static void sayTrayWatch(void) {
+	if (sayTrayWatching) {
+		return;
+	}
+	sayTrayWatching = YES;
+	NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+	[nc addObserverForName:NSApplicationDidHideNotification object:nil queue:nil
+		usingBlock:^(NSNotification *n) { sayTrayPolicy(); }];
+	[nc addObserverForName:NSApplicationDidUnhideNotification object:nil queue:nil
+		usingBlock:^(NSNotification *n) { sayTrayPolicy(); }];
+}
 
 // sayTraySetIcon takes the icon's PNG (36 px: 18 points at 2x).
 void sayTraySetIcon(const void *png, int n) {
@@ -80,11 +109,14 @@ void sayTraySet(int on, const char *json) {
 				[sayTrayItem release];
 				sayTrayItem = nil;
 			}
-			[NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+			sayTrayOn = NO;
+			sayTrayPolicy();
 			[js release];
 			return;
 		}
-		[NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+		sayTrayOn = YES;
+		sayTrayWatch();
+		sayTrayPolicy();
 		if (sayTrayItem == nil) {
 			sayTrayItem = [[[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength] retain];
 			if (sayTrayImage != nil) {

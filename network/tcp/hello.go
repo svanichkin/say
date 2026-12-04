@@ -66,12 +66,15 @@ import (
 //	   in OK; while either side is in it the caller asks no direct link, so
 //	   neither learns the other's IP address (peers of 14-17 ignore the
 //	   field, and are still talked to)
+//	19 the smooth video's marks are Babe's new ones (BSP1, BBL1), its old
+//	   formats gone: nothing of a peer before 19 could be shown, nor of ours
+//	   to it, so 19 is the oldest talked to
 //
 // Peers from MinProtocolVersion on are accepted: the video formats of
 // older ones are gone.
 const (
-	ProtocolVersion    = 18
-	MinProtocolVersion = 14
+	ProtocolVersion    = 19
+	MinProtocolVersion = 19
 )
 
 // incompatibleReply answers a HELLO from a peer this build cannot talk to.

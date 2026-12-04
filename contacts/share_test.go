@@ -46,7 +46,7 @@ const bobCard = "BEGIN:VCARD\nVERSION:3.0\nN:Smith;Bob;;;\nFN:Bob Smith\nNICKNAM
 func TestReceivedKnown(t *testing.T) {
 	s := testStore(t, map[string]string{"bob.vcf": "BEGIN:VCARD\nVERSION:3.0\nUID:B\nFN:Бобик\nitem1.URL:say:[201::1]\nitem1.X-ABLabel:дом\nEND:VCARD\n"}, "200::1")
 	name, label := s.Received("201::1", []byte(bobCard))
-	if name != "Бобик" || label != "home" {
+	if name != "Бобик" || label != "дом" {
 		t.Fatalf("shown as %q, %q", name, label)
 	}
 	p := s.Snapshot().ByUID("B")
@@ -55,6 +55,27 @@ func TestReceivedKnown(t *testing.T) {
 	}
 	if len(s.Snapshot().Pending) != 0 {
 		t.Fatal("a known address's card pending")
+	}
+}
+
+// A device at a new address with a label the card has already is written
+// numbered: "home 2", then "home 3"; the call shows it numbered.
+func TestReceivedSameLabel(t *testing.T) {
+	s := testStore(t, map[string]string{"bob.vcf": "BEGIN:VCARD\nVERSION:3.0\nUID:B\nFN:Bob\nitem1.URL:say:[201::1]\nitem1.X-ABLabel:home\nEND:VCARD\n"}, "200::1")
+	card := func(host string) []byte {
+		return []byte("BEGIN:VCARD\nVERSION:3.0\nFN:Bob\nitem1.URL:say:[201::1]\nitem1.X-ABLabel:home\nitem2.URL:say:[" + host + "]\nitem2.X-ABLabel:Home\nEND:VCARD\n")
+	}
+	s.Received("201::1", card("201::7"))
+	if _, label := s.Received("201::7", card("201::8")); label != "Home 2" {
+		t.Fatalf("shown as %q", label)
+	}
+	p := s.Snapshot().ByUID("B")
+	var got []string
+	for _, d := range p.Devices {
+		got = append(got, d.Host+" "+d.Label)
+	}
+	if strings.Join(got, ", ") != "201::1 home, 201::7 Home 2, 201::8 Home 3" {
+		t.Fatalf("Bob's devices: %v", got)
 	}
 }
 

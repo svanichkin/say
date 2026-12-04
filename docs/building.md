@@ -12,9 +12,8 @@
   `GOCAM_SENSOR=ov5640` picks a sensor. The user needs the `video` group, and
   for SoC cameras `/dev/media*` and `/dev/v4l-subdev*`. Raw Bayer sensors are
   not supported.
-- Babe, the video coder (`github.com/svanichkin/Babe`), is a private module:
-  building fetches it with `GOPRIVATE=github.com/svanichkin/Babe` and a git
-  login that can read it. Working on both, a `go.work` beside `go.mod`
+- Babe, the video coder (`github.com/svanichkin/Babe`), is an ordinary public
+  module, fetched as any other. Working on both, a `go.work` beside `go.mod`
   (ignored by git) builds against a Babe checkout: `go work init . ../Babe`.
 
 ## Make
@@ -65,8 +64,7 @@ xcrun notarytool store-credentials say-notary --key AuthKey_<ID>.p8 --key-id <ID
 A tag `v*.*.*` runs `.github/workflows/go.yml`: the tests of `check.sh`, then
 the builds for Linux (amd64, arm64), Windows, macOS (amd64, arm64: the bare
 `say` and a `Say.app` of each, signed and notarized) and Plan 9 (amd64, 386,
-arm), and a release with their checksums. Its secrets: `BABE_SSH_KEY` (the
-private half of a read-only deploy key of Babe), `DEVELOPER_ID_P12` and
+arm), and a release with their checksums. Its secrets: `DEVELOPER_ID_P12` and
 `DEVELOPER_ID_P12_PASSWORD` (the Developer ID certificate), `NOTARY_KEY`,
 `NOTARY_KEY_ID` and `NOTARY_ISSUER_ID` (an App Store Connect API key). Without
 the certificate the apps are signed ad hoc.
@@ -79,7 +77,10 @@ by the software renderer with the default video effect, the terminal's its
 cells. After the interface changes:
 
 ```sh
-make shots SELF=me.png PEER=them.png
+make shots SELF=me.png PEER=them.png FACE=face.png
+make shots-ghost FACE=face.png   # ghost mode's two screens alone
 ```
 
-The two pictures are not kept in the repository.
+`FACE` is the camera in ghost mode's **Appearance**: a face whose eyes Say
+finds, covered as in a call (`SELF` when not given). The pictures are not
+kept in the repository.

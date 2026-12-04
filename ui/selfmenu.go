@@ -141,6 +141,13 @@ func selfMenuItems() []menuItem {
 			}
 		}, false},
 	}
+	ghostToggle.Lock()
+	ghostOn, ghostTurn := ghostToggle.on, ghostToggle.turn
+	ghostToggle.Unlock()
+	if ghostOn != nil && ghostTurn != nil { // ghost mode, turned in the call
+		icon, colour := state(ghostOn())
+		items = append(items, menuItem{icon, lang.T(lang.HomeGhost), colour, ghostTurn, false})
+	}
 	if hang := hangupFunc.get(); hang != nil {
 		items = append(items, menuItem{"", "", [3]int{}, func() {
 			logs.LogV("[ui] hang up (menu)")
@@ -148,6 +155,21 @@ func selfMenuItems() []menuItem {
 		}, true})
 	}
 	return items
+}
+
+// ghostToggle is the call's ghost mode in our view's menu (SetGhostToggle).
+var ghostToggle struct {
+	sync.Mutex
+	on   func() bool
+	turn func()
+}
+
+// SetGhostToggle puts ghost mode in our view's menu during a call: on
+// reports it, turn turns it.
+func SetGhostToggle(on func() bool, turn func()) {
+	ghostToggle.Lock()
+	ghostToggle.on, ghostToggle.turn = on, turn
+	ghostToggle.Unlock()
 }
 
 // peerMenuItems are the peer view's: its sound (played or not) and its

@@ -137,6 +137,15 @@ const (
 	GhostEcho
 	GhostTremolo
 	GhostOff
+	GhostLook
+	GhostCover
+	GhostCoverEyes
+	GhostCoverFace
+	GhostTilt
+	GhostFill
+	GhostFillBlack
+	GhostFillAccent
+	GhostFillMosaic
 	HomeLAN
 	HomeP2P
 	HomeMenuSounds
@@ -280,6 +289,15 @@ var en = map[Key]string{
 	GhostEcho:           "Echo",
 	GhostTremolo:        "Tremolo",
 	GhostOff:            "Off",
+	GhostLook:           "Appearance",
+	GhostCover:          "Hide",
+	GhostCoverEyes:      "Eyes",
+	GhostCoverFace:      "Face",
+	GhostTilt:           "Turn with the eyes",
+	GhostFill:           "Fill",
+	GhostFillBlack:      "Black",
+	GhostFillAccent:     "Accent colour",
+	GhostFillMosaic:     "Mosaic",
 	HomeLAN:             "Local network",
 	HomeP2P:             "P2P",
 	HomeMenuSounds:      "Menu sounds",

@@ -18,8 +18,9 @@ import (
 )
 
 // Say's icon: in the Dock (as any app) or in the tray (the menu bar's,
-// no Dock icon), chosen in the settings and kept beside the configuration
-// (config.json: config-tray.json). The tray's menu is the contacts, a
+// and the Dock's only while the window is on the screen; the tray until
+// the Dock is chosen), chosen in the settings
+// and kept beside the configuration (config.json: config-tray.json). The tray's menu is the contacts, a
 // green or red ● before each, each opening to its devices to call (one not
 // there, or this one, not callable), our address (chosen: copied), then
 // Open Say and Quit.
@@ -43,11 +44,12 @@ func trayPath(args []string) string {
 	return strings.TrimSuffix(cfg, filepath.Ext(cfg)) + "-tray.json"
 }
 
-// initTray reads the choice and, in the tray, puts the icon there.
+// initTray reads the choice (none made: the tray) and, in the tray, puts
+// the icon there.
 func (a *homeApp) initTray(path string, quit func()) {
 	onNetPrefs(func() { a.refreshTray(); ui.HomeRefresh() }) // a switch turned in the tray or the menu
 	a.tray.mu.Lock()
-	a.tray.path, a.tray.quit = path, quit
+	a.tray.path, a.tray.quit, a.tray.on = path, quit, true
 	if data, err := os.ReadFile(path); err == nil {
 		var v struct{ Tray bool }
 		if json.Unmarshal(data, &v) == nil {

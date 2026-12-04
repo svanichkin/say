@@ -37,11 +37,12 @@ import (
 // queue, a cut of the rate: big frames break into IP fragments and queue);
 // a path clean for smoothCleanFor lets it rise, a point every
 // smoothQRise, up to videoSmoothQMax (q60 was some 4 times q40's bytes on
-// a call, q50 about twice: 20 KB/s at 352x288 and 30 fps).
+// a call, q50 about twice: 20 KB/s at 352x288 and 30 fps; a top of 42
+// instead of 50 sends a third less on call1-3, Babe v0.5.0).
 var (
 	videoSmooth     = true
 	videoSmoothQ    = 40
-	videoSmoothQMax = 50
+	videoSmoothQMax = 42
 )
 
 // videoSmoothQTerm is the quality at most while the peer shows our video in
@@ -363,6 +364,19 @@ func shrinkCover(f codec.Frame, w, h int, buf *[]byte) codec.Frame {
 	}
 	return codec.Frame{Data: out, Width: w, Height: h}
 }
+
+// SelfView is our camera's frame f as our own view shows it, cols×rows
+// cells (the settings' picture of it, outside a call): with smooth video in
+// the window its pixels, else cells by enc (NewSelfViewEncoder).
+func SelfView(f codec.Frame, cols, rows int, enc *codec.Encoder) (*codec.TextFrame, error) {
+	if videoSmooth && ui.PixelMode() {
+		return pixelSelfView(f, cols, rows), nil
+	}
+	return enc.SelfView(f, cols, rows)
+}
+
+// NewSelfViewEncoder is the cells' coder of SelfView, as a call's own view's.
+func NewSelfViewEncoder() *codec.Encoder { return initVideoCodec(ui.ColorFilterActive()) }
 
 // pixelSelfView is the self view in pixels (smooth video in the window):
 // the camera's frame in the pane's shape, mirrored left to right, as Say's

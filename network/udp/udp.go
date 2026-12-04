@@ -14,6 +14,7 @@ import (
 
 	"github.com/svanichkin/say/codec"
 	"github.com/svanichkin/say/device"
+	"github.com/svanichkin/say/ghost"
 	"github.com/svanichkin/say/logs"
 	"github.com/svanichkin/say/mediactrl"
 	"github.com/svanichkin/say/ui"
@@ -585,7 +586,10 @@ func startVideoSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 			sentPkts, sentBytes      uint64
 			frames                   uint64
 			tEncodeLocal, tEncodeNet time.Duration
-			cameraOff                bool // mediactrl turned the camera off
+			tEyes                    time.Duration // ghost mode's cover
+			cameraOff                bool          // mediactrl turned the camera off
+			eyes                     *ghost.Eyes   // ghost mode: the eyes covered
+			eyesShown                = true
 			sendStart                = time.Now()
 			sendingStarted           = time.Now()
 			guessedSize              bool // the peer's size is ours for it (see peerSizeWait)
@@ -629,15 +633,16 @@ func startVideoSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 					sentPkts, rateKBps, layers.rc.rate, layers.hiCols, layers.hiRows, len(layers.hi))
 				ui.UpdateTxVideoRate(rateKBps)
 				if frames > 0 {
-					logs.LogV("[video/prof] fps=%d encodeLocal=%.1fms encodeNet=%.1fms",
+					logs.LogV("[video/prof] fps=%d encodeLocal=%.1fms encodeNet=%.1fms eyes=%.1fms",
 						frames,
 						float64(tEncodeLocal/time.Millisecond)/float64(frames),
 						float64(tEncodeNet/time.Millisecond)/float64(frames),
+						tEyes.Seconds()*1000/float64(frames),
 					)
 				}
 				sentPkts, sentBytes = 0, 0
 				frames = 0
-				tEncodeLocal, tEncodeNet = 0, 0
+				tEncodeLocal, tEncodeNet, tEyes = 0, 0, 0
 				lastRateSample = time.Now()
 
 			case frame, ok := <-videoCamIn:
@@ -668,6 +673,29 @@ func startVideoSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 					return
 				}
 				frames++
+
+				// Ghost mode: the eyes covered, or the last frame so, before
+				// anything else has the frame (our own view too).
+				if !GhostVoice() {
+					eyes, eyesShown = nil, true
+				} else {
+					if eyes == nil {
+						eyes = ghost.NewEyes()
+						eyes.Noise = func(w, h int) []byte { return ui.StaticPixels(w, h, time.Now()).Y }
+					}
+					var shown bool
+					eyes.Accent, _ = ui.Accents()
+					start := time.Now()
+					frame.Data, shown = eyes.Frame(frame.Data, frame.Width, frame.Height, time.Since(sendStart))
+					tEyes += time.Since(start)
+					if frame.Data == nil {
+						continue
+					}
+					if shown != eyesShown {
+						eyesShown = shown
+						logs.LogV("[ghost] eyes found: %v", shown)
+					}
+				}
 
 				rawFrame := codec.Frame{
 					Data:   frame.Data,

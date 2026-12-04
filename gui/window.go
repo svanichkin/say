@@ -154,10 +154,13 @@ func (g *game) Update() error {
 				g.in.Interrupt() // Say hangs up and stops; the window goes with it
 			}
 		} else {
-			// The window's close button closes the window, not Say: it
-			// goes on, waiting for calls (one coming in shows the window
+			// The window's close button closes the window, not Say (a
+			// call in it ends): it goes on, waiting for calls (one coming in shows the window
 			// again, so does its Dock icon); Cmd+Q, Ctrl+C quit.
 			log.Printf("[gui] the window closed: Say goes on")
+			if g.in.Closed != nil {
+				g.in.Closed() // a call or its dialling ends with it
+			}
 			HideWindow()
 		}
 	}
@@ -171,6 +174,7 @@ func (g *game) Update() error {
 		g.place.update(time.Now())
 	}
 	g.hidden = appHidden() || ebiten.IsWindowMinimized()
+	windowHidden.Store(g.hidden)
 	g.keys()
 	g.mouse()
 	// DEBUG-TEMP: the window hidden or in the background can look like

@@ -50,7 +50,7 @@ func main() {
 		app := run
 		run = func() error {
 			return gui.Run(app, gui.Input{
-				Key: ui.KeyInput, Paste: ui.PasteInput, Click: ui.ClickAt, Hover: ui.HoverAt, Interrupt: ui.Interrupt,
+				Key: ui.KeyInput, Paste: ui.PasteInput, Click: ui.ClickAt, Hover: ui.HoverAt, Interrupt: ui.Interrupt, Closed: ui.WindowClosed,
 				Resized: ui.RequestRedraw, Detail: ui.StepVideoDetail,
 				Frame: ui.PixelFrame, FrameRGB: ui.FrameRGB, FrameRGBRow: ui.FrameRGBRow, FrameY: ui.FrameY,
 				Accents: ui.Accents, Chat: ui.ChatAccent, Brick: ui.BrickColour, Mono: ui.AccentMono, Seeds: ui.FrameSeeds, Latency: ui.PeerLatencySnapshot,
@@ -470,18 +470,11 @@ func run() (err error) {
 			}
 			go logCallHealth(peerHost, sess.Done()) // DEBUG-TEMP
 			go showPeerPath(transport, peerHost, sess.Done())
-			if remote == nil {
-				return sess, nil
-			}
-			// The caller asks for a direct link (unless -nodirect on either
-			// side); it lasts as long as the call.
-			if tcp.CallGhost() || peer.Ghost {
-				// Ghost mode on either side: no direct link, which would
-				// show each side the other's IP address.
-				log.Printf("[p2p] ghost mode: no direct link")
-				return sess, nil
-			}
-			return &directSession{MediaSession: sess, stopDirect: transport.StartDirect(peerHost)}, nil
+			// The call's ghost mode, turned in the call's menu too
+			// (ghost_call.go); the caller asks for a direct link unless
+			// either side is in ghost mode (it would show each the other's
+			// IP address); it lasts as long as the call.
+			return startCallGhost(sess, transport, peerHost, remote != nil, peer.Ghost), nil
 		}
 	}
 
@@ -923,7 +916,6 @@ func showPeerPath(transport network.Transport, peer string, done <-chan struct{}
 	}
 }
 
-// directSession is a call's media session together with its direct link.
 // logCallHealth logs the call's state every few seconds until the media
 // session ends, and how long it lasted. DEBUG-TEMP: remove once calls are
 // reliable.
@@ -952,14 +944,4 @@ func logCallHealth(peer string, done <-chan struct{}) {
 				rxVL*100, age(rxVAt), peerVL*100, age(peerVAt), rxAL*100, age(rxAAt), network.Connected())
 		}
 	}
-}
-
-type directSession struct {
-	tcp.MediaSession
-	stopDirect func()
-}
-
-func (s *directSession) Stop() error {
-	s.stopDirect()
-	return s.MediaSession.Stop()
 }

@@ -10,7 +10,6 @@ import (
 	"github.com/svanichkin/say/mediactrl"
 	"log"
 	"math"
-	"math/rand"
 	"strconv"
 	"strings"
 	"sync"
@@ -135,7 +134,6 @@ var (
 	}
 
 	glyphCodepoints  = codec.GlyphCodepoints()
-	noiseGlyphSet    []byte
 	glyphIndexLookup map[int]int
 
 	fpsMu       sync.Mutex
@@ -194,18 +192,6 @@ var noiseAnimator struct {
 }
 
 func init() {
-	limit := len(glyphCodepoints)
-	if limit > 16 {
-		limit = 16
-	}
-	if limit <= 0 {
-		return
-	}
-	noiseGlyphSet = make([]byte, limit)
-	for i := 0; i < limit; i++ {
-		noiseGlyphSet[i] = byte(i)
-	}
-
 	glyphIndexLookup = make(map[int]int, len(glyphCodepoints))
 	for i, cp := range glyphCodepoints {
 		glyphIndexLookup[cp] = i
@@ -1505,73 +1491,50 @@ func writeChatPane(out *strings.Builder, frame *codec.TextFrame, updatedAt time.
 	return idle
 }
 
-var noisePaletteYCbCr = [2][3]byte{
-	{30, 128, 128},  // почти чёрный
-	{235, 128, 128}, // почти белый
-}
-
-// NoiseRows fills rows r0 to r1 of f with the no-signal noise (random
-// glyphs, nearly black and nearly white): a band of the picture that hung
-// (network/udp's video bands).
+// NoiseRows fills rows r0 to r1 of f with the no-signal noise: a band of the
+// picture that hung (network/udp's video bands).
 func NoiseRows(f *codec.TextFrame, r0, r1 int) {
-	if len(noiseGlyphSet) == 0 {
+	n := noiseTextFrame(f.Cols, r1-r0)
+	if n == nil || r1 > f.Rows {
 		return
 	}
-	rng := rand.New(rand.NewSource(nextNoiseSeed()))
-	for i := r0 * f.Cols; i < r1*f.Cols && i < len(f.Glyphs); i++ {
-		v := rng.Uint32()
-		f.Glyphs[i] = noiseGlyphSet[int(v>>8)%len(noiseGlyphSet)]
-		fg, bg := noisePaletteYCbCr[v&1], noisePaletteYCbCr[v>>1&1]
-		copy(f.FgYCbCr[3*i:3*i+3], fg[:])
-		copy(f.BgYCbCr[3*i:3*i+3], bg[:])
-	}
+	o := r0 * f.Cols
+	copy(f.Glyphs[o:], n.Glyphs)
+	copy(f.FgYCbCr[3*o:], n.FgYCbCr)
+	copy(f.BgYCbCr[3*o:], n.BgYCbCr)
 }
 
+// noiseTextFrame is the no-signal noise in the terminal's cells: the window's
+// snow (StaticPixels) at the cells' pixels, so that both show the same.
 func noiseTextFrame(cols, rows int) *codec.TextFrame {
-	if cols <= 0 || rows <= 0 || len(noiseGlyphSet) == 0 {
+	if cols <= 0 || rows <= 0 {
 		return nil
 	}
-
-	total := cols * rows
-	glyphs := make([]byte, total)
-	fg := make([]byte, total*3)
-	bg := make([]byte, total*3)
-
-	colorBits := total * 2
-	colorBytes := (colorBits + 7) / 8
-	bits := make([]byte, colorBytes)
-
-	rng := rand.New(rand.NewSource(nextNoiseSeed()))
-	for i := 0; i < colorBytes; i++ {
-		bits[i] = byte(rng.Intn(256))
+	noiseCells.Lock()
+	defer noiseCells.Unlock()
+	if noiseCells.enc == nil {
+		noiseCells.enc = codec.NewEncoder(false, 0, 0, false) // no hold: every cell is new
 	}
+	return cellsOf(noiseCells.enc, StaticPixels(cols*4, rows*8, time.Now()), cols, rows)
+}
 
-	for i := 0; i < total; i++ {
-		glyphs[i] = noiseGlyphSet[rng.Intn(len(noiseGlyphSet))]
+var noiseCells struct {
+	sync.Mutex
+	enc *codec.Encoder
+}
 
-		fgColor := noisePaletteYCbCr[0]
-		if bitIsSet(bits, i*2) {
-			fgColor = noisePaletteYCbCr[1]
-		}
-		bgColor := noisePaletteYCbCr[0]
-		if bitIsSet(bits, i*2+1) {
-			bgColor = noisePaletteYCbCr[1]
-		}
-
-		base := i * 3
-		bg[base], bg[base+1], bg[base+2] = bgColor[0], bgColor[1], bgColor[2]
-		fg[base], fg[base+1], fg[base+2] = fgColor[0], fgColor[1], fgColor[2]
+// cellsOf is a picture made cells as video is (codec.Encoder.SelfView); nil
+// when it cannot be.
+func cellsOf(enc *codec.Encoder, p *codec.Pixels, cols, rows int) *codec.TextFrame {
+	data := make([]byte, 3*p.W*p.H)
+	for i := range p.W * p.H {
+		data[3*i], data[3*i+1], data[3*i+2] = p.Y[i], p.Cb[i], p.Cr[i]
 	}
-
-	return &codec.TextFrame{
-		Cols:    cols,
-		Rows:    rows,
-		Width:   cols * 4,
-		Height:  rows * 8,
-		Glyphs:  glyphs,
-		FgYCbCr: fg,
-		BgYCbCr: bg,
+	f, err := enc.SelfView(codec.Frame{Data: data, Width: p.W, Height: p.H}, cols, rows)
+	if err != nil {
+		return nil
 	}
+	return f
 }
 
 // testCardTextFrame is the TV test card in the terminal's cells: the
@@ -1588,12 +1551,8 @@ func testCardTextFrame(cols, rows int) *codec.TextFrame {
 		return f
 	}
 	p := testCardPixels(cols*4, rows*8, 4, 8) // its edges on the cells'
-	data := make([]byte, 3*p.W*p.H)
-	for i := range p.W * p.H {
-		data[3*i], data[3*i+1], data[3*i+2] = p.Y[i], p.Cb[i], p.Cr[i]
-	}
-	f, err := codec.NewEncoder(false, 0, 30, false).SelfView(codec.Frame{Data: data, Width: p.W, Height: p.H}, cols, rows)
-	if err != nil {
+	f := cellsOf(codec.NewEncoder(false, 0, 30, false), p, cols, rows)
+	if f == nil {
 		return nil
 	}
 	testCardCells.frame = f
@@ -1620,18 +1579,6 @@ func nextNoiseSeed() int64 {
 	now := uint64(time.Now().UnixNano())
 	seed := atomic.AddUint64(&noiseRandSeed, now+1)
 	return int64(seed ^ now)
-}
-
-func bitIsSet(bits []byte, bit int) bool {
-	if bit < 0 {
-		return false
-	}
-	idx := bit / 8
-	off := uint(bit % 8)
-	if idx < 0 || idx >= len(bits) {
-		return false
-	}
-	return bits[idx]&(1<<off) != 0
 }
 
 func updateNoiseAnimation(active bool) {

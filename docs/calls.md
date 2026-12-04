@@ -47,8 +47,8 @@ chosen first. If the window was hidden, it comes back.
 | ![](images/gui-incoming.png) | ![](images/term-incoming.png) |
 
 While a call rings, or while one is on, any other caller gets a busy answer.
-Say of protocol 14–16 does not ring: its calls are answered at once, as
-before.
+Both sides need a Say of protocol 19: a call with an older one is refused with
+a message naming both versions.
 
 ## Ghost mode
 
@@ -57,13 +57,19 @@ you but your Yggdrasil address:
 
 - your voice is the one chosen in **Settings → Ghost mode → Voice**, made
   from your speech before it is sent: the words stay, your voice does not;
+- your eyes, or the whole face (**Settings → Ghost mode → Appearance → Hide**), are under a
+  rectangle, black, of your accent colour, of noise or a mosaic (**Fill**), drawn into
+  the camera's frame before it is sent (your own view shows the same); a
+  face whose eyes cannot be told for sure (found weakly, or the head on its
+  side, the camera turned) has the whole face covered even when only the
+  eyes are to be; while no face is found, the last covered frame stands, broken up by a glitch, and
+  before there is one, black;
 - no direct link (P2P), on either side's ghost mode, so neither learns the
   other's IP address;
 - no cards either way, no computer's name and no Say version in the
   handshake.
 
 The way chosen is kept per address. `-ghost` puts every call in ghost mode.
-Peers before protocol 18 do not know it: they see a caller named "ghost".
 
 ## The call view
 
@@ -119,6 +125,8 @@ Files go as fast as the path allows while keeping voice and video smooth.
 Right after a call connects, each side sends its own card: the names, the
 nickname, and the devices with their labels and addresses. A card from an
 address already in your contacts adds what it brings (a second device, a
-nickname) to that card, and never overwrites. A card from an unknown address
+nickname) to that card, and never overwrites; a device at a new address
+with a label the card has already is written numbered (**Laptop 2**), and
+the call shows a known device by the label your card gives it. A card from an unknown address
 waits under **Unconfirmed** in the contacts until you confirm it, add it to
 a contact, or delete it. See [Contacts](contacts.md).

@@ -10,30 +10,12 @@ permissions:
   contents: write
   packages: write
 
-# Babe (the smooth video coder) is a private module: go fetches it over SSH
-# with BABE_SSH_KEY (the private half of a read-only deploy key of
-# svanichkin/Babe), not through the public proxy and checksum database.
-env:
-  GOPRIVATE: github.com/svanichkin/Babe
-
 jobs:
   build_check:
     name: Check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Access the private Babe module
-        shell: bash
-        env:
-          BABE_SSH_KEY: ${{ secrets.BABE_SSH_KEY }}
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$BABE_SSH_KEY" > ~/.ssh/babe
-          chmod 600 ~/.ssh/babe
-          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
-          git config --global core.sshCommand "ssh -i $HOME/.ssh/babe -o IdentitiesOnly=yes"
-          git config --global url."git@github.com:svanichkin/Babe".insteadOf "https://github.com/svanichkin/Babe"
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -83,18 +65,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Access the private Babe module
-        shell: bash
-        env:
-          BABE_SSH_KEY: ${{ secrets.BABE_SSH_KEY }}
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$BABE_SSH_KEY" > ~/.ssh/babe
-          chmod 600 ~/.ssh/babe
-          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
-          git config --global core.sshCommand "ssh -i $HOME/.ssh/babe -o IdentitiesOnly=yes"
-          git config --global url."git@github.com:svanichkin/Babe".insteadOf "https://github.com/svanichkin/Babe"
-
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
@@ -135,18 +105,6 @@ jobs:
     needs: build_check
     steps:
       - uses: actions/checkout@v4
-
-      - name: Access the private Babe module
-        shell: bash
-        env:
-          BABE_SSH_KEY: ${{ secrets.BABE_SSH_KEY }}
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$BABE_SSH_KEY" > ~/.ssh/babe
-          chmod 600 ~/.ssh/babe
-          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
-          git config --global core.sshCommand "ssh -i $HOME/.ssh/babe -o IdentitiesOnly=yes"
-          git config --global url."git@github.com:svanichkin/Babe".insteadOf "https://github.com/svanichkin/Babe"
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -194,18 +152,6 @@ jobs:
       HAS_NOTARY: ${{ secrets.NOTARY_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Access the private Babe module
-        shell: bash
-        env:
-          BABE_SSH_KEY: ${{ secrets.BABE_SSH_KEY }}
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$BABE_SSH_KEY" > ~/.ssh/babe
-          chmod 600 ~/.ssh/babe
-          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
-          git config --global core.sshCommand "ssh -i $HOME/.ssh/babe -o IdentitiesOnly=yes"
-          git config --global url."git@github.com:svanichkin/Babe".insteadOf "https://github.com/svanichkin/Babe"
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -303,22 +249,15 @@ jobs:
         if: matrix.os == 'freebsd'
         uses: vmactions/freebsd-vm@v1
         env:
-          BABE_SSH_KEY: ${{ secrets.BABE_SSH_KEY }}
           REF: ${{ github.ref_name }}
           OS: freebsd
         with:
-          envs: 'BABE_SSH_KEY REF OS'
+          envs: 'REF OS'
           usesh: true
           prepare: pkg install -y go git
           run: |
-            mkdir -p ~/.ssh
-            printf '%s\n' "$BABE_SSH_KEY" > ~/.ssh/babe
-            chmod 600 ~/.ssh/babe
-            ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
-            git config --global core.sshCommand "ssh -i $HOME/.ssh/babe -o IdentitiesOnly=yes"
-            git config --global url."git@github.com:svanichkin/Babe".insteadOf "https://github.com/svanichkin/Babe"
             git config --global --add safe.directory '*' # the checkout is the runner's, not this machine's user's
-            export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOPRIVATE=github.com/svanichkin/Babe GOTOOLCHAIN=auto CGO_ENABLED=1
+            export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1
             go build -v -trimpath -ldflags "-s -w -X main.version=$REF" -o say .
             tar czvf say-$OS-amd64.tar.gz say
 
@@ -326,22 +265,15 @@ jobs:
         if: matrix.os == 'openbsd'
         uses: vmactions/openbsd-vm@v1
         env:
-          BABE_SSH_KEY: ${{ secrets.BABE_SSH_KEY }}
           REF: ${{ github.ref_name }}
           OS: openbsd
         with:
-          envs: 'BABE_SSH_KEY REF OS'
+          envs: 'REF OS'
           usesh: true
           prepare: pkg_add go git
           run: |
-            mkdir -p ~/.ssh
-            printf '%s\n' "$BABE_SSH_KEY" > ~/.ssh/babe
-            chmod 600 ~/.ssh/babe
-            ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
-            git config --global core.sshCommand "ssh -i $HOME/.ssh/babe -o IdentitiesOnly=yes"
-            git config --global url."git@github.com:svanichkin/Babe".insteadOf "https://github.com/svanichkin/Babe"
             git config --global --add safe.directory '*' # the checkout is the runner's, not this machine's user's
-            export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOPRIVATE=github.com/svanichkin/Babe GOTOOLCHAIN=auto CGO_ENABLED=1
+            export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1
             go build -v -trimpath -ldflags "-s -w -X main.version=$REF" -o say .
             tar czvf say-$OS-amd64.tar.gz say
 
@@ -349,22 +281,15 @@ jobs:
         if: matrix.os == 'netbsd'
         uses: vmactions/netbsd-vm@v1
         env:
-          BABE_SSH_KEY: ${{ secrets.BABE_SSH_KEY }}
           REF: ${{ github.ref_name }}
           OS: netbsd
         with:
-          envs: 'BABE_SSH_KEY REF OS'
+          envs: 'REF OS'
           usesh: true
           prepare: /usr/sbin/pkg_add pkgin; pkgin -y install go git
           run: |
-            mkdir -p ~/.ssh
-            printf '%s\n' "$BABE_SSH_KEY" > ~/.ssh/babe
-            chmod 600 ~/.ssh/babe
-            ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
-            git config --global core.sshCommand "ssh -i $HOME/.ssh/babe -o IdentitiesOnly=yes"
-            git config --global url."git@github.com:svanichkin/Babe".insteadOf "https://github.com/svanichkin/Babe"
             git config --global --add safe.directory '*' # the checkout is the runner's, not this machine's user's
-            export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOPRIVATE=github.com/svanichkin/Babe GOTOOLCHAIN=auto CGO_ENABLED=1
+            export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1
             go build -v -trimpath -ldflags "-s -w -X main.version=$REF" -o say .
             tar czvf say-$OS-amd64.tar.gz say
 
@@ -385,18 +310,6 @@ jobs:
         arch: [amd64, 386, arm]
     steps:
       - uses: actions/checkout@v4
-
-      - name: Access the private Babe module
-        shell: bash
-        env:
-          BABE_SSH_KEY: ${{ secrets.BABE_SSH_KEY }}
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$BABE_SSH_KEY" > ~/.ssh/babe
-          chmod 600 ~/.ssh/babe
-          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
-          git config --global core.sshCommand "ssh -i $HOME/.ssh/babe -o IdentitiesOnly=yes"
-          git config --global url."git@github.com:svanichkin/Babe".insteadOf "https://github.com/svanichkin/Babe"
 
       - name: Set up Go
         uses: actions/setup-go@v5

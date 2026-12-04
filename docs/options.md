@@ -30,7 +30,7 @@ say "Jordan Lee"                    # call a contact: the device called last, el
 | `-red` … `-gray`, `-bw` | A monochrome filter on both panes |
 | `-fps N` | A cap on the frame rate; without it every camera frame is coded and the rate control sends what the path allows |
 | `-video-codec say` | Both peers: Say's video of cells (as protocol 8). By default the video goes in pixels by Babe's coder; the terminal turns them into cells |
-| `-video-q N`, `-video-qmax N` | Babe's quality on a troubled path (default 40) and the most it rises to on a clean one (default 50) |
+| `-video-q N`, `-video-qmax N` | Babe's quality on a troubled path (default 40) and the most it rises to on a clean one (default 42) |
 | `-video-hold N` | Say's cell video: a cell keeps its look while it changes by at most N (default 13, 0 off), so a still picture does not shimmer. `-video-hold-debug` tints the held cells |
 | `-video-band N` | Cut the picture into bands of N rows, each its own stream, so a loss breaks only its band (default 0: one band). More traffic and delay |
 | `-camera DEVICE` | Linux: use this camera only (`/dev/video2`) |

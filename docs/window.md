@@ -24,8 +24,9 @@ size (kept in `config-window.json` beside the configuration).
 ## Hiding and quitting (window)
 
 - `x` in the first column of the home menu, and the window's own close
-  button, hide the window. Say keeps running and waits for calls. A call
-  coming in brings the window back; so does a click on the Dock icon or
+  button, hide the window. Say keeps running and waits for calls. The close
+  button during a call hangs up, and while a call is dialled cancels it. A
+  call coming in brings the window back; so does a click on the Dock icon or
   **Open Say** in the tray.
 - Cmd+Q (macOS), **Quit** in the Dock's or the tray's menu, or Ctrl+C quit.
 - On Windows the window is minimised instead of hidden for now; Ctrl+C quits.
@@ -33,8 +34,9 @@ size (kept in `config-window.json` beside the configuration).
 
 ## Dock or tray (macOS)
 
-**Settings → Say's icon**: **In the Dock** (as any app) or **In the tray**: an
-icon in the menu bar and none in the Dock. The tray's menu lists the contacts,
+**Settings → Say's icon**: **In the tray** (the first time): an icon in the
+menu bar, and one in the Dock only while the window is open (hidden, Say
+leaves the Dock), or **In the Dock** (as any app). The tray's menu lists the contacts,
 a green or red dot before each, each opening to its devices to call, then
 **Open Say** and **Quit**. The choice is kept in `config-tray.json`. Windows'
 notification area is still to come.

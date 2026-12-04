@@ -103,7 +103,9 @@ a card of your own, a card of this device alone is sent.
 
 - A card from an address already in your contacts is that person's for sure:
   an Yggdrasil address comes from its owner's key. What it adds is written to
-  their card; nothing is overwritten.
+  their card; nothing is overwritten. A device at a new address with a label
+  the card has already gets the first free number: **Laptop 2**, **Laptop 3**.
+  A call from a device in your contacts shows its label as your card has it.
 - A card from an unknown address waits under **Unconfirmed N** in
   **Contacts**: **Confirm** (a new contact), **Add to <name>** (a contact of
   the same name), or **Delete**. Pending cards are kept apart from your

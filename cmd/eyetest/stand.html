@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Стенд глаз</title>
+<style>
+:root{--bg:#f3f4f5;--panel:#fff;--ink:#17191c;--dim:#666d75;--line:#d8dbdf}
+@media(prefers-color-scheme:dark){:root{--bg:#131517;--panel:#1c1f22;--ink:#e9ebed;--dim:#949ba3;--line:#33383d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 -apple-system,system-ui,sans-serif}
+main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:16px;padding:16px;align-items:start}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+#views{display:grid;gap:12px;grid-template-columns:1fr}
+#views.many{grid-template-columns:repeat(2,minmax(0,1fr))}
+figure{margin:0;position:relative}
+canvas{width:100%;display:block;background:#000;border-radius:6px}
+figcaption{position:absolute;left:8px;top:8px;padding:1px 8px;border-radius:4px;background:#000b;color:#fff;border-left:4px solid}
+aside{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px}
+.bar{display:flex;gap:16px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+label{cursor:pointer}
+input{accent-color:currentColor}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:5px;padding:3px 10px;cursor:pointer}
+.net{border-top:1px solid var(--line);padding:8px 0}
+.net>label{display:flex;gap:8px;align-items:center;font-weight:600}
+.net i{width:14px;height:14px;border-radius:3px;flex:none}
+.more{display:none;padding:4px 0 0 22px;color:var(--dim);font-variant-numeric:tabular-nums}
+.on .more{display:block}
+.more .row span{white-space:nowrap}.more b{color:var(--ink);font-weight:600}
+.more .row{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.more input{width:200px;vertical-align:middle}
+.err{color:#d33}
+p{color:var(--dim);margin:8px 0 0;font-size:13px}
+#state{color:var(--dim)}
+</style>
+<main>
+<div id="views"></div>
+<aside>
+<div class="bar"><label><input type="checkbox" id="apart"> рядом</label><button id="zero">Обнулить счёт</button><span id="state">подключаюсь…</span></div>
+<div id="list"></div>
+<p>На общей картинке кадр самый новый, а рамки – последний ответ каждой сети: медленная отстаёт. «Рядом» – у каждой сети её картинка, рамки точно на том кадре, который она смотрела.</p>
+<p>Порог при запуске – 0,05 ложных на кадр на вашей записи. Включённые сети делят процессор: скорость одной верна, когда включена только она.</p>
+</aside>
+</main>
+<script>
+const key=new URLSearchParams(location.search).get('key'), q=s=>s+(s.includes('?')?'&':'?')+'key='+key
+const colours=['#00e05a','#ff3d8b','#ffb300','#23b7ff','#ff5a36','#b57bff','#f6ff3d','#00d5c0','#c98b5a','#8fb4ff','#ff9ad5','#9be36b','#e0e0e0','#d24dff']
+const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e}
+const $=id=>document.getElementById(id)
+const nets=[], kept=new Map(); let newest=0, fps=[], dead=false
+const fresh=()=>({times:[],ms:[],lag:[],n:0,none:0,one:0,extra:0,last:null,longest:0,begin:null,total:0})
+function clear(n){n.s=fresh();n.result=null}
+function count(n,r,now){
+  const s=n.s,p=r.points.filter(v=>v[4]>=n.thr); s.n++
+  s.begin??=now
+  if(s.last!==null&&!s.seen)s.total+=now-s.last
+  s.last=now
+  if(p.length)s.from=null;else{s.from??=now;s.longest=Math.max(s.longest,now-s.from)}
+  s.seen=p.length>0
+  if(!p.length)s.none++;else if(p.length===1)s.one++;else if(p.length>2)s.extra++
+  s.times.push(now);while(s.times[0]<now-2000)s.times.shift()
+  s.ms.push(r.ms);s.lag.push(r.lag);if(s.ms.length>60){s.ms.shift();s.lag.shift()}
+}
+const mid=a=>a.length?[...a].sort((x,y)=>x-y)[a.length>>1]:0
+const f1=v=>v.toFixed(1).replace('.',',')
+function draw(c,image,list){
+  const x=c.getContext('2d'),k=2,w=image.width*k,h=image.height*k
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+  x.drawImage(image,0,0,w,h)
+  for(const n of list){
+    if(!n.result)continue
+    x.strokeStyle=n.colour;x.lineWidth=2.5
+    for(const [px,py,bw,bh,s] of n.result.points){
+      if(s<n.thr)continue
+      x.beginPath()
+      if(bw>0)x.rect((px-bw/2)*k,(py-bh/2)*k,bw*k,bh*k)
+      else{x.arc(px*k,py*k,9,0,7);x.moveTo(px*k-4,py*k);x.lineTo(px*k+4,py*k);x.moveTo(px*k,py*k-4);x.lineTo(px*k,py*k+4)}
+      x.stroke()
+    }
+  }
+}
+function layout(){
+  const on=nets.filter(n=>n.on),apart=$('apart').checked&&on.length
+  $('views').replaceChildren();$('views').className=apart&&on.length>1?'many':''
+  for(const n of nets)n.view=null
+  all.view=null
+  for(const n of apart?on:[all]){
+    n.view=el('canvas');const f=el('figure',{},n.view)
+    if(n!==all){const c=el('figcaption',{textContent:n.title});c.style.borderColor=n.colour;f.append(c)}
+    $('views').append(f)
+  }
+}
+const all={}
+let dirty=true
+function paint(){
+  if(dirty){
+    dirty=false
+    const im=kept.get(newest)
+    if(all.view&&im)draw(all.view,im,nets.filter(n=>n.on))
+    for(const n of nets)if(n.view){const i=n.result?kept.get(n.result.id):im;if(i)draw(n.view,i,[n])}
+  }
+  requestAnimationFrame(paint)
+}
+function numbers(){
+  const now=performance.now();fps=fps.filter(t=>t>now-2000)
+  if(!dead)$('state').textContent='камера '+f1(fps.length/2)+' к/с'
+  for(const n of nets){
+    if(!n.on||!n.s.n)continue
+    const s=n.s,m=s.n,wait=s.from!=null?now-s.from:0
+    s.longest=Math.max(s.longest,wait)
+    n.out.replaceChildren(...[
+      ['кадров/с',f1(s.times.length/2)],['сеть, мс',f1(mid(s.ms))],
+      ['от камеры, мс',Math.round(mid(s.lag))],['с разметкой',f1(100*(m-s.none)/m)+'%'],
+      ['без разметки',f1(s.total/1000)+' с'],['самое долгое',f1(s.longest/1000)+' с'],
+      ['ровно один глаз',f1(100*s.one/m)+'%'],['больше двух',f1(100*s.extra/m)+'%']
+    ].map(([a,b])=>el('span',{},a+' ',el('b',{textContent:b}))))
+  }
+}
+function make(n,i){
+  Object.assign(n,{on:false,colour:colours[i%colours.length]});clear(n)
+  const box=el('input',{type:'checkbox'}),dot=el('i');dot.style.background=n.colour
+  n.out=el('div',{className:'row'});n.err=el('div',{className:'err'})
+  const more=el('div',{className:'more'})
+  if(n.kind==='own'||n.kind==='child'){
+    const v=el('b'),show=()=>v.textContent=n.max<=1?n.thr.toFixed(2).replace('.',','):n.max<50?n.thr.toFixed(1).replace('.',','):Math.round(n.thr)
+    const r=el('input',{type:'range',min:n.min,max:n.max,step:(n.max-n.min)/200,value:n.thr})
+    r.oninput=()=>{n.thr=+r.value;show();const old=n.result;clear(n);n.result=old;dirty=true}
+    show();more.append(el('div',{},'порог ',r,' ',v))
+  }
+  more.append(n.out,n.err)
+  const row=el('div',{className:'net'},el('label',{},box,dot,n.title),more)
+  box.onchange=async()=>{n.on=box.checked;n.err.textContent='';clear(n);row.classList.toggle('on',n.on);layout();dirty=true
+    await fetch(q('/tick?net='+encodeURIComponent(n.name)+'&on='+(n.on?1:0)),{method:'POST'}).catch(()=>{})}
+  n.box=box;$('list').append(row)
+}
+async function message(kind,b){
+  if(kind===70){
+    const id=new DataView(b.buffer,b.byteOffset).getUint32(0,true)
+    const im=await createImageBitmap(new Blob([b.slice(4)],{type:'image/jpeg'}))
+    kept.set(id,im);newest=id;fps.push(performance.now())
+    const live=new Set(nets.filter(n=>n.result).map(n=>n.result.id))
+    for(const [k,v] of kept)if(k<id-60&&!live.has(k)){v.close();kept.delete(k)}
+  }else{
+    const r=JSON.parse(new TextDecoder().decode(b)),n=nets.find(n=>n.name===r.net)
+    if(!n||!n.on)return
+    if(r.err){n.err.textContent=r.err;return}
+    r.points??=[];n.result=r;count(n,r,performance.now())
+  }
+  dirty=true
+}
+async function stream(){
+  const res=await fetch(q('/stream'));if(!res.ok)throw 0
+  const rd=res.body.getReader();let buf=new Uint8Array(0)
+  for(;;){
+    const {value,done}=await rd.read();if(done)return
+    const t=new Uint8Array(buf.length+value.length);t.set(buf);t.set(value,buf.length);buf=t
+    for(;;){
+      if(buf.length<4)break
+      const n=new DataView(buf.buffer,buf.byteOffset).getUint32(0,true);if(buf.length<4+n)break
+      await message(buf[4],buf.slice(5,4+n));buf=buf.slice(4+n)
+    }
+  }
+}
+$('apart').onchange=()=>{layout();dirty=true}
+$('zero').onclick=()=>nets.forEach(n=>{const r=n.result;clear(n);n.result=r})
+;(async()=>{
+  nets.push(...await (await fetch(q('/nets'))).json());nets.forEach(make);layout();paint();setInterval(numbers,300)
+  for(const n of nets)fetch(q('/tick?net='+encodeURIComponent(n.name)+'&on=0'),{method:'POST'}) // after a reload
+  try{await stream()}catch{}
+  dead=true;$('state').textContent='стенд закрыт – запустите его снова'
+})()
+</script>

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/say/logs"
 )
 
 // The pixel window (package gui) shows this interface instead of a
@@ -296,6 +297,17 @@ func ClickAt(col, row int) {
 
 // Interrupt stops Say, as Ctrl+C in the terminal does.
 func Interrupt() { interruptSelf() }
+
+// WindowClosed is the window's close button (Say goes on, hidden): the
+// call is hung up, a call being dialled cancelled.
+func WindowClosed() {
+	if hang := hangupFunc.get(); hang != nil && ChatConnected() {
+		logs.LogV("[ui] hang up (the window closed)")
+		go hang()
+		return
+	}
+	cancelDial()
+}
 
 // FrameRGB applies the display gamma and any local colour filter to a frame
 // colour. The encoded frame and network stream are unchanged.

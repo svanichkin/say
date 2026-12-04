@@ -164,6 +164,11 @@ type settings struct {
 	Voice  string  `json:"voice,omitempty"` // the chosen one's ID
 	Voices []Voice `json:"voices,omitempty"`
 	Sample string  `json:"sample,omitempty"`
+	// Cover, Fill and Tilt: what the picture hides, with what, and whether
+	// the eyes' rectangle turns with them (eyes.go).
+	Cover string `json:"cover,omitempty"`
+	Fill  string `json:"fill,omitempty"`
+	Tilt  bool   `json:"tilt,omitempty"`
 	// For: by address, calls with it in ghost mode (the choice made last,
 	// calling or answering).
 	For map[string]bool `json:"for,omitempty"`
@@ -222,6 +227,12 @@ func fixLocked() {
 	slices.SortStableFunc(store.s.Voices, func(a, b Voice) int { return rank(a) - rank(b) })
 	if indexLocked(store.s.Voice) < 0 {
 		store.s.Voice = "ghost"
+	}
+	if !slices.Contains(Covers, store.s.Cover) {
+		store.s.Cover = CoverEyes
+	}
+	if !slices.Contains(Fills, store.s.Fill) {
+		store.s.Fill = FillBlack
 	}
 	if store.s.Sample == "" {
 		store.s.Sample = SampleMale

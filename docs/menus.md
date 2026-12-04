@@ -104,7 +104,7 @@ address being typed into **Call an address**:
   - **Edit contacts**: your card and the people, each opening to its form
     (names, devices, `+` for a device, `−` to delete the person), and `+`
     for a new person.
-- **Say's icon**: **In the Dock**, or **In the tray** (macOS). See
+- **Say's icon**: **In the tray** (at first), or **In the Dock** (macOS). See
   [Window, tray and terminal](window.md).
 - **Menu sounds** (✓ on, `x` off): a short quiet sound for each thing done
   in a menu — moving, opening, back, closing, a choice, a switch, copied,
@@ -114,6 +114,19 @@ address being typed into **Call an address**:
   call may turn on: finding Say in the local network, and direct links (at
   rest both are off; see [How it works](network.md)). Also in the tray's **Settings**, ticked when
   on. Off on the command line (`-nolan`, `-nodirect`), they stay off.
+- **Ghost mode** → **Appearance**: **Hide**: what a rectangle covers in your picture
+  in ghost mode, the **eyes** (the default) or the whole **face**; **Turn with
+  the eyes** (for the eyes; ✓ on, `x` off, the default): the rectangle lies
+  along them; **Fill**:
+  the rectangle **black** (the default), of your **accent colour**, or of
+  **noise** (the no-signal one), or a **mosaic** of cubes (hides less than the
+  others).
+  Over the menu stands your camera's picture, in the frame of your video in
+  a call, covered as a call in ghost mode covers it; a choice under the
+  cursor (in **Hide** and **Fill**) shows at once, the one kept again when
+  the cursor leaves it. The camera runs only while the picture is shown:
+  leaving **Appearance**, a call or hiding the window turns it off. Without
+  a camera: the noise, then the test card.
 - **Ghost mode** → **Voice**: the voice the peer hears instead of yours in
   ghost mode (for now `-ghost`, see [Options](options.md)). It is made from
   your speech before it is sent: the words stay, your voice does not, and it

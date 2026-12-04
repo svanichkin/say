@@ -55,9 +55,9 @@ func waitFree(t *testing.T) {
 	}
 }
 
-// A caller of 17 hears RING, then OK when ✓ (Enter) answers, DECLINED when
+// A caller hears RING, then OK when ✓ (Enter) answers, DECLINED when
 // x (Esc) declines; the line is taken meanwhile (another address gets
-// BUSY, as in a call); a caller of 16 gets OK at once; a caller hanging up
+// BUSY, as in a call); a caller of 16 is refused (too old); a caller hanging up
 // while it rings frees the line.
 func TestRingAnswerDecline(t *testing.T) {
 	addr := ringServer(t)
@@ -65,7 +65,7 @@ func TestRingAnswerDecline(t *testing.T) {
 		key  rune
 		want string
 	}{{'\r', "OK "}, {keys.Esc, declinedReply + " "}} {
-		conn, br, line := call(t, addr, ringProto)
+		conn, br, line := call(t, addr, ProtocolVersion)
 		if !strings.HasPrefix(line, ringReply+" ") {
 			t.Fatalf("first reply %q, want RING", line)
 		}
@@ -82,13 +82,13 @@ func TestRingAnswerDecline(t *testing.T) {
 	}
 
 	conn, _, line := call(t, addr, 16)
-	if !strings.HasPrefix(line, "OK ") {
+	if !strings.HasPrefix(line, incompatibleReply+" ") {
 		t.Fatalf("a caller of 16 got %q", line)
 	}
 	conn.Close()
 	waitFree(t)
 
-	conn, _, _ = call(t, addr, ringProto)
+	conn, _, _ = call(t, addr, ProtocolVersion)
 	conn.Close() // hung up while ringing
 	waitFree(t)
 	ui.KeyInput('\r') // nothing rings: answers nothing

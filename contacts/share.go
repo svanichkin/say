@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -98,8 +99,8 @@ func plain(s string) string {
 }
 
 // Received takes the card a call's peer sent from the address from, and
-// returns its name as the list shows it (and the calling device's label)
-// for the screen.
+// returns its name as the list shows it (and the calling device's label:
+// as the book has it for a known address, else as sent) for the screen.
 func (s *Store) Received(from string, data []byte) (name, label string) {
 	p, err := parseShared(data)
 	if err != nil || (p.Name() == "" && len(p.Devices) == 0) {
@@ -123,6 +124,11 @@ func (s *Store) Received(from string, data []byte) (name, label string) {
 		s.readLocked()
 		if q, _ := s.book.ByHost(from); q != nil {
 			known = q
+			for _, d := range q.Devices { // shown as written here (maybe numbered)
+				if sameHost(d.Host, from) && d.Label != "" {
+					label = d.Label
+				}
+			}
 		}
 		s.mu.Unlock()
 		log.Printf("[contacts] card from %s: %s's, what it adds written", from, known.Display(display))
@@ -153,7 +159,8 @@ func (s *Store) Received(from string, data []byte) (name, label string) {
 
 // mergeLocked adds to q what p has and q lacks: the name where q has none
 // at all, the nickname, labels of devices q has without, devices at
-// addresses no card in the book has.
+// addresses no card in the book has (a label q has already numbered:
+// "laptop 2").
 func (s *Store) mergeLocked(q, p *Person) {
 	if q.Name() == "" { // no name at all (a card with only FN has one)
 		q.Given, q.Family, q.Middle = p.Given, p.Family, p.Middle
@@ -165,7 +172,7 @@ func (s *Store) mergeLocked(q, p *Person) {
 		if q.Has(d.Host) {
 			for i := range q.Devices {
 				if q.Devices[i].Host == d.Host && q.Devices[i].Label == "" {
-					q.Devices[i].Label = d.Label
+					q.Devices[i].Label = freeLabel(q.Devices, d.Label)
 				}
 			}
 			continue
@@ -173,7 +180,29 @@ func (s *Store) mergeLocked(q, p *Person) {
 		if other, _ := s.book.ByHost(d.Host); other != nil {
 			continue // someone else's in the book: not taken
 		}
+		d.Label = freeLabel(q.Devices, d.Label)
 		q.Devices = append(q.Devices, d)
+	}
+}
+
+// freeLabel is label, or, when one of ds has it already (case aside), the
+// label with the first number none has: "laptop 2", "laptop 3".
+func freeLabel(ds []Device, label string) string {
+	taken := func(l string) bool {
+		for _, d := range ds {
+			if strings.EqualFold(d.Label, l) {
+				return true
+			}
+		}
+		return false
+	}
+	if label == "" || !taken(label) {
+		return label
+	}
+	for n := 2; ; n++ {
+		if l := label + " " + strconv.Itoa(n); !taken(l) {
+			return l
+		}
 	}
 }
 

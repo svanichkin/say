@@ -35,8 +35,7 @@ refused.
    versions. A peer that cannot talk to ours is refused with a message naming
    both versions.
 2. The callee rings (protocol 17): RING, then OK or DECLINED. The line is
-   taken meanwhile: other callers get BUSY. Peers of 14–16 are answered OK at
-   once.
+   taken meanwhile: other callers get BUSY.
 3. Both sides send their cards (protocol 15).
 4. Voice and video go over UDP; the chat and files over the TCP connection.
 
@@ -48,8 +47,8 @@ call.
 Every 30 seconds while no call is on (every 5 seconds in the first minute),
 Say sends each device in the contacts PING in place of HELLO (protocol 16). Say
 there answers PONG; no call begins and the line is not taken. A device that
-has not answered within 5 seconds is not online. A Say of protocol 14 or 15
-answers as a peer too old; it counts as online. A mesh peer cannot announce
+has not answered within 5 seconds is not online. A Say older than
+protocol 19 cannot be called, though it counts as online. A mesh peer cannot announce
 that it came up, so asking is the only way.
 
 ## Voice
@@ -102,6 +101,7 @@ The protocol's history is in `network/tcp/hello.go`; the main steps:
 | 16 | PING / PONG: is Say running there |
 | 17 | A call rings before it is answered: RING, OK, DECLINED |
 | 18 | Ghost mode: `ghost=1` in HELLO and OK; no direct link, no cards |
+| 19 | Babe's new marks in the video; older peers are not talked to |
 
 ## Audio diagnostics
 
