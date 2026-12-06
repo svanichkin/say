@@ -293,7 +293,7 @@ func ghostRecord() {
 			return
 		}
 		ghost.SetSample(ghost.SampleOwn)
-		menu.Get().Refresh()
+		menu.Refresh()
 		menu.Get().Flash("record", lang.T(lang.GhostRecorded))
 		ghostPreview.play(pcm, nil, false)
 	}()

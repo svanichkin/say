@@ -104,6 +104,9 @@ const (
 	HomeIcon
 	HomeInDock
 	HomeInTray
+	HomeSkin
+	HomeSkinClassic
+	HomeSkinSystem
 	HomeGhost
 	GhostVoice
 	GhostNameGhost
@@ -257,6 +260,9 @@ var en = map[Key]string{
 	HomeIcon:            "Say's icon",
 	HomeInDock:          "In the Dock",
 	HomeInTray:          "In the tray",
+	HomeSkin:            "Interface",
+	HomeSkinClassic:     "Classic",
+	HomeSkinSystem:      "System",
 	HomeGhost:           "Ghost mode",
 	GhostVoice:          "Voice",
 	GhostNameGhost:      "Ghost",

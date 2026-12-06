@@ -4,7 +4,6 @@ package gui
 
 import (
 	"bytes"
-	_ "embed"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/klauspost/compress/zstd"
+	builtin "github.com/svanichkin/say/fonts"
 	"golang.org/x/image/font/gofont/goregular"
 )
 
@@ -24,11 +24,11 @@ import (
 // are a whole number of Unifont pixels (see setMetrics), so the glyphs stay
 // sharp.
 
-//go:embed fonts/unifont.otf.zst
-var unifontZst []byte
-
-//go:embed fonts/unifont_upper.otf.zst
-var unifontUpperZst []byte // beyond the BMP: emoji, old scripts
+// Unifont is built in (package fonts); beyond the BMP: emoji, old scripts.
+var (
+	unifontZst      = builtin.Unifont
+	unifontUpperZst = builtin.UnifontUpper
+)
 
 // unifontPixels is Unifont's cell: a character is 8x16 of its pixels.
 const unifontPixels = 8

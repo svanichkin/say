@@ -132,8 +132,9 @@ address being typed into **Call an address**:
   in a menu — moving, opening, back, closing, a choice, a switch, copied,
   something not possible, `+`, `−`, a field set, a key typed. Also in the
   tray's **Settings**.
-- **Say's icon**: **In the tray** (at first), or **In the Dock** (macOS). See
-  [Window, tray and terminal](window.md).
+- **Say's icon**: **In the tray** (at first), or **In the Dock** (macOS); and
+  **Interface**: how the tray's menu looks, **Classic** (Say's own) or
+  **System** (macOS's own). See [Window, tray and terminal](window.md).
   - **Voice sample**: what the voices are heard on here: a female or a male
     voice, or your own (**Record**: five seconds from the microphone). Each
     plays as it is as the cursor comes onto it.

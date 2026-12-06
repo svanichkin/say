@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/core"
 	"github.com/svanichkin/say/core/callstate"
 	"github.com/svanichkin/say/core/home"
@@ -344,7 +345,7 @@ func run() (err error) {
 	tcp.SetLocalMonoView(ui.ColorFilterActive())
 	ui.SetColorMode(opts.Colors)
 	screen.Set(ui.Screen()) // calls are shown in Say's window or terminal (core/screen)
-	menu.Set(ui.Menu())     // and the menu (core/menu)
+	menu.Add(ui.Menu())     // and the menu (core/menu): the window, the first of its screens
 	ui.EnsureRenderer(appCtx)
 	if logWriter != nil {
 		log.SetOutput(logs.Tap(logWriter)) // DEBUG-TEMP: Tap keeps lines for the peer
@@ -357,11 +358,12 @@ func run() (err error) {
 	for _, s := range tones.MenuSounds {
 		menuSounds[s.Name] = s.Make()
 	}
-	ui.SetMenuSound(func(name string) { // the menus' sounds, over whatever plays
+	menuSound := func(name string) { // the menus' sounds, over whatever plays
 		if pcm := menuSounds[name]; pcm != nil && core.MenuSounds() {
 			device.PlayEffect(pcm, tones.Rate)
 		}
-	})
+	}
+	ui.SetMenuSound(menuSound)
 	defer func() {
 		if err != nil {
 			ui.ShowHome(false) // the reason, not the menu
@@ -377,6 +379,7 @@ func run() (err error) {
 	// A call by an address given on the command line goes there first; the
 	// home screen comes after it.
 	homeSide := &trayApp{App: home.New(opts.ConfigPath, opts.ContactsDir, "", opts.ListenPort)}
+	api.UseMenu(homeSide.App) // the menu through api: the tray's (desk), as a phone's app
 	ui.SetHangup(homeSide.Hangup)
 	// The window's close button hides it (gui), and so does x on the first
 	// column: Say goes on, waiting for calls; a call coming in shows it
@@ -389,7 +392,7 @@ func run() (err error) {
 		}
 	}
 	ui.SetHome(homeSide.Root, homeSide.Paste, quit)
-	homeSide.initTray(trayPath(os.Args[1:]), appCancel) // Say's icon in the Dock or the tray (tray.go)
+	homeSide.initTray(trayPath(os.Args[1:]), appCancel, menuSound) // Say's icon in the Dock or the tray (tray.go)
 	if opts.Mode != conf.ModeClient {
 		ui.ShowHome(true)
 	}

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"path/filepath"
 	"sync"
 
@@ -73,6 +72,7 @@ type Item struct {
 	Close      bool   `json:"close,omitempty"` // "x": back to the first column
 	Need       string `json:"need,omitempty"`  // a group of which one is to be filled
 	Filled     bool   `json:"filled,omitempty"`
+	Apart      bool   `json:"apart,omitempty"` // a block of its own begins with it (set off from those before)
 	Field      *Field `json:"field,omitempty"`
 }
 
@@ -83,12 +83,15 @@ type Field struct {
 	Suffix      string `json:"suffix,omitempty"`
 	Submit      bool   `json:"submit,omitempty"` // MenuSet does it with the value, and the field is empty again
 	Need        string `json:"need,omitempty"`
+	Live        bool   `json:"live,omitempty"` // set as typed (an emptied one as it is left)
 }
 
 var (
 	menuMu    sync.Mutex
 	menuApp   *home.App
-	menuShown []string // the column the app shows on top (MenuShown): where Navigate's are from
+	menuEv    MenuEvents // what the app hears (nil: nothing yet)
+	menuAdded bool       // the app is one of the menu's screens (core/menu)
+	menuShown []string   // the column the app shows on top (MenuShown): where Navigate's are from
 	menuStop  context.CancelFunc
 	dialStop  func() // cancels a call being dialled (HangUp)
 )
@@ -120,7 +123,7 @@ func StartMenu(dir, contactsDir string, ev MenuEvents) error {
 		if c == nil {
 			return errors.New("say: not taking calls (Listen)")
 		}
-		status := func(e core.DialEvent) { ev.Status(core.DialText(e)) }
+		status := func(e core.DialEvent) { heard().Status(core.DialText(e)) }
 		status(core.DialEvent{Step: core.DialCalling, Target: core.PeerAddr(d.Host, d.Port), Attempt: 1})
 		woken := a.ToWake(ctx, d.Host)
 		if woken {
@@ -139,7 +142,7 @@ func StartMenu(dir, contactsDir string, ev MenuEvents) error {
 func openMenu(dir, contactsDir, self string, ev MenuEvents) (*home.App, error) {
 	menuMu.Lock()
 	defer menuMu.Unlock()
-	menu.Set(appMenu{ev})
+	listenLocked(ev)
 	if menuApp != nil {
 		return nil, nil
 	}
@@ -152,8 +155,56 @@ func openMenu(dir, contactsDir, self string, ev MenuEvents) (*home.App, error) {
 		a.SetSelf(self)
 	}
 	menuApp = a
+	if menuSettings != nil {
+		a.SetHooks(home.Hooks{Settings: menuSettings})
+	}
 	return a, nil
 }
+
+var menuSettings func() []menu.Item // the app's own settings (SetSettings)
+
+// SetSettings gives the menu settings of the app's own, at the settings'
+// end (how the menu looks): items of Say's menu code (core/menu).
+func SetSettings(f func() []menu.Item) {
+	menuMu.Lock()
+	defer menuMu.Unlock()
+	menuSettings = f
+	if menuApp != nil {
+		menuApp.SetHooks(home.Hooks{Settings: f})
+	}
+}
+
+// listenLocked makes ev what the app hears, the app one of the menu's
+// screens (once: the window's beside it, on a computer).
+func listenLocked(ev MenuEvents) {
+	menuEv = ev
+	if !menuAdded {
+		menu.Add(appMenu{})
+		menuAdded = true
+	}
+}
+
+// acting: the user acts in the app: the menu's answers go to it.
+func acting() { menu.Use(appMenu{}) }
+
+// heard is what the app hears (nothing before it listens).
+func heard() MenuEvents {
+	menuMu.Lock()
+	defer menuMu.Unlock()
+	if menuEv == nil {
+		return noEvents{}
+	}
+	return menuEv
+}
+
+type noEvents struct{}
+
+func (noEvents) Changed()             {}
+func (noEvents) Navigate(string)      {}
+func (noEvents) Flash(string, string) {}
+func (noEvents) Blink(string)         {}
+func (noEvents) Show(bool)            {}
+func (noEvents) Status(string)        {}
 
 // stopMenu stops asking who is online (Stop).
 func stopMenu() {
@@ -167,7 +218,6 @@ func stopMenu() {
 
 // Menu is the column at path (JSON: an array of Item).
 func Menu(path string) (string, error) {
-	log.Printf("[menu] DEBUG-TEMP column %s", path)
 	keys, err := parsePath(path)
 	if err != nil {
 		return "", err
@@ -187,6 +237,7 @@ func Menu(path string) (string, error) {
 // MenuShown tells the menu which column the app shows on top (its path):
 // where the menu's own moves (Navigate) start from.
 func MenuShown(path string) error {
+	acting()
 	keys, err := parsePath(path)
 	if err == nil {
 		menuMu.Lock()
@@ -199,7 +250,7 @@ func MenuShown(path string) error {
 // MenuEnter is the item at path opened by the user (its Enter: the
 // system's contacts asked for, a folder chosen).
 func MenuEnter(path string) error {
-	log.Printf("[menu] DEBUG-TEMP enter %s", path)
+	acting()
 	it, err := itemAt(path)
 	if err == nil && it.Enter != nil {
 		it.Enter()
@@ -209,7 +260,7 @@ func MenuEnter(path string) error {
 
 // MenuDo does the item at path (Enter on it in Say's menu).
 func MenuDo(path string) error {
-	log.Printf("[menu] DEBUG-TEMP do %s", path)
+	acting()
 	it, err := itemAt(path)
 	if err != nil {
 		return err
@@ -223,6 +274,7 @@ func MenuDo(path string) error {
 
 // MenuSet gives the field at path what was typed.
 func MenuSet(path, value string) error {
+	acting()
 	it, err := itemAt(path)
 	if err != nil {
 		return err
@@ -253,6 +305,7 @@ func MenuLeave(path string) error {
 }
 
 func withItem(path string, f func(menu.Item) func()) error {
+	acting()
 	it, err := itemAt(path)
 	if err == nil {
 		if g := f(it); g != nil {
@@ -326,24 +379,24 @@ func itemOf(it menu.Item) Item {
 		Online: it.Online, Offline: it.Offline, Mark: it.Mark, Opens: it.Open != nil, Leaf: it.Leaf,
 		Does: it.Do != nil, Camera: it.Camera, Hovers: it.Hover != nil, Flash: it.Flash,
 		Danger: it.Danger, Confirm: it.Confirm, Off: it.Off, Back: it.Back, Close: it.Close,
-		Need: it.Need, Filled: it.Filled}
+		Need: it.Need, Filled: it.Filled, Apart: it.Apart}
 	if it.Mark != "" {
 		out.MarkColour = it.MarkColour[:]
 	}
 	if f := it.Field; f != nil {
-		out.Field = &Field{Value: f.Value, Placeholder: f.Placeholder, Suffix: f.Suffix, Submit: f.Submit != nil, Need: f.Need}
+		out.Field = &Field{Value: f.Value, Placeholder: f.Placeholder, Suffix: f.Suffix, Submit: f.Submit != nil, Need: f.Need, Live: f.Live}
 	}
 	return out
 }
 
 // appMenu is the app as the menu's screen (core/menu): its commands as
 // MenuEvents, a column to show as its path.
-type appMenu struct{ ev MenuEvents }
+type appMenu struct{}
 
-func (m appMenu) Show(on bool)           { m.ev.Show(on) }
-func (m appMenu) Refresh()               { log.Printf("[menu] DEBUG-TEMP changed"); m.ev.Changed() }
-func (m appMenu) Flash(key, text string) { m.ev.Flash(key, text) }
-func (m appMenu) Blink(key string)       { m.ev.Blink(key) }
+func (appMenu) Show(on bool)           { heard().Show(on) }
+func (appMenu) Refresh()               { heard().Changed() }
+func (appMenu) Flash(key, text string) { heard().Flash(key, text) }
+func (appMenu) Blink(key string)       { heard().Blink(key) }
 
 // DialCancel keeps what cancels a call being dialled: HangUp does it.
 func (m appMenu) DialCancel(f func()) {
@@ -387,8 +440,9 @@ func (m appMenu) navigate(keys []string) {
 		keys = []string{}
 	}
 	b, _ := json.Marshal(keys)
-	m.ev.Changed()
-	m.ev.Navigate(string(b))
+	ev := heard()
+	ev.Navigate(string(b)) // first: the column shown goes before what changed in it is drawn (no new item seen a moment before)
+	ev.Changed()
 }
 
 func shown() []string {
@@ -409,4 +463,13 @@ func SetClipboard(c Clipboard) {
 		return
 	}
 	device.SetClipboard(c.Copy)
+}
+
+// ListenMenu makes ev what the app hears of the menu (StartMenu does it as
+// it makes the menu; a computer's GUI, whose menu Say's program made, only
+// listens: UseMenu).
+func ListenMenu(ev MenuEvents) {
+	menuMu.Lock()
+	defer menuMu.Unlock()
+	listenLocked(ev)
 }

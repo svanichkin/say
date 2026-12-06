@@ -511,6 +511,7 @@ func StartSession(pc net.PacketConn, remote *net.UDPAddr, peerCodec string, peer
 					if tv == nil {
 						continue
 					}
+					screen.TellRemote(tv) // those watching the peer apart (api.WatchPeer)
 					if sc := screen.Get(); sc.SetRemote(tv) {
 						sc.Redraw()
 					}

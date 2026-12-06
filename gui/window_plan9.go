@@ -4,7 +4,6 @@ package gui
 
 import (
 	"bufio"
-	_ "embed"
 	"github.com/svanichkin/say/keys"
 	"image"
 	"os"
@@ -14,6 +13,7 @@ import (
 	"time"
 
 	"github.com/svanichkin/say/device"
+	"github.com/svanichkin/say/fonts"
 )
 
 // Plan 9: Say in a rio window of its own (not in vt), drawn through
@@ -23,11 +23,10 @@ import (
 // in a terminal (/dev/cons, raw); clicks from /dev/mouse; a resize
 // re-attaches the window.
 
-//go:embed fonts/unifont.otf.zst
-var p9Unifont []byte
-
-//go:embed fonts/unifont_upper.otf.zst
-var p9UnifontUpper []byte
+var (
+	p9Unifont      = fonts.Unifont // built in (package fonts)
+	p9UnifontUpper = fonts.UnifontUpper
+)
 
 const p9CellW, p9CellH = 8, 16
 

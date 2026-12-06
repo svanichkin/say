@@ -7,6 +7,7 @@ import (
 
 	"github.com/svanichkin/say/codec"
 	"github.com/svanichkin/say/core/screen"
+	"github.com/svanichkin/say/core/selfview"
 	"github.com/svanichkin/say/mediactrl"
 	"github.com/svanichkin/say/network/udp"
 )
@@ -28,54 +29,109 @@ const (
 	videoRows = 36
 )
 
+// Picture is where a video's frames go: width x height RGBA pixels, 4
+// bytes a pixel, rows top to bottom; the slice is the watcher's to keep.
+type Picture func(width, height int, rgba []byte)
+
 var (
-	videoMu sync.Mutex
-	video   Video
+	videoMu   sync.Mutex
+	videoStop func() // the view SetVideo gave, watching
 )
 
-// SetVideo gives the app's view the peer's frames (nil: none).
+// SetVideo gives the app's view the call's frames (nil: none): the peer's
+// (Frame) and ours as sent (Self).
 func SetVideo(v Video) {
 	videoMu.Lock()
-	video = v
-	videoMu.Unlock()
+	defer videoMu.Unlock()
+	if videoStop != nil {
+		videoStop()
+		videoStop = nil
+	}
+	if v != nil {
+		peer, self := WatchPeer(v.Frame), watchCallSelf(v.Self)
+		videoStop = func() { peer(); self() }
+	}
 }
 
-// peerFrame is the phone's screen's SetRemote: the peer's picture, as RGBA, to the view.
-func peerFrame(f *codec.TextFrame) {
-	videoMu.Lock()
-	v := video
-	videoMu.Unlock()
-	if v == nil || f == nil || f.Pixels == nil {
-		return
-	}
-	p := f.Pixels
-	if p.W <= 0 || p.H <= 0 || len(p.Y) < p.W*p.H || len(p.Cb) < p.W*p.H || len(p.Cr) < p.W*p.H {
-		return
-	}
-	v.Frame(p.W, p.H, rgba(p))
+// WatchPeer gives f the peer's video in a call until stop.
+func WatchPeer(f Picture) (stop func()) {
+	return screen.WatchRemote(func(tf *codec.TextFrame) {
+		if tf == nil || tf.Pixels == nil {
+			return
+		}
+		p := tf.Pixels
+		if p.W <= 0 || p.H <= 0 || len(p.Y) < p.W*p.H || len(p.Cb) < p.W*p.H || len(p.Cr) < p.W*p.H {
+			return
+		}
+		f(p.W, p.H, rgba(p))
+	})
 }
 
-// selfFrame is udp's self sink: our camera's frame (Y Cb Cr packed) to the
-// view, mirrored left to right, as Say's self view (pixelSelfView): a
-// mirror, as one sees oneself; the peer gets the frame as it is.
-func selfFrame(f codec.Frame) {
-	videoMu.Lock()
-	v := video
-	videoMu.Unlock()
-	w, h := f.Width, f.Height
+// WatchSelf gives f our own video until stop, mirrored left to right (a
+// mirror, as one sees oneself; the peer gets it as it is): in a call, what
+// is sent; outside, the camera covered as ghost mode covers it (its
+// Appearance: the camera on while watched, core/selfview).
+func WatchSelf(f Picture) (stop func()) {
+	call := watchCallSelf(f)
+	look := selfview.Watch(func(fr codec.Frame) { mirrored(fr, f) })
+	return func() { call(); look() }
+}
+
+// The watchers of our frames in a call (udp's self sink, set while there
+// are any).
+var (
+	selfMu       sync.Mutex
+	selfWatchers = map[*Picture]struct{}{}
+)
+
+func watchCallSelf(f Picture) (stop func()) {
+	p := &f
+	selfMu.Lock()
+	selfWatchers[p] = struct{}{}
+	if len(selfWatchers) == 1 {
+		udp.SetSelfSink(callSelf)
+	}
+	selfMu.Unlock()
+	return func() {
+		selfMu.Lock()
+		delete(selfWatchers, p)
+		if len(selfWatchers) == 0 {
+			udp.SetSelfSink(nil)
+		}
+		selfMu.Unlock()
+	}
+}
+
+// callSelf is udp's self sink: our frame as sent, to each watcher.
+func callSelf(fr codec.Frame) {
+	selfMu.Lock()
+	ws := make([]Picture, 0, len(selfWatchers))
+	for p := range selfWatchers {
+		ws = append(ws, *p)
+	}
+	selfMu.Unlock()
+	for _, f := range ws {
+		mirrored(fr, f)
+	}
+}
+
+// mirrored gives f the frame (Y Cb Cr packed) as RGBA, mirrored left to
+// right, as Say's self view (pixelSelfView).
+func mirrored(fr codec.Frame, f Picture) {
+	w, h := fr.Width, fr.Height
 	n := w * h
-	if v == nil || n <= 0 || len(f.Data) < 3*n {
+	if n <= 0 || len(fr.Data) < 3*n {
 		return
 	}
 	out := make([]byte, 4*n)
 	for y := range h {
 		for x := range w {
 			s, d := 3*(y*w+w-1-x), 4*(y*w+x)
-			r, g, b := color.YCbCrToRGB(f.Data[s], f.Data[s+1], f.Data[s+2])
+			r, g, b := color.YCbCrToRGB(fr.Data[s], fr.Data[s+1], fr.Data[s+2])
 			out[d], out[d+1], out[d+2], out[d+3] = r, g, b, 255
 		}
 	}
-	v.Self(w, h, out)
+	f(w, h, out)
 }
 
 // rgba is p (Y, Cb, Cr, 4:4:4) as RGBA, as Say's window turns it.
@@ -98,21 +154,19 @@ func setupMedia() {
 	udp.SetMicrophone(true)
 	udp.SetSystemVoice(true)
 	_ = udp.SetVideoCodec("smooth", 0, 0)
-	udp.SetSelfSink(selfFrame)
 }
 
 // phone is the phone's app as the core's screen (core/screen): it draws
 // pixels, as Say's window does (the peer's video decoded to its pixels,
-// never to a terminal's cells); the peer's frames go to its view
-// (peerFrame), ours come raw (selfFrame); a call rings through CallKit
-// (tcp.SetRingHook), not here.
+// never to a terminal's cells); the frames go to its view as watched
+// (SetVideo); a call rings through CallKit (tcp.SetRingHook), not here.
 type phone struct{}
 
 func (phone) Pixels() bool                                      { return true }
 func (phone) Mono() bool                                        { return false }
 func (phone) SelfSlot() (int, int, bool)                        { return 0, 0, false }
 func (phone) SetLocal(*codec.TextFrame) bool                    { return false }
-func (phone) SetRemote(f *codec.TextFrame) bool                 { peerFrame(f); return false }
+func (phone) SetRemote(*codec.TextFrame) bool                   { return false }
 func (phone) ClearFrames()                                      {}
 func (phone) Redraw()                                           {}
 func (phone) Start(context.Context)                             {}
@@ -123,3 +177,47 @@ func (phone) RingingOver()                                      {}
 // off): off, the peer sees our pane lose the signal and hears us still; on,
 // the picture comes back from a keyframe.
 func SetCamera(on bool) { mediactrl.SetVideoEnabled(on) }
+
+// Frames is where a watched video's frames go, for an app (WatchOwn,
+// WatchOther): width x height RGBA pixels, rows top to bottom, the app's
+// to keep.
+type Frames interface {
+	Frame(width, height int, rgba []byte)
+}
+
+// Watching is a video watched by an app: Stop ends it.
+type Watching struct {
+	mu   sync.Mutex
+	stop func()
+}
+
+// Stop stops the watching (again: nothing).
+func (w *Watching) Stop() {
+	if w == nil {
+		return
+	}
+	w.mu.Lock()
+	stop := w.stop
+	w.stop = nil
+	w.mu.Unlock()
+	if stop != nil {
+		stop()
+	}
+}
+
+// WatchOwn is WatchSelf for an app (our video: in a call what is sent,
+// outside it ghost mode's Appearance, the camera on while watched).
+func WatchOwn(f Frames) *Watching {
+	if f == nil {
+		return &Watching{}
+	}
+	return &Watching{stop: WatchSelf(f.Frame)}
+}
+
+// WatchOther is WatchPeer for an app (the peer's video in a call).
+func WatchOther(f Frames) *Watching {
+	if f == nil {
+		return &Watching{}
+	}
+	return &Watching{stop: WatchPeer(f.Frame)}
+}

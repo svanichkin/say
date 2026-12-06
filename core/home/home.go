@@ -87,12 +87,10 @@ func (a *App) newDraft(form string) func() {
 	}
 }
 
-// Hooks are what a screen adds to the menu: Changed, told when the
-// contacts or who of them is online change (Say's tray built again);
-// Settings, items of its own at the settings' end before the network's
-// switches (where Say's icon lives).
+// Hooks are what a screen adds to the menu: Settings, items of its own at
+// the settings' end before the network's switches (where Say's icon lives,
+// how its tray looks).
 type Hooks struct {
-	Changed  func()
 	Settings func() []menu.Item
 }
 
@@ -101,15 +99,6 @@ func (a *App) SetHooks(h Hooks) {
 	a.mu.Lock()
 	a.hooks = h
 	a.mu.Unlock()
-}
-
-func (a *App) changed() {
-	a.mu.Lock()
-	f := a.hooks.Changed
-	a.mu.Unlock()
-	if f != nil {
-		f()
-	}
 }
 
 // Store is the address book the menu draws.
@@ -121,8 +110,7 @@ func New(configPath, contactsDir, self string, port int) *App {
 		log.Printf("[ghost] the voices: %v", err)
 	}
 	a.store = contacts.NewStore(contacts.SettingsPath(configPath), expandHome(contactsDir), kindLabel(), port, func() {
-		menu.Get().Refresh()
-		a.changed()
+		menu.Refresh()
 		a.askPresenceSoon() // the contacts came or changed: who of them is there
 	})
 	if self != "" {
@@ -226,7 +214,7 @@ func (a *App) Place(d contacts.Device, dial func(ctx context.Context, d contacts
 			log.Printf("[p2p] call to %s: %v", d.Addr(), err)
 			time.Sleep(2 * time.Second) // the reason stays on the screen a moment
 		}
-		menu.Get().Refresh()
+		menu.Refresh()
 		menu.Get().Show(true)
 	}()
 }
@@ -495,7 +483,10 @@ func (a *App) editPersonMenu(uid string) []menu.Item {
 		a.mu.Unlock()
 		items = append(items, menu.Item{Key: "dev:" + strconv.Itoa(len(p.Devices)+n), Text: title, Open: func() []menu.Item {
 			return a.newBlockMenu(uid, b)
-		}})
+		}, Leave: a.dropEmpty(func() *[]*contacts.Device {
+			list := a.blocks[form]
+			return &list
+		}, func(l []*contacts.Device) { a.blocks[form] = l }, b)})
 	}
 	items = append(items, menu.Item{Key: "+", Text: "+", Bottom: true, Do: func() {
 		a.mu.Lock()
@@ -591,7 +582,7 @@ func deleteItem(del func()) menu.Item {
 }
 
 // newBlockMenu: a device being added to a card: its label, then its
-// address, with which it is written.
+// address, with which it is written; − takes it out of the form.
 func (a *App) newBlockMenu(uid string, b *contacts.Device) []menu.Item {
 	form := "edit:" + uid
 	a.mu.Lock()
@@ -624,7 +615,43 @@ func (a *App) newBlockMenu(uid string, b *contacts.Device) []menu.Item {
 				}
 			})
 		}}},
+		deleteItem(func() { // − : the device not added after all, back to the card
+			a.mu.Lock()
+			kept := a.blocks[form][:0]
+			for _, x := range a.blocks[form] {
+				if x != b {
+					kept = append(kept, x)
+				}
+			}
+			a.blocks[form] = kept
+			a.mu.Unlock()
+			menu.Get().BackTo("given")
+		}),
 		back(), closeItem(),
+	}
+}
+
+// dropEmpty is a device being added left: given neither a label nor an
+// address, it is taken out of the list it is in (got and set under the
+// lock: a new person's, a card's being edited), and the menu drawn again
+// (after the menu's lock, held while an item is left, is let go).
+func (a *App) dropEmpty(get func() *[]*contacts.Device, set func([]*contacts.Device), d *contacts.Device) func() {
+	return func() {
+		a.mu.Lock()
+		empty := d.Label == "" && d.Host == ""
+		if empty {
+			var kept []*contacts.Device
+			for _, x := range *get() {
+				if x != d {
+					kept = append(kept, x)
+				}
+			}
+			set(kept)
+		}
+		a.mu.Unlock()
+		if empty {
+			go menu.Refresh()
+		}
 	}
 }
 
@@ -661,17 +688,24 @@ func (a *App) draftField(need, key string, v *string, ph lang.Key, commit func()
 	}}}
 }
 
-// newPersonMenu adds a person: names, their devices (each opens to its
-// label and address), + for another. Nothing is written until the form is
-// left (savePerson): then, with a name and an address, the card is made.
+// newPersonMenu adds a person: names, then each device as a pair of
+// fields, its label and its address, one pair always empty at the end (an
+// address typed in it: another comes); an address erased takes its pair
+// away. Nothing is written until the form is left (savePerson): then,
+// with a name and an address, the card is made.
 func (a *App) newPersonMenu() []menu.Item {
 	dr := a.draftFor("person")
 	a.mu.Lock()
+	if n := len(dr.devs); n == 0 || dr.devs[n-1].Host != "" {
+		dr.devs = append(dr.devs, &contacts.Device{Port: contacts.DefaultPort}) // the pair to fill
+	}
 	devs := append([]*contacts.Device(nil), dr.devs...)
-	titles, any := make([]string, len(devs)), false
+	labels, addrs := make([]string, len(devs)), make([]string, len(devs))
 	for i, d := range devs {
-		titles[i] = deviceTitle(*d)
-		any = any || d.Host != ""
+		labels[i] = d.Label
+		if d.Host != "" {
+			addrs[i] = d.Shown()
+		}
 	}
 	a.mu.Unlock()
 	items := []menu.Item{
@@ -681,48 +715,35 @@ func (a *App) newPersonMenu() []menu.Item {
 		a.draftField("name", "nick", &dr.nick, lang.HomeNick, nil),
 	}
 	for i, d := range devs {
-		d := d
-		items = append(items, menu.Item{Key: "dev:" + strconv.Itoa(i), Text: titles[i], Open: func() []menu.Item {
-			return a.draftDeviceMenu(d)
-		}})
+		d, n := d, strconv.Itoa(i)
+		items = append(items,
+			menu.Item{Key: "label:" + n, Apart: true, Field: &menu.Field{Value: labels[i], Placeholder: lang.T(lang.HomeLabel), Set: func(v string) {
+				a.mu.Lock()
+				d.Label = v
+				a.mu.Unlock()
+			}}},
+			menu.Item{Key: "addr:" + n, Field: &menu.Field{Value: addrs[i], Placeholder: lang.T(lang.HomeAddress), Need: "addr", Live: true, Set: func(v string) {
+				h, port, err := contacts.ParseAddr(v)
+				if v != "" && err != nil {
+					return
+				}
+				a.mu.Lock()
+				if v == "" { // erased: the pair goes (the last, empty one stays)
+					var kept []*contacts.Device
+					for _, x := range dr.devs {
+						if x != d {
+							kept = append(kept, x)
+						}
+					}
+					dr.devs = kept
+				} else {
+					d.Host, d.Port = h, port
+				}
+				a.mu.Unlock()
+				go menu.Refresh() // another pair, or one fewer (the menu's lock may be held here)
+			}}})
 	}
-	// + : another device, entered at once; it blinks while the person has
-	// no address.
-	items = append(items, menu.Item{Key: "+", Text: "+", Bottom: true, Need: "addr", Filled: any, Do: func() {
-		a.mu.Lock()
-		dr.devs = append(dr.devs, &contacts.Device{Port: contacts.DefaultPort})
-		key := "dev:" + strconv.Itoa(len(dr.devs)-1)
-		a.mu.Unlock()
-		menu.Get().OpenKey(key)
-	}})
 	return append(items, back(), closeItem())
-}
-
-// draftDeviceMenu: a new person's device, its label and address.
-func (a *App) draftDeviceMenu(d *contacts.Device) []menu.Item {
-	a.mu.Lock()
-	label, addr := d.Label, ""
-	if d.Host != "" {
-		addr = d.Shown()
-	}
-	a.mu.Unlock()
-	return []menu.Item{
-		{Key: "label", Field: &menu.Field{Value: label, Placeholder: lang.T(lang.HomeLabel), Set: func(v string) {
-			a.mu.Lock()
-			d.Label = v
-			a.mu.Unlock()
-		}}},
-		{Key: "addr", Field: &menu.Field{Value: addr, Placeholder: lang.T(lang.HomeAddress), Need: "addr", Set: func(v string) {
-			h, port, err := contacts.ParseAddr(v)
-			if v != "" && err != nil {
-				return
-			}
-			a.mu.Lock()
-			d.Host, d.Port = h, port
-			a.mu.Unlock()
-		}}},
-		back(), closeItem(),
-	}
 }
 
 // savePerson is leaving the new person's form: with a name and an address

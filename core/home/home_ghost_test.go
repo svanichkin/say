@@ -84,7 +84,7 @@ func TestGhostMenus(t *testing.T) {
 	ui.SetHome(a.ghostVoicesMenu, func(string) {}, func() {})
 	menu.Get().Show(true)
 	defer func() { menu.Get().Show(false); ui.SetHome(nil, nil, nil) }()
-	menu.Get().Refresh()
+	menu.Refresh()
 	if p, _ := count(); p != 1 {
 		t.Fatalf("the voice under the cursor not heard: %d plays", p)
 	}
@@ -142,10 +142,10 @@ func TestGhostMenus(t *testing.T) {
 		ui.RingingOver()
 		menu.Get().Show(true)
 		ui.SetHome(func() []menu.Item { return a.callModeMenu(contacts.Device{Host: "201::8", Port: 7777}) }, func(string) {}, func() {})
-		menu.Get().Refresh()
+		menu.Refresh()
 		shot("call-mode")
 		ui.SetHome(a.ghostVoicesMenu, func(string) {}, func() {})
-		menu.Get().Refresh()
+		menu.Refresh()
 	}
 	// + makes «Голос 2» and opens it, its name first, typed in at once
 	pressKeys(t, keys.Down, '\r')

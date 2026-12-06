@@ -271,28 +271,31 @@ func TestNewPerson(t *testing.T) {
 	}
 	pressKeys(t, '\r')                          // +: the form
 	pressKeys(t, 'A', 'n', 'n', 'a', keys.Down) // the name, kept
-	if got := keysOf(a.newPersonMenu()); got != "given family middle nick + < x" {
+	if got := keysOf(a.newPersonMenu()); got != "given family middle nick label:0 addr:0 < x" {
 		t.Fatalf("the form: %s", got)
 	}
-	pressKeys(t, keys.Down, keys.Down, keys.Down, '\r') // +: a device, entered at once
+	pressKeys(t, keys.Down, keys.Down, keys.Down) // the device's label, in the form
 	pressKeys(t, 'h', 'o', 'm', 'e', keys.Down)
 	for _, r := range "[201::5]:7001" {
 		pressKeys(t, r)
 	}
-	pressKeys(t, keys.Down) // the address set
+	pressKeys(t, keys.Down) // the address set: another pair to fill
 	if len(a.store.Snapshot().People) != 0 {
 		t.Fatal("written while the form is open")
 	}
-	if got := a.newPersonMenu(); got[4].Text != "home" {
-		t.Fatalf("the device in the form: %q", got[4].Text)
+	eventually(t, "another pair", func() bool {
+		return keysOf(a.newPersonMenu()) == "given family middle nick label:0 addr:0 label:1 addr:1 < x"
+	})
+	if got := a.newPersonMenu(); got[4].Field.Value != "home" || got[5].Field.Value != "[201::5]:7001" {
+		t.Fatalf("the device in the form: %q %q", got[4].Field.Value, got[5].Field.Value)
 	}
-	pressKeys(t, keys.Left, keys.Left) // out of the device, out of the form: made
+	pressKeys(t, keys.Left) // out of the form: made
 	eventually(t, "Anna written", func() bool { return len(a.store.Snapshot().People) == 1 })
 	p := a.store.Snapshot().People[0]
 	if p.Given != "Anna" || len(p.Devices) != 1 || p.Devices[0] != (contacts.Device{Label: "home", Host: "201::5", Port: 7001}) {
 		t.Fatalf("Anna: %+v", p)
 	}
-	if got := keysOf(a.newPersonMenu()); got != "given family middle nick + < x" || a.newPersonMenu()[0].Field.Value != "" {
+	if got := keysOf(a.newPersonMenu()); got != "given family middle nick label:0 addr:0 < x" || a.newPersonMenu()[0].Field.Value != "" {
 		t.Fatalf("the form after: %s", got)
 	}
 }
@@ -554,6 +557,6 @@ func TestCallInGhostMode(t *testing.T) {
 
 // The menu's commands go to Say's home screen, which the tests drive.
 func TestMain(m *testing.M) {
-	menu.Set(ui.Menu())
+	menu.Add(ui.Menu())
 	os.Exit(m.Run())
 }

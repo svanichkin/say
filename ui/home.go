@@ -362,7 +362,8 @@ func currentLocked() (HomeItem, bool) {
 
 // homeKey is a key while the home screen is shown.
 func homeKey(r rune) {
-	noteTyped() // the cursor shows while keys are pressed
+	menu.Use(Menu()) // the user acts here: the menu's answers come here
+	noteTyped()      // the cursor shows while keys are pressed
 	home.Lock()
 	act := homeKeyLocked(r)
 	home.Unlock()
@@ -800,6 +801,7 @@ func hasKey(items []HomeItem, key string) bool {
 // homePaste is a paste while the home screen is shown: into the field being
 // edited, else an address to call.
 func homePaste(s string) {
+	menu.Use(Menu())
 	home.Lock()
 	if it, ok := currentLocked(); ok && it.Field != nil {
 		typeLocked(it)
@@ -819,6 +821,7 @@ func homePaste(s string) {
 // middle is chosen and done, one to the left goes back to its column, one
 // to the right opens the chosen item at it.
 func homeClick(col, row int) {
+	menu.Use(Menu())
 	home.Lock()
 	set := setFieldLocked() // a click leaves the field
 	var act func()

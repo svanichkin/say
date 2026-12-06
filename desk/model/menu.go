@@ -1,0 +1,945 @@
+// Package model is what the computer's GUI (desk) shows, its look aside:
+// a window's state and what the user does in it, on Say's core through api
+// alone (as a phone's app). A skin draws a model and hands it the user's
+// keys and clicks; another skin draws the same model, which stays as it
+// is when the skin changes.
+package model
+
+import (
+	"encoding/json"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/svanichkin/say/api"
+)
+
+// Menu is Say's menu: the columns opened from the first one down, the item
+// chosen in each, a field being typed in, a delete pressed once, what
+// flashes or blinks. Its items are api's (found by their paths of keys);
+// Own items end the first column (the window's own: Open Say, Quit).
+type Menu struct {
+	mu      sync.Mutex
+	cols    []Column
+	own     []Own
+	editing bool   // the chosen item is a field being typed in
+	edit    string // what is typed in it
+	armed   string // a delete pressed once (its path): it reads its Confirm
+	flashes map[string]flash
+	blink   map[string]time.Time // items blinking (a field to fill, Off), since
+	needFor string               // the form whose empty fields blinked (a second try leaves)
+	status  string               // a call being dialled: where it is
+	dialing bool
+	sounded string // a sound marked under the lock, played after it
+
+	// What the model tells its window: drawn again; Show: the menu (true)
+	// or a call being dialled (false); Close: the window closes (x on the
+	// first column); Sound: a menu's sound by name (tones' MenuSounds).
+	Changed func()
+	Show    func(on bool)
+	Close   func()
+	Sound   func(name string)
+
+	pic     picture // our video, while a column with Camera is open
+	noClose bool    // no x on the first column
+}
+
+// Column is a column of the menu: its path (the keys from the first
+// column), its items and the one chosen.
+type Column struct {
+	Keys  []string
+	Items []api.Item
+	Cur   int
+}
+
+// Own is an item of the window's own at the first column's end.
+type Own struct {
+	Key, Text string
+	Do        func()
+}
+
+type flash struct {
+	text  string
+	until time.Time
+}
+
+// How long a flash stays, and how long items blink.
+const (
+	flashTime  = 1200 * time.Millisecond
+	BlinkEvery = 90 * time.Millisecond
+	BlinkTime  = 8 * BlinkEvery
+)
+
+// NewMenu is the menu at its first column, own items at its end; it hears
+// the core's menu (api.ListenMenu): one model a program.
+func NewMenu(own []Own) *Menu {
+	m := &Menu{own: own, flashes: map[string]flash{}, blink: map[string]time.Time{}}
+	m.cols = []Column{m.columnAt(nil, "")}
+	m.Listen()
+	return m
+}
+
+// Listen makes the model what hears the core's menu again (another view
+// of it listened meanwhile: a phone's native lists).
+func (m *Menu) Listen() { api.ListenMenu(events{m}) }
+
+// NoClose takes x off the first column (a phone's: nothing to close).
+func (m *Menu) NoClose() {
+	m.mu.Lock()
+	m.noClose = true
+	m.mu.Unlock()
+	m.refresh()
+}
+
+// Columns is the menu as it is now (a copy): the first column first.
+func (m *Menu) Columns() []Column {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]Column, len(m.cols))
+	for i, c := range m.cols {
+		out[i] = Column{Keys: append([]string(nil), c.Keys...), Items: append([]api.Item(nil), c.Items...), Cur: c.Cur}
+	}
+	return out
+}
+
+// Editing is the field being typed in (its key) and what is typed; ok
+// false: none.
+func (m *Menu) Editing() (key, text string, ok bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.editing {
+		return "", "", false
+	}
+	it, _ := m.currentLocked()
+	return it.Key, m.edit, true
+}
+
+// Shown is what an item reads now, its mark aside (Mark): "<" and "x"
+// for back and close, its flash, its Confirm while pressed once, a field's
+// value (its placeholder while empty), else its text; gone: it blinks and
+// is gone this moment (as the window's, every BlinkEvery).
+func (m *Menu) Shown(col int, it api.Item) (text string, gone bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.shownLocked(m.pathKey(col, it.Key), it)
+}
+
+func (m *Menu) shownLocked(key string, it api.Item) (text string, gone bool) {
+	f, flashing := m.flashes[key]
+	switch {
+	case it.Back:
+		text = "<"
+	case it.Close:
+		text = "x"
+	case it.Confirm != "" && m.armed == key:
+		text = it.Confirm
+	case flashing && time.Now().Before(f.until):
+		text = f.text
+	case it.Field != nil && it.Field.Value == "":
+		text = it.Field.Placeholder
+	case it.Field != nil:
+		text = it.Field.Value + it.Field.Suffix
+	default:
+		text = it.Text
+	}
+	since, ok := m.blink[key]
+	el := time.Since(since)
+	return text, ok && el < BlinkTime && int(el/BlinkEvery)%2 == 0
+}
+
+// Typed is what a field shows while chosen (no placeholder): what is being
+// typed in it, else its value.
+func (m *Menu) Typed(it api.Item) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if cur, ok := m.currentLocked(); m.editing && ok && cur.Key == it.Key {
+		return m.edit
+	}
+	if it.Field == nil {
+		return ""
+	}
+	return it.Field.Value + it.Field.Suffix
+}
+
+// Mark is the mark before an item's text: its own, ✓ for a tick, ● for
+// one online or not ("": none).
+func Mark(it api.Item) string {
+	switch {
+	case it.Mark != "":
+		return it.Mark
+	case it.Tick:
+		return "✓"
+	case it.Online, it.Offline:
+		return "●"
+	}
+	return ""
+}
+
+// NavFrom is the first of the items under the line (+, <, x) at a
+// column's end (-1: none).
+func NavFrom(items []api.Item) int {
+	n := -1
+	for i := len(items) - 1; i >= 0 && (items[i].Bottom || items[i].Back || items[i].Close); i-- {
+		n = i
+	}
+	if n == 0 {
+		return -1 // only the line's items: no line
+	}
+	return n
+}
+
+// Status is where a call being dialled is (dialing false: none).
+func (m *Menu) Status() (text string, dialing bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.status, m.dialing
+}
+
+// ---- what the user does ----
+
+// Up and Down move the cursor in the column on top.
+func (m *Menu) Up()   { m.move(-1) }
+func (m *Menu) Down() { m.move(1) }
+
+func (m *Menu) move(d int) {
+	m.mu.Lock()
+	set := m.setFieldLocked()
+	top := &m.cols[len(m.cols)-1]
+	from := top.Cur
+	if n := top.Cur + d; n >= 0 && n < len(top.Items) {
+		top.Cur = n
+	}
+	m.armed = ""
+	moved := top.Cur != from
+	if moved {
+		m.soundLocked("move")
+	}
+	m.mu.Unlock()
+	m.playSound()
+	if set != nil {
+		set()
+	}
+	if moved {
+		m.hovered(from)
+	}
+	m.changed()
+}
+
+// Choose puts the cursor on item i of the column on top (the pointer came
+// onto it).
+func (m *Menu) Choose(i int) {
+	m.mu.Lock()
+	top := &m.cols[len(m.cols)-1]
+	if i < 0 || i >= len(top.Items) || i == top.Cur {
+		m.mu.Unlock()
+		return
+	}
+	set := m.setFieldLocked()
+	from := top.Cur
+	top.Cur = i
+	m.armed = ""
+	m.soundLocked("move") // the pointer moved onto it: heard as the keys' move
+	m.mu.Unlock()
+	m.playSound()
+	if set != nil {
+		set()
+	}
+	m.hovered(from)
+	m.changed()
+}
+
+// Click is a click on item i of the column on top: chosen and entered.
+func (m *Menu) Click(i int) {
+	m.Choose(i)
+	m.Enter()
+}
+
+// Enter does the item chosen: a field typed in (or what was typed set, or
+// done), a column opened, an item done (a delete pressed twice), < and x.
+func (m *Menu) Enter() {
+	m.mu.Lock()
+	it, ok := m.currentLocked()
+	if !ok {
+		m.mu.Unlock()
+		return
+	}
+	path := m.pathLocked(it.Key)
+	top := &m.cols[len(m.cols)-1]
+	var act func()
+	switch {
+	case it.Field != nil && m.editing && it.Field.Submit:
+		v := strings.TrimSpace(m.edit)
+		m.editing, m.edit = false, ""
+		act = func() { api.MenuSet(path, v) }
+		m.soundLocked("set")
+	case it.Field != nil && m.editing:
+		act = m.setFieldLocked()
+		if top.Cur < len(top.Items)-1 {
+			top.Cur++
+		}
+		m.soundLocked("set")
+	case it.Field != nil:
+		m.editing, m.edit = true, it.Field.Value
+	case it.Back:
+		if m.mayLeaveLocked() {
+			act = m.popLocked()
+			m.soundLocked("back")
+		}
+	case it.Close:
+		act = m.closeLocked()
+	case m.ownLocked(it.Key) != nil:
+		act = m.ownLocked(it.Key)
+	case it.Opens:
+		keys := append(append([]string(nil), top.Keys...), it.Key)
+		col := m.columnAt(keys, "")
+		if it.Leaf && onlyNav(col.Items) {
+			act = func() { api.MenuEnter(path) }
+			break
+		}
+		m.cols = append(m.cols, col)
+		if it.Bottom && it.Text == "+" {
+			m.soundLocked("add")
+		} else {
+			m.soundLocked("open")
+		}
+		act = func() {
+			api.MenuEnter(path)
+			api.MenuShown(path)
+		}
+	case it.Off:
+		m.blinkLocked(path)
+	case it.Does && it.Confirm != "" && m.armed != path:
+		m.armed = path // pressed once: it reads its Confirm
+		m.soundLocked("arm")
+	case it.Does:
+		m.armed = ""
+		m.soundLocked(doSound(it, top.Items))
+		if it.Flash != "" {
+			m.flashes[path] = flash{it.Flash, time.Now().Add(flashTime)}
+			time.AfterFunc(flashTime+50*time.Millisecond, m.changed)
+		}
+		act = func() { api.MenuDo(path) }
+	}
+	m.mu.Unlock()
+	m.playSound()
+	if act != nil {
+		act()
+	}
+	m.refresh()
+}
+
+// Back leaves the column on top (Esc, ←): a form with fields to fill blinks
+// them first.
+func (m *Menu) Back() {
+	m.mu.Lock()
+	if m.editing {
+		set := m.setFieldLocked()
+		m.mu.Unlock()
+		if set != nil {
+			set()
+		}
+		m.refresh()
+		return
+	}
+	var act func()
+	if len(m.cols) > 1 && m.mayLeaveLocked() {
+		act = m.popLocked()
+		m.soundLocked("back")
+	}
+	m.mu.Unlock()
+	m.playSound()
+	if act != nil {
+		act()
+	}
+	m.refresh()
+}
+
+// Type is a character typed: into the field chosen (typed in at once), or
+// a jump to the item that starts with it.
+func (m *Menu) Type(r rune) {
+	m.mu.Lock()
+	it, ok := m.currentLocked()
+	switch {
+	case !ok:
+	case it.Field != nil:
+		if !m.editing {
+			m.editing, m.edit = true, it.Field.Value
+		}
+		m.edit += string(r)
+		m.soundLocked("type")
+	default:
+		m.jumpLocked(r)
+	}
+	m.mu.Unlock()
+	m.playSound()
+	m.changed()
+}
+
+// Backspace takes the last character typed back; outside a field it goes
+// back a column.
+func (m *Menu) Backspace() {
+	m.mu.Lock()
+	it, ok := m.currentLocked()
+	if !ok || it.Field == nil {
+		m.mu.Unlock()
+		m.Back()
+		return
+	}
+	if !m.editing {
+		m.editing, m.edit = true, it.Field.Value
+	}
+	if m.edit != "" {
+		_, n := utf8.DecodeLastRuneInString(m.edit)
+		m.edit = m.edit[:len(m.edit)-n]
+		m.soundLocked("type")
+	}
+	m.mu.Unlock()
+	m.playSound()
+	m.changed()
+}
+
+// Paste is text pasted: into the field chosen.
+func (m *Menu) Paste(s string) {
+	m.mu.Lock()
+	if it, ok := m.currentLocked(); ok && it.Field != nil {
+		if !m.editing {
+			m.editing, m.edit = true, it.Field.Value
+		}
+		m.edit += strings.ReplaceAll(strings.TrimSpace(s), "\n", " ")
+	}
+	m.mu.Unlock()
+	m.changed()
+}
+
+// ToFirst goes back to the first column, every column left (the window
+// shown again from the start).
+func (m *Menu) ToFirst() {
+	m.mu.Lock()
+	set := m.setFieldLocked()
+	var leave []func()
+	for len(m.cols) > 1 {
+		leave = append(leave, m.popLocked())
+	}
+	m.armed = ""
+	m.mu.Unlock()
+	if set != nil {
+		set()
+	}
+	for _, f := range leave {
+		f()
+	}
+	m.refresh()
+}
+
+// ---- a field typed in natively (the system skin's) ----
+
+// SetField sets the field at keys to v; one that does something with its
+// value (an address called) only when done (Return).
+func (m *Menu) SetField(keys []string, v string, done bool) {
+	if len(keys) == 0 {
+		return
+	}
+	m.mu.Lock()
+	col := m.columnAt(keys[:len(keys)-1], "")
+	m.mu.Unlock()
+	for _, it := range col.Items {
+		if it.Key != keys[len(keys)-1] || it.Field == nil {
+			continue
+		}
+		if it.Field.Submit {
+			if !done || strings.TrimSpace(v) == "" {
+				return
+			}
+			v = strings.TrimSpace(v)
+		} else if v == it.Field.Value {
+			return
+		}
+		api.MenuSet(pathOf(keys), v)
+		m.sound("set")
+	}
+}
+
+func (m *Menu) sound(name string) {
+	m.mu.Lock()
+	m.soundLocked(name)
+	m.mu.Unlock()
+	m.playSound()
+}
+
+func pathOf(keys []string) string {
+	if len(keys) == 0 {
+		return "[]"
+	}
+	b, _ := json.Marshal(keys)
+	return string(b)
+}
+
+// ---- the menu's own answers (api.MenuEvents) ----
+
+type events struct{ m *Menu }
+
+func (e events) Changed() { e.m.refresh() }
+
+// Navigate: the core opened a column itself (a form's new part) or went
+// back where a way down began.
+func (e events) Navigate(path string) {
+	var keys []string
+	if json.Unmarshal([]byte(path), &keys) != nil {
+		return
+	}
+	m := e.m
+	m.mu.Lock()
+	m.editing, m.edit, m.armed = false, "", ""
+	cols := []Column{m.columnAt(nil, firstOr(keys, ""))}
+	for i := range keys {
+		next := ""
+		if i+1 < len(keys) {
+			next = keys[i+1]
+		}
+		cols = append(cols, m.columnAt(keys[:i+1], next))
+	}
+	m.cols = cols
+	m.mu.Unlock()
+	m.changed()
+}
+
+func (e events) Flash(key, text string) {
+	m := e.m
+	m.mu.Lock()
+	m.flashes[m.pathLocked(key)] = flash{text, time.Now().Add(flashTime)}
+	m.mu.Unlock()
+	time.AfterFunc(flashTime+50*time.Millisecond, m.changed)
+	m.changed()
+}
+
+func (e events) Blink(key string) {
+	m := e.m
+	m.mu.Lock()
+	m.blinkLocked(m.pathLocked(key))
+	m.mu.Unlock()
+	m.playSound()
+}
+
+func (e events) Show(on bool) {
+	m := e.m
+	m.mu.Lock()
+	m.dialing = !on
+	if on {
+		m.status = ""
+	}
+	show := m.Show
+	m.mu.Unlock()
+	if show != nil {
+		show(on)
+	}
+	m.changed()
+}
+
+func (e events) Status(text string) {
+	m := e.m
+	m.mu.Lock()
+	m.status = text
+	m.mu.Unlock()
+	m.changed()
+}
+
+// ---- inside ----
+
+// columnAt is the column at keys, at the item key (else its Start item);
+// the first column with the own items at its end, before x.
+func (m *Menu) columnAt(keys []string, at string) Column {
+	b, _ := json.Marshal(keys)
+	if keys == nil {
+		b = []byte("[]")
+	}
+	var items []api.Item
+	if js, err := api.Menu(string(b)); err == nil {
+		json.Unmarshal([]byte(js), &items)
+	}
+	if len(keys) == 0 && len(m.own) > 0 {
+		at := len(items)
+		for at > 0 && (items[at-1].Close || items[at-1].Back || items[at-1].Bottom) {
+			at--
+		}
+		var own []api.Item
+		for _, o := range m.own {
+			own = append(own, api.Item{Key: o.Key, Text: o.Text, Does: true})
+		}
+		items = append(items[:at:at], append(own, items[at:]...)...)
+	}
+	if len(keys) == 0 && m.noClose {
+		kept := items[:0:0]
+		for _, it := range items {
+			if !it.Close {
+				kept = append(kept, it)
+			}
+		}
+		items = kept
+	}
+	c := Column{Keys: append([]string{}, keys...), Items: items}
+	for i, it := range items {
+		if at != "" && it.Key == at || at == "" && it.Start {
+			c.Cur = i
+			break
+		}
+	}
+	return c
+}
+
+// refresh builds every column again from its path, each at the item it was
+// on (by its key); a column whose item is gone closes.
+func (m *Menu) refresh() {
+	m.mu.Lock()
+	var cols []Column
+	for i, c := range m.cols {
+		key := ""
+		if c.Cur < len(c.Items) {
+			key = c.Items[c.Cur].Key
+		}
+		if i > 0 {
+			parent := cols[i-1]
+			if !hasOpener(parent.Items, c.Keys[len(c.Keys)-1]) {
+				break
+			}
+		}
+		n := m.columnAt(c.Keys, key)
+		if key != "" && n.Cur == 0 && (len(n.Items) == 0 || n.Items[0].Key != key) {
+			n.Cur = min(c.Cur, max(0, len(n.Items)-1))
+		}
+		cols = append(cols, n)
+	}
+	m.cols = cols
+	m.mu.Unlock()
+	m.changed()
+}
+
+func hasOpener(items []api.Item, key string) bool {
+	for _, it := range items {
+		if it.Key == key && it.Opens {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Menu) currentLocked() (api.Item, bool) {
+	top := m.cols[len(m.cols)-1]
+	if top.Cur < 0 || top.Cur >= len(top.Items) {
+		return api.Item{}, false
+	}
+	return top.Items[top.Cur], true
+}
+
+// pathLocked is the path (JSON) of item key in the column on top.
+func (m *Menu) pathLocked(key string) string {
+	keys := append(append([]string(nil), m.cols[len(m.cols)-1].Keys...), key)
+	b, _ := json.Marshal(keys)
+	return string(b)
+}
+
+// pathKey is the path of item key in column col.
+func (m *Menu) pathKey(col int, key string) string {
+	if col < 0 || col >= len(m.cols) {
+		return ""
+	}
+	keys := append(append([]string(nil), m.cols[col].Keys...), key)
+	b, _ := json.Marshal(keys)
+	return string(b)
+}
+
+// setFieldLocked ends typing in the field chosen: what sets it (nil: none,
+// or nothing changed).
+func (m *Menu) setFieldLocked() func() {
+	if !m.editing {
+		return nil
+	}
+	m.editing = false
+	it, ok := m.currentLocked()
+	v := strings.TrimSpace(m.edit)
+	m.edit = ""
+	if !ok || it.Field == nil || it.Field.Submit || v == it.Field.Value {
+		return nil
+	}
+	path := m.pathLocked(it.Key)
+	return func() { api.MenuSet(path, v) }
+}
+
+// popLocked closes the column on top: what tells the core (its Leave).
+func (m *Menu) popLocked() func() {
+	top := m.cols[len(m.cols)-1]
+	m.cols = m.cols[:len(m.cols)-1]
+	m.armed = ""
+	b, _ := json.Marshal(top.Keys)
+	parent := m.cols[len(m.cols)-1].Keys
+	pb, _ := json.Marshal(parent)
+	if parent == nil {
+		pb = []byte("[]")
+	}
+	return func() {
+		api.MenuLeave(string(b))
+		api.MenuShown(string(pb))
+	}
+}
+
+// closeLocked is x: back to the first column, or the window closed from it.
+func (m *Menu) closeLocked() func() {
+	if len(m.cols) == 1 {
+		m.soundLocked("close")
+		return m.Close
+	}
+	if !m.mayLeaveLocked() {
+		return nil
+	}
+	var leave []func()
+	for len(m.cols) > 1 {
+		leave = append(leave, m.popLocked())
+	}
+	m.soundLocked("close")
+	return func() {
+		for _, f := range leave {
+			f()
+		}
+	}
+}
+
+func (m *Menu) ownLocked(key string) func() {
+	if len(m.cols) != 1 {
+		return nil
+	}
+	for _, o := range m.own {
+		if o.Key == key {
+			return o.Do
+		}
+	}
+	return nil
+}
+
+// mayLeaveLocked reports whether the column on top may be left: yes, unless
+// it is a form with a group of fields none filled (Need) and this is the
+// first try, which makes them blink instead.
+func (m *Menu) mayLeaveLocked() bool {
+	top := m.cols[len(m.cols)-1]
+	cur, _ := m.currentLocked()
+	filled := map[string]bool{}
+	group := func(it api.Item) string {
+		if it.Field != nil {
+			return it.Field.Need
+		}
+		return it.Need
+	}
+	for _, it := range top.Items {
+		g := group(it)
+		if g == "" {
+			continue
+		}
+		if it.Field == nil {
+			filled[g] = filled[g] || it.Filled
+			continue
+		}
+		v := it.Field.Value
+		if m.editing && it.Key == cur.Key {
+			v = strings.TrimSpace(m.edit)
+		}
+		filled[g] = filled[g] || v != ""
+	}
+	var need []string
+	for _, it := range top.Items {
+		if g := group(it); g != "" && !filled[g] {
+			need = append(need, it.Key)
+		}
+	}
+	form := strings.Join(top.Keys, "/")
+	if len(need) == 0 || m.needFor == form {
+		m.needFor = ""
+		return true
+	}
+	m.needFor = form
+	for _, k := range need {
+		m.blinkLocked(m.pathLocked(k))
+	}
+	return false
+}
+
+// blinkLocked makes the item at path blink (and the window drawn while it
+// does).
+func (m *Menu) blinkLocked(path string) {
+	m.soundLocked("no")
+	m.blink[path] = time.Now()
+	go func() {
+		t := time.NewTicker(45 * time.Millisecond)
+		defer t.Stop()
+		end := time.After(BlinkTime + 50*time.Millisecond)
+		for {
+			select {
+			case <-t.C:
+				m.changed()
+			case <-end:
+				m.changed()
+				return
+			}
+		}
+	}()
+}
+
+// jumpLocked moves to the next item whose text starts with r.
+func (m *Menu) jumpLocked(r rune) {
+	top := &m.cols[len(m.cols)-1]
+	n := len(top.Items)
+	want := strings.ToLower(string(r))
+	for d := 1; d <= n; d++ {
+		i := (top.Cur + d) % n
+		if strings.HasPrefix(strings.ToLower(top.Items[i].Text), want) {
+			top.Cur = i
+			m.soundLocked("move")
+			return
+		}
+	}
+}
+
+// hovered tells the core the cursor left item from of the column on top
+// and came onto the one chosen (a voice heard while it is chosen).
+func (m *Menu) hovered(from int) {
+	m.mu.Lock()
+	top := m.cols[len(m.cols)-1]
+	var was, now string
+	if from >= 0 && from < len(top.Items) && top.Items[from].Hovers {
+		was = m.pathLocked(top.Items[from].Key)
+	}
+	if it, ok := m.currentLocked(); ok && it.Hovers {
+		now = m.pathLocked(it.Key)
+	}
+	m.mu.Unlock()
+	if was != "" {
+		api.MenuUnhover(was)
+	}
+	if now != "" {
+		api.MenuHover(now)
+	}
+}
+
+// The menu's sounds: marked under the lock, played after it.
+func (m *Menu) soundLocked(name string) { m.sounded = name }
+
+func (m *Menu) playSound() {
+	m.mu.Lock()
+	name := m.sounded
+	m.sounded = ""
+	m.mu.Unlock()
+	if name != "" && m.Sound != nil {
+		m.Sound(name)
+	}
+}
+
+func (m *Menu) changed() {
+	m.camera()
+	if m.Changed != nil {
+		m.Changed()
+	}
+}
+
+// ---- our video over a column opened from an item with Camera (ghost
+// mode's Appearance) ----
+
+// PictureEvery is how often our video is drawn at most (the tray draws on
+// the CPU).
+const PictureEvery = time.Second / 15
+
+// Picture is our video while a column opened from an item with Camera is
+// on top: its latest frame (RGBA, mirrored); want: the column wants it
+// (none come yet: ok false).
+func (m *Menu) Picture() (w, h int, rgba []byte, want, ok bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.pic.w, m.pic.h, m.pic.rgba, m.pic.stop != nil, m.pic.rgba != nil
+}
+
+// cameraWantedLocked reports whether a column was opened from an item with
+// Camera.
+func (m *Menu) cameraWantedLocked() bool {
+	for _, c := range m.cols[:len(m.cols)-1] {
+		if c.Cur < len(c.Items) && c.Items[c.Cur].Camera {
+			return true
+		}
+	}
+	return false
+}
+
+// camera watches our video while it is wanted, and stops when it is not.
+func (m *Menu) camera() {
+	m.mu.Lock()
+	want := m.cameraWantedLocked()
+	var stop func()
+	switch {
+	case want && m.pic.stop == nil:
+		m.pic.stop = api.WatchSelf(m.frame)
+	case !want && m.pic.stop != nil:
+		stop = m.pic.stop
+		m.pic = picture{}
+	}
+	m.mu.Unlock()
+	if stop != nil {
+		stop() // outside the lock: a frame being told waits for it
+	}
+}
+
+// frame is our video's frame: kept, drawn (PictureEvery at most).
+func (m *Menu) frame(w, h int, rgba []byte) {
+	m.mu.Lock()
+	if m.pic.stop == nil || time.Since(m.pic.at) < PictureEvery {
+		m.mu.Unlock()
+		return
+	}
+	m.pic.w, m.pic.h, m.pic.rgba, m.pic.at = w, h, rgba, time.Now()
+	m.mu.Unlock()
+	if m.Changed != nil {
+		m.Changed()
+	}
+}
+
+type picture struct {
+	w, h int
+	rgba []byte
+	at   time.Time
+	stop func()
+}
+
+// doSound is the sound of an item done: deleting, adding, a switch turned,
+// copied, a new tick among ticked items, else a value set.
+func doSound(it api.Item, col []api.Item) string {
+	switch {
+	case it.Danger:
+		return "delete"
+	case it.Bottom && it.Text == "+":
+		return "add"
+	case it.Mark == "✓":
+		return "off"
+	case it.Mark == "x" && !it.Close:
+		return "on"
+	case it.Flash != "":
+		return "copied"
+	}
+	for _, o := range col {
+		if o.Tick {
+			return "tick"
+		}
+	}
+	return "set"
+}
+
+// onlyNav reports whether items are only < and x.
+func onlyNav(items []api.Item) bool {
+	for _, it := range items {
+		if !it.Back && !it.Close {
+			return false
+		}
+	}
+	return true
+}
+
+func firstOr(keys []string, def string) string {
+	if len(keys) > 0 {
+		return keys[0]
+	}
+	return def
+}

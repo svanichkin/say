@@ -18,7 +18,7 @@ export PATH=/opt/homebrew/bin:$PATH
 export GOFLAGS=-tags=nobignum
 pkgs=("$@")
 if [ ${#pkgs[@]} -eq 0 ]; then
-	pkgs=(. ./contacts ./ui ./lang ./conf ./network/tcp ./keys ./gui ./hud ./device ./mediactrl ./tones ./network/relay ./core ./core/callstate ./core/chat ./core/screen ./core/menu ./core/home ./look ./api)
+	pkgs=(. ./contacts ./ui ./lang ./conf ./network/tcp ./keys ./gui ./hud ./device ./mediactrl ./tones ./network/relay ./core ./core/callstate ./core/chat ./core/screen ./core/menu ./core/home ./core/selfview ./look ./api ./fonts ./desk/...)
 fi
 failed=0
 step() { # name, then the command; shows its first lines on failure
@@ -52,12 +52,19 @@ if [ -n "$boundary" ]; then
 	echo "✗ boundary: the core reaches $boundary"
 	failed=1
 fi
+# The desk (the computer's new GUI) is a client of the core through api
+# alone: its packages import only api, hud, fonts, lang and each other.
+deskout=$(go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./desk/... 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say/' | grep -vE 'svanichkin/say/(api|hud|fonts|lang|desk(/[a-z]+)?):?$')
+if [ -n "$deskout" ]; then
+	echo "✗ boundary: the desk reaches $deskout"
+	failed=1
+fi
 if [ -z "${SKIP_CROSS:-}" ]; then
 	step "windows" env GOOS=windows GOARCH=amd64 CGO_ENABLED=1 CC=x86_64-w64-mingw32-gcc CXX=x86_64-w64-mingw32-g++ go build -o /dev/null .
 	step "plan9" env GOOS=plan9 GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null .
 	step "linux" env GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go vet ./contacts ./keys
 fi
 if [ $failed -eq 0 ]; then
-	echo "ок: fmt, vet, тесты (${pkgs[*]}), граница ядра, windows, plan9, linux"
+	echo "ок: fmt, vet, тесты (${pkgs[*]}), граница ядра и desk, windows, plan9, linux"
 fi
 exit $failed

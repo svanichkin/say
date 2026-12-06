@@ -43,6 +43,9 @@ type Item struct {
 	// filling): the device a person needs, its "+".
 	Need   string
 	Filled bool
+	// Apart: a block of its own begins with it (a device's fields in a
+	// form): a screen may set it off from those before.
+	Apart bool
 	// Danger: it deletes; red as x. Confirm: what it reads after a first
 	// press, which does nothing more; a second press does it. Moving off
 	// it, or the menu, takes the first press back.
@@ -72,6 +75,9 @@ type Field struct {
 	// the form is left: the first try to leave makes the empty ones blink
 	// and stays; the second leaves.
 	Need string
+	// Live: what is typed is set as it is typed (a native field's every
+	// change; an emptied one only as it is left), not only on Enter.
+	Live bool
 }
 
 // ID is the item's key: Key, or its Text without one.
@@ -124,26 +130,72 @@ type Screen interface {
 	DialCancel(f func())
 }
 
+// Several screens may show the menu at once (Say's window and its tray,
+// a phone's app): each is added (Add). The one the user acted in last is
+// in use (Use): what an action asks of its screen goes there (Get); that
+// the menu is to be built again goes to every one (Refresh).
 var (
-	mu  sync.Mutex
-	cur Screen = none{}
+	mu      sync.Mutex
+	screens []Screen
+	cur     Screen = none{}
 )
 
-// Set gives the menu its screen (nil: none).
-func Set(s Screen) {
-	if s == nil {
-		s = none{}
-	}
+// Add gives the menu a screen; the first one added is in use until another
+// is used. remove takes it away.
+func Add(s Screen) (remove func()) {
 	mu.Lock()
-	cur = s
-	mu.Unlock()
+	defer mu.Unlock()
+	screens = append(screens, s)
+	if len(screens) == 1 {
+		cur = s
+	}
+	return func() {
+		mu.Lock()
+		defer mu.Unlock()
+		for i, x := range screens {
+			if x == s {
+				screens = append(screens[:i], screens[i+1:]...)
+				break
+			}
+		}
+		if cur == s {
+			cur = none{}
+			if len(screens) > 0 {
+				cur = screens[0]
+			}
+		}
+	}
 }
 
-// Get is the menu's screen (one that shows nothing until Set).
+// Use: the user acts in s (a key, a click, an item done): what the menu's
+// code asks of a screen from now on goes to s.
+func Use(s Screen) {
+	mu.Lock()
+	defer mu.Unlock()
+	for _, x := range screens {
+		if x == s {
+			cur = s
+			return
+		}
+	}
+}
+
+// Get is the screen in use (one that shows nothing while there is none).
 func Get() Screen {
 	mu.Lock()
 	defer mu.Unlock()
 	return cur
+}
+
+// Refresh: every screen builds the menu again (the contacts, who of them
+// is online, a setting changed).
+func Refresh() {
+	mu.Lock()
+	all := append([]Screen(nil), screens...)
+	mu.Unlock()
+	for _, s := range all {
+		s.Refresh()
+	}
 }
 
 type none struct{}

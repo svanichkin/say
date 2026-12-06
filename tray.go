@@ -12,6 +12,9 @@ import (
 	"github.com/svanichkin/say/core"
 	"github.com/svanichkin/say/core/home"
 	"github.com/svanichkin/say/core/menu"
+	"github.com/svanichkin/say/desk"
+	"github.com/svanichkin/say/desk/model"
+	"github.com/svanichkin/say/desk/skin"
 	"github.com/svanichkin/say/gui"
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/ui"
@@ -19,25 +22,32 @@ import (
 
 // Say's icon: in the Dock (as any app) or in the tray (the menu bar's,
 // and the Dock's only while the window is on the screen; the tray until
-// the Dock is chosen), chosen in the settings
-// and kept beside the configuration (config.json: config-tray.json). The tray's menu is the contacts, a
-// green or red ● before each, each opening to its devices to call (one not
-// there, or this one, not callable), our address (chosen: copied), then
-// Open Say and Quit.
+// the Dock is chosen), chosen in the settings with how the tray's menu
+// looks (Say's own or the system's), both kept beside the configuration
+// (config.json: config-tray.json). The tray's menu is Say's menu (desk),
+// Open Say and Quit at its first column's end.
 
 // trayApp is the menu (home.App) with Say's icon: where the choice is
-// kept, whether it is on, and what the tray menu's IDs do.
+// kept, whether it is on, the skin, the tray.
 type trayApp struct {
 	*home.App
 	tray trayState
 }
 
 type trayState struct {
-	mu      sync.Mutex
-	path    string
-	on      bool
-	actions map[int]func()
-	quit    func()
+	mu    sync.Mutex
+	path  string
+	on    bool
+	skin  string
+	quit  func()
+	sound func(name string)
+	desk  *desk.Desk
+}
+
+// trayChoice is what the file keeps.
+type trayChoice struct {
+	Tray bool
+	Skin string `json:",omitempty"`
 }
 
 // trayPath is the file keeping the choice ("" none: no configuration).
@@ -49,21 +59,24 @@ func trayPath(args []string) string {
 	return strings.TrimSuffix(cfg, filepath.Ext(cfg)) + "-tray.json"
 }
 
-// initTray reads the choice (none made: the tray) and, in the tray, puts
-// the icon there.
-func (a *trayApp) initTray(path string, quit func()) {
-	a.SetHooks(home.Hooks{Changed: a.refreshTray, Settings: a.iconItem})
-	core.OnPrefs(func() { a.refreshTray(); ui.HomeRefresh() }) // a switch turned in the tray or the menu
+// initTray reads the choice (none made: the tray, Say's look) and, in the
+// tray, puts the icon there.
+func (a *trayApp) initTray(path string, quit func(), sound func(string)) {
+	a.SetHooks(home.Hooks{Settings: a.iconItem})
+	core.OnPrefs(menu.Refresh) // a switch turned in the tray or the window: both drawn again
 	a.tray.mu.Lock()
-	a.tray.path, a.tray.quit, a.tray.on = path, quit, true
+	a.tray.path, a.tray.quit, a.tray.sound, a.tray.on, a.tray.skin = path, quit, sound, true, skin.Classic
 	if data, err := os.ReadFile(path); err == nil {
-		var v struct{ Tray bool }
+		var v trayChoice
 		if json.Unmarshal(data, &v) == nil {
-			a.tray.on = v.Tray
+			a.tray.on, a.tray.skin = v.Tray, skin.Of(v.Skin)
 		}
 	}
+	on := a.tray.on
 	a.tray.mu.Unlock()
-	a.refreshTray()
+	if on {
+		a.startTray()
+	}
 }
 
 // trayOn reports whether Say lives in the tray.
@@ -73,97 +86,114 @@ func (a *trayApp) trayOn() bool {
 	return a.tray.on
 }
 
+func (a *trayApp) traySkin() string {
+	a.tray.mu.Lock()
+	defer a.tray.mu.Unlock()
+	return a.tray.skin
+}
+
+// keep writes the choice down.
+func (a *trayApp) keep() {
+	a.tray.mu.Lock()
+	path, v := a.tray.path, trayChoice{a.tray.on, a.tray.skin}
+	a.tray.mu.Unlock()
+	if path == "" {
+		return
+	}
+	data, _ := json.Marshal(v)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		log.Printf("[gui] the tray choice not kept: %v", err)
+	}
+}
+
 // setTray moves the icon (true: to the tray) and keeps the choice.
 func (a *trayApp) setTray(on bool) {
 	a.tray.mu.Lock()
 	a.tray.on = on
-	path := a.tray.path
+	d := a.tray.desk
 	a.tray.mu.Unlock()
-	if path != "" {
-		data, _ := json.Marshal(struct{ Tray bool }{on})
-		if err := os.WriteFile(path, data, 0o644); err != nil {
-			log.Printf("[gui] the tray choice not kept: %v", err)
-		}
+	a.keep()
+	if on {
+		a.startTray()
+	} else if d != nil {
+		d.Stop()
 	}
-	if !on {
-		gui.SetTray(false, nil, nil)
+}
+
+// setSkin shows the tray's menu in another look and keeps the choice.
+func (a *trayApp) setSkin(name string) {
+	a.tray.mu.Lock()
+	a.tray.skin = skin.Of(name)
+	d := a.tray.desk
+	a.tray.mu.Unlock()
+	a.keep()
+	if d != nil {
+		d.SetSkin(name)
+	}
+}
+
+// startTray puts the icon in the tray (the window's own, where there is
+// one).
+func (a *trayApp) startTray() {
+	if !desk.Available() || !ui.PixelMode() {
 		return
 	}
-	a.refreshTray()
+	a.tray.mu.Lock()
+	quit, sound, name := a.tray.quit, a.tray.sound, a.tray.skin
+	a.tray.mu.Unlock()
+	d := desk.Start(desk.Options{
+		Icon: gui.TrayIcon(),
+		Own: []model.Own{
+			{Key: "open", Text: lang.T(lang.TrayOpen), Do: openWindow},
+			{Key: "quit", Text: lang.T(lang.TrayQuit), Do: func() {
+				if quit != nil {
+					quit()
+				}
+			}},
+		},
+		Skin:  name,
+		Sound: sound,
+		// A call dialled from the tray: the window shows it, its menu the
+		// one the call's status and its cancel go to.
+		Dialling: func() {
+			openWindow()
+			ui.Menu().Show(false)
+		},
+	})
+	d.SetSkin(name)
+	a.tray.mu.Lock()
+	a.tray.desk = d
+	a.tray.mu.Unlock()
 }
 
-// refreshTray builds the tray's menu again (the contacts or who is there
-// changed); nothing when Say is in the Dock. Its items are the menu's
-// (home.TrayItems), then Open Say and Quit.
-func (a *trayApp) refreshTray() {
-	if !gui.TrayAvailable() || !ui.PixelMode() || !a.trayOn() {
-		return
-	}
-	actions := map[int]func(){}
-	next := 0
-	var conv func(items []menu.Item) []gui.TrayItem
-	conv = func(items []menu.Item) []gui.TrayItem {
-		var out []gui.TrayItem
-		for _, it := range items {
-			t := gui.TrayItem{Title: it.Text, On: it.Text != "" && !it.Off, Check: it.Tick}
-			switch {
-			case it.Online:
-				t.Dot = 1
-			case it.Offline:
-				t.Dot = 2
-			}
-			if it.Open != nil {
-				t.Sub = conv(it.Open())
-			}
-			if it.Do != nil {
-				next++
-				actions[next] = it.Do
-				t.ID = next
-			}
-			out = append(out, t)
-		}
-		return out
-	}
-	a.tray.mu.Lock()
-	quit := a.tray.quit
-	a.tray.mu.Unlock()
-	items := append(conv(a.TrayItems(gui.ShowWindow)), conv([]menu.Item{
-		{Text: lang.T(lang.TrayOpen), Do: gui.ShowWindow},
-		{},
-		{Text: lang.T(lang.TrayQuit), Do: func() {
-			if quit != nil {
-				quit()
-			}
-		}},
-	})...)
-	a.tray.mu.Lock()
-	a.tray.actions = actions
-	a.tray.mu.Unlock()
-	gui.SetTray(true, items, a.trayPick)
+// openWindow shows Say's window, its menu the menu's screen in use.
+func openWindow() {
+	menu.Use(ui.Menu())
+	gui.ShowWindow()
 }
 
-// trayPick does what a menu item chosen does.
-func (a *trayApp) trayPick(id int) {
-	a.tray.mu.Lock()
-	f := a.tray.actions[id]
-	a.tray.mu.Unlock()
-	if f != nil {
-		f()
-	}
-}
-
-// iconItem is the settings' choice of where Say's icon lives (where the
-// tray is to be had, in the window).
+// iconItem is the settings' choice of where Say's icon lives and how its
+// tray looks (where the tray is to be had, in the window).
 func (a *trayApp) iconItem() []menu.Item {
-	if !gui.TrayAvailable() || !ui.PixelMode() {
+	if !desk.Available() || !ui.PixelMode() {
 		return nil
 	}
-	return []menu.Item{{Key: "icon", Text: lang.T(lang.HomeIcon), Open: func() []menu.Item {
-		on := a.trayOn()
-		return []menu.Item{
-			{Key: "dock", Text: lang.T(lang.HomeInDock), Tick: !on, Start: !on, Do: func() { a.setTray(false) }},
-			{Key: "tray", Text: lang.T(lang.HomeInTray), Tick: on, Start: on, Do: func() { a.setTray(true) }},
-			menu.BackItem(), menu.CloseItem(),
-		}
-	}}}
+	return []menu.Item{
+		{Key: "icon", Text: lang.T(lang.HomeIcon), Open: func() []menu.Item {
+			on := a.trayOn()
+			return []menu.Item{
+				{Key: "dock", Text: lang.T(lang.HomeInDock), Tick: !on, Start: !on, Do: func() { a.setTray(false) }},
+				{Key: "tray", Text: lang.T(lang.HomeInTray), Tick: on, Start: on, Do: func() { a.setTray(true) }},
+				menu.BackItem(), menu.CloseItem(),
+			}
+		}},
+		{Key: "skin", Text: lang.T(lang.HomeSkin), Open: func() []menu.Item {
+			s := a.traySkin()
+			return []menu.Item{
+				{Key: skin.Classic, Text: lang.T(lang.HomeSkinClassic), Tick: s == skin.Classic, Start: s == skin.Classic, Do: func() { a.setSkin(skin.Classic) }},
+				{Key: skin.System, Text: lang.T(lang.HomeSkinSystem), Tick: s == skin.System, Start: s == skin.System, Do: func() { a.setSkin(skin.System) }},
+				menu.BackItem(), menu.CloseItem(),
+			}
+		}},
+	}
 }

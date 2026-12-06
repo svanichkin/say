@@ -72,16 +72,18 @@ takes it off any other.
 
 ## Adding, editing and deleting
 
-- `+` in **Contacts** makes a person: names, a
-  nickname, and devices (`+` adds one). Nothing is written while the form is
-  open. Leaving it makes the card, if it has a name and an address; otherwise
-  the empty fields blink the first time.
+- `+` in **Contacts** makes a person: names, a nickname, and under them a
+  device's label and address. Typing an address in the last pair adds an empty
+  pair under it for another device; erasing an address takes its pair away.
+  Nothing is written while the form is open. Leaving it makes the card, if it
+  has a name and an address; otherwise the empty fields blink the first time.
 - A person's **Edit** (in **Contacts**, under their devices) opens their
   card's form: the names, the devices (each opening to its label and address), `+`
   to add a device and `−` to delete the person. A field is saved as you leave
   it.
-- A device is removed by erasing its address, or by its `−`. `−` asks twice:
-  the first press turns it into **Delete forever**.
+- A device is removed by erasing its address, or by its `−` (a device just
+  added has one too; one left without an address goes when its page is
+  left). `−` asks twice: the first press turns it into **Delete forever**.
 - Deleting a person deletes a card Say made. A card made elsewhere (the
   system's book, a folder shared with other programs) loses only its Say
   addresses. Your own card cannot be deleted.

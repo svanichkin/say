@@ -128,8 +128,7 @@ func (a *App) AskPresence(probe func(host string, port int) bool) {
 	a.asked = seen
 	a.mu.Unlock()
 	if changed {
-		menu.Get().Refresh()
-		a.changed()
+		menu.Refresh()
 	}
 }
 
