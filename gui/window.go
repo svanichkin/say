@@ -300,7 +300,9 @@ func quitting() bool {
 func HideWindow() { hideApp() }
 
 // ShowWindow brings the window back, in front (a call coming in).
-func ShowWindow() { showApp() }
+func ShowWindow() {
+	showApp()
+}
 
 // Layout makes the screen the window's size in device pixels and fits the
 // cell grid into it.

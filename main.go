@@ -497,6 +497,7 @@ func run() (err error) {
 		})
 	})
 	homeSide.SetRelayDial(transport.DialTCP)
+	homeSide.SetNetCheck(func(ctx context.Context) error { return transport.WaitReady(ctx, diagWait) }) // Settings → Diagnostics
 	// Who of the contacts is online: asked now and then (presence.go).
 	go homeSide.WatchPresence(appCtx, func(host string, port int) bool {
 		return tcp.Probe(host, port, transport.DialTCP, home.PresenceTimeout)
@@ -702,3 +703,6 @@ func (t *tryRing) end() { t.on(core.DialLost) }
 
 // showDial shows where a call made is (the status of «Вызов»).
 func showDial(e core.DialEvent) { ui.SetStatusMessage(core.DialText(e)) }
+
+// diagWait is how long Diagnostics waits for the network.
+const diagWait = 10 * time.Second

@@ -96,6 +96,7 @@ func RegisterPush(platform, token string, sandbox bool) error {
 		err = relay.Register(ctx, t.DialTCP, platform, token, sandbox)
 		cancel()
 		if err == nil || time.Now().Add(relayGap).After(end) {
+			notePush(err) // Settings → Diagnostics
 			return err
 		}
 		time.Sleep(relayGap)

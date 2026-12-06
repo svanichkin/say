@@ -165,6 +165,7 @@ static void deskEnsurePanel(void) {
 	deskPanel.hasShadow = NO;
 	deskPanel.level = NSPopUpMenuWindowLevel;
 	deskPanel.hidesOnDeactivate = NO;
+	deskPanel.canHide = NO; // shown while the app is hidden (its window closed), it does not bring the app back, its window and its Dock icon with it
 	deskPanel.releasedWhenClosed = NO;
 	deskPanel.acceptsMouseMovedEvents = YES;
 	deskPanel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;

@@ -38,9 +38,12 @@ type showing struct {
 	place       bool
 }
 
-// Show draws the menu aside: one drawing at a time, and of the Shows that
-// come while one runs (the wheel's steps, keys held) only the last is
-// drawn, so the picture keeps up instead of drawing each in turn.
+// Show draws the menu. Opened (place), at once, in the icon's click: a
+// panel shown later, while the app is hidden (its window closed), brings
+// the app back, its window and its Dock icon with it. Drawn again while
+// open, aside: one drawing at a time, and of the Shows that come while one
+// runs (the wheel's steps, keys held) only the last is drawn, so the
+// picture keeps up instead of drawing each in turn.
 func (v *view) Show(m *model.Menu, scale, room float64, place bool) {
 	v.mu.Lock()
 	if v.want != nil {
@@ -50,7 +53,11 @@ func (v *view) Show(m *model.Menu, scale, room float64, place bool) {
 	busy := v.drawing
 	v.drawing = true
 	v.mu.Unlock()
-	if !busy {
+	switch {
+	case busy:
+	case place:
+		v.draw() // here and now
+	default:
 		go v.draw()
 	}
 }

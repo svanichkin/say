@@ -51,7 +51,8 @@ type App struct {
 	phonesAt    time.Time
 	// relayDial dials the relay over Yggdrasil (nil: the node not up yet).
 	relayDial relay.DialFunc
-	hooks     Hooks // the screen's own (SetHooks)
+	diag      diagState // the settings' Diagnostics
+	hooks     Hooks     // the screen's own (SetHooks)
 	// presenceKick asks now, not at the next round (askPresenceSoon).
 	presenceKick chan struct{}
 
@@ -755,6 +756,7 @@ func (a *App) settingsMenu() []menu.Item {
 	if extra != nil {
 		items = append(items, extra()...)
 	}
+	items = append(items, a.diagItem()) // last: how Say is connected
 	return append(items, back(), closeItem())
 }
 

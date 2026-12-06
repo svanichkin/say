@@ -126,7 +126,7 @@ func TestMyCard(t *testing.T) {
 	if ticked != "Sergey" {
 		t.Fatalf("our card in the list: %q", ticked)
 	}
-	if got := keysOf(a.settingsMenu()); got != "contacts device net ghost sounds < x" {
+	if got := keysOf(a.settingsMenu()); got != "contacts device net ghost sounds diag < x" {
 		t.Fatalf("the settings: %s", got)
 	}
 	cs := a.contactsSettingsMenu()

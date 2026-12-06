@@ -149,6 +149,10 @@ const (
 	HomeLAN
 	HomeP2P
 	HomeMenuSounds
+	HomeDiag
+	HomeDiagNet
+	HomeDiagRelay
+	HomeDiagPush
 	CallPlain
 	CallGhost
 	AnswerPlain
@@ -301,6 +305,10 @@ var en = map[Key]string{
 	HomeLAN:             "Local network",
 	HomeP2P:             "P2P",
 	HomeMenuSounds:      "Menu sounds",
+	HomeDiag:            "Diagnostics",
+	HomeDiagNet:         "Network",
+	HomeDiagRelay:       "Relay",
+	HomeDiagPush:        "Registered with the relay",
 	CallPlain:           "Call",
 	CallGhost:           "Call in ghost mode",
 	AnswerPlain:         "Accept the call",

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/svanichkin/say/contacts"
 	"github.com/svanichkin/say/core"
@@ -127,6 +128,7 @@ func StartMenu(dir, contactsDir string, ev MenuEvents) error {
 	menuStop = cancel
 	menuMu.Unlock()
 	a.SetRelayDial(t.DialTCP)
+	a.SetNetCheck(func(ctx context.Context) error { return t.WaitReady(ctx, 10*time.Second) }) // Settings → Diagnostics
 	// A call from the menu: a phone asleep woken by the relay first, as
 	// Say's (core.Calls; taking calls, Listen, made them).
 	a.SetDial(func(ctx context.Context, ds []contacts.Device) error {
@@ -284,6 +286,7 @@ func MenuDo(path string) error {
 		return fmt.Errorf("say: %s does nothing", path)
 	}
 	it.Do()
+	go menu.Refresh() // what it changed (a tick moved) told to the app's screen
 	return nil
 }
 
@@ -502,4 +505,14 @@ func CallAddress(addr string, ghostMode bool) error {
 		return errors.New("the menu is not started")
 	}
 	return app.CallAddress(addr, ghostMode)
+}
+
+// notePush tells the menu's Diagnostics how the registration went.
+func notePush(err error) {
+	menuMu.Lock()
+	app := menuApp
+	menuMu.Unlock()
+	if app != nil {
+		app.NotePush(err)
+	}
 }

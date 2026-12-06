@@ -156,6 +156,11 @@ address being typed into **Call an address**:
   tray's **Settings**.
 - **Interface** (macOS): how the tray's menu looks, **Classic** (Say's own)
   or **System** (macOS's own). See [Window, tray and terminal](window.md).
+- **Diagnostics**: how Say is connected, asked again each time it is
+  opened: **Network** (this device on the Yggdrasil network), **Relay** (the
+  server that wakes phones answers; up to 25 seconds) and, on a phone,
+  **Registered with the relay** (to be woken for calls). A green dot: yes;
+  red: no; grey: being asked.
   - **Voice sample**: what the voices are heard on here: a female or a male
     voice, or your own (**Record**: five seconds from the microphone). Each
     plays as it is as the cursor comes onto it.
