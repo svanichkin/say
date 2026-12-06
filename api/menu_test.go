@@ -38,22 +38,22 @@ func items(t *testing.T, path string) map[string]Item {
 func TestMenu(t *testing.T) {
 	dir := t.TempDir()
 	core.LoadPrefs("", false, false)
-	if _, err := openMenu(dir, "200::1", &menuEvents{}); err != nil {
+	if _, err := openMenu(dir, t.TempDir(), "200::1", &menuEvents{}); err != nil {
 		t.Fatal(err)
 	}
 	root := items(t, "[]")
 	if !root["contacts"].Opens || !root["settings"].Opens || root["dial"].Field == nil || !root["dial"].Field.Submit {
 		t.Fatalf("the first column: %+v", root)
 	}
-	set := items(t, `["settings"]`)
+	set := items(t, `["settings","net"]`)
 	lan := set["lan"]
 	if !lan.Does || lan.Mark != "✓" || len(lan.MarkColour) != 3 {
 		t.Fatalf("Local network: %+v", lan)
 	}
-	if err := MenuDo(`["settings","lan"]`); err != nil {
+	if err := MenuDo(`["settings","net","lan"]`); err != nil {
 		t.Fatal(err)
 	}
-	if core.LAN() || items(t, `["settings"]`)["lan"].Mark != "x" {
+	if core.LAN() || items(t, `["settings","net"]`)["lan"].Mark != "x" {
 		t.Fatal("Local network not turned off")
 	}
 	if err := MenuDo(`["settings","nothing"]`); err == nil {

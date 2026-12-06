@@ -149,7 +149,7 @@ func TestShots(t *testing.T) {
 		ui.KeyInput(r)
 	}
 	shot("dial", low)
-	pressKeys(t, keys.Down, keys.Down, '\r', keys.Down) // Say's icon
+	pressKeys(t, keys.Down, keys.Down, '\r') // the settings, at Contacts
 	shot("settings", low)
 
 	// Ghost mode: a voice and its settings (heard nowhere), and Appearance

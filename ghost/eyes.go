@@ -436,10 +436,15 @@ func (e *Eyes) cover(ycc []byte, r Box, now time.Duration) {
 
 // mosaic fills a rectangle with cubes, each the mean of what it covers:
 // nothing finer is left. The cubes stand on the frame's own grid, so they do
-// not tremble as the rectangle follows the face.
+// not tremble as the rectangle follows the face; a rectangle turned (the
+// eyes' tilt) has them on its own grid, turned with it.
 func mosaic(ycc []byte, w, h int, r Box) {
 	x0, y0, x1, y1, in := r.pixels(w, h)
 	if x1 <= x0 || y1 <= y0 {
+		return
+	}
+	if r.A != 0 {
+		mosaicTurned(ycc, w, r, x0, y0, x1, y1, in)
 		return
 	}
 	cube := max(1, int(math.Round(float64(max(x1-x0, y1-y0))/mosaicCubes/mosaicStep))) * mosaicStep
@@ -468,6 +473,43 @@ func mosaic(ycc []byte, w, h int, r Box) {
 						copy(ycc[3*(y*w+x):], c[:])
 					}
 				}
+			}
+		}
+	}
+}
+
+// mosaicTurned is mosaic in a turned rectangle: its cubes on a grid in the
+// rectangle's axes (from the frame's corner, as the level one), each the
+// mean of the pixels whose middles are in it.
+func mosaicTurned(ycc []byte, w int, r Box, x0, y0, x1, y1 int, in func(x, y int) bool) {
+	cube := float64(max(1, int(math.Round(math.Max(r.X1-r.X0, r.Y1-r.Y0)/mosaicCubes/mosaicStep))) * mosaicStep)
+	u0, v0 := math.Floor(r.X0/cube), math.Floor(r.Y0/cube)
+	nu, nv := int(math.Floor(r.X1/cube)-u0)+1, int(math.Floor(r.Y1/cube)-v0)+1
+	c, s := math.Cos(r.A), math.Sin(r.A)
+	cell := func(x, y int) int {
+		px, py := float64(x)+0.5, float64(y)+0.5
+		i := min(nu-1, max(0, int(math.Floor((c*px+s*py)/cube)-u0)))
+		j := min(nv-1, max(0, int(math.Floor((c*py-s*px)/cube)-v0)))
+		return j*nu + i
+	}
+	sum := make([][4]int, nu*nv)
+	for y := y0; y < y1; y++ {
+		for x := x0; x < x1; x++ {
+			if in(x, y) {
+				k, q := cell(x, y), ycc[3*(y*w+x):]
+				sum[k][0] += int(q[0])
+				sum[k][1] += int(q[1])
+				sum[k][2] += int(q[2])
+				sum[k][3]++
+			}
+		}
+	}
+	for y := y0; y < y1; y++ {
+		for x := x0; x < x1; x++ {
+			if in(x, y) {
+				m := sum[cell(x, y)]
+				q := ycc[3*(y*w+x):]
+				q[0], q[1], q[2] = byte(m[0]/m[3]), byte(m[1]/m[3]), byte(m[2]/m[3])
 			}
 		}
 	}

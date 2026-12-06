@@ -133,7 +133,10 @@ func New(configPath, contactsDir, self string, port int) *App {
 
 // kindLabel is this device's label by its kind.
 func kindLabel() string {
-	if device.Kind() == "laptop" {
+	switch device.Kind() {
+	case "phone":
+		return lang.T(lang.HomePhone)
+	case "laptop":
 		return lang.T(lang.HomeLaptop)
 	}
 	return lang.T(lang.HomeComputer)
@@ -421,8 +424,7 @@ func (a *App) myMenu() []menu.Item {
 }
 
 // personMenu: a call to each of the person's devices (this one shown, not
-// called, nor one not there); the
-// cards are edited from the settings (editContactsMenu).
+// called, nor one not there), then the card's form (Edit).
 func (a *App) personMenu(uid string) []menu.Item {
 	sn := a.store.Snapshot()
 	p := sn.ByUID(uid)
@@ -439,6 +441,9 @@ func (a *App) personMenu(uid string) []menu.Item {
 		it.Start = d.Host == sn.LastHost[uid]
 		items = append(items, it)
 	}
+	form := "edit:" + uid
+	items = append(items, menu.Item{Key: "edit", Text: lang.T(lang.HomeEdit), Open: func() []menu.Item { return a.editPersonMenu(uid) },
+		Enter: a.newDraft(form), Leave: a.newDraft(form)})
 	return append(items, back(), closeItem())
 }
 
@@ -749,41 +754,58 @@ func (a *App) savePerson() {
 
 // ---- settings ----
 
-// settingsMenu: where the contacts are, the system's address book (where
-// there is one) or a folder; the one in use is ticked.
+// settingsMenu: the contacts' settings, this device, the network, ghost
+// mode, the menu's sounds (and the screen's own, Hooks.Settings).
 func (a *App) settingsMenu() []menu.Item {
-	sn := a.store.Snapshot()
-	sys := sn.Source == "os"
-	var items []menu.Item
-	if contacts.OSBookAvailable() {
-		// Entering it chooses it (ticked; the system asks for access the
-		// first time) and opens our card in it.
-		items = append(items, menu.Item{Key: "os", Text: lang.T(lang.HomeOSBook), Tick: sys, Start: sys, Open: a.osMenu, Enter: func() {
-			if !sys {
-				a.useOS()
-			}
-		}})
+	items := []menu.Item{
+		{Key: "contacts", Text: lang.T(lang.HomeContacts), Open: a.contactsSettingsMenu},
+		{Key: "device", Text: lang.T(lang.HomeThisDevice), Open: a.thisDeviceMenu},
+		{Key: "net", Text: lang.T(lang.HomeNetwork), Open: netMenu},
+		{Key: "ghost", Text: lang.T(lang.HomeGhost), Open: a.ghostMenu},
+		soundsItem(),
 	}
-	// Entering the folder chooses it too (ticked), once there is one.
-	items = append(items, menu.Item{Key: "folder", Text: lang.T(lang.HomeFolder), Tick: !sys && sn.Dir != "", Start: !sys, Open: a.folderMenu, Enter: func() {
-		if sys && sn.Dir != "" {
-			a.useFolder(sn.Dir)
-		}
-	}})
 	a.mu.Lock()
 	extra := a.hooks.Settings
 	a.mu.Unlock()
 	if extra != nil {
 		items = append(items, extra()...)
 	}
-	items = append(items, NetItems()...)
-	items = append(items, menu.Item{Key: "ghost", Text: lang.T(lang.HomeGhost), Open: a.ghostMenu})
 	return append(items, back(), closeItem())
 }
 
-// osMenu: our card in the system's address book, its label, how names show.
-func (a *App) osMenu() []menu.Item {
-	return append(append(a.myCardItems(), a.displayItem(), a.editContactsItem()), back(), closeItem())
+// contactsSettingsMenu: where the contacts come from, the system's address
+// book or the folder (where there is a book to choose: the one in use
+// ticked, choosing one stays here), the folder's path (to choose another;
+// not where the folder is the app's own), our card, how names show.
+func (a *App) contactsSettingsMenu() []menu.Item {
+	sn := a.store.Snapshot()
+	sys := sn.Source == "os"
+	var items []menu.Item
+	if contacts.OSBookAvailable() {
+		items = append(items,
+			// the system asks for access the first time
+			menu.Item{Key: "os", Text: lang.T(lang.HomeOSBook), Tick: sys, Start: sys, Do: func() {
+				if !sys {
+					a.useOS()
+				}
+			}},
+			menu.Item{Key: "folder", Text: lang.T(lang.HomeFolder), Tick: !sys, Start: !sys, Do: func() {
+				if sys {
+					a.useFolder(sn.Dir)
+				}
+			}})
+	}
+	if !sys && !contacts.FolderFixed() {
+		// The folder's path: entering it shows the folders from the top down
+		// to the ones ours is among, ours ticked in the middle; < goes up.
+		dir := sn.Dir
+		items = append(items, menu.Item{Key: "dir", Text: tilde(dir), Open: func() []menu.Item { return a.browse(fsRoot()) }, Enter: func() {
+			a.newBrowse()
+			menu.Get().Descend(pathKeys(filepath.Dir(dir)))
+		}})
+	}
+	items = append(items, a.myCardItem(), a.displayItem())
+	return append(items, back(), closeItem())
 }
 
 // useOS switches to the system's address book once the system lets Say
@@ -810,34 +832,10 @@ func (a *App) displayItem() menu.Item {
 	return menu.Item{Key: "display", Text: lang.T(lang.HomeDisplay), Open: a.displayMenu}
 }
 
-// editContactsItem: under how people are named, the cards to edit.
-func (a *App) editContactsItem() menu.Item {
-	return menu.Item{Key: "editall", Text: lang.T(lang.HomeEditContacts), Open: a.editContactsMenu}
-}
-
 // addPersonItem is + under the line: a new person's form (the contacts,
 // the cards to edit).
 func (a *App) addPersonItem() menu.Item {
 	return menu.Item{Key: "+", Text: "+", Bottom: true, Open: a.newPersonMenu, Enter: a.newDraft("person"), Leave: a.savePerson}
-}
-
-// editContactsMenu: our card first, then the people, each opening its
-// form; + adds one, as in the contacts.
-func (a *App) editContactsMenu() []menu.Item {
-	sn := a.store.Snapshot()
-	var items []menu.Item
-	edit := func(key, text, uid string) menu.Item {
-		form := "edit:" + uid
-		return menu.Item{Key: key, Text: text, Open: func() []menu.Item { return a.editPersonMenu(uid) },
-			Enter: a.newDraft(form), Leave: a.newDraft(form)}
-	}
-	if sn.Me != nil {
-		items = append(items, edit("me", myName(sn), sn.Me.UID))
-	}
-	for _, p := range sortedPeople(sn, sn.People) {
-		items = append(items, edit("p:"+p.UID+p.Name(), p.Display(sn.Display), p.UID))
-	}
-	return append(items, a.addPersonItem(), back(), closeItem())
 }
 
 // displayMenu is the ways to name people, the one chosen ticked; each shown
@@ -870,16 +868,6 @@ func (a *App) displayMenu() []menu.Item {
 		}})
 	}
 	return append(items, back(), closeItem())
-}
-
-// myCardItems: our card's line (the cards, ours ticked), and this device's
-// label once there is a card of ours.
-func (a *App) myCardItems() []menu.Item {
-	items := []menu.Item{a.myCardItem()}
-	if a.store.Snapshot().Me != nil {
-		items = append(items, menu.Item{Key: "label", Text: lang.T(lang.HomeThisLabel), Open: a.thisLabelMenu})
-	}
-	return items
 }
 
 // myCardItem is our card's line: the cards, ours ticked.
@@ -940,12 +928,13 @@ func (a *App) createMeMenu() []menu.Item {
 	}
 }
 
-// thisLabelMenu is this device's label on our card, typed in at once;
-// erased, it is the device's kind again (laptop, computer).
-func (a *App) thisLabelMenu() []menu.Item {
+// thisDeviceMenu is this device's label on our card, typed in at once;
+// erased, it is the device's kind again (laptop, computer). Without a card
+// of ours: choosing or making it first.
+func (a *App) thisDeviceMenu() []menu.Item {
 	sn := a.store.Snapshot()
 	if sn.Me == nil {
-		return []menu.Item{back(), closeItem()}
+		return []menu.Item{a.myCardItem(), back(), closeItem()}
 	}
 	current := ""
 	for _, d := range sn.Me.Devices {
@@ -965,29 +954,6 @@ func (a *App) thisLabelMenu() []menu.Item {
 		}}},
 		back(), closeItem(),
 	}
-}
-
-// ---- the folder ----
-
-// folderMenu: choose a folder (from the top), or the folder's path (to
-// change it, from where it is) and our card in it.
-func (a *App) folderMenu() []menu.Item {
-	sn := a.store.Snapshot()
-	if sn.Dir == "" {
-		return []menu.Item{{Key: "dir", Text: lang.T(lang.HomeChooseFolder), Open: func() []menu.Item { return a.browse(fsRoot()) }, Enter: a.newBrowse}, back(), closeItem()}
-	}
-	// The folder's path: entering it shows the folders from the top down to
-	// the ones ours is among, ours ticked in the middle; < goes up a level.
-	dir := sn.Dir
-	items := []menu.Item{{Key: "dir", Text: tilde(dir), Open: func() []menu.Item { return a.browse(fsRoot()) }, Enter: func() {
-		a.newBrowse()
-		menu.Get().Descend(pathKeys(filepath.Dir(dir)))
-	}}}
-	if sn.Source != "os" {
-		items = append(items, a.myCardItems()...)
-		items = append(items, a.displayItem(), a.editContactsItem())
-	}
-	return append(items, back(), closeItem())
 }
 
 // tilde shows a path in the home folder as ~/...
@@ -1101,13 +1067,21 @@ func (a *App) browse(dir string) []menu.Item {
 // blinks).
 func NetItems() []menu.Item {
 	forcedLAN, forcedP2P := core.Forced()
-	lan, p2p, snd := core.LAN(), core.Direct(), core.MenuSounds()
+	lan, p2p := core.LAN(), core.Direct()
 	lm, lc := menu.OnOff(lan)
 	pm, pc := menu.OnOff(p2p)
-	sm, sc := menu.OnOff(snd)
 	return []menu.Item{
-		{Key: "sounds", Text: lang.T(lang.HomeMenuSounds), Mark: sm, MarkColour: sc, Do: func() { core.SetMenuSounds(!snd) }},
 		{Key: "lan", Text: lang.T(lang.HomeLAN), Mark: lm, MarkColour: lc, Off: forcedLAN, Do: func() { core.SetLAN(!lan) }},
 		{Key: "p2p", Text: lang.T(lang.HomeP2P), Mark: pm, MarkColour: pc, Off: forcedP2P, Do: func() { core.SetDirect(!p2p) }},
 	}
+}
+
+// netMenu is the network's switches.
+func netMenu() []menu.Item { return append(NetItems(), back(), closeItem()) }
+
+// soundsItem turns the menu's sounds.
+func soundsItem() menu.Item {
+	snd := core.MenuSounds()
+	m, c := menu.OnOff(snd)
+	return menu.Item{Key: "sounds", Text: lang.T(lang.HomeMenuSounds), Mark: m, MarkColour: c, Do: func() { core.SetMenuSounds(!snd) }}
 }

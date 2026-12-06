@@ -69,8 +69,11 @@ func TestHomeChangeFolder(t *testing.T) {
 	defer func() { ui.SetHome(nil, nil, nil); menu.Get().Show(false) }()
 
 	pressKeys(t, keys.Down, keys.Down, keys.Down, '\r') // settings (after contacts, an address to call, ours)
-	pressKeys(t, '\r')                                  // the folder: in use
-	pressKeys(t, '\r')                                  // its path: the folders it is among, at it
+	pressKeys(t, '\r')                                  // the contacts' settings
+	if contacts.OSBookAvailable() {
+		pressKeys(t, keys.Down) // past the sources (at the folder, in use) to its path
+	}
+	pressKeys(t, '\r') // its path: the folders it is among, at it
 	col := a.browse(home)
 	if col[0].Text != "Contacts" || !col[0].Tick || !col[0].Start {
 		t.Fatalf("the folder in use among the others: %+v", col[0])
@@ -123,13 +126,16 @@ func TestMyCard(t *testing.T) {
 	if ticked != "Sergey" {
 		t.Fatalf("our card in the list: %q", ticked)
 	}
-	folder := a.folderMenu()
-	if folder[0].Text != tilde(dir) || folder[1].Key != "card" || folder[2].Key != "label" || folder[3].Key != "display" {
-		t.Fatalf("the folder's menu: %q %q %q %q", folder[0].Text, folder[1].Key, folder[2].Key, folder[3].Key)
+	if got := keysOf(a.settingsMenu()); got != "contacts device net ghost sounds < x" {
+		t.Fatalf("the settings: %s", got)
+	}
+	cs := a.contactsSettingsMenu()
+	if i := len(cs) - 5; cs[i].Text != tilde(dir) || cs[i+1].Key != "card" || cs[i+2].Key != "display" {
+		t.Fatalf("the contacts' settings: %s", keysOf(cs))
 	}
 
 	// This device's label: one field, typed in; erased, the kind again.
-	label := a.thisLabelMenu()
+	label := a.thisDeviceMenu()
 	if label[0].Field == nil || label[0].Field.Value != sn.Kind || label[0].Field.Placeholder != sn.Kind {
 		t.Fatalf("the label column: %+v", label[0])
 	}
@@ -137,7 +143,7 @@ func TestMyCard(t *testing.T) {
 	if me := a.store.Snapshot().Me; me.Devices[0].Label != "ноутбук-2" {
 		t.Fatalf("after naming it: %+v", me.Devices)
 	}
-	a.thisLabelMenu()[0].Field.Set("")
+	a.thisDeviceMenu()[0].Field.Set("")
 	if me := a.store.Snapshot().Me; me.Devices[0].Label != sn.Kind {
 		t.Fatalf("after erasing it: %+v", me.Devices)
 	}
@@ -291,7 +297,7 @@ func TestNewPerson(t *testing.T) {
 	}
 }
 
-// A person's menu: a call to each device; editing (from the settings): names, the devices
+// A person's menu: a call to each device, then Edit: names, the devices
 // (each opening to its label and address; an address erased removes it),
 // + for another, written once its address is in.
 func TestEditPerson(t *testing.T) {
@@ -300,24 +306,10 @@ func TestEditPerson(t *testing.T) {
 		"item1.URL:say:[201::1]\nitem1.X-ABLabel:home\nitem2.URL:say:[201::2]:7001\nitem2.X-ABLabel:phone\nEND:VCARD\n")
 	a := New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
 	menu := a.personMenu("BOB")
-	if len(menu) != 4 || menu[0].Text != lang.T(lang.HomeCallOn, "home") || menu[1].Text != lang.T(lang.HomeCallOn, "phone") || !menu[2].Back {
-		t.Fatalf("Bob's menu: %q %q %q", menu[0].Text, menu[1].Text, menu[2].Key)
+	if len(menu) != 5 || menu[0].Text != lang.T(lang.HomeCallOn, "home") || menu[1].Text != lang.T(lang.HomeCallOn, "phone") || menu[2].Key != "edit" || !menu[3].Back {
+		t.Fatalf("Bob's menu: %s", keysOf(menu))
 	}
-	// Edited from the settings: under how names show, the cards.
-	folder := a.folderMenu()
-	at := -1
-	for i, it := range folder {
-		if it.Key == "display" {
-			at = i
-		}
-	}
-	if at < 0 || folder[at+1].Key != "editall" {
-		t.Fatalf("the folder's settings: %s", keysOf(folder))
-	}
-	if got := keysOf(folder[at+1].Open()); got != "me p:BOBBob Smith + < x" { // our card made at start, Bob, + to add one
-		t.Fatalf("the cards to edit: %s", got)
-	}
-	form := a.editPersonMenu("BOB")
+	form := menu[2].Open()
 	if got := keysOf(form); got != "given family middle nick dev:0 dev:1 + del < x" || form[5].Text != "phone" {
 		t.Fatalf("the form: %s (%q)", got, form[5].Text)
 	}
@@ -449,7 +441,7 @@ func TestOfflineDeviceNotCalled(t *testing.T) {
 		"item1.URL:say:[201::1]\nitem1.X-ABLabel:home\nitem2.URL:say:[201::2]\nitem2.X-ABLabel:phone\n"+
 		"item3.URL:say:[200::1]\nitem3.X-ABLabel:laptop\nEND:VCARD\n")
 	a := New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
-	if m := a.personMenu("BOB"); m[0].Off || m[1].Off || len(m) != 5 || !m[2].Off || !m[0].Offline || m[2].Offline {
+	if m := a.personMenu("BOB"); m[0].Off || m[1].Off || len(m) != 6 || !m[2].Off || !m[0].Offline || m[2].Offline {
 		t.Fatal("before anyone was asked: called, red; this device shown, not called, no dot")
 	}
 	a.AskPresence(func(host string, _ int) bool { return host == "201::2" })

@@ -156,9 +156,26 @@ func GetTermSize() (cols, rows int, err error) {
 
 const osc52MaxClipboardBytes = 4096
 
+// clipboard is the app's own clipboard (SetClipboard): a phone's, which no
+// command reaches.
+var clipboard atomic.Pointer[func(string)]
+
+// SetClipboard gives text to copy to the app (nil: the system's commands).
+func SetClipboard(f func(text string)) {
+	if f == nil {
+		clipboard.Store(nil)
+		return
+	}
+	clipboard.Store(&f)
+}
+
 // CopyToClipboard copies text via OSC-52 and falls back to common OS clipboard helpers.
 func CopyToClipboard(text string) {
 	if text == "" {
+		return
+	}
+	if f := clipboard.Load(); f != nil {
+		(*f)(text)
 		return
 	}
 	_ = copyViaPlatformClipboard(text)

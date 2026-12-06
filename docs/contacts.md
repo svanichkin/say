@@ -8,8 +8,8 @@ in Say and in your other apps, and can be synced like any other contacts.
 
 ## Where they come from
 
-You choose in **Settings**: **OS address book** (macOS) or **Contacts
-folder**. Until you choose, Say uses:
+You choose in **Settings → Contacts**: **OS address book** (macOS) or
+**Contacts folder**, the one in use ticked. Until you choose, Say uses:
 
 | System | Default |
 | --- | --- |
@@ -18,10 +18,10 @@ folder**. Until you choose, Say uses:
 | Linux, BSD | `~/.local/share/contacts` (`$XDG_DATA_HOME/contacts`, where vdirsyncer and khard keep cards) |
 | Plan 9 | `$home/lib/contacts` |
 
-**Contacts folder → Choose a folder** walks the folders from the top;
-entering one chooses it. Once a folder is chosen, its path opens the same
-walk at it, so `<` goes up a level at a time. `-contacts <folder>` on the
-command line chooses one too.
+Under them, the folder's path walks the folders from the top down to it;
+entering one chooses it, `<` goes up a level. `-contacts <folder>` on the
+command line chooses one too. On the phone the folder is the app's own
+(Files → On My iPhone → Say → Contacts).
 
 ## The vCard folder
 
@@ -55,8 +55,8 @@ it rereads only after its own writes.
 ## Your card
 
 Your card comes first in **Contacts**. It holds this device, labelled with its
-kind (**Laptop** when it has a battery, else **Computer**) unless you name it
-in **This device's label**. Say puts this device's address on your card and
+kind (**Laptop** when it has a battery, **Phone** on a phone, else
+**Computer**) unless you name it in **Settings → This device**. Say puts this device's address on your card and
 takes it off any other.
 
 - **In a folder**, your card is the file marked `me`: an extended attribute
@@ -72,12 +72,12 @@ takes it off any other.
 
 ## Adding, editing and deleting
 
-- `+` in **Contacts** or in **Edit contacts** makes a person: names, a
+- `+` in **Contacts** makes a person: names, a
   nickname, and devices (`+` adds one). Nothing is written while the form is
   open. Leaving it makes the card, if it has a name and an address; otherwise
   the empty fields blink the first time.
-- **Settings → (folder or address book) → Edit contacts** opens each card's
-  form: the names, the devices (each opening to its label and address), `+`
+- A person's **Edit** (in **Contacts**, under their devices) opens their
+  card's form: the names, the devices (each opening to its label and address), `+`
   to add a device and `−` to delete the person. A field is saved as you leave
   it.
 - A device is removed by erasing its address, or by its `−`. `−` asks twice:

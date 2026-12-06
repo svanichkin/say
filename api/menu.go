@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"path/filepath"
 	"sync"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/svanichkin/say/core"
 	"github.com/svanichkin/say/core/home"
 	"github.com/svanichkin/say/core/menu"
+	"github.com/svanichkin/say/device"
 	"github.com/svanichkin/say/network/tcp"
 )
 
@@ -86,20 +88,21 @@ type Field struct {
 var (
 	menuMu    sync.Mutex
 	menuApp   *home.App
-	menuShown []string // the path last asked (Menu): where Navigate's are from
+	menuShown []string // the column the app shows on top (MenuShown): where Navigate's are from
 	menuStop  context.CancelFunc
 	dialStop  func() // cancels a call being dialled (HangUp)
 )
 
-// StartMenu makes the menu, the node started (Start): the contacts in
-// dir/Contacts (a folder of vCards), who of them is online asked now and
-// then, the cards given in calls. Once; later calls change ev.
-func StartMenu(dir string, ev MenuEvents) error {
+// StartMenu makes the menu, the node started (Start): its settings in dir
+// (the app's own folder), the contacts in contactsDir (a folder of vCards:
+// one the user reaches, the Files app's), who of them is online asked now
+// and then, the cards given in calls. Once; later calls change ev.
+func StartMenu(dir, contactsDir string, ev MenuEvents) error {
 	t, err := transport()
 	if err != nil {
 		return err
 	}
-	a, err := openMenu(dir, t.LocalAddr(), ev)
+	a, err := openMenu(dir, contactsDir, t.LocalAddr(), ev)
 	if err != nil || a == nil {
 		return err
 	}
@@ -133,17 +136,18 @@ func StartMenu(dir string, ev MenuEvents) error {
 }
 
 // openMenu makes the menu (nil: it was made; ev given to it).
-func openMenu(dir, self string, ev MenuEvents) (*home.App, error) {
+func openMenu(dir, contactsDir, self string, ev MenuEvents) (*home.App, error) {
 	menuMu.Lock()
 	defer menuMu.Unlock()
 	menu.Set(appMenu{ev})
 	if menuApp != nil {
 		return nil, nil
 	}
-	if dir == "" {
+	if dir == "" || contactsDir == "" {
 		return nil, errors.New("say: no folder for the menu")
 	}
-	a := home.New(filepath.Join(dir, "config.json"), filepath.Join(dir, "Contacts"), self, contacts.DefaultPort)
+	contacts.FixFolder(contactsDir) // the app's own folder: no other is chosen
+	a := home.New(filepath.Join(dir, "config.json"), "", self, contacts.DefaultPort)
 	if self != "" {
 		a.SetSelf(self)
 	}
@@ -163,6 +167,7 @@ func stopMenu() {
 
 // Menu is the column at path (JSON: an array of Item).
 func Menu(path string) (string, error) {
+	log.Printf("[menu] DEBUG-TEMP column %s", path)
 	keys, err := parsePath(path)
 	if err != nil {
 		return "", err
@@ -171,9 +176,6 @@ func Menu(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	menuMu.Lock()
-	menuShown = keys
-	menuMu.Unlock()
 	out := make([]Item, 0, len(col))
 	for _, it := range col {
 		out = append(out, itemOf(it))
@@ -182,9 +184,22 @@ func Menu(path string) (string, error) {
 	return string(b), err
 }
 
+// MenuShown tells the menu which column the app shows on top (its path):
+// where the menu's own moves (Navigate) start from.
+func MenuShown(path string) error {
+	keys, err := parsePath(path)
+	if err == nil {
+		menuMu.Lock()
+		menuShown = keys
+		menuMu.Unlock()
+	}
+	return err
+}
+
 // MenuEnter is the item at path opened by the user (its Enter: the
 // system's contacts asked for, a folder chosen).
 func MenuEnter(path string) error {
+	log.Printf("[menu] DEBUG-TEMP enter %s", path)
 	it, err := itemAt(path)
 	if err == nil && it.Enter != nil {
 		it.Enter()
@@ -194,6 +209,7 @@ func MenuEnter(path string) error {
 
 // MenuDo does the item at path (Enter on it in Say's menu).
 func MenuDo(path string) error {
+	log.Printf("[menu] DEBUG-TEMP do %s", path)
 	it, err := itemAt(path)
 	if err != nil {
 		return err
@@ -325,7 +341,7 @@ func itemOf(it menu.Item) Item {
 type appMenu struct{ ev MenuEvents }
 
 func (m appMenu) Show(on bool)           { m.ev.Show(on) }
-func (m appMenu) Refresh()               { m.ev.Changed() }
+func (m appMenu) Refresh()               { log.Printf("[menu] DEBUG-TEMP changed"); m.ev.Changed() }
 func (m appMenu) Flash(key, text string) { m.ev.Flash(key, text) }
 func (m appMenu) Blink(key string)       { m.ev.Blink(key) }
 
@@ -379,4 +395,18 @@ func shown() []string {
 	menuMu.Lock()
 	defer menuMu.Unlock()
 	return append([]string(nil), menuShown...)
+}
+
+// Clipboard is the app's clipboard: what the menu copies (our address).
+type Clipboard interface {
+	Copy(text string)
+}
+
+// SetClipboard gives the menu's copies to c (nil: none).
+func SetClipboard(c Clipboard) {
+	if c == nil {
+		device.SetClipboard(nil)
+		return
+	}
+	device.SetClipboard(c.Copy)
 }

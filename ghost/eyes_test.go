@@ -349,3 +349,43 @@ func TestEyesUntrusted(t *testing.T) {
 		t.Fatal("a face found well covered whole")
 	}
 }
+
+// A turned rectangle's mosaic has its cubes turned with it: the pixels of a
+// cube in its axes are one colour, and a row across the rectangle changes
+// colour at places that move from row to row.
+func TestMosaicTurned(t *testing.T) {
+	const w, h = 200, 160
+	ycc := make([]byte, 3*w*h)
+	for y := range h {
+		for x := range w {
+			ycc[3*(y*w+x)], ycc[3*(y*w+x)+1], ycc[3*(y*w+x)+2] = byte(x), byte(y), byte(x+y)
+		}
+	}
+	a := 0.4
+	c, s := math.Cos(a), math.Sin(a)
+	cx, cy := 100.0, 80.0
+	u, v := c*cx+s*cy, c*cy-s*cx
+	r := Box{X0: u - 60, Y0: v - 30, X1: u + 60, Y1: v + 30, A: a}
+	mosaic(ycc, w, h, r)
+	cube := float64(max(1, int(math.Round(120/mosaicCubes/mosaicStep))) * mosaicStep)
+	seen := map[[2]int][3]byte{}
+	_, _, _, _, in := Box{X0: r.X0 + 1, Y0: r.Y0 + 1, X1: r.X1 - 1, Y1: r.Y1 - 1, A: a}.pixels(w, h)
+	for y := range h {
+		for x := range w {
+			if !in(x, y) {
+				continue
+			}
+			px, py := float64(x)+0.5, float64(y)+0.5
+			k := [2]int{int(math.Floor((c*px + s*py) / cube)), int(math.Floor((c*py - s*px) / cube))}
+			var p [3]byte
+			copy(p[:], ycc[3*(y*w+x):])
+			if q, ok := seen[k]; ok && q != p {
+				t.Fatalf("cube %v: %v and %v", k, q, p)
+			}
+			seen[k] = p
+		}
+	}
+	if len(seen) < 10 {
+		t.Fatalf("%d cubes", len(seen))
+	}
+}

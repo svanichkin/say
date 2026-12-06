@@ -53,9 +53,10 @@ func (a *App) TrayItems(show func()) []menu.Item {
 		}
 		items = append(items, menu.Item{Text: lang.T(lang.HomeMyAddresses), Open: func() []menu.Item { return sub }}, menu.Item{})
 	}
-	// The settings: the network's switches, ticked when on.
+	// The settings: the network's switches and the menu's sounds, ticked
+	// when on.
 	var settings []menu.Item
-	for _, it := range NetItems() {
+	for _, it := range append(NetItems(), soundsItem()) {
 		settings = append(settings, menu.Item{Text: it.Text, Off: it.Off, Tick: it.Mark == "✓", Do: it.Do})
 	}
 	return append(items, menu.Item{Text: lang.T(lang.HomeSettings), Open: func() []menu.Item { return settings }}, menu.Item{})

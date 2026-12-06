@@ -28,9 +28,9 @@ The first column has four lines:
   when it is not 7777, then the addresses of your other devices on your card,
   each with its label (laptop, phone). Enter or a click copies one. The tray
   has the same list.
-- **Settings**: where the contacts come from and how names are shown, editing
-  the contacts, Say's icon (in the Dock or in the tray), and ghost mode's
-  voices.
+- **Settings**: the contacts (where they come from, your card, how names
+  show), this device's label, the network, ghost mode, menu sounds and Say's
+  icon (in the Dock or in the tray).
 
 Under a line at the bottom is `x`. In the window it hides the window; Say
 keeps waiting for calls (see [Window, tray and terminal](window.md)). In a
@@ -52,7 +52,7 @@ pane during a call shows that pane's menu.
 
 ## Lines and marks
 
-A person opens to their devices. A green dot means the device answered the
+A person opens to their devices, then **Edit**: their card's form. A green dot means the device answered the
 last time Say asked; a red dot means it did not, and Enter on it only makes
 it blink. Your own device is shown on your card, but it cannot be called.
 
@@ -95,31 +95,26 @@ address being typed into **Call an address**:
 | --- | --- |
 | ![](images/gui-settings.png) | ![](images/term-settings.png) |
 
-- **OS address book** (macOS) or **Contacts folder**: where the contacts come
-  from; the one in use is ticked. Entering one chooses it and opens its
-  settings (see [Contacts](contacts.md)):
-  - the folder's path (to choose another folder);
+- **Contacts** (see [Contacts](contacts.md)):
+  - **OS address book** (macOS) and **Contacts folder**: where the contacts
+    come from; the one in use is ticked, Enter chooses the other and stays
+    here;
+  - the folder's path (to choose another folder; not on the phone, where the
+    folder is the app's own);
   - **My card**: which card is yours, and `+` to make one;
-  - **This device's label**: what this device is called on your card;
   - **Show contacts as**: nickname, first and last name, last and first
-    name, or initials and last name;
-  - **Edit contacts**: your card and the people, each opening to its form
-    (names, devices, `+` for a device, `−` to delete the person), and `+`
-    for a new person.
-- **Say's icon**: **In the tray** (at first), or **In the Dock** (macOS). See
-  [Window, tray and terminal](window.md).
-- **Menu sounds** (✓ on, `x` off): a short quiet sound for each thing done
-  in a menu — moving, opening, back, closing, a choice, a switch, copied,
-  something not possible, `+`, `−`, a field set, a key typed. Also in the
-  tray's **Settings**.
-- **Local network** and **P2P** (✓ on, `x` off; Enter turns them): what a
-  call may turn on: finding Say in the local network, and direct links (at
-  rest both are off; see [How it works](network.md)). Also in the tray's **Settings**, ticked when
-  on. Off on the command line (`-nolan`, `-nodirect`), they stay off.
+    name, or initials and last name.
+- **This device**: what this device is called on your card (without a card
+  of yours, **My card** first).
+- **Network** → **Local network** and **P2P** (✓ on, `x` off; Enter turns
+  them): what a call may turn on: finding Say in the local network, and
+  direct links (at rest both are off; see [How it works](network.md)). Also
+  in the tray's **Settings**, ticked when on. Off on the command line
+  (`-nolan`, `-nodirect`), they stay off.
 - **Ghost mode** → **Appearance**: **Hide**: what a rectangle covers in your picture
   in ghost mode, the **eyes** (the default) or the whole **face**; **Turn with
   the eyes** (for the eyes; ✓ on, `x` off, the default): the rectangle lies
-  along them; **Fill**:
+  along them, and so do the mosaic's cubes; **Fill**:
   the rectangle **black** (the default), of your **accent colour**, or of
   **noise** (the no-signal one), or a **mosaic** of cubes (hides less than the
   others).
@@ -133,6 +128,12 @@ address being typed into **Call an address**:
   ghost mode (for now `-ghost`, see [Options](options.md)). It is made from
   your speech before it is sent: the words stay, your voice does not, and it
   keeps changing, so it cannot be tuned back.
+- **Menu sounds** (✓ on, `x` off): a short quiet sound for each thing done
+  in a menu — moving, opening, back, closing, a choice, a switch, copied,
+  something not possible, `+`, `−`, a field set, a key typed. Also in the
+  tray's **Settings**.
+- **Say's icon**: **In the tray** (at first), or **In the Dock** (macOS). See
+  [Window, tray and terminal](window.md).
   - **Voice sample**: what the voices are heard on here: a female or a male
     voice, or your own (**Record**: five seconds from the microphone). Each
     plays as it is as the cursor comes onto it.

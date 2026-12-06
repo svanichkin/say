@@ -92,14 +92,15 @@ const (
 	HomeLabel
 	HomeAddress
 	HomeOSBook
-	HomeChooseFolder
 	HomeMyCard
-	HomeThisLabel
 	HomeLaptop
 	HomeComputer
+	HomePhone
+	HomeNetwork
+	HomeThisDevice
+	HomeEdit
 	HomeNick
 	HomeDisplay
-	HomeEditContacts
 	HomeIcon
 	HomeInDock
 	HomeInTray
@@ -244,14 +245,15 @@ var en = map[Key]string{
 	HomeLabel:           "Device label",
 	HomeAddress:         "Address",
 	HomeOSBook:          "OS address book",
-	HomeChooseFolder:    "Choose a folder",
 	HomeMyCard:          "My card",
-	HomeThisLabel:       "This device's label",
 	HomeLaptop:          "Laptop",
 	HomeComputer:        "Computer",
+	HomePhone:           "Phone",
+	HomeNetwork:         "Network",
+	HomeThisDevice:      "This device",
+	HomeEdit:            "Edit",
 	HomeNick:            "Nickname",
 	HomeDisplay:         "Show contacts as",
-	HomeEditContacts:    "Edit contacts",
 	HomeIcon:            "Say's icon",
 	HomeInDock:          "In the Dock",
 	HomeInTray:          "In the tray",
