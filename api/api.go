@@ -53,6 +53,7 @@ func Start(dir string) error {
 		return err
 	}
 	tr = t
+	log.Printf("[api] core %s", Version)
 	return nil
 }
 

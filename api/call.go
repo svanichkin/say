@@ -28,7 +28,8 @@ type Events interface {
 	CallEnded(host string)
 }
 
-// Version is the app's, told to the peer in the handshake.
+// Version is the core's build (say's commit, set by mobile's Makefile),
+// told to the peer in the handshake.
 var Version = "mobile"
 
 // earlyFor: an answer given before the call came (a woken phone's user
