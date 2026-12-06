@@ -18,8 +18,7 @@ type CameraFrame struct {
 }
 
 // StartCameraStream starts camera capture using gocam and returns a frame channel.
-// Frames are center-cropped to CIF aspect and resized to 352x288 (288x352
-// when the camera's are upright, a phone's) before being sent to consumers.
+// Frames keep the camera's shape; a larger one is made smaller (fitCamera).
 func StartCameraStream(ctx context.Context) (<-chan CameraFrame, error) {
 	if p := cameraFile.Load(); p != nil && *p != "" {
 		src, err := startFileCamera(ctx, *p)
@@ -64,15 +63,11 @@ func cameraFrames(ctx context.Context, src <-chan gocam.Frame) <-chan CameraFram
 					log.Printf("[video] the camera's frames come %d ms after it captured them", time.Since(capturedAt).Milliseconds())
 				}
 				frame := CameraFrame{Data: f.Data, Width: f.Width, Height: f.Height, CapturedAt: capturedAt}
-				// Center-crop to CIF aspect and resize to 352x288; gocam
-				// usually delivers exactly that already (its own buffer).
-				// Upright (a phone held upright): 288x352, not cut to lie.
+				// The camera's frame in its own shape (a phone's upright, a
+				// Mac's lying); only a larger one is made smaller, to the
+				// camera preset's size (gocam's 352x288), its shape kept.
 				rf := frame
-				outW, outH := 352, 288
-				if frame.Height > frame.Width {
-					outW, outH = 288, 352
-				}
-				if frame.Width != outW || frame.Height != outH {
+				if outW, outH := fitCamera(frame.Width, frame.Height); outW != frame.Width || outH != frame.Height {
 					var err error
 					if rf, err = cropResizeRGB(frame, outW, outH); err != nil {
 						continue
@@ -93,6 +88,18 @@ func cameraFrames(ctx context.Context, src <-chan gocam.Frame) <-chan CameraFram
 		}
 	}()
 	return out
+}
+
+// fitCamera is the size a w x h camera frame is given: its own, or, when
+// larger than 352x288 (its long side past 352 or its short past 288), made
+// smaller to fit them, its shape kept.
+func fitCamera(w, h int) (int, int) {
+	long, short := max(w, h), min(w, h)
+	if long <= 352 && short <= 288 || w <= 0 || h <= 0 {
+		return w, h
+	}
+	k := min(352/float64(long), 288/float64(short))
+	return max(2, int(float64(w)*k)&^1), max(2, int(float64(h)*k)&^1)
 }
 
 // cropResizeRGB center-crops an RGB24 frame to the aspect of outW x outH

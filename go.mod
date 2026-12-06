@@ -13,7 +13,7 @@ require (
 	github.com/klauspost/compress v1.20.3
 	github.com/rivo/uniseg v0.4.7
 	github.com/svanichkin/Babe v0.5.0
-	github.com/svanichkin/gocam v0.6.0
+	github.com/svanichkin/gocam v0.6.2
 	github.com/svanichkin/keyvault v0.1.0
 	github.com/svanichkin/ygg v0.7.0
 	github.com/thesyncim/gopus v0.2.2

@@ -67,6 +67,8 @@ github.com/svanichkin/gocam v0.5.0 h1:KOr2Wm/gwQ3crTfSXsIU4R4R5g99yiwlWdQ8uzJJjK
 github.com/svanichkin/gocam v0.5.0/go.mod h1:H4/ET2fSIT1Y64oG38sdXcupBc9ZeNBZtcjr0vtICos=
 github.com/svanichkin/gocam v0.6.0 h1:rXziupq5Xcne7kcxWIYcdDM/rirvJjYIyYf2ueyU15c=
 github.com/svanichkin/gocam v0.6.0/go.mod h1:H4/ET2fSIT1Y64oG38sdXcupBc9ZeNBZtcjr0vtICos=
+github.com/svanichkin/gocam v0.6.2 h1:Ci1XyMAFG0ODjpFZTR9vSntR054K96rnWfIg9rGt2CM=
+github.com/svanichkin/gocam v0.6.2/go.mod h1:H4/ET2fSIT1Y64oG38sdXcupBc9ZeNBZtcjr0vtICos=
 github.com/svanichkin/keyvault v0.1.0 h1:iQQzX1/HTEpSAqL6Ah9TWJx3or/EEyXQ71OTxATKN7s=
 github.com/svanichkin/keyvault v0.1.0/go.mod h1:BfQEkGSupcTpAUcvndjPeaSzUE68MFQj+7V1/de63Dk=
 github.com/svanichkin/ygg v0.7.0 h1:rTaIpnEX8xOb2U2i/E+mVk2aV8dqlIM76MZKkFv3BeA=
