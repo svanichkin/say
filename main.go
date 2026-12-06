@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/svanichkin/say/app"
 	"github.com/svanichkin/say/lang"
 	"io"
 	"log"
@@ -334,7 +335,7 @@ func run() (err error) {
 	udp.SetVideoHoldDebug(opts.HoldDebug)
 	// The settings' switches (netprefs.go), the command line's off over them.
 	// They take effect during calls (call_links.go); at rest both are off.
-	loadNetPrefs(netPrefsPath(os.Args[1:]), opts.NoLAN, opts.NoDirect)
+	app.LoadPrefs(app.PrefsPath(os.Args[1:]), opts.NoLAN, opts.NoDirect)
 	ui.SetColorFilter(opts.ColorFilter)
 	tcp.SetLocalMonoView(ui.ColorFilterActive())
 	ui.SetColorMode(opts.Colors)
@@ -351,7 +352,7 @@ func run() (err error) {
 		menuSounds[s.Name] = s.Make()
 	}
 	ui.SetMenuSound(func(name string) { // the menus' sounds, over whatever plays
-		if pcm := menuSounds[name]; pcm != nil && menuSoundsOn() {
+		if pcm := menuSounds[name]; pcm != nil && app.MenuSounds() {
 			device.PlayEffect(pcm, tones.Rate)
 		}
 	})
@@ -474,7 +475,7 @@ func run() (err error) {
 			// (ghost_call.go); the caller asks for a direct link unless
 			// either side is in ghost mode (it would show each the other's
 			// IP address); it lasts as long as the call.
-			return startCallGhost(sess, transport, peerHost, remote != nil, peer.Ghost), nil
+			return app.StartCallGhost(sess, transport, peerHost, remote != nil, peer.Ghost), nil
 		}
 	}
 

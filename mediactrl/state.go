@@ -103,6 +103,15 @@ func VideoEnabled() bool {
 	return videoEnabled.Load()
 }
 
+// SetVideoEnabled turns the camera switch (a phone held to the ear: off,
+// the voice going on) and notifies listeners.
+func SetVideoEnabled(enabled bool) {
+	if videoEnabled.Swap(enabled) == enabled {
+		return
+	}
+	notifyListeners()
+}
+
 // ToggleVideo flips the camera switch and returns the new value.
 func ToggleVideo() bool {
 	for {

@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/say/mediactrl"
 	"github.com/svanichkin/say/network/udp"
 	"github.com/svanichkin/say/ui"
 )
@@ -54,21 +55,26 @@ func peerFrame(f *codec.TextFrame) {
 }
 
 // selfFrame is udp's self sink: our camera's frame (Y Cb Cr packed) to the
-// view.
+// view, mirrored left to right, as Say's self view (pixelSelfView): a
+// mirror, as one sees oneself; the peer gets the frame as it is.
 func selfFrame(f codec.Frame) {
 	videoMu.Lock()
 	v := video
 	videoMu.Unlock()
-	n := f.Width * f.Height
+	w, h := f.Width, f.Height
+	n := w * h
 	if v == nil || n <= 0 || len(f.Data) < 3*n {
 		return
 	}
 	out := make([]byte, 4*n)
-	for i := 0; i < n; i++ {
-		r, g, b := color.YCbCrToRGB(f.Data[3*i], f.Data[3*i+1], f.Data[3*i+2])
-		out[4*i], out[4*i+1], out[4*i+2], out[4*i+3] = r, g, b, 255
+	for y := range h {
+		for x := range w {
+			s, d := 3*(y*w+w-1-x), 4*(y*w+x)
+			r, g, b := color.YCbCrToRGB(f.Data[s], f.Data[s+1], f.Data[s+2])
+			out[d], out[d+1], out[d+2], out[d+3] = r, g, b, 255
+		}
 	}
-	v.Self(f.Width, f.Height, out)
+	v.Self(w, h, out)
 }
 
 // rgba is p (Y, Cb, Cr, 4:4:4) as RGBA, as Say's window turns it.
@@ -96,3 +102,8 @@ func setupMedia() {
 	udp.SetFrameSink(peerFrame)
 	udp.SetSelfSink(selfFrame)
 }
+
+// SetCamera turns our video on or off in a call (the phone held to the ear:
+// off): off, the peer sees our pane lose the signal and hears us still; on,
+// the picture comes back from a keyframe.
+func SetCamera(on bool) { mediactrl.SetVideoEnabled(on) }

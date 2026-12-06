@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"log"
@@ -28,7 +28,7 @@ var callLinks struct {
 
 func init() {
 	tcp.SetCallLinks(beginCallLinks)
-	onNetPrefs(applyCallLinks) // Local network or P2P turned during a call
+	OnPrefs(applyCallLinks) // Local network or P2P turned during a call
 }
 
 // beginCallLinks: a call with the peer at host begins (the callee: just
@@ -69,8 +69,8 @@ func applyCallLinks() {
 	callLinks.Lock()
 	inCall := callLinks.calls > 0
 	ghost := tcp.CallGhost()
-	lan := inCall && !ghost && netLAN()
-	p2p := inCall && !ghost && netDirect()
+	lan := inCall && !ghost && LAN()
+	p2p := inCall && !ghost && Direct()
 	changed := !callLinks.applied || lan != callLinks.lan || p2p != callLinks.p2p
 	callLinks.lan, callLinks.p2p, callLinks.applied = lan, p2p, true
 	callLinks.Unlock()

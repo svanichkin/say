@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/svanichkin/say/app"
 	"github.com/svanichkin/say/contacts"
 	"github.com/svanichkin/say/device"
 	"github.com/svanichkin/say/ghost"
@@ -741,7 +742,7 @@ func (a *homeApp) settingsMenu() []ui.HomeItem {
 	if it, ok := a.iconItem(); ok {
 		items = append(items, it)
 	}
-	items = append(items, netItems()...)
+	items = append(items, app.PrefItems()...)
 	items = append(items, ui.HomeItem{Key: "ghost", Text: lang.T(lang.HomeGhost), Open: a.ghostMenu})
 	return append(items, back(), closeItem())
 }

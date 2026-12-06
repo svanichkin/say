@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/svanichkin/say/app"
 	"github.com/svanichkin/say/network"
 	"github.com/svanichkin/say/network/relay"
 )
@@ -53,6 +54,9 @@ func Start(dir string) error {
 		return err
 	}
 	tr = t
+	// The settings (Local network, P2P), as Say keeps them: a call turns
+	// the links on for its time (package app), as on a computer.
+	app.LoadPrefs(filepath.Join(dir, "config-net.json"), false, false)
 	log.Printf("[api] core %s", Version)
 	return nil
 }

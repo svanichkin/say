@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"encoding/json"
@@ -31,8 +31,8 @@ var netPrefs struct {
 	onChange   []func()
 }
 
-// netPrefsPath is the file keeping them ("": no configuration).
-func netPrefsPath(args []string) string {
+// PrefsPath is the file keeping them ("": no configuration).
+func PrefsPath(args []string) string {
 	cfg := conf.ConfigPathFromArgs(args)
 	if cfg == "" {
 		return ""
@@ -40,9 +40,9 @@ func netPrefsPath(args []string) string {
 	return strings.TrimSuffix(cfg, filepath.Ext(cfg)) + "-net.json"
 }
 
-// loadNetPrefs reads them (both on when none are kept); noLAN, noDirect:
+// LoadPrefs reads them (both on when none are kept); noLAN, noDirect:
 // the command line's.
-func loadNetPrefs(path string, noLAN, noDirect bool) {
+func LoadPrefs(path string, noLAN, noDirect bool) {
 	netPrefs.Lock()
 	defer netPrefs.Unlock()
 	netPrefs.path, netPrefs.LAN, netPrefs.Direct, netPrefs.MenuSounds = path, true, true, true
@@ -55,21 +55,21 @@ func loadNetPrefs(path string, noLAN, noDirect bool) {
 	}
 }
 
-// netLAN and netDirect are the switches as they take effect.
-func netLAN() bool {
+// LAN and Direct are the switches as they take effect.
+func LAN() bool {
 	netPrefs.Lock()
 	defer netPrefs.Unlock()
 	return netPrefs.LAN && !netPrefs.forcedLAN
 }
 
-// menuSoundsOn reports whether the menus make their sounds.
-func menuSoundsOn() bool {
+// MenuSounds reports whether the menus make their sounds.
+func MenuSounds() bool {
 	netPrefs.Lock()
 	defer netPrefs.Unlock()
 	return netPrefs.MenuSounds
 }
 
-func netDirect() bool {
+func Direct() bool {
 	netPrefs.Lock()
 	defer netPrefs.Unlock()
 	return netPrefs.Direct && !netPrefs.forcedP2P
@@ -113,20 +113,20 @@ func setPref(which int, on bool) {
 	}
 }
 
-// onNetPrefs is told when a switch turns (the tray's menu, built again).
-func onNetPrefs(f func()) {
+// OnPrefs is told when a switch turns (the tray's menu, built again).
+func OnPrefs(f func()) {
 	netPrefs.Lock()
 	netPrefs.onChange = append(netPrefs.onChange, f)
 	netPrefs.Unlock()
 }
 
-// netItems are the switches as menu items: ✓ on, x off; Enter turns one.
+// PrefItems are the switches as menu items: ✓ on, x off; Enter turns one.
 // One the command line turned off stays off (Off: it blinks).
-func netItems() []ui.HomeItem {
+func PrefItems() []ui.HomeItem {
 	netPrefs.Lock()
 	forcedLAN, forcedP2P := netPrefs.forcedLAN, netPrefs.forcedP2P
 	netPrefs.Unlock()
-	lan, p2p, snd := netLAN(), netDirect(), menuSoundsOn()
+	lan, p2p, snd := LAN(), Direct(), MenuSounds()
 	lm, lc := ui.OnOff(lan)
 	pm, pc := ui.OnOff(p2p)
 	sm, sc := ui.OnOff(snd)

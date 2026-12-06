@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"log"
@@ -43,9 +43,9 @@ func (s *callSession) Stop() error {
 	return s.MediaSession.Stop()
 }
 
-// startCallGhost begins a call's ghost state with its session: the caller
+// StartCallGhost begins a call's ghost state with its session: the caller
 // asks for a direct link unless either side is in ghost mode.
-func startCallGhost(sess tcp.MediaSession, t network.Transport, peer string, caller, peerGhost bool) tcp.MediaSession {
+func StartCallGhost(sess tcp.MediaSession, t network.Transport, peer string, caller, peerGhost bool) tcp.MediaSession {
 	callGhost.Lock()
 	callGhost.on, callGhost.transport, callGhost.peer = true, t, peer
 	callGhost.caller, callGhost.peerGhost, callGhost.stopDirect = caller, peerGhost, nil
@@ -63,7 +63,7 @@ func syncCallDirect() {
 	if !callGhost.on {
 		return
 	}
-	want := callGhost.caller && !callGhost.peerGhost && !tcp.CallGhost() && netDirect()
+	want := callGhost.caller && !callGhost.peerGhost && !tcp.CallGhost() && Direct()
 	switch {
 	case want && callGhost.stopDirect == nil:
 		callGhost.stopDirect = callGhost.transport.StartDirect(callGhost.peer)
@@ -87,5 +87,5 @@ func toggleCallGhost() {
 
 func init() {
 	ui.SetGhostToggle(tcp.CallGhost, toggleCallGhost)
-	onNetPrefs(syncCallDirect) // P2P turned in the settings during a call
+	OnPrefs(syncCallDirect) // P2P turned in the settings during a call
 }
