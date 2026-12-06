@@ -401,7 +401,9 @@ func StartSession(pc net.PacketConn, remote *net.UDPAddr, peerCodec string, peer
 		videoSelfScreenOut = make(chan *codec.TextFrame, 1)
 		videoPeerScreenOut = make(chan *codec.TextFrame, 1)
 		videoNetIn = make(chan []byte, 16) // Yggdrasil delivers bursts; keep them for the decoder
-		ui.EnsureRenderer(context.Background())
+		if frameSink.Load() == nil {       // an app takes the frames: no screen of ours
+			ui.EnsureRenderer(context.Background())
+		}
 	}
 
 	if useVoice {

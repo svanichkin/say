@@ -6,6 +6,7 @@ import (
 
 	"github.com/svanichkin/say/codec"
 	"github.com/svanichkin/say/network/udp"
+	"github.com/svanichkin/say/ui"
 )
 
 // Video is where the call's pictures go (the app's view): each frame as
@@ -85,6 +86,9 @@ func rgba(p *codec.Pixels) []byte {
 // system's voice processing (its echo cancelling, as FaceTime's), video on,
 // in pixels (the smooth coder), the peer's frames to the app.
 func setupMedia() {
+	// The app draws pixels, as Say's window does: the peer's video decoded
+	// to its pixels, never to a terminal's cells.
+	ui.SetPixelMode()
 	udp.Configure(true, true)
 	udp.SetMicrophone(true)
 	udp.SetSystemVoice(true)
