@@ -1,5 +1,5 @@
 // Package api is Say's core for the interfaces drawn around it: first the
-// phones' apps (say-mobile), bound with gomobile into a static framework
+// phones' apps (mobile), bound with gomobile into a static framework
 // for iOS and an .aar for Android: the Go core (the Yggdrasil node, and in steps the calls,
 // Babe's video, the voice, the contacts) with an API of plain types; the
 // apps around it are native (PushKit and CallKit, FCM and
@@ -22,7 +22,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/svanichkin/say/conf"
 	"github.com/svanichkin/say/network"
 	"github.com/svanichkin/say/network/relay"
 )
@@ -149,5 +148,4 @@ func SetLogger(l Logger) {
 	}
 	log.SetOutput(logWriter{l})
 	log.SetFlags(log.Lmicroseconds)
-	conf.Verbose = true // the calls' details too, while the phone's app is young
 }
