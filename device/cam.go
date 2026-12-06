@@ -18,7 +18,8 @@ type CameraFrame struct {
 }
 
 // StartCameraStream starts camera capture using gocam and returns a frame channel.
-// Frames are center-cropped to CIF aspect and resized to 352x288 before being sent to consumers.
+// Frames are center-cropped to CIF aspect and resized to 352x288 (288x352
+// when the camera's are upright, a phone's) before being sent to consumers.
 func StartCameraStream(ctx context.Context) (<-chan CameraFrame, error) {
 	if p := cameraFile.Load(); p != nil && *p != "" {
 		src, err := startFileCamera(ctx, *p)
@@ -65,10 +66,15 @@ func cameraFrames(ctx context.Context, src <-chan gocam.Frame) <-chan CameraFram
 				frame := CameraFrame{Data: f.Data, Width: f.Width, Height: f.Height, CapturedAt: capturedAt}
 				// Center-crop to CIF aspect and resize to 352x288; gocam
 				// usually delivers exactly that already (its own buffer).
+				// Upright (a phone held upright): 288x352, not cut to lie.
 				rf := frame
-				if frame.Width != 352 || frame.Height != 288 {
+				outW, outH := 352, 288
+				if frame.Height > frame.Width {
+					outW, outH = 288, 352
+				}
+				if frame.Width != outW || frame.Height != outH {
 					var err error
-					if rf, err = cropResizeRGB(frame, 352, 288); err != nil {
+					if rf, err = cropResizeRGB(frame, outW, outH); err != nil {
 						continue
 					}
 				}
