@@ -49,7 +49,6 @@ type App struct {
 	phones      map[string]bool
 	phonesKnown map[string]bool
 	phonesAt    time.Time
-	phonesPath  string // where the phones are kept (notePhones)
 	// relayDial dials the relay over Yggdrasil (nil: the node not up yet).
 	relayDial relay.DialFunc
 	hooks     Hooks // the screen's own (SetHooks)
@@ -129,7 +128,6 @@ func New(configPath, contactsDir, self string, port int) *App {
 	if self != "" {
 		a.store.SetSelf(self)
 	}
-	a.loadPhones(strings.TrimSuffix(configPath, filepath.Ext(configPath)) + "-phones.json")
 	return a
 }
 

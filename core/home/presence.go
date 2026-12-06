@@ -2,11 +2,8 @@ package home
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log"
-	"os"
-	"sort"
 	"sync"
 	"time"
 
@@ -237,11 +234,10 @@ func (a *App) ToWake(ctx context.Context, host string) bool {
 	return phone
 }
 
-// notePhones keeps what the relay answered: true for a phone it wakes. The
-// phones are kept beside the configuration (config.json:
-// config-phones.json), known at once at the next start.
+// notePhones keeps what the relay answered: true for a phone it wakes.
 func (a *App) notePhones(ph map[string]bool) (changed bool) {
 	a.mu.Lock()
+	defer a.mu.Unlock()
 	for h, phone := range ph {
 		if a.phonesKnown == nil {
 			a.phonesKnown = map[string]bool{}
@@ -255,40 +251,7 @@ func (a *App) notePhones(ph map[string]bool) (changed bool) {
 			a.phones[h] = true
 		}
 	}
-	path := a.phonesPath
-	var hosts []string
-	for h := range a.phones {
-		hosts = append(hosts, h)
-	}
-	a.mu.Unlock()
-	if changed && path != "" {
-		sort.Strings(hosts)
-		data, _ := json.Marshal(hosts)
-		if err := os.WriteFile(path, data, 0o644); err != nil {
-			log.Printf("[relay] the phones not kept: %v", err)
-		}
-	}
 	return changed
-}
-
-// loadPhones reads the phones kept (notePhones).
-func (a *App) loadPhones(path string) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.phonesPath = path
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return
-	}
-	var hosts []string
-	if err := json.Unmarshal(data, &hosts); err != nil {
-		log.Printf("[relay] %s: %v", path, err)
-		return
-	}
-	a.phones, a.phonesKnown = map[string]bool{}, map[string]bool{}
-	for _, h := range hosts {
-		a.phones[h], a.phonesKnown[h] = true, true
-	}
 }
 
 // personOffline reports whether none of the person's devices (but this
