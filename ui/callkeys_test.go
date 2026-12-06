@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/core/chat"
 	"testing"
 	"time"
 
@@ -12,9 +13,9 @@ import (
 // ↓ chooses the camera, Enter switches it off and closes the menu; typing
 // is the chat's and closes a menu.
 func TestCallKeys(t *testing.T) {
-	SetChatActions(func(string) {}, func(string) {})
+	chat.SetActions(func(string) {}, func(string) {})
 	defer func() {
-		SetChatActions(nil, nil)
+		chat.SetActions(nil, nil)
 		setSelfMenu(false)
 		if !mediactrl.VideoEnabled() {
 			mediactrl.ToggleVideo()
@@ -54,8 +55,8 @@ func TestCallKeys(t *testing.T) {
 // The pointer over a video view shows its menu, leaving it hides the menu
 // it showed; a menu opened by keys stays.
 func TestHoverMenus(t *testing.T) {
-	SetChatActions(func(string) {}, func(string) {})
-	defer func() { SetChatActions(nil, nil); setSelfMenu(false); HoverAt(0, 0) }()
+	chat.SetActions(func(string) {}, func(string) {})
+	defer func() { chat.SetActions(nil, nil); setSelfMenu(false); HoverAt(0, 0) }()
 	cols, rows := 120, 40
 	broadcastTermSize(cols, rows)
 	renderChatScreen(cols, rows)

@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/say/core/callstate"
+	"github.com/svanichkin/say/core/chat"
 	"github.com/svanichkin/say/device"
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/logs"
@@ -192,6 +194,7 @@ var noiseAnimator struct {
 }
 
 func init() {
+	callstate.OnPathChange(RequestRedraw) // the route shown next to the ping
 	glyphIndexLookup = make(map[int]int, len(glyphCodepoints))
 	for i, cp := range glyphCodepoints {
 		glyphIndexLookup[cp] = i
@@ -1235,9 +1238,9 @@ func renderChatScreen(cols, rows int) string {
 	// Animate the noise while a pane has no signal.
 	updateNoiseAnimation(localIdle || remoteIdle)
 
-	txAudio, txVideo, rxAudio, rxVideo := NetRateSnapshot()
-	latencyLabel := buildLatencyLabel(PeerLatencySnapshot())
-	pathLabel := PeerPathSnapshot()
+	txAudio, txVideo, rxAudio, rxVideo := callstate.NetRateSnapshot()
+	latencyLabel := buildLatencyLabel(callstate.PeerLatencySnapshot())
+	pathLabel := callstate.PeerPathSnapshot()
 	// What is switched off (mediactrl) in place of its rate: our microphone
 	// and camera, the peer's sound and video.
 	localCaption := currentFPSLabel(localFrameType) + " " + buildRateLabel("TX", '↑', txAudio, txVideo, mediactrl.CaptureEnabled(), mediactrl.VideoEnabled())
@@ -1286,8 +1289,8 @@ func renderChatScreen(cols, rows int) string {
 		writePixelBracket(lines.at(videoCaptionRow), videoCaptionRow, bracketLeft, bracketCols, rel(selfText), rel(pingText), rel(peerText))
 	}
 
+	messages := chat.Messages()
 	chatState.RLock()
-	messages := append([]ChatMessage(nil), chatState.messages...)
 	input := chatState.input
 	chatState.RUnlock()
 	// Our messages sit on the left, the peer's on the right; long messages wrap.

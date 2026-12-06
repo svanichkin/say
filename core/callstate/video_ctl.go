@@ -1,4 +1,4 @@
-package ui
+package callstate
 
 // Video control messages (protocol 7) travel from the video receiver (UDP)
 // to the peer over the control connection (TCP), and from there to the

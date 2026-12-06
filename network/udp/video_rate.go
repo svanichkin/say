@@ -1,10 +1,9 @@
 package udp
 
 import (
+	"github.com/svanichkin/say/core/callstate"
 	"github.com/svanichkin/say/logs"
 	"time"
-
-	"github.com/svanichkin/say/ui"
 )
 
 // Every video datagram carries a one-byte counter after the media header.
@@ -69,7 +68,7 @@ func (m *videoLossMeter) report(now time.Time) {
 	}
 	if m.expected > 0 {
 		lost := max(0, m.expected-m.got) + m.lost
-		ui.UpdateRxVideoLoss(float64(min(lost, m.expected)) / float64(m.expected))
+		callstate.UpdateRxVideoLoss(float64(min(lost, m.expected)) / float64(m.expected))
 	}
 	m.expected, m.got, m.lost, m.since = 0, 0, 0, now
 }

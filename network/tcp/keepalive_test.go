@@ -1,16 +1,15 @@
 package tcp
 
 import (
+	"github.com/svanichkin/say/core/callstate"
 	"testing"
 	"time"
-
-	"github.com/svanichkin/say/ui"
 )
 
 func TestPongCarriesAudioAndVideoLoss(t *testing.T) {
 	ka := &tcpKeepalive{lastPong: time.Now(), timeout: time.Minute, pending: map[uint64]time.Time{}}
-	ui.UpdateRxAudioLoss(0.04)
-	ui.UpdateRxVideoLoss(0.12)
+	callstate.UpdateRxAudioLoss(0.04)
+	callstate.UpdateRxVideoLoss(0.12)
 	ping := ka.newPing()
 	pong := ka.pongPayload(ping)
 	if len(pong) != pongPayloadLen || pong[pingPayloadLen] != 4 || pong[pingPayloadLen+1] != 12 {
@@ -20,7 +19,7 @@ func TestPongCarriesAudioAndVideoLoss(t *testing.T) {
 	if !ok || audio != 0.04 {
 		t.Fatalf("acceptPong: ok=%v audio=%v", ok, audio)
 	}
-	if loss, at := ui.PeerVideoLossSnapshot(); at.IsZero() || loss != 0.12 {
+	if loss, at := callstate.PeerVideoLossSnapshot(); at.IsZero() || loss != 0.12 {
 		t.Fatalf("peer video loss = %v, want 0.12", loss)
 	}
 	// A pong from an older peer has no video byte and is still accepted.
@@ -41,7 +40,7 @@ func TestKeepaliveExpiresOnlyInSilence(t *testing.T) {
 	if !ka.expired(start.Add(keepaliveTimeout + time.Second)) {
 		t.Fatal("not expired after the timeout in silence")
 	}
-	ui.NotePeerHeard() // a packet of the call, now
+	callstate.NotePeerHeard() // a packet of the call, now
 	if ka.expired(time.Now().Add(keepaliveTimeout - time.Second)) {
 		t.Fatal("expired while the peer's media comes in")
 	}

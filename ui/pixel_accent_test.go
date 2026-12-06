@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/core/chat"
 	"regexp"
 	"strconv"
 	"strings"
@@ -207,9 +208,9 @@ func TestCaptionRowIsOneBracketedLine(t *testing.T) {
 	was, ws, wg, wb, wsep := pixelMode, termSide, termGap, termBorder, termSeparator
 	pixelMode, termSide, termGap, termBorder, termSeparator = true, 4, 6, 2, 3
 	defer func() { pixelMode, termSide, termGap, termBorder, termSeparator = was, ws, wg, wb, wsep }()
-	SetChatActions(func(string) {}, func(string) {})
+	chat.SetActions(func(string) {}, func(string) {})
 	defer func() {
-		SetChatActions(nil, nil)
+		chat.SetActions(nil, nil)
 		updateIdlePatternSlot(localFrameType, false, time.Now())
 		updateIdlePatternSlot(remoteFrameType, false, time.Now())
 		updateNoiseAnimation(false)

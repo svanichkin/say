@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/core/chat"
 	"math/rand"
 	"strconv"
 	"strings"
@@ -230,8 +231,8 @@ func checkIncrementalMatchesFull(t *testing.T) {
 	rng := rand.New(rand.NewSource(4))
 	local := randomTextFrame(rng, vs.selfSlot.cols, vs.selfSlot.rows)
 	remote := randomTextFrame(rng, vs.peerSlot.cols, vs.peerSlot.rows)
-	AddChatMessage("hello", true)
-	AddChatMessage("привет, это ответ", false)
+	chat.Add("hello", true)
+	chat.Add("привет, это ответ", false)
 
 	paneCache = screenCache{}
 	incremental := newVterm(cols, rows)
@@ -239,7 +240,7 @@ func checkIncrementalMatchesFull(t *testing.T) {
 		SetLocalFrame(local)
 		SetRemoteFrame(remote)
 		if step == 4 {
-			AddChatMessage("new message", true)
+			chat.Add("new message", true)
 		}
 		incremental.apply(renderChatScreen(cols, rows))
 		local, remote = changeCells(rng, local, 30), changeCells(rng, remote, 30)

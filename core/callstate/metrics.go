@@ -1,4 +1,8 @@
-package ui
+// Package callstate is a call's state that the network keeps and screens
+// read: rates, losses, the round trip and the queue on the path, the
+// route, and the video control messages between the video receiver and the
+// peer. No screen is imported here.
+package callstate
 
 import (
 	"sync"
@@ -96,9 +100,17 @@ func UpdatePeerPath(path string) {
 	peerPath = path
 	netRateMu.Unlock()
 	if changed {
-		RequestRedraw()
+		if f := onPath.Load(); f != nil {
+			(*f)()
+		}
 	}
 }
+
+// onPath is told when the route changes (a screen draws it anew).
+var onPath atomic.Pointer[func()]
+
+// OnPathChange tells f when the route the call takes changes.
+func OnPathChange(f func()) { onPath.Store(&f) }
 
 // PeerPathSnapshot is the route the call takes ("" when unknown).
 func PeerPathSnapshot() string {

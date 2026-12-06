@@ -18,7 +18,7 @@ export PATH=/opt/homebrew/bin:$PATH
 export GOFLAGS=-tags=nobignum
 pkgs=("$@")
 if [ ${#pkgs[@]} -eq 0 ]; then
-	pkgs=(. ./contacts ./ui ./lang ./conf ./network/tcp ./keys ./gui ./hud ./device ./mediactrl ./tones ./network/relay ./app ./api)
+	pkgs=(. ./contacts ./ui ./lang ./conf ./network/tcp ./keys ./gui ./hud ./device ./mediactrl ./tones ./network/relay ./core ./core/callstate ./core/chat ./api)
 fi
 failed=0
 step() { # name, then the command; shows its first lines on failure

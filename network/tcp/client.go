@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"github.com/svanichkin/say/core/chat"
 	"log"
 	"net"
 	"strconv"
@@ -12,7 +13,6 @@ import (
 	"time"
 
 	"github.com/svanichkin/say/logs"
-	"github.com/svanichkin/say/ui"
 )
 
 type TCPDialFunc func(host string, port int) (net.Conn, error)
@@ -143,7 +143,7 @@ func clientHandleIncoming(conn net.Conn, br *bufio.Reader, host string, port int
 	defer conn.Close()
 	pacer := newAdaptiveFilePacer()
 	installChatActions(conn, pacer)
-	defer ui.SetChatActions(nil, nil)
+	defer chat.SetActions(nil, nil)
 	var incoming *incomingFile
 	defer abortIncoming(&incoming)
 	notePeer(peer)

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"github.com/svanichkin/say/core/chat"
 	"github.com/svanichkin/say/lang"
 	"log"
 	"net"
@@ -12,7 +13,6 @@ import (
 
 	"github.com/svanichkin/say/conf"
 	"github.com/svanichkin/say/logs"
-	"github.com/svanichkin/say/ui"
 )
 
 // StartSignalServerTCP accepts incoming P2P control connections on ln.
@@ -153,7 +153,7 @@ func serverHandleIncoming(conn net.Conn, owner *callOwner, nameOf func(host stri
 	fmt.Fprint(conn, helloLine("OK", ourName(conf.HostnameOr("me"))))
 	pacer := newAdaptiveFilePacer()
 	installChatActions(conn, pacer)
-	defer ui.SetChatActions(nil, nil)
+	defer chat.SetActions(nil, nil)
 	var incoming *incomingFile
 	defer abortIncoming(&incoming)
 	notePeer(peer)

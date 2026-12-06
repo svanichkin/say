@@ -1,6 +1,7 @@
 package udp
 
 import (
+	"github.com/svanichkin/say/core/callstate"
 	"log"
 	"net"
 	"os"
@@ -12,7 +13,6 @@ import (
 	"github.com/svanichkin/say/ghost"
 	"github.com/svanichkin/say/logs"
 	"github.com/svanichkin/say/mediactrl"
-	"github.com/svanichkin/say/ui"
 )
 
 const audioSendQueueFrames = 8 // at most 160 ms of encoded speech
@@ -104,7 +104,7 @@ func startAudioSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 			case <-tick.C:
 				rate := float64(bytes) / 1024 / time.Since(last).Seconds()
 				logs.LogV("[voice/udp] tx: %d pkts, %.2f kB/s, %d stale/full-queue drops", count, rate, dropped.Swap(0))
-				ui.UpdateTxAudioRate(rate)
+				callstate.UpdateTxAudioRate(rate)
 				bytes, count, last = 0, 0, time.Now()
 			case pkt, ok := <-packets:
 				if !ok {

@@ -4,6 +4,7 @@ package main
 
 import (
 	"github.com/svanichkin/say/contacts"
+	"github.com/svanichkin/say/core/callstate"
 	"image/png"
 	"math"
 	"os"
@@ -58,7 +59,7 @@ func TestGhostMenus(t *testing.T) {
 	in := gui.Input{
 		Frame: ui.PixelFrame, FrameRGB: ui.FrameRGB, FrameRGBRow: ui.FrameRGBRow, FrameY: ui.FrameY,
 		Accents: ui.Accents, Chat: ui.ChatAccent, Brick: ui.BrickColour, Mono: ui.AccentMono,
-		Seeds: ui.FrameSeeds, Latency: ui.PeerLatencySnapshot,
+		Seeds: ui.FrameSeeds, Latency: callstate.PeerLatencySnapshot,
 	}
 	shot := func(name string) {
 		t.Helper()

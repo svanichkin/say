@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/svanichkin/say/core/callstate"
+	"github.com/svanichkin/say/core/chat"
 	"github.com/svanichkin/say/lang"
 	"log"
 	"net"
@@ -422,7 +424,7 @@ func StartSession(pc net.PacketConn, remote *net.UDPAddr, peerCodec string, peer
 			case err != nil:
 				log.Printf("[audio] the peer sends %q, which this version cannot decode: %v", peerCodec, err)
 				rxCodec = peerCodec
-				ui.AddChatMessage(lang.T(lang.UnknownCodec, peerCodec), false)
+				chat.Add(lang.T(lang.UnknownCodec, peerCodec), false)
 			case peerFrame != frameSamples:
 				return nil, fmt.Errorf("peer codec %s uses %d-sample frames, ours %d", peerCodec, peerFrame, frameSamples)
 			default:
@@ -431,7 +433,7 @@ func StartSession(pc net.PacketConn, remote *net.UDPAddr, peerCodec string, peer
 		}
 		log.Printf("[audio] sending voice as %s, receiving %s", audioCodec, rxCodec)
 		if rxCodec != audioCodec {
-			ui.AddChatMessage(lang.T(lang.Codecs, audioCodecLabel(audioCodec), audioCodecLabel(rxCodec)), false)
+			chat.Add(lang.T(lang.Codecs, audioCodecLabel(audioCodec), audioCodecLabel(rxCodec)), false)
 		}
 		audioSpeakerOut = device.NewPlaybackQueue(audioBufferMaxFrames)
 		audioNetIn = make(chan []byte, audioBufferMaxFrames)
@@ -647,7 +649,7 @@ func startVideoSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 			case <-stopCh:
 				return
 
-			case msg := <-ui.PeerVideoCtl():
+			case msg := <-callstate.PeerVideoCtl():
 				layers.control(time.Since(sendStart), msg, sentAt)
 				if layers.rc.why != lastWhy {
 					lastWhy = layers.rc.why
@@ -663,7 +665,7 @@ func startVideoSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 				rateKBps := (float64(sentBytes) / 1024) / elapsed.Seconds()
 				logs.LogV("[video/udp] tx: %d pkts, %.2f kB/s, rate %.0f kbit/s, grid %dx%d in %d bands",
 					sentPkts, rateKBps, layers.rc.rate, layers.hiCols, layers.hiRows, len(layers.hi))
-				ui.UpdateTxVideoRate(rateKBps)
+				callstate.UpdateTxVideoRate(rateKBps)
 				if frames > 0 {
 					logs.LogV("[video/prof] fps=%d encodeLocal=%.1fms encodeNet=%.1fms eyes=%.1fms",
 						frames,
@@ -881,7 +883,7 @@ func startReceiver(wg *sync.WaitGroup, pc net.PacketConn,
 			if useVoice {
 				audioRate := (float64(rxAudioBytes) / 1024) / seconds
 				logs.LogV("[voice/udp] rx: %d pkts, %.2f kB/s", rxAudioPkts, audioRate)
-				ui.UpdateRxAudioRate(audioRate)
+				callstate.UpdateRxAudioRate(audioRate)
 				rxAudioPkts, rxAudioBytes = 0, 0
 			}
 			if haveRxAudio && haveRxVideo {
@@ -892,7 +894,7 @@ func startReceiver(wg *sync.WaitGroup, pc net.PacketConn,
 			if useVideo {
 				videoRate := (float64(rxVideoBytes) / 1024) / seconds
 				logs.LogV("[video/udp] rx: %d pkts, %.2f kB/s", rxVideoPkts, videoRate)
-				ui.UpdateRxVideoRate(videoRate)
+				callstate.UpdateRxVideoRate(videoRate)
 				rxVideoPkts, rxVideoBytes = 0, 0
 			}
 			lastRateSample = now
@@ -941,7 +943,7 @@ func startReceiver(wg *sync.WaitGroup, pc net.PacketConn,
 				}
 			}
 			// The call is alive, whatever the control connection does.
-			ui.NotePeerHeard()
+			callstate.NotePeerHeard()
 
 			if gap := time.Since(lastRx); gap > time.Second { // DEBUG-TEMP
 				log.Printf("[debug] udp: the peer's packets back after %v without any", gap.Round(time.Millisecond))
@@ -1072,7 +1074,7 @@ func startAudioReceiver(wg *sync.WaitGroup, dec audioDecoder, frameSamples int,
 	go func() {
 		defer wg.Done()
 		device.AudioThread() // it feeds the speaker: see device.AudioThread
-		ui.UpdateRxAudioLoss(0)
+		callstate.UpdateRxAudioLoss(0)
 		playout := newAudioPlayout(dec, frameSamples, speakerOut)
 		// Well below one 20 ms frame, so a slot is concealed before the
 		// speaker's queue empties.
@@ -1093,7 +1095,7 @@ func startAudioReceiver(wg *sync.WaitGroup, dec audioDecoder, frameSamples int,
 				}
 				if !mediactrl.PlaybackEnabled() {
 					playout.reset()
-					ui.UpdateRxAudioLoss(0)
+					callstate.UpdateRxAudioLoss(0)
 					continue
 				}
 				if len(pkt) <= mediaIndexBytes {
@@ -1112,7 +1114,7 @@ func startAudioReceiver(wg *sync.WaitGroup, dec audioDecoder, frameSamples int,
 func startVideoReceiver(wg *sync.WaitGroup,
 	stopCh <-chan struct{}, netVideoIn <-chan []byte, screenOut chan *codec.TextFrame,
 	playbackIndex func() (uint16, bool)) {
-	layers := newLayerReceiver(ui.SendVideoCtl)
+	layers := newLayerReceiver(callstate.SendVideoCtl)
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -1220,7 +1222,7 @@ func startVideoReceiver(wg *sync.WaitGroup,
 			queue = append(queue[:0], queue[selected+1:]...)
 			// Allow for network transit delay reported by the TCP ping, while
 			// still dropping frames that are too old to be useful for sync.
-			staleLimit := videoBaseStaleThreshold + ui.PeerLatencySnapshot()
+			staleLimit := videoBaseStaleThreshold + callstate.PeerLatencySnapshot()
 			if staleLimit > videoMaxStaleThreshold {
 				staleLimit = videoMaxStaleThreshold
 			}

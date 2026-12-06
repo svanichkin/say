@@ -8,8 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/svanichkin/say/app"
 	"github.com/svanichkin/say/conf"
+	"github.com/svanichkin/say/core"
 	"github.com/svanichkin/say/device"
 	"github.com/svanichkin/say/ghost"
 	"github.com/svanichkin/say/gui"
@@ -47,7 +47,7 @@ func trayPath(args []string) string {
 // initTray reads the choice (none made: the tray) and, in the tray, puts
 // the icon there.
 func (a *homeApp) initTray(path string, quit func()) {
-	app.OnPrefs(func() { a.refreshTray(); ui.HomeRefresh() }) // a switch turned in the tray or the menu
+	core.OnPrefs(func() { a.refreshTray(); ui.HomeRefresh() }) // a switch turned in the tray or the menu
 	a.tray.mu.Lock()
 	a.tray.path, a.tray.quit, a.tray.on = path, quit, true
 	if data, err := os.ReadFile(path); err == nil {
@@ -147,7 +147,7 @@ func (a *homeApp) refreshTray() {
 	}
 	// The settings: the network's switches, ticked when on (netprefs.go).
 	var settings []gui.TrayItem
-	for _, it := range app.PrefItems() {
+	for _, it := range core.PrefItems() {
 		do := it.Do
 		settings = append(settings, gui.TrayItem{Title: it.Text, On: !it.Off, Check: it.Mark == "✓", ID: add(do)})
 	}

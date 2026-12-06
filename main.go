@@ -4,7 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/svanichkin/say/app"
+	"github.com/svanichkin/say/core"
+	"github.com/svanichkin/say/core/callstate"
 	"github.com/svanichkin/say/lang"
 	"io"
 	"log"
@@ -54,7 +55,7 @@ func main() {
 				Key: ui.KeyInput, Paste: ui.PasteInput, Click: ui.ClickAt, Hover: ui.HoverAt, Interrupt: ui.Interrupt, Closed: ui.WindowClosed,
 				Resized: ui.RequestRedraw, Detail: ui.StepVideoDetail,
 				Frame: ui.PixelFrame, FrameRGB: ui.FrameRGB, FrameRGBRow: ui.FrameRGBRow, FrameY: ui.FrameY,
-				Accents: ui.Accents, Chat: ui.ChatAccent, Brick: ui.BrickColour, Mono: ui.AccentMono, Seeds: ui.FrameSeeds, Latency: ui.PeerLatencySnapshot,
+				Accents: ui.Accents, Chat: ui.ChatAccent, Brick: ui.BrickColour, Mono: ui.AccentMono, Seeds: ui.FrameSeeds, Latency: callstate.PeerLatencySnapshot,
 				Place: windowPlacePath(os.Args[1:]),
 			})
 		}
@@ -328,14 +329,14 @@ func run() (err error) {
 	}
 	gui.SetVideoLight(opts.VideoLight)
 	gui.SetVideoSharp(opts.VideoSharp)
-	gui.SetVideoDelay(ui.VideoLagSnapshot)
+	gui.SetVideoDelay(callstate.VideoLagSnapshot)
 	if err := udp.SetNetSim(opts.NetSim); err != nil {
 		return err
 	}
 	udp.SetVideoHoldDebug(opts.HoldDebug)
 	// The settings' switches (netprefs.go), the command line's off over them.
 	// They take effect during calls (call_links.go); at rest both are off.
-	app.LoadPrefs(app.PrefsPath(os.Args[1:]), opts.NoLAN, opts.NoDirect)
+	core.LoadPrefs(core.PrefsPath(os.Args[1:]), opts.NoLAN, opts.NoDirect)
 	ui.SetColorFilter(opts.ColorFilter)
 	tcp.SetLocalMonoView(ui.ColorFilterActive())
 	ui.SetColorMode(opts.Colors)
@@ -352,7 +353,7 @@ func run() (err error) {
 		menuSounds[s.Name] = s.Make()
 	}
 	ui.SetMenuSound(func(name string) { // the menus' sounds, over whatever plays
-		if pcm := menuSounds[name]; pcm != nil && app.MenuSounds() {
+		if pcm := menuSounds[name]; pcm != nil && core.MenuSounds() {
 			device.PlayEffect(pcm, tones.Rate)
 		}
 	})
@@ -475,7 +476,7 @@ func run() (err error) {
 			// (ghost_call.go); the caller asks for a direct link unless
 			// either side is in ghost mode (it would show each the other's
 			// IP address); it lasts as long as the call.
-			return app.StartCallGhost(sess, transport, peerHost, remote != nil, peer.Ghost), nil
+			return core.StartCallGhost(sess, transport, peerHost, remote != nil, peer.Ghost), nil
 		}
 	}
 
@@ -914,18 +915,18 @@ func showPeerPath(transport network.Transport, peer string, done <-chan struct{}
 	defer tick.Stop()
 	last := ""
 	for {
-		path := ui.PathMesh
+		path := callstate.PathMesh
 		if transport.IsDirectPeer(peer) {
-			path = ui.PathDirect
+			path = callstate.PathDirect
 		}
 		if path != last {
 			log.Printf("[p2p] the call goes %s to %s", path, peer)
 			last = path
 		}
-		ui.UpdatePeerPath(path)
+		callstate.UpdatePeerPath(path)
 		select {
 		case <-done:
-			ui.UpdatePeerPath("")
+			callstate.UpdatePeerPath("")
 			return
 		case <-tick.C:
 		}
@@ -945,10 +946,10 @@ func logCallHealth(peer string, done <-chan struct{}) {
 			log.Printf("[debug] media with %s stopped after %v", peer, time.Since(started).Round(time.Second))
 			return
 		case <-tick.C:
-			txA, txV, rxA, rxV := ui.NetRateSnapshot()
-			rxVL, rxVAt := ui.RxVideoLossSnapshot()
-			peerVL, peerVAt := ui.PeerVideoLossSnapshot()
-			rxAL, rxAAt := ui.RxAudioLossSnapshot()
+			txA, txV, rxA, rxV := callstate.NetRateSnapshot()
+			rxVL, rxVAt := callstate.RxVideoLossSnapshot()
+			peerVL, peerVAt := callstate.PeerVideoLossSnapshot()
+			rxAL, rxAAt := callstate.RxAudioLossSnapshot()
 			age := func(t time.Time) string {
 				if t.IsZero() {
 					return "never"
@@ -956,7 +957,7 @@ func logCallHealth(peer string, done <-chan struct{}) {
 				return time.Since(t).Round(time.Second).String() + " ago"
 			}
 			log.Printf("[debug] health %s +%v: rtt %v; tx audio %.1f video %.1f kB/s; rx audio %.1f video %.1f kB/s; rx video loss %.0f%% (%s), peer's of ours %.0f%% (%s), rx audio loss %.0f%% (%s); ygg %v",
-				peer, time.Since(started).Round(time.Second), ui.PeerLatencySnapshot(), txA, txV, rxA, rxV,
+				peer, time.Since(started).Round(time.Second), callstate.PeerLatencySnapshot(), txA, txV, rxA, rxV,
 				rxVL*100, age(rxVAt), peerVL*100, age(peerVAt), rxAL*100, age(rxAAt), network.Connected())
 		}
 	}

@@ -1,12 +1,12 @@
 package udp
 
 import (
+	"github.com/svanichkin/say/core/callstate"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/svanichkin/say/codec"
-	"github.com/svanichkin/say/ui"
 )
 
 func TestVideoLossMeterCountsGapsAndFailures(t *testing.T) {
@@ -21,7 +21,7 @@ func TestVideoLossMeterCountsGapsAndFailures(t *testing.T) {
 	}
 	m.failed()
 	m.report(start.Add(1100 * time.Millisecond))
-	loss, at := ui.RxVideoLossSnapshot()
+	loss, at := callstate.RxVideoLossSnapshot()
 	if at.IsZero() || loss < 0.105 || loss > 0.115 {
 		t.Fatalf("loss = %.3f, want 0.11 (10 missing + 1 undecodable of 100)", loss)
 	}
@@ -61,7 +61,7 @@ func TestVideoReceiverReportsLateFramesAsLoss(t *testing.T) {
 				for range out {
 				}
 			}()
-			ui.UpdateRxVideoLoss(0)
+			callstate.UpdateRxVideoLoss(0)
 			startVideoReceiver(&wg, stop, in, out, clock)
 			enc := codec.NewEncoder(false, 10, 0, false)
 			img := make([]byte, 64*64*3)
@@ -82,7 +82,7 @@ func TestVideoReceiverReportsLateFramesAsLoss(t *testing.T) {
 			close(stop)
 			wg.Wait()
 			close(out)
-			loss, at := ui.RxVideoLossSnapshot()
+			loss, at := callstate.RxVideoLossSnapshot()
 			if at.Before(start) || loss < tc.minLoss || loss > tc.maxLoss {
 				t.Fatalf("reported loss %.2f (at %v), want %.2f..%.2f", loss, at, tc.minLoss, tc.maxLoss)
 			}
@@ -103,7 +103,7 @@ func TestVideoReceiverBurstsAreNotLoss(t *testing.T) {
 		for range out {
 		}
 	}()
-	ui.UpdateRxVideoLoss(0)
+	callstate.UpdateRxVideoLoss(0)
 	startVideoReceiver(&wg, stop, in, out, func() (uint16, bool) { return 0, false })
 	enc := codec.NewEncoder(false, 10, 0, false)
 	img := make([]byte, 64*64*3)
@@ -126,7 +126,7 @@ func TestVideoReceiverBurstsAreNotLoss(t *testing.T) {
 	close(stop)
 	wg.Wait()
 	close(out)
-	if loss, at := ui.RxVideoLossSnapshot(); at.Before(start) || loss > 0.01 {
+	if loss, at := callstate.RxVideoLossSnapshot(); at.Before(start) || loss > 0.01 {
 		t.Fatalf("bursts reported as %.2f loss (at %v), want 0", loss, at)
 	}
 }
@@ -210,8 +210,8 @@ func bandPacket(index uint16, seq byte, rows int, frame []byte) []byte {
 // waiting for the control connection.
 func recoveryRequests() int {
 	n := 0
-	for len(ui.VideoCtlOut()) > 0 {
-		if msg := <-ui.VideoCtlOut(); len(msg) > 0 && (msg[0] == ctlKeyframe || msg[0] == ctlRecover) {
+	for len(callstate.VideoCtlOut()) > 0 {
+		if msg := <-callstate.VideoCtlOut(); len(msg) > 0 && (msg[0] == ctlKeyframe || msg[0] == ctlRecover) {
 			n++
 		}
 	}
@@ -298,7 +298,7 @@ func TestVideoBandsQueueAsOneFrame(t *testing.T) {
 		}
 		shown <- n
 	}()
-	ui.UpdateRxVideoLoss(0)
+	callstate.UpdateRxVideoLoss(0)
 	startVideoReceiver(&wg, stop, in, out, clock)
 	encs := make([]*codec.Encoder, bands)
 	for b := range encs {
@@ -328,7 +328,7 @@ func TestVideoBandsQueueAsOneFrame(t *testing.T) {
 	wg.Wait()
 	close(out)
 	n := <-shown
-	loss, _ := ui.RxVideoLossSnapshot()
+	loss, _ := callstate.RxVideoLossSnapshot()
 	// About 2 s of frames at 30 fps were sent, the first second still waits
 	// for its sound: some 25 shown.
 	if n < 15 || loss > 0.1 {

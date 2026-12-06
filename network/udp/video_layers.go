@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/svanichkin/say/core/callstate"
 	"log"
 	"math"
 	"math/bits"
@@ -84,7 +85,7 @@ var videoBandRows = 0
 // SetVideoBandRows sets the bands' height for future sessions.
 func SetVideoBandRows(rows int) { videoBandRows = max(0, rows) }
 
-// Video control messages (ui.SendVideoCtl), receiver → sender:
+// Video control messages (callstate.SendVideoCtl), receiver → sender:
 //
 //	recover, keyframe       kind, band, gen, frame id (uint16 LE)
 //	acks                    kind, gen, then per band acknowledged since the
@@ -578,7 +579,7 @@ type layerArrival struct {
 // lost, reports what arrives, and puts the picture together.
 type layerReceiver struct {
 	start   time.Time
-	send    func(msg []byte) // to the peer's sender (ui.SendVideoCtl)
+	send    func(msg []byte) // to the peer's sender (callstate.SendVideoCtl)
 	hi      []*layerRx
 	haveGen bool
 	gen     byte
@@ -775,7 +776,7 @@ func (r *layerReceiver) smoothReport(msg []byte) []byte {
 	q := uint16(0xffff)
 	if r.qNow >= 0 {
 		q = uint16(min(r.qNow, 65534*time.Millisecond) / time.Millisecond)
-		ui.UpdateVideoLag(r.qNow) // the window's hologram rolls by it
+		callstate.UpdateVideoLag(r.qNow) // the window's hologram rolls by it
 	}
 	msg = binary.LittleEndian.AppendUint16(msg, q)
 	b3 := 0

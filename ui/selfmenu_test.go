@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/core/chat"
 	"strings"
 	"testing"
 	"time"
@@ -13,9 +14,9 @@ import (
 // the camera off and closes the menu, and the caption says what is off. A
 // click on the peer's view switches its sound at once.
 func TestSelfMenu(t *testing.T) {
-	SetChatActions(func(string) {}, func(string) {})
+	chat.SetActions(func(string) {}, func(string) {})
 	defer func() {
-		SetChatActions(nil, nil)
+		chat.SetActions(nil, nil)
 		setSelfMenu(false)
 		if !mediactrl.VideoEnabled() {
 			mediactrl.ToggleVideo()

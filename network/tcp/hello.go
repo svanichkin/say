@@ -2,14 +2,13 @@ package tcp
 
 import (
 	"fmt"
+	"github.com/svanichkin/say/core/chat"
 	"github.com/svanichkin/say/lang"
 	"log"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
-
-	"github.com/svanichkin/say/ui"
 )
 
 // Call protocol versions. ProtocolVersion covers the handshake, the control
@@ -296,7 +295,7 @@ func incompatibleText(peer PeerInfo, t func(lang.Key, ...any) string) string {
 func notePeer(peer PeerInfo) {
 	if peer.Legacy {
 		log.Printf("[p2p] the peer runs an older Say without version info (protocol 1)")
-		ui.AddChatMessage(lang.T(lang.LegacyPeer), false)
+		chat.Add(lang.T(lang.LegacyPeer), false)
 		return
 	}
 	log.Printf("[p2p] peer runs Say %s (protocol %d), sends voice as %s", peer.App, peer.Proto, peer.AudioCodec)

@@ -3,6 +3,7 @@ package tcp
 import (
 	"encoding/binary"
 	"fmt"
+	"github.com/svanichkin/say/core/chat"
 	"github.com/svanichkin/say/lang"
 	"io"
 	"log"
@@ -13,8 +14,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/svanichkin/say/ui"
 )
 
 // fileChunkBytes is the file data per frame: the largest that fits the
@@ -229,9 +228,9 @@ func encodeFileResult(id uint32, status byte, msg string) []byte {
 }
 
 func installChatActions(conn net.Conn, pacer *adaptiveFilePacer) {
-	ui.SetChatActions(func(text string) {
+	chat.SetActions(func(text string) {
 		if err := writeFrameSafe(conn, frameChat, []byte(text)); err != nil {
-			ui.AddChatMessage(lang.T(lang.MsgFailed, err.Error()), false)
+			chat.Add(lang.T(lang.MsgFailed, err.Error()), false)
 			return
 		}
 	}, func(path string) { sendFile(conn, path, pacer) })
@@ -249,12 +248,12 @@ func handleChatFrame(conn net.Conn, t byte, payload []byte, incoming **incomingF
 		}
 	}
 	fail := func(id uint32, name, msg string) {
-		ui.FinishReceive(lang.T(lang.RxFailed, name, msg))
+		chat.FinishReceive(lang.T(lang.RxFailed, name, msg))
 		reply(id, fileResultFailed, msg)
 	}
 	switch t {
 	case frameChat:
-		ui.AddChatMessage(string(payload), false)
+		chat.Add(string(payload), false)
 	case frameFileResult:
 		if len(payload) < 5 {
 			return
@@ -297,7 +296,7 @@ func handleChatFrame(conn net.Conn, t byte, payload []byte, incoming **incomingF
 		tmp := f.Name()
 		abortIncoming(incoming)
 		*incoming = &incomingFile{id: id, name: name, total: total, tmp: tmp, file: f, began: time.Now()}
-		ui.SetReceiveProgress(name, 0, total)
+		chat.SetReceiveProgress(name, 0, total)
 	case frameFileChunk:
 		f := *incoming
 		if f == nil || f.file == nil || len(payload) < 12 || binary.BigEndian.Uint32(payload[:4]) != f.id {
@@ -310,7 +309,7 @@ func handleChatFrame(conn net.Conn, t byte, payload []byte, incoming **incomingF
 		}
 		n, err := f.file.Write(chunk)
 		f.received += int64(n)
-		ui.SetReceiveProgress(f.name, f.received, f.total)
+		chat.SetReceiveProgress(f.name, f.received, f.total)
 		if err == nil && n != len(chunk) {
 			err = io.ErrShortWrite
 		}
@@ -340,7 +339,7 @@ func handleChatFrame(conn net.Conn, t byte, payload []byte, incoming **incomingF
 			fail(f.id, f.name, err.Error())
 			return
 		}
-		ui.FinishReceive(lang.T(lang.Received, filepath.Base(dest), ui.TransferSummary(f.received, time.Since(f.began))))
+		chat.FinishReceive(lang.T(lang.Received, filepath.Base(dest), chat.TransferSummary(f.received, time.Since(f.began))))
 		reply(f.id, fileResultSaved, "")
 	}
 }
@@ -351,7 +350,7 @@ func abortIncoming(incoming **incomingFile) {
 	if *incoming == nil {
 		return
 	}
-	ui.FinishReceive(lang.T(lang.RxInterrupted, (*incoming).name))
+	chat.FinishReceive(lang.T(lang.RxInterrupted, (*incoming).name))
 	closeIncoming(incoming)
 }
 
@@ -374,7 +373,7 @@ func sendFile(conn net.Conn, path string, pacer *adaptiveFilePacer) {
 	name := filepath.Base(path)
 	var size int64
 	finish := func(sent int64, msg string) {
-		ui.FinishTransfer(msg)
+		chat.FinishTransfer(msg)
 	}
 
 	f, err := os.Open(path)
@@ -407,11 +406,11 @@ func sendFile(conn net.Conn, path string, pacer *adaptiveFilePacer) {
 		finish(0, lang.T(lang.TxFailed, name, err.Error()))
 		return
 	}
-	ui.SetTransferProgress(name, 0, size)
+	chat.SetTransferProgress(name, 0, size)
 	began := time.Now()
 	// sentSummary is the final chat entry: size, average speed and time.
 	sentSummary := func() string {
-		return lang.T(lang.Sent, name, ui.TransferSummary(size, time.Since(began)))
+		return lang.T(lang.Sent, name, chat.TransferSummary(size, time.Since(began)))
 	}
 
 	buf := make([]byte, fileChunkBytes)
@@ -437,7 +436,7 @@ func sendFile(conn net.Conn, path string, pacer *adaptiveFilePacer) {
 				return
 			}
 			sent += int64(n)
-			ui.SetTransferProgress(name, sent, size)
+			chat.SetTransferProgress(name, sent, size)
 			pacer.waitAfterChunk(n)
 		}
 		if readErr == io.EOF {
@@ -455,7 +454,7 @@ func sendFile(conn net.Conn, path string, pacer *adaptiveFilePacer) {
 		return
 	}
 
-	ui.SetTransferStatus(lang.T(lang.AwaitConfirm, name))
+	chat.SetTransferStatus(lang.T(lang.AwaitConfirm, name))
 	select {
 	case res := <-results:
 		if res.saved {

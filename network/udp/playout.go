@@ -1,11 +1,11 @@
 package udp
 
 import (
+	"github.com/svanichkin/say/core/callstate"
 	"time"
 
 	"github.com/svanichkin/say/device"
 	"github.com/svanichkin/say/logs"
-	"github.com/svanichkin/say/ui"
 )
 
 // audioPlayout turns received speech packets into a continuous PCM stream.
@@ -727,7 +727,7 @@ func (p *audioPlayout) recordLoss(delta int32, afterSID bool, now time.Time) {
 		if p.lossExpected > 0 {
 			loss = float64(p.lossMissing) / float64(p.lossExpected)
 		}
-		ui.UpdateRxAudioLoss(loss)
+		callstate.UpdateRxAudioLoss(loss)
 		p.lossExpected, p.lossMissing = 0, 0
 		p.lossWindow = now
 	}

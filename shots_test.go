@@ -5,6 +5,8 @@ package main
 import (
 	"context"
 	"flag"
+	"github.com/svanichkin/say/core/callstate"
+	"github.com/svanichkin/say/core/chat"
 	"image"
 	"image/color"
 	_ "image/jpeg"
@@ -111,7 +113,7 @@ func TestShots(t *testing.T) {
 	in := gui.Input{
 		Frame: ui.PixelFrame, FrameRGB: ui.FrameRGB, FrameRGBRow: ui.FrameRGBRow, FrameY: ui.FrameY,
 		Accents: ui.Accents, Chat: ui.ChatAccent, Brick: ui.BrickColour, Mono: ui.AccentMono,
-		Seeds: ui.FrameSeeds, Latency: ui.PeerLatencySnapshot,
+		Seeds: ui.FrameSeeds, Latency: callstate.PeerLatencySnapshot,
 	}
 	shot := func(name string, rows int) {
 		t.Helper()
@@ -180,23 +182,23 @@ func TestShots(t *testing.T) {
 	ui.RingingOver()
 
 	ui.SetAccentAddresses(shotSelf, shotPeer)
-	ui.SetChatActions(func(string) {}, func(string) {})
+	chat.SetActions(func(string) {}, func(string) {})
 	ui.Shot(cols, rows) // the panes laid out: their sizes
 	ui.ShotVideo(self, peer, cols, rows)
-	ui.UpdateTxAudioRate(1.6)
-	ui.UpdateTxVideoRate(11.8)
-	ui.UpdateRxAudioRate(1.6)
-	ui.UpdateRxVideoRate(13.2)
-	ui.UpdatePeerLatency(38 * time.Millisecond)
-	ui.AddChatMessage("Hi Sam! Can you hear me?", false)
-	ui.AddChatMessage("Loud and clear. No servers in between, right?", true)
-	ui.AddChatMessage("Just the two of us over Yggdrasil.", false)
+	callstate.UpdateTxAudioRate(1.6)
+	callstate.UpdateTxVideoRate(11.8)
+	callstate.UpdateRxAudioRate(1.6)
+	callstate.UpdateRxVideoRate(13.2)
+	callstate.UpdatePeerLatency(38 * time.Millisecond)
+	chat.Add("Hi Sam! Can you hear me?", false)
+	chat.Add("Loud and clear. No servers in between, right?", true)
+	chat.Add("Just the two of us over Yggdrasil.", false)
 	ui.ShotVideo(self, peer, cols, rows)
 	shot("call", rows)
 	pressKeys(t, keys.Left)
 	ui.ShotVideo(self, peer, cols, rows)
 	shot("call-menu", rows)
-	ui.SetChatActions(nil, nil)
+	chat.SetActions(nil, nil)
 }
 
 // shotCovered is img as our camera's frame (352x288, its middle) covered as

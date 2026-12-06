@@ -3,6 +3,7 @@ package tcp
 import (
 	"context"
 	"encoding/binary"
+	"github.com/svanichkin/say/core/callstate"
 	"log"
 	"math"
 	"net"
@@ -10,7 +11,6 @@ import (
 	"time"
 
 	"github.com/svanichkin/say/logs"
-	"github.com/svanichkin/say/ui"
 )
 
 const (
@@ -47,7 +47,7 @@ func (ka *tcpKeepalive) newPing() []byte {
 			delete(ka.pending, pendingID)
 		}
 	}
-	ui.NotePingsOut(ka.oldestPendingLocked())
+	callstate.NotePingsOut(ka.oldestPendingLocked())
 	payload := make([]byte, pingPayloadLen)
 	binary.BigEndian.PutUint64(payload, id)
 	return payload
@@ -71,8 +71,8 @@ func (ka *tcpKeepalive) pongPayload(ping []byte) []byte {
 	}
 	payload := make([]byte, pongPayloadLen)
 	copy(payload, ping)
-	payload[pingPayloadLen] = lossPercent(ui.RxAudioLossSnapshot())
-	payload[pingPayloadLen+1] = lossPercent(ui.RxVideoLossSnapshot())
+	payload[pingPayloadLen] = lossPercent(callstate.RxAudioLossSnapshot())
+	payload[pingPayloadLen+1] = lossPercent(callstate.RxVideoLossSnapshot())
 	return payload
 }
 
@@ -85,7 +85,7 @@ func lossPercent(loss float64, updatedAt time.Time) byte {
 }
 
 // acceptPong matches a pong to its ping. It returns the RTT and the peer's
-// loss of our audio; the peer's loss of our video goes to ui.UpdatePeerVideoLoss.
+// loss of our audio; the peer's loss of our video goes to callstate.UpdatePeerVideoLoss.
 func (ka *tcpKeepalive) acceptPong(payload []byte) (time.Duration, float64, bool) {
 	if len(payload) != pongPayloadLen && len(payload) != pongLegacyLen {
 		return 0, 0, false
@@ -103,7 +103,7 @@ func (ka *tcpKeepalive) acceptPong(payload []byte) (time.Duration, float64, bool
 				delete(ka.pending, pid)
 			}
 		}
-		ui.NotePingsOut(ka.oldestPendingLocked())
+		callstate.NotePingsOut(ka.oldestPendingLocked())
 	}
 	ka.mu.Unlock()
 	if !ok {
@@ -112,7 +112,7 @@ func (ka *tcpKeepalive) acceptPong(payload []byte) (time.Duration, float64, bool
 	rtt := time.Since(sentAt)
 	loss := float64(payload[pingPayloadLen]) / 100
 	if len(payload) == pongPayloadLen {
-		ui.UpdatePeerVideoLoss(float64(payload[pingPayloadLen+1]) / 100)
+		callstate.UpdatePeerVideoLoss(float64(payload[pingPayloadLen+1]) / 100)
 	}
 	return rtt, loss, true
 }
@@ -124,7 +124,7 @@ func (ka *tcpKeepalive) expired(now time.Time) bool {
 	ka.mu.Lock()
 	last := ka.lastPong
 	ka.mu.Unlock()
-	if heard := ui.PeerHeardAt(); heard.After(last) {
+	if heard := callstate.PeerHeardAt(); heard.After(last) {
 		last = heard
 	}
 	return now.Sub(last) > ka.timeout
@@ -141,7 +141,7 @@ func startTCPKeepalive(ctx context.Context, conn net.Conn, interval, timeout tim
 		timeout = interval * 3
 	}
 
-	ui.ResetPathQueue() // a new call: its own usual round trip
+	callstate.ResetPathQueue() // a new call: its own usual round trip
 	ka := &tcpKeepalive{
 		lastPong: time.Now(),
 		timeout:  timeout,

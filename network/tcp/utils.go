@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/svanichkin/say/core/callstate"
 	"io"
 	"log"
 	"net"
@@ -13,7 +14,6 @@ import (
 	"time"
 
 	"github.com/svanichkin/say/logs"
-	"github.com/svanichkin/say/ui"
 )
 
 // Frame type identifiers for the simple binary framing protocol used on top of the TCP connection.
@@ -210,7 +210,7 @@ func serveControlFrames(br *bufio.Reader, s controlSession) {
 		case frameChat, frameFileStart, frameFileChunk, frameFileEnd, frameFileResult:
 			handleChatFrame(s.conn, t, payload, s.incoming)
 		case frameVideoCtl:
-			ui.NotePeerVideoCtl(payload)
+			callstate.NotePeerVideoCtl(payload)
 		case frameCard:
 			if !cardTaken && !CallGhost() && !s.peerGhost { // one card a call, none in ghost mode
 				cardTaken = true
@@ -238,8 +238,8 @@ func serveControlFrames(br *bufio.Reader, s controlSession) {
 				continue
 			}
 			if rtt, loss, ok := s.keepalive.acceptPong(payload); ok {
-				ui.UpdatePeerLatency(rtt)
-				ui.NotePathRTT(rtt)
+				callstate.UpdatePeerLatency(rtt)
+				callstate.NotePathRTT(rtt)
 				s.pacer.observe(rtt, loss)
 				logs.LogV("[keepalive] pong received: RTT=%s peer audio loss=%.1f%%", rtt, loss*100)
 			}
@@ -269,7 +269,7 @@ func hangup(conn net.Conn) error {
 }
 
 // startVideoCtl forwards the video receiver's control messages
-// (ui.SendVideoCtl) to the peer.
+// (callstate.SendVideoCtl) to the peer.
 func startVideoCtl(ctx context.Context, conn net.Conn) func() {
 	done := make(chan struct{})
 	go func() {
@@ -279,7 +279,7 @@ func startVideoCtl(ctx context.Context, conn net.Conn) func() {
 				return
 			case <-done:
 				return
-			case msg := <-ui.VideoCtlOut():
+			case msg := <-callstate.VideoCtlOut():
 				if err := writeFrameSafe(conn, frameVideoCtl, msg); err != nil {
 					log.Printf("[p2p] video control message failed: %v", err)
 				}

@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/svanichkin/say/app"
 	"github.com/svanichkin/say/contacts"
+	"github.com/svanichkin/say/core"
 	"github.com/svanichkin/say/network/tcp"
 	"github.com/svanichkin/say/network/udp"
 	"github.com/svanichkin/say/ui"
@@ -100,9 +100,9 @@ func Listen(ev Events) error {
 				ev.CallEnded(peerHost)
 			}
 		}()
-		// The call's links and ghost state, as Say's (package app): the peer
+		// The call's links and ghost state, as Say's (package core): the peer
 		// allowed a direct link, the local network and P2P on for the call.
-		return app.StartCallGhost(sess, t, peerHost, remote != nil, peer.Ghost), nil
+		return core.StartCallGhost(sess, t, peerHost, remote != nil, peer.Ghost), nil
 	}
 	stop, err := tcp.StartSignalServerTCP(ln, nil, contacts.DefaultPort, sizes, media)
 	if err != nil {
