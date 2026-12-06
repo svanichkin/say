@@ -1,0 +1,27 @@
+package ui
+
+import (
+	"context"
+
+	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/say/core/screen"
+)
+
+// Screen is Say's window or terminal as the core's screen (core/screen):
+// main sets it (screen.Set) before calls begin.
+func Screen() screen.Screen { return sayScreen{} }
+
+type sayScreen struct{}
+
+func (sayScreen) Pixels() bool                      { return PixelMode() }
+func (sayScreen) Mono() bool                        { return ColorFilterActive() }
+func (sayScreen) SelfSlot() (int, int, bool)        { return SelfSlot() }
+func (sayScreen) SetLocal(f *codec.TextFrame) bool  { return SetLocalFrame(f) }
+func (sayScreen) SetRemote(f *codec.TextFrame) bool { return SetRemoteFrame(f) }
+func (sayScreen) ClearFrames()                      { ClearLocalFrame(); ClearRemoteFrame() }
+func (sayScreen) Redraw()                           { RequestRedraw() }
+func (sayScreen) Start(ctx context.Context)         { EnsureRenderer(ctx) }
+func (sayScreen) RingingOver()                      { RingingOver() }
+func (sayScreen) Ringing(who string, peerGhost, ghostFirst bool, answer func(yes, ghost bool)) {
+	Ringing(who, peerGhost, ghostFirst, answer)
+}

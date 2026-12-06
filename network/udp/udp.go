@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"github.com/svanichkin/say/core/callstate"
 	"github.com/svanichkin/say/core/chat"
+	"github.com/svanichkin/say/core/screen"
 	"github.com/svanichkin/say/lang"
+	"github.com/svanichkin/say/look"
 	"log"
 	"net"
 	"sort"
@@ -19,7 +21,6 @@ import (
 	"github.com/svanichkin/say/ghost"
 	"github.com/svanichkin/say/logs"
 	"github.com/svanichkin/say/mediactrl"
-	"github.com/svanichkin/say/ui"
 )
 
 var (
@@ -113,10 +114,6 @@ func SetJitterLead(ms int) {
 	audioQueueTargetFrames = audioBufferLeadFrames
 }
 
-// frameSink, when set, takes the peer's pictures in place of the screen
-// (a phone's app draws them: package api).
-var frameSink atomic.Pointer[func(*codec.TextFrame)]
-
 // selfSink, when set, takes our camera's frames as they are sent (a
 // phone's app shows them as its self view).
 var selfSink atomic.Pointer[func(codec.Frame)]
@@ -128,15 +125,6 @@ func SetSelfSink(f func(codec.Frame)) {
 		return
 	}
 	selfSink.Store(&f)
-}
-
-// SetFrameSink sets (nil: takes away) where the peer's pictures go.
-func SetFrameSink(f func(*codec.TextFrame)) {
-	if f == nil {
-		frameSink.Store(nil)
-		return
-	}
-	frameSink.Store(&f)
 }
 
 // Configure toggles voice/video capture for future UDP sessions.
@@ -378,8 +366,7 @@ func StartSession(pc net.PacketConn, remote *net.UDPAddr, peerCodec string, peer
 				for range videoCamIn {
 				}
 			}
-			ui.ClearLocalFrame()
-			ui.ClearRemoteFrame()
+			screen.Get().ClearFrames()
 		})
 	}
 	started := false
@@ -403,9 +390,7 @@ func StartSession(pc net.PacketConn, remote *net.UDPAddr, peerCodec string, peer
 		videoSelfScreenOut = make(chan *codec.TextFrame, 1)
 		videoPeerScreenOut = make(chan *codec.TextFrame, 1)
 		videoNetIn = make(chan []byte, 16) // Yggdrasil delivers bursts; keep them for the decoder
-		if frameSink.Load() == nil {       // an app takes the frames: no screen of ours
-			ui.EnsureRenderer(context.Background())
-		}
+		screen.Get().Start(context.Background())
 	}
 
 	if useVoice {
@@ -518,20 +503,16 @@ func StartSession(pc net.PacketConn, remote *net.UDPAddr, peerCodec string, peer
 					if tv == nil || !mediactrl.VideoEnabled() {
 						continue // one encoded just before the camera went off
 					}
-					if ui.SetLocalFrame(tv) {
-						ui.RequestRedraw()
+					if sc := screen.Get(); sc.SetLocal(tv) {
+						sc.Redraw()
 					}
 
 				case tv := <-videoPeerScreenOut:
 					if tv == nil {
 						continue
 					}
-					if sink := frameSink.Load(); sink != nil {
-						(*sink)(tv)
-						continue
-					}
-					if ui.SetRemoteFrame(tv) {
-						ui.RequestRedraw()
+					if sc := screen.Get(); sc.SetRemote(tv) {
+						sc.Redraw()
 					}
 				}
 			}
@@ -606,7 +587,7 @@ func startVideoSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 	}
 
 	// ======== Video sender: camera → textFrame layers → UDP ========
-	selfMono := ui.ColorFilterActive()
+	selfMono := screen.Get().Mono()
 	previewEncoder := initVideoCodec(selfMono)
 	if peer.mono {
 		log.Printf("[video] the peer shows brightness only: sending without colour")
@@ -715,10 +696,10 @@ func startVideoSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 				} else {
 					if eyes == nil {
 						eyes = ghost.NewEyes()
-						eyes.Noise = func(w, h int) []byte { return ui.StaticPixels(w, h, time.Now()).Y }
+						eyes.Noise = func(w, h int) []byte { return look.StaticPixels(w, h, time.Now()).Y }
 					}
 					var shown bool
-					eyes.Accent, _ = ui.Accents()
+					eyes.Accent, _ = look.Accents()
 					start := time.Now()
 					frame.Data, shown = eyes.Frame(frame.Data, frame.Width, frame.Height, time.Since(sendStart))
 					tEyes += time.Since(start)
@@ -740,8 +721,8 @@ func startVideoSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 				if sink := selfSink.Load(); sink != nil {
 					(*sink)(rawFrame)
 				}
-				selfCols, selfRows, selfOK := ui.SelfSlot()
-				peerCols, peerRows, peerOK := ui.PeerSlot()
+				selfCols, selfRows, selfOK := screen.Get().SelfSlot()
+				peerCols, peerRows, peerOK := callstate.PeerView()
 				if !peerOK && selfOK && time.Since(sendingStarted) >= peerSizeWait {
 					// The peer has not said what size it shows our video at
 					// (it could not tell, or an older build failed to): send
@@ -768,7 +749,7 @@ func startVideoSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 					// With smooth video in the window: the camera's pixels.
 					var selfView *codec.TextFrame
 					var err error
-					if videoSmooth && ui.PixelMode() {
+					if videoSmooth && screen.Get().Pixels() {
 						selfView = pixelSelfView(rawFrame, selfCols, selfRows)
 					} else {
 						selfView, err = previewEncoder.SelfView(rawFrame, selfCols, selfRows)

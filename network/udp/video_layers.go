@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"github.com/svanichkin/say/core/callstate"
+	"github.com/svanichkin/say/core/screen"
+	"github.com/svanichkin/say/look"
 	"log"
 	"math"
 	"math/bits"
@@ -13,7 +15,6 @@ import (
 	"time"
 
 	"github.com/svanichkin/say/codec"
-	"github.com/svanichkin/say/ui"
 )
 
 // Video in bands of small datagrams (protocol 8), so that a loss never stops
@@ -21,7 +22,7 @@ import (
 // bands of videoBandRows rows (-video-band), each band a stream of its own
 // (its own frames, references, recovery and acknowledgements): a lost
 // datagram breaks its band only, and only until the band recovers;
-// meanwhile the receiver shows the no-signal noise there (ui.NoiseRows). The
+// meanwhile the receiver shows the no-signal noise there (look.NoiseRows). The
 // bands go while the rate's budget holds, the longest waiting first: short
 // of rate, the picture changes a part at a time instead of stopping.
 //
@@ -757,7 +758,7 @@ func (r *layerReceiver) take(rx *layerRx, band, gen, seq byte, data []byte, now 
 		}
 		// The band turns to noise; in the window a TV's snow, drawn afresh
 		// with each frame that does not decode (it moves).
-		return !wasBroken || videoSmooth && ui.PixelMode()
+		return !wasBroken || videoSmooth && screen.Get().Pixels()
 	}
 	rx.broken, rx.tf = false, tf
 	if now-rx.lastLoss < videoAckWindow {
@@ -889,7 +890,7 @@ func (r *layerReceiver) picture() *codec.TextFrame {
 		}
 		switch {
 		case rx != nil && rx.broken:
-			ui.NoiseRows(out, b[0], b[1])
+			look.NoiseRows(out, b[0], b[1])
 		case rx != nil && rx.tf != nil && rx.tf.Cols == cols && rx.tf.Rows == b[1]-b[0]:
 			o := b[0] * cols
 			copy(out.Glyphs[o:], rx.tf.Glyphs)
@@ -902,7 +903,7 @@ func (r *layerReceiver) picture() *codec.TextFrame {
 			copy(out.FgYCbCr[3*o:3*e], before.FgYCbCr[3*o:3*e])
 			copy(out.BgYCbCr[3*o:3*e], before.BgYCbCr[3*o:3*e])
 		default:
-			ui.NoiseRows(out, b[0], b[1])
+			look.NoiseRows(out, b[0], b[1])
 		}
 	}
 	out.Pixels = r.pixels(cols, rows)
@@ -913,17 +914,17 @@ func (r *layerReceiver) picture() *codec.TextFrame {
 // pixels is the bands' pixels put together (smooth video in the window,
 // cols x rows cells), nil unless every band has its own: then the window
 // draws the cells. A band that hung (a frame of it lost on a bad path)
-// shows a TV's snow (ui.StaticPixels), the window's no-signal noise, not
+// shows a TV's snow (look.StaticPixels), the window's no-signal noise, not
 // the cells' glyphs.
 func (r *layerReceiver) pixels(cols, rows int) *codec.Pixels {
 	if len(r.hi) == 0 {
 		return nil
 	}
-	snow := videoSmooth && ui.PixelMode()
+	snow := videoSmooth && screen.Get().Pixels()
 	if len(r.hi) == 1 {
 		switch rx := r.hi[0]; {
 		case rx.broken && snow:
-			return ui.StaticPixels(cols*4, rows*8, time.Now())
+			return look.StaticPixels(cols*4, rows*8, time.Now())
 		case rx.broken:
 			return nil
 		case rx.tf != nil:
@@ -951,7 +952,7 @@ func (r *layerReceiver) pixels(cols, rows int) *codec.Pixels {
 	for i, rx := range r.hi {
 		switch {
 		case rx.broken && snow && i < len(ranges):
-			parts[i] = ui.StaticPixels(w, (ranges[i][1]-ranges[i][0])*8*w/max(1, cols*4), time.Now())
+			parts[i] = look.StaticPixels(w, (ranges[i][1]-ranges[i][0])*8*w/max(1, cols*4), time.Now())
 		case rx.broken || rx.tf == nil || rx.tf.Pixels == nil || rx.tf.Pixels.W != w:
 			return nil
 		default:

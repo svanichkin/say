@@ -61,7 +61,7 @@ func (m *videoLossMeter) late(n int) {
 	m.lost += max(0, n)
 }
 
-// report publishes the loss of the last window (about a second) via ui.
+// report publishes the loss of the last window (about a second) via callstate.
 func (m *videoLossMeter) report(now time.Time) {
 	if m.since.IsZero() || now.Sub(m.since) < time.Second {
 		return

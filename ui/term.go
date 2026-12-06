@@ -9,6 +9,7 @@ import (
 	"github.com/svanichkin/say/device"
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/logs"
+	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/say/mediactrl"
 	"log"
 	"math"
@@ -170,9 +171,7 @@ var statusClickState struct {
 	timer       *time.Timer
 }
 
-var (
-	noiseRandSeed uint64
-)
+var ()
 
 type noiseSlotState struct {
 	active  bool
@@ -504,9 +503,6 @@ var (
 	termSizeLast    TermSize
 	termSizeLastSet bool
 
-	peerSlotMu sync.RWMutex
-	peerSlot   slotSize
-
 	selfSlotMu   sync.RWMutex
 	selfViewport viewportSlots
 
@@ -658,25 +654,6 @@ func termSizeSnapshot() (TermSize, bool) {
 		return TermSize{}, false
 	}
 	return termSizeLast, true
-}
-
-// SetPeerTermSize updates the cached viewport slot dimensions requested by the remote peer.
-func SetPeerTermSize(cols, rows int) {
-	if cols <= 0 || rows <= 0 {
-		return
-	}
-	// The peer chooses the size we encode for; never exceed the codec limits.
-	cols = min(cols, codec.MaxFrameCols)
-	rows = min(rows, codec.MaxFrameRows)
-
-	peerSlotMu.Lock()
-	peerSlot.cols = cols
-	peerSlot.rows = rows
-	peerSlot.orient = 0
-	peerSlotMu.Unlock()
-	logs.LogV("[term] peer viewport request %dx%d cells (~%dx%d px)",
-		cols, rows,
-		cols*4, rows*8)
 }
 
 // ViewportSizeFeed exposes a stream of viewport size requests learned from the local layout.
@@ -880,16 +857,6 @@ func SelfSlot() (cols, rows int, ok bool) {
 	}
 	cols, rows = detailSize(selfViewport.selfSlot.cols, selfViewport.selfSlot.rows)
 	return cols, rows, true
-}
-
-// PeerSlot returns the cached viewport slot dimensions learned from the remote peer.
-func PeerSlot() (cols, rows int, ok bool) {
-	peerSlotMu.RLock()
-	defer peerSlotMu.RUnlock()
-	if peerSlot.cols <= 0 || peerSlot.rows <= 0 {
-		return 0, 0, false
-	}
-	return peerSlot.cols, peerSlot.rows, true
 }
 
 // startTermImgRenderer запускает рендер луп и возвращает stop-функцию и done-канал.
@@ -1462,7 +1429,7 @@ func writeChatPane(out *strings.Builder, frame *codec.TextFrame, updatedAt time.
 		case pixelMode:
 			frame = staticPixelFrame(cols, rows, now) // the window: a TV's snow
 		default:
-			frame = noiseTextFrame(cols, rows)
+			frame = look.NoiseTextFrame(cols, rows)
 		}
 	} else {
 		updateIdlePatternSlot(frameType, false, now)
@@ -1494,52 +1461,6 @@ func writeChatPane(out *strings.Builder, frame *codec.TextFrame, updatedAt time.
 	return idle
 }
 
-// NoiseRows fills rows r0 to r1 of f with the no-signal noise: a band of the
-// picture that hung (network/udp's video bands).
-func NoiseRows(f *codec.TextFrame, r0, r1 int) {
-	n := noiseTextFrame(f.Cols, r1-r0)
-	if n == nil || r1 > f.Rows {
-		return
-	}
-	o := r0 * f.Cols
-	copy(f.Glyphs[o:], n.Glyphs)
-	copy(f.FgYCbCr[3*o:], n.FgYCbCr)
-	copy(f.BgYCbCr[3*o:], n.BgYCbCr)
-}
-
-// noiseTextFrame is the no-signal noise in the terminal's cells: the window's
-// snow (StaticPixels) at the cells' pixels, so that both show the same.
-func noiseTextFrame(cols, rows int) *codec.TextFrame {
-	if cols <= 0 || rows <= 0 {
-		return nil
-	}
-	noiseCells.Lock()
-	defer noiseCells.Unlock()
-	if noiseCells.enc == nil {
-		noiseCells.enc = codec.NewEncoder(false, 0, 0, false) // no hold: every cell is new
-	}
-	return cellsOf(noiseCells.enc, StaticPixels(cols*4, rows*8, time.Now()), cols, rows)
-}
-
-var noiseCells struct {
-	sync.Mutex
-	enc *codec.Encoder
-}
-
-// cellsOf is a picture made cells as video is (codec.Encoder.SelfView); nil
-// when it cannot be.
-func cellsOf(enc *codec.Encoder, p *codec.Pixels, cols, rows int) *codec.TextFrame {
-	data := make([]byte, 3*p.W*p.H)
-	for i := range p.W * p.H {
-		data[3*i], data[3*i+1], data[3*i+2] = p.Y[i], p.Cb[i], p.Cr[i]
-	}
-	f, err := enc.SelfView(codec.Frame{Data: data, Width: p.W, Height: p.H}, cols, rows)
-	if err != nil {
-		return nil
-	}
-	return f
-}
-
 // testCardTextFrame is the TV test card in the terminal's cells: the
 // window's picture (testCardPixels) at the cells' pixels, made cells as
 // video is (codec.Encoder.SelfView), so that both show the same card.
@@ -1554,7 +1475,7 @@ func testCardTextFrame(cols, rows int) *codec.TextFrame {
 		return f
 	}
 	p := testCardPixels(cols*4, rows*8, 4, 8) // its edges on the cells'
-	f := cellsOf(codec.NewEncoder(false, 0, 30, false), p, cols, rows)
+	f := look.CellsOf(codec.NewEncoder(false, 0, 30, false), p, cols, rows)
 	if f == nil {
 		return nil
 	}
@@ -1576,12 +1497,6 @@ func clampByte(v int) byte {
 		return 255
 	}
 	return byte(v)
-}
-
-func nextNoiseSeed() int64 {
-	now := uint64(time.Now().UnixNano())
-	seed := atomic.AddUint64(&noiseRandSeed, now+1)
-	return int64(seed ^ now)
 }
 
 func updateNoiseAnimation(active bool) {

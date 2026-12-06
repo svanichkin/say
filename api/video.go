@@ -1,13 +1,14 @@
 package api
 
 import (
+	"context"
 	"image/color"
 	"sync"
 
 	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/say/core/screen"
 	"github.com/svanichkin/say/mediactrl"
 	"github.com/svanichkin/say/network/udp"
-	"github.com/svanichkin/say/ui"
 )
 
 // Video is where the call's pictures go (the app's view): each frame as
@@ -39,7 +40,7 @@ func SetVideo(v Video) {
 	videoMu.Unlock()
 }
 
-// peerFrame is udp's frame sink: the peer's picture, as RGBA, to the view.
+// peerFrame is the phone's screen's SetRemote: the peer's picture, as RGBA, to the view.
 func peerFrame(f *codec.TextFrame) {
 	videoMu.Lock()
 	v := video
@@ -90,18 +91,33 @@ func rgba(p *codec.Pixels) []byte {
 
 // setupMedia readies the calls' sound and picture for a phone: the
 // system's voice processing (its echo cancelling, as FaceTime's), video on,
-// in pixels (the smooth coder), the peer's frames to the app.
+// in pixels (the smooth coder), the phone's app the screen.
 func setupMedia() {
-	// The app draws pixels, as Say's window does: the peer's video decoded
-	// to its pixels, never to a terminal's cells.
-	ui.SetPixelMode()
+	screen.Set(phone{})
 	udp.Configure(true, true)
 	udp.SetMicrophone(true)
 	udp.SetSystemVoice(true)
 	_ = udp.SetVideoCodec("smooth", 0, 0)
-	udp.SetFrameSink(peerFrame)
 	udp.SetSelfSink(selfFrame)
 }
+
+// phone is the phone's app as the core's screen (core/screen): it draws
+// pixels, as Say's window does (the peer's video decoded to its pixels,
+// never to a terminal's cells); the peer's frames go to its view
+// (peerFrame), ours come raw (selfFrame); a call rings through CallKit
+// (tcp.SetRingHook), not here.
+type phone struct{}
+
+func (phone) Pixels() bool                                      { return true }
+func (phone) Mono() bool                                        { return false }
+func (phone) SelfSlot() (int, int, bool)                        { return 0, 0, false }
+func (phone) SetLocal(*codec.TextFrame) bool                    { return false }
+func (phone) SetRemote(f *codec.TextFrame) bool                 { peerFrame(f); return false }
+func (phone) ClearFrames()                                      {}
+func (phone) Redraw()                                           {}
+func (phone) Start(context.Context)                             {}
+func (phone) Ringing(string, bool, bool, func(yes, ghost bool)) {}
+func (phone) RingingOver()                                      {}
 
 // SetCamera turns our video on or off in a call (the phone held to the ear:
 // off): off, the peer sees our pane lose the signal and hears us still; on,

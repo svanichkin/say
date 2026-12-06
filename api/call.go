@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"github.com/svanichkin/say/core/callstate"
 	"log"
 	"net"
 	"sync"
@@ -11,7 +12,6 @@ import (
 	"github.com/svanichkin/say/core"
 	"github.com/svanichkin/say/network/tcp"
 	"github.com/svanichkin/say/network/udp"
-	"github.com/svanichkin/say/ui"
 )
 
 // Events is what the app hears of calls (its CallKit or call screen):
@@ -82,7 +82,7 @@ func Listen(ev Events) error {
 		Local:   make(chan tcp.TermSize), // never changes; without it nothing is told
 		Initial: &size,
 		Current: func() (tcp.TermSize, bool) { return size, true },
-		OnPeer:  ui.SetPeerTermSize,
+		OnPeer:  callstate.SetPeerView,
 	}
 	media := func(peerHost string, remote *net.UDPAddr, peer tcp.PeerInfo) (tcp.MediaSession, error) {
 		udp.ResetAudioSettings()

@@ -147,7 +147,7 @@ func (a *homeApp) refreshTray() {
 	}
 	// The settings: the network's switches, ticked when on (netprefs.go).
 	var settings []gui.TrayItem
-	for _, it := range core.PrefItems() {
+	for _, it := range netItems() {
 		do := it.Do
 		settings = append(settings, gui.TrayItem{Title: it.Text, On: !it.Off, Check: it.Mark == "✓", ID: add(do)})
 	}

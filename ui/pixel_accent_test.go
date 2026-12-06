@@ -11,12 +11,10 @@ import (
 
 func TestFrameSeedsChangePerLaunchButNotOnRedraw(t *testing.T) {
 	oldSalt, oldSeeds := frameLaunchSalt, seeds.Load()
-	oldAccents, oldChat := accents.Load(), chatAccent.Load()
 	defer func() {
 		frameLaunchSalt = oldSalt
+		SetAccentAddresses("", "") // the colours as at start (look's)
 		seeds.Store(oldSeeds)
-		accents.Store(oldAccents)
-		chatAccent.Store(oldChat)
 	}()
 	frameLaunchSalt = 100
 	SetAccentAddresses("200::1", "200::2")

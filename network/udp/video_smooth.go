@@ -3,6 +3,7 @@ package udp
 import (
 	"errors"
 	"fmt"
+	"github.com/svanichkin/say/core/screen"
 	"image"
 	"image/color"
 	"log"
@@ -12,7 +13,6 @@ import (
 
 	"github.com/svanichkin/Babe/pkg/babe"
 	"github.com/svanichkin/say/codec"
-	"github.com/svanichkin/say/ui"
 )
 
 // Video with Babe's split coder (the default; Say's cells with -video-codec
@@ -21,7 +21,7 @@ import (
 // or are drawn anew) in place of Say's cells; the receiver turns the pixels into its
 // cells itself (codec.Encoder.SelfView), so the panes, the noise of a band
 // that hung, the recovery and the acknowledgements stay as they are (the
-// frames' numbers are uint16 as Say's). In the window (ui.PixelMode) no
+// frames' numbers are uint16 as Say's). In the window (screen.Pixels) no
 // cells are made: the frame carries the pixels (codec.TextFrame.Pixels) and
 // the window draws them. The grid is the pane's (the cells
 // no longer cost the stream); the rate is met by the quality instead, from
@@ -369,14 +369,14 @@ func shrinkCover(f codec.Frame, w, h int, buf *[]byte) codec.Frame {
 // cells (the settings' picture of it, outside a call): with smooth video in
 // the window its pixels, else cells by enc (NewSelfViewEncoder).
 func SelfView(f codec.Frame, cols, rows int, enc *codec.Encoder) (*codec.TextFrame, error) {
-	if videoSmooth && ui.PixelMode() {
+	if videoSmooth && screen.Get().Pixels() {
 		return pixelSelfView(f, cols, rows), nil
 	}
 	return enc.SelfView(f, cols, rows)
 }
 
 // NewSelfViewEncoder is the cells' coder of SelfView, as a call's own view's.
-func NewSelfViewEncoder() *codec.Encoder { return initVideoCodec(ui.ColorFilterActive()) }
+func NewSelfViewEncoder() *codec.Encoder { return initVideoCodec(screen.Get().Mono()) }
 
 // pixelSelfView is the self view in pixels (smooth video in the window):
 // the camera's frame in the pane's shape, mirrored left to right, as Say's
@@ -453,7 +453,7 @@ func (r *smoothRx) Decode(data []byte) (*codec.TextFrame, error) {
 // window its pixels, in the terminal its cells (the same frame again while
 // the grid and the mode are).
 func (r *smoothRx) render(cols, rows int) (*codec.TextFrame, error) {
-	px := ui.PixelMode()
+	px := screen.Get().Pixels()
 	key := [3]int{cols, rows, 0}
 	if px {
 		key[2] = 1

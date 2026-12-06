@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/svanichkin/say/conf"
+	"github.com/svanichkin/say/core/screen"
 	"github.com/svanichkin/say/device"
 	"github.com/svanichkin/say/tones"
-	"github.com/svanichkin/say/ui"
 )
 
 // A call rings before it is answered (protocol 17): to a caller of 17 on,
@@ -72,8 +72,8 @@ func awaitAnswer(conn net.Conn, br *bufio.Reader, who, host string, peerGhost bo
 	if h := ringHook; h != nil {
 		defer h(who, host, peerGhost, reply)()
 	} else {
-		ui.Ringing(who, peerGhost, peerGhost || ghostFor(host), reply)
-		defer ui.RingingOver()
+		screen.Get().Ringing(who, peerGhost, peerGhost || ghostFor(host), reply)
+		defer screen.Get().RingingOver()
 		defer playTone(tones.Ring(), tones.Rate, true)() // stopped before the call's sound starts
 	}
 	name := ourName(conf.HostnameOr("me"))

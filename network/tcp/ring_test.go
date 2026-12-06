@@ -9,9 +9,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/svanichkin/say/keys"
-	"github.com/svanichkin/say/ui"
 )
 
 func init() { playTone = func([]int16, int, bool) func() { return func() {} } } // silent tests
@@ -55,16 +52,16 @@ func waitFree(t *testing.T) {
 	}
 }
 
-// A caller hears RING, then OK when ✓ (Enter) answers, DECLINED when
-// x (Esc) declines; the line is taken meanwhile (another address gets
+// A caller hears RING, then OK when the user takes the call, DECLINED
+// when they decline; the line is taken meanwhile (another address gets
 // BUSY, as in a call); a caller of 16 is refused (too old); a caller hanging up
 // while it rings frees the line.
 func TestRingAnswerDecline(t *testing.T) {
 	addr := ringServer(t)
 	for _, tc := range []struct {
-		key  rune
+		yes  bool
 		want string
-	}{{'\r', "OK "}, {keys.Esc, declinedReply + " "}} {
+	}{{true, "OK "}, {false, declinedReply + " "}} {
 		conn, br, line := call(t, addr, ProtocolVersion)
 		if !strings.HasPrefix(line, ringReply+" ") {
 			t.Fatalf("first reply %q, want RING", line)
@@ -72,7 +69,7 @@ func TestRingAnswerDecline(t *testing.T) {
 		if !InCall() {
 			t.Fatal("the line is free while it rings: a third caller would not get BUSY")
 		}
-		ui.KeyInput(tc.key)
+		answerRing(tc.yes)
 		line, err := br.ReadString('\n')
 		if err != nil || !strings.HasPrefix(line, tc.want) {
 			t.Fatalf("answer %q (%v), want %q", line, err, tc.want)
@@ -91,7 +88,7 @@ func TestRingAnswerDecline(t *testing.T) {
 	conn, _, _ = call(t, addr, ProtocolVersion)
 	conn.Close() // hung up while ringing
 	waitFree(t)
-	ui.KeyInput('\r') // nothing rings: answers nothing
+	answerRing(true) // nothing rings: answers nothing
 }
 
 // The caller: RING tells it the call rings; DECLINED is ErrDeclined; its

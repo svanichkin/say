@@ -7,7 +7,6 @@ import (
 	"github.com/svanichkin/say/network"
 	"github.com/svanichkin/say/network/tcp"
 	"github.com/svanichkin/say/network/udp"
-	"github.com/svanichkin/say/ui"
 )
 
 // Ghost mode during a call: the call's menu (our view's) turns it on and
@@ -76,8 +75,8 @@ func syncCallDirect() {
 	}
 }
 
-// toggleCallGhost turns the call's ghost mode (the call's menu).
-func toggleCallGhost() {
+// ToggleCallGhost turns the call's ghost mode (the call's menu).
+func ToggleCallGhost() {
 	on := !tcp.CallGhost()
 	tcp.SetCallGhost(on)
 	udp.SetGhostVoice(tcp.CallGhost())
@@ -86,6 +85,5 @@ func toggleCallGhost() {
 }
 
 func init() {
-	ui.SetGhostToggle(tcp.CallGhost, toggleCallGhost)
 	OnPrefs(syncCallDirect) // P2P turned in the settings during a call
 }

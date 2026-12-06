@@ -9,8 +9,6 @@ import (
 	"sync"
 
 	"github.com/svanichkin/say/conf"
-	"github.com/svanichkin/say/lang"
-	"github.com/svanichkin/say/ui"
 )
 
 // The settings' switches (and the tray's Settings): the menus' sounds; the
@@ -120,19 +118,15 @@ func OnPrefs(f func()) {
 	netPrefs.Unlock()
 }
 
-// PrefItems are the switches as menu items: ✓ on, x off; Enter turns one.
-// One the command line turned off stays off (Off: it blinks).
-func PrefItems() []ui.HomeItem {
+// SetLAN, SetDirect and SetMenuSounds turn a switch, keep it and apply it.
+func SetLAN(on bool)        { setPref(prefLAN, on) }
+func SetDirect(on bool)     { setPref(prefDirect, on) }
+func SetMenuSounds(on bool) { setPref(prefMenuSounds, on) }
+
+// Forced reports the switches the command line turned off (-nolan,
+// -nodirect): they stay off whatever is kept.
+func Forced() (lan, direct bool) {
 	netPrefs.Lock()
-	forcedLAN, forcedP2P := netPrefs.forcedLAN, netPrefs.forcedP2P
-	netPrefs.Unlock()
-	lan, p2p, snd := LAN(), Direct(), MenuSounds()
-	lm, lc := ui.OnOff(lan)
-	pm, pc := ui.OnOff(p2p)
-	sm, sc := ui.OnOff(snd)
-	return []ui.HomeItem{
-		{Key: "sounds", Text: lang.T(lang.HomeMenuSounds), Mark: sm, MarkColour: sc, Do: func() { setPref(prefMenuSounds, !snd) }},
-		{Key: "lan", Text: lang.T(lang.HomeLAN), Mark: lm, MarkColour: lc, Off: forcedLAN, Do: func() { setPref(prefLAN, !lan) }},
-		{Key: "p2p", Text: lang.T(lang.HomeP2P), Mark: pm, MarkColour: pc, Off: forcedP2P, Do: func() { setPref(prefDirect, !p2p) }},
-	}
+	defer netPrefs.Unlock()
+	return netPrefs.forcedLAN, netPrefs.forcedP2P
 }

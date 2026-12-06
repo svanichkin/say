@@ -7,8 +7,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/svanichkin/say/ui"
 )
 
 // After the handshake the server sends its card (frame 0x12); a card frame
@@ -28,7 +26,7 @@ func TestCardsExchanged(t *testing.T) {
 	if line, err := br.ReadString('\n'); err != nil || !strings.HasPrefix(line, ringReply+" ") {
 		t.Fatal(line, err)
 	}
-	ui.KeyInput('\r') // answered (ring.go)
+	answerRing(true) // answered (ring.go)
 	if _, err := br.ReadString('\n'); err != nil {
 		t.Fatal(err)
 	}

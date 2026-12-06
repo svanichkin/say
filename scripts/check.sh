@@ -18,7 +18,7 @@ export PATH=/opt/homebrew/bin:$PATH
 export GOFLAGS=-tags=nobignum
 pkgs=("$@")
 if [ ${#pkgs[@]} -eq 0 ]; then
-	pkgs=(. ./contacts ./ui ./lang ./conf ./network/tcp ./keys ./gui ./hud ./device ./mediactrl ./tones ./network/relay ./core ./core/callstate ./core/chat ./api)
+	pkgs=(. ./contacts ./ui ./lang ./conf ./network/tcp ./keys ./gui ./hud ./device ./mediactrl ./tones ./network/relay ./core ./core/callstate ./core/chat ./core/screen ./look ./api)
 fi
 failed=0
 step() { # name, then the command; shows its first lines on failure
@@ -45,12 +45,19 @@ if [ -n "$vetout" ]; then
 fi
 step "tests" go test -count=1 -skip 'TestSelfMenu' "${pkgs[@]}"
 step "no nobignum" env GOFLAGS= go vet ./network/relay
+# The core apart from the screens (.wiki/architecture.md): nothing under
+# api, core, network and look reaches ui, gui or hud.
+boundary=$(go list -deps ./api ./core/... ./network/... ./look 2>/dev/null | grep -E 'svanichkin/say/(ui|gui|hud)$')
+if [ -n "$boundary" ]; then
+	echo "✗ boundary: the core reaches $boundary"
+	failed=1
+fi
 if [ -z "${SKIP_CROSS:-}" ]; then
 	step "windows" env GOOS=windows GOARCH=amd64 CGO_ENABLED=1 CC=x86_64-w64-mingw32-gcc CXX=x86_64-w64-mingw32-g++ go build -o /dev/null .
 	step "plan9" env GOOS=plan9 GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null .
 	step "linux" env GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go vet ./contacts ./keys
 fi
 if [ $failed -eq 0 ]; then
-	echo "ок: fmt, vet, тесты (${pkgs[*]}), windows, plan9, linux"
+	echo "ок: fmt, vet, тесты (${pkgs[*]}), граница ядра, windows, plan9, linux"
 fi
 exit $failed

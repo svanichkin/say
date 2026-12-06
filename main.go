@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/svanichkin/say/core"
 	"github.com/svanichkin/say/core/callstate"
+	"github.com/svanichkin/say/core/screen"
 	"github.com/svanichkin/say/lang"
 	"io"
 	"log"
@@ -295,7 +296,7 @@ func run() (err error) {
 			return tcp.TermSize{Cols: vs.Cols, Rows: vs.Rows}, ok
 		},
 		OnPeer: func(cols, rows int) {
-			ui.SetPeerTermSize(cols, rows)
+			callstate.SetPeerView(cols, rows)
 		},
 	}
 
@@ -337,9 +338,11 @@ func run() (err error) {
 	// The settings' switches (netprefs.go), the command line's off over them.
 	// They take effect during calls (call_links.go); at rest both are off.
 	core.LoadPrefs(core.PrefsPath(os.Args[1:]), opts.NoLAN, opts.NoDirect)
+	ui.SetGhostToggle(tcp.CallGhost, core.ToggleCallGhost) // the call's menu turns ghost mode
 	ui.SetColorFilter(opts.ColorFilter)
 	tcp.SetLocalMonoView(ui.ColorFilterActive())
 	ui.SetColorMode(opts.Colors)
+	screen.Set(ui.Screen()) // calls are shown in Say's window or terminal (core/screen)
 	ui.EnsureRenderer(appCtx)
 	if logWriter != nil {
 		log.SetOutput(logs.Tap(logWriter)) // DEBUG-TEMP: Tap keeps lines for the peer

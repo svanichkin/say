@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/look"
 	"strings"
 	"testing"
 	"time"
@@ -27,7 +28,7 @@ func TestPanesShowNoSignalNoiseThenTestCard(t *testing.T) {
 		t.Fatal("no test card after testCardDelay")
 	}
 	// A live frame clears the idle state.
-	frame := noiseTextFrame(vs.peerSlot.cols, vs.peerSlot.rows)
+	frame := look.NoiseTextFrame(vs.peerSlot.cols, vs.peerSlot.rows)
 	out.Reset()
 	if writeChatPane(&out, frame, start.Add(4*time.Second), remoteFrameType, "NO SIGNAL NET", start.Add(4*time.Second), 2, 2, vs.peerSlot) {
 		t.Fatal("pane with a fresh frame is idle")

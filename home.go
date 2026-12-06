@@ -742,7 +742,7 @@ func (a *homeApp) settingsMenu() []ui.HomeItem {
 	if it, ok := a.iconItem(); ok {
 		items = append(items, it)
 	}
-	items = append(items, core.PrefItems()...)
+	items = append(items, netItems()...)
 	items = append(items, ui.HomeItem{Key: "ghost", Text: lang.T(lang.HomeGhost), Open: a.ghostMenu})
 	return append(items, back(), closeItem())
 }
@@ -1060,4 +1060,20 @@ func (a *homeApp) browse(dir string) []ui.HomeItem {
 	}
 	// x: back to the folder's menu, where the way down began.
 	return append(items, back(), ui.HomeItem{Key: "x", Close: true, CloseTo: "dir"})
+}
+
+// netItems are the settings' switches (core's) as menu items: ✓ on, x off;
+// Enter turns one. One the command line turned off stays off (Off: it
+// blinks).
+func netItems() []ui.HomeItem {
+	forcedLAN, forcedP2P := core.Forced()
+	lan, p2p, snd := core.LAN(), core.Direct(), core.MenuSounds()
+	lm, lc := ui.OnOff(lan)
+	pm, pc := ui.OnOff(p2p)
+	sm, sc := ui.OnOff(snd)
+	return []ui.HomeItem{
+		{Key: "sounds", Text: lang.T(lang.HomeMenuSounds), Mark: sm, MarkColour: sc, Do: func() { core.SetMenuSounds(!snd) }},
+		{Key: "lan", Text: lang.T(lang.HomeLAN), Mark: lm, MarkColour: lc, Off: forcedLAN, Do: func() { core.SetLAN(!lan) }},
+		{Key: "p2p", Text: lang.T(lang.HomeP2P), Mark: pm, MarkColour: pc, Off: forcedP2P, Do: func() { core.SetDirect(!p2p) }},
+	}
 }

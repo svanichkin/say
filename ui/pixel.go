@@ -1,13 +1,10 @@
 package ui
 
 import (
-	"bytes"
 	"fmt"
-	"hash/fnv"
+	"github.com/svanichkin/say/look"
 	"image/color"
-	"math"
 	"math/rand/v2"
-	"net"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -41,79 +38,16 @@ func SetPixelMode() {
 	SetAccentAddresses("", "")
 }
 
-// The window's two accent colours, from the colour filter presets: ours (our
-// messages, the input line and its cursor, our pane) and the peer's (its
-// messages, its pane). Each person's colour follows from their address (and
-// so their key): the same in both windows and in every call.
-var accents atomic.Pointer[[2][3]int]
-
-// accentPresets are the colour filters bright enough on black (blue and
-// purple lightened).
-var accentPresets = [][3]int{
-	{255, 64, 64}, {255, 128, 0}, {255, 230, 0}, {0, 255, 64},
-	{0, 255, 255}, {80, 150, 255}, {200, 90, 255}, {255, 64, 160},
-}
-
-// BrickColour is the preset furthest in hue from c: the bricks on a frame
-// of colour c stand out from it, and so does the text in the status frame.
-func BrickColour(c [3]int) [3]int {
-	hue := func(c [3]int) float64 {
-		r, g, b := float64(c[0]), float64(c[1]), float64(c[2])
-		mx, mn := math.Max(r, math.Max(g, b)), math.Min(r, math.Min(g, b))
-		if mx == mn {
-			return 0
-		}
-		var h float64
-		switch mx {
-		case r:
-			h = math.Mod((g-b)/(mx-mn), 6)
-		case g:
-			h = (b-r)/(mx-mn) + 2
-		default:
-			h = (r-g)/(mx-mn) + 4
-		}
-		return h * 60
-	}
-	h0 := hue(c)
-	best, bestD := accentPresets[0], -1.0
-	for _, p := range accentPresets {
-		d := math.Abs(hue(p) - h0)
-		d = math.Min(d, 360-d)
-		if d > bestD {
-			best, bestD = p, d
-		}
-	}
-	return best
-}
-
 // SetAccentAddresses sets the accent colours from our address and the
 // peer's ("" while it is unknown). When the two come out the same, the
 // larger address takes the next colour: both sides apply the same rule, so
 // both see the same pair.
 func SetAccentAddresses(self, peer string) {
-	n := len(accentPresets)
-	a, b := addressColour(self), addressColour(peer)
-	if peer == "" {
-		b = (a + n/2) % n // until the peer is known: far from ours
-	}
-	if a == b {
-		if bytes.Compare(addressKey(self), addressKey(peer)) > 0 {
-			a = (a + 1) % n
-		} else {
-			b = (b + 1) % n
-		}
-	}
-	accents.Store(&[2][3]int{accentPresets[a], accentPresets[b]})
-	// The chat's frame: the first colour neither of us has.
-	c := 0
-	for c == a || c == b {
-		c++
-	}
-	chatAccent.Store(&accentPresets[c])
+	look.SetAddresses(self, peer)
 
 	// Keep colours tied to addresses, but give this launch its own geometry.
 	// The salt is sampled once: redraws and reconnects cannot reshuffle it.
-	ha, hb := uint64(addressHash(self)), uint64(addressHash(peer))
+	ha, hb := uint64(look.AddressHash(self)), uint64(look.AddressHash(peer))
 	if peer == "" {
 		hb = ha ^ 0x9e3779b9
 	}
@@ -142,40 +76,6 @@ func FrameSeeds() (self, peer, chat uint64) {
 		return 1, 2, 3
 	}
 	return s[0], s[1], s[2]
-}
-
-// addressKey is an address in a comparable form: its 16 bytes when it is an
-// IP address.
-func addressKey(addr string) []byte {
-	if ip := net.ParseIP(strings.Trim(strings.TrimSpace(addr), "[]")); ip != nil {
-		return ip.To16()
-	}
-	return []byte(addr)
-}
-
-// addressHash is a hash of an address (0 for none).
-func addressHash(addr string) uint32 {
-	if addr == "" {
-		return 0
-	}
-	h := fnv.New32a()
-	_, _ = h.Write(addressKey(addr))
-	return h.Sum32()
-}
-
-// addressColour picks a preset for an address.
-func addressColour(addr string) int {
-	return int(addressHash(addr) % uint32(len(accentPresets)))
-}
-
-var chatAccent atomic.Pointer[[3]int]
-
-// ChatAccent is the colour of the chat's frame: neither ours nor the peer's.
-func ChatAccent() [3]int {
-	if c := chatAccent.Load(); c != nil {
-		return *c
-	}
-	return accentPresets[3]
 }
 
 // writePixelChat marks the chat (the conversation and the input line, or
@@ -267,15 +167,6 @@ func writePixelStatusFrame(out *strings.Builder, h *hudCanvas, width, nLines, st
 	top = max(1, startRow-padRows)
 	writeChatFrame(out, h, top, left, frameCols, frameRows, divider+1)
 	return top, left, frameCols, frameRows
-}
-
-// Accents returns our accent colour and the peer's.
-func Accents() (self, peer [3]int) {
-	a := accents.Load()
-	if a == nil {
-		return accentPresets[1], accentPresets[4]
-	}
-	return a[0], a[1]
 }
 
 // accentSGR is the SGR sequence for an accent colour as the foreground.
@@ -468,49 +359,6 @@ func staticPixelFrame(cols, rows int, now time.Time) *codec.TextFrame {
 		Pixels: StaticPixels(cols*4, rows*8, now)}
 }
 
-// StaticPixels is a w x h picture of a TV's snow (the window's no-signal
-// noise, and a picture lost on a bad path): each grain a pixel, smeared a
-// little along its row as an analog picture's; each row a little brighter
-// or darker than the next, now and then one much brighter; a darker band
-// rolling down slowly (the hum). Grey: the window's effects tone it as any
-// picture.
-func StaticPixels(w, h int, now time.Time) *codec.Pixels {
-	if w <= 0 || h <= 0 {
-		return nil
-	}
-	buf := make([]byte, 3*w*h)
-	y, chroma := buf[:w*h:w*h], buf[w*h:]
-	for i := range chroma {
-		chroma[i] = 128
-	}
-	rng := rand.NewPCG(uint64(now.UnixNano()), uint64(nextNoiseSeed()))
-	// The hum: a band of a third of the picture, once down in 3 s.
-	t := float64(now.UnixMilli()%3000) / 3000
-	for r := range h {
-		row := y[r*w : (r+1)*w]
-		bits := rng.Uint64()
-		gain := 0.88 + float64(bits&63)/63*0.24 // the row's own
-		if bits>>6&255 == 0 {
-			gain = 1.6 // a bright streak
-		}
-		if d := math.Abs(float64(r)/float64(h) - t); min(d, 1-d) < 1.0/6 {
-			gain *= 0.75
-		}
-		prev := 128.0
-		for x := 0; x < w; x += 4 {
-			bits = rng.Uint64()
-			for k := 0; k < 4 && x+k < w; k++ {
-				// Two uniforms summed: most grains grey, some black or white.
-				v := float64(bits>>(16*k)&255) + float64(bits>>(16*k+8)&255) - 255
-				v = 128 + v*0.9
-				prev = 0.6*v + 0.4*prev                                // smeared along the row
-				row[x+k] = byte(math.Min(255, math.Max(0, prev*gain))) // the package has its own int max
-			}
-		}
-	}
-	return &codec.Pixels{W: w, H: h, Y: y, Cb: chroma[:w*h], Cr: chroma[w*h:]}
-}
-
 // testCardPixelFrame is the TV test card for the window, drawn in pixels
 // (SMPTE colour bars, testCardPixels), not in the cells' glyphs: a frame
 // of cols x rows cells holding only the picture, at twice the cells'
@@ -588,3 +436,18 @@ func testCardPixels(w, h, sx, sy int) *codec.Pixels {
 	bars(y3, h, []rgb{{60, 60, 60}, {0, 0, 0}, {85, 85, 85}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}})
 	return p
 }
+
+// The colours and the noise are package look's (the core uses them too);
+// the screen's code asks here.
+
+// Accents returns our accent colour and the peer's.
+func Accents() (self, peer [3]int) { return look.Accents() }
+
+// ChatAccent is the colour of the chat's frame: neither ours nor the peer's.
+func ChatAccent() [3]int { return look.ChatAccent() }
+
+// BrickColour is the preset furthest in hue from c (look.BrickColour).
+func BrickColour(c [3]int) [3]int { return look.BrickColour(c) }
+
+// StaticPixels is a w x h picture of a TV's snow (look.StaticPixels).
+func StaticPixels(w, h int, now time.Time) *codec.Pixels { return look.StaticPixels(w, h, now) }
