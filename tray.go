@@ -10,8 +10,8 @@ import (
 
 	"github.com/svanichkin/say/conf"
 	"github.com/svanichkin/say/core"
-	"github.com/svanichkin/say/device"
-	"github.com/svanichkin/say/ghost"
+	"github.com/svanichkin/say/core/home"
+	"github.com/svanichkin/say/core/menu"
 	"github.com/svanichkin/say/gui"
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/ui"
@@ -25,8 +25,13 @@ import (
 // there, or this one, not callable), our address (chosen: copied), then
 // Open Say and Quit.
 
-// trayState is where the choice is kept, whether it is on, and what the
-// menu's IDs do.
+// trayApp is the menu (home.App) with Say's icon: where the choice is
+// kept, whether it is on, and what the tray menu's IDs do.
+type trayApp struct {
+	*home.App
+	tray trayState
+}
+
 type trayState struct {
 	mu      sync.Mutex
 	path    string
@@ -46,7 +51,8 @@ func trayPath(args []string) string {
 
 // initTray reads the choice (none made: the tray) and, in the tray, puts
 // the icon there.
-func (a *homeApp) initTray(path string, quit func()) {
+func (a *trayApp) initTray(path string, quit func()) {
+	a.SetHooks(home.Hooks{Changed: a.refreshTray, Settings: a.iconItem})
 	core.OnPrefs(func() { a.refreshTray(); ui.HomeRefresh() }) // a switch turned in the tray or the menu
 	a.tray.mu.Lock()
 	a.tray.path, a.tray.quit, a.tray.on = path, quit, true
@@ -61,14 +67,14 @@ func (a *homeApp) initTray(path string, quit func()) {
 }
 
 // trayOn reports whether Say lives in the tray.
-func (a *homeApp) trayOn() bool {
+func (a *trayApp) trayOn() bool {
 	a.tray.mu.Lock()
 	defer a.tray.mu.Unlock()
 	return a.tray.on
 }
 
 // setTray moves the icon (true: to the tray) and keeps the choice.
-func (a *homeApp) setTray(on bool) {
+func (a *trayApp) setTray(on bool) {
 	a.tray.mu.Lock()
 	a.tray.on = on
 	path := a.tray.path
@@ -87,79 +93,49 @@ func (a *homeApp) setTray(on bool) {
 }
 
 // refreshTray builds the tray's menu again (the contacts or who is there
-// changed); nothing when Say is in the Dock.
-func (a *homeApp) refreshTray() {
+// changed); nothing when Say is in the Dock. Its items are the menu's
+// (home.TrayItems), then Open Say and Quit.
+func (a *trayApp) refreshTray() {
 	if !gui.TrayAvailable() || !ui.PixelMode() || !a.trayOn() {
 		return
 	}
-	sn := a.store.Snapshot()
 	actions := map[int]func(){}
 	next := 0
-	add := func(f func()) int {
-		next++
-		actions[next] = f
-		return next
-	}
-	dot := func(online, offline bool) int {
-		switch {
-		case online:
-			return 1
-		case offline:
-			return 2
+	var conv func(items []menu.Item) []gui.TrayItem
+	conv = func(items []menu.Item) []gui.TrayItem {
+		var out []gui.TrayItem
+		for _, it := range items {
+			t := gui.TrayItem{Title: it.Text, On: it.Text != "" && !it.Off, Check: it.Tick}
+			switch {
+			case it.Online:
+				t.Dot = 1
+			case it.Offline:
+				t.Dot = 2
+			}
+			if it.Open != nil {
+				t.Sub = conv(it.Open())
+			}
+			if it.Do != nil {
+				next++
+				actions[next] = it.Do
+				t.ID = next
+			}
+			out = append(out, t)
 		}
-		return 0
-	}
-	var items []gui.TrayItem
-	for _, p := range sortedPeople(sn, sn.People) {
-		var sub []gui.TrayItem
-		for _, d := range p.Devices {
-			d := d
-			callable := d.Host != sn.Self && !a.deviceOffline(d.Host)
-			// a device opens the two ways to call it, the one made last ticked
-			last := ghost.For(d.Host)
-			sub = append(sub, gui.TrayItem{
-				Title: lang.T(lang.HomeCallOn, labelText(d)), On: callable,
-				Dot: dot(a.deviceOnline(d.Host), d.Host != sn.Self && !a.deviceOnline(d.Host)),
-				Sub: []gui.TrayItem{
-					{Title: lang.T(lang.CallPlain), On: callable, Check: !last, ID: add(func() { gui.ShowWindow(); a.call(d, false) })},
-					{Title: lang.T(lang.CallGhost), On: callable, Check: last, ID: add(func() { gui.ShowWindow(); a.call(d, true) })},
-				},
-			})
-		}
-		items = append(items, gui.TrayItem{Title: p.Display(sn.Display), On: len(sub) > 0,
-			Dot: dot(a.personOnline(p, sn.Self), a.personOffline(p, sn.Self)), Sub: sub})
-	}
-	if len(items) > 0 {
-		items = append(items, gui.TrayItem{}) // a separator
+		return out
 	}
 	a.tray.mu.Lock()
 	quit := a.tray.quit
 	a.tray.mu.Unlock()
-	// Our addresses, as in the home menu's "My addresses": this Say's and
-	// our card's other devices', each with its label; chosen, it is copied.
-	if mine := myAddresses(sn); len(mine) > 0 {
-		var sub []gui.TrayItem
-		for _, m := range mine {
-			addr := m.addr
-			sub = append(sub, gui.TrayItem{Title: m.text(), On: true, ID: add(func() { device.CopyToClipboard(addr) })})
-		}
-		items = append(items, gui.TrayItem{Title: lang.T(lang.HomeMyAddresses), On: true, Sub: sub}, gui.TrayItem{})
-	}
-	// The settings: the network's switches, ticked when on (netprefs.go).
-	var settings []gui.TrayItem
-	for _, it := range netItems() {
-		do := it.Do
-		settings = append(settings, gui.TrayItem{Title: it.Text, On: !it.Off, Check: it.Mark == "✓", ID: add(do)})
-	}
-	items = append(items, gui.TrayItem{Title: lang.T(lang.HomeSettings), On: true, Sub: settings}, gui.TrayItem{})
-	items = append(items,
-		gui.TrayItem{Title: lang.T(lang.TrayOpen), On: true, ID: add(gui.ShowWindow)},
-		gui.TrayItem{},
-		gui.TrayItem{Title: lang.T(lang.TrayQuit), On: true, ID: add(func() {
+	items := append(conv(a.TrayItems(gui.ShowWindow)), conv([]menu.Item{
+		{Text: lang.T(lang.TrayOpen), Do: gui.ShowWindow},
+		{},
+		{Text: lang.T(lang.TrayQuit), Do: func() {
 			if quit != nil {
 				quit()
 			}
-		})})
+		}},
+	})...)
 	a.tray.mu.Lock()
 	a.tray.actions = actions
 	a.tray.mu.Unlock()
@@ -167,7 +143,7 @@ func (a *homeApp) refreshTray() {
 }
 
 // trayPick does what a menu item chosen does.
-func (a *homeApp) trayPick(id int) {
+func (a *trayApp) trayPick(id int) {
 	a.tray.mu.Lock()
 	f := a.tray.actions[id]
 	a.tray.mu.Unlock()
@@ -178,16 +154,16 @@ func (a *homeApp) trayPick(id int) {
 
 // iconItem is the settings' choice of where Say's icon lives (where the
 // tray is to be had, in the window).
-func (a *homeApp) iconItem() (ui.HomeItem, bool) {
+func (a *trayApp) iconItem() []menu.Item {
 	if !gui.TrayAvailable() || !ui.PixelMode() {
-		return ui.HomeItem{}, false
+		return nil
 	}
-	return ui.HomeItem{Key: "icon", Text: lang.T(lang.HomeIcon), Open: func() []ui.HomeItem {
+	return []menu.Item{{Key: "icon", Text: lang.T(lang.HomeIcon), Open: func() []menu.Item {
 		on := a.trayOn()
-		return []ui.HomeItem{
+		return []menu.Item{
 			{Key: "dock", Text: lang.T(lang.HomeInDock), Tick: !on, Start: !on, Do: func() { a.setTray(false) }},
 			{Key: "tray", Text: lang.T(lang.HomeInTray), Tick: on, Start: on, Do: func() { a.setTray(true) }},
-			back(), closeItem(),
+			menu.BackItem(), menu.CloseItem(),
 		}
-	}}, true
+	}}}
 }

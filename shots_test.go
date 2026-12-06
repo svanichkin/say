@@ -7,6 +7,7 @@ import (
 	"flag"
 	"github.com/svanichkin/say/core/callstate"
 	"github.com/svanichkin/say/core/chat"
+	"github.com/svanichkin/say/core/home"
 	"image"
 	"image/color"
 	_ "image/jpeg"
@@ -105,9 +106,10 @@ func TestShots(t *testing.T) {
 	card("jordan.vcf", "JORDAN", "Lee", "Jordan", shotPeer, "laptop", shotPhone, "phone")
 	card("maria.vcf", "MARIA", "Santos", "Maria", shotMaria, "desktop")
 	card("kenji.vcf", "KENJI", "Watanabe", "Kenji", shotKenji, "laptop")
-	a := newHomeApp(filepath.Join(t.TempDir(), "say.json"), dir, shotSelf, 7777)
-	a.setDial(func(context.Context, contacts.Device) error { return nil }) // nothing is called
-	a.askPresence(func(host string, _ int) bool { return host == shotPeer || host == shotMaria })
+	a := &trayApp{App: home.New(filepath.Join(t.TempDir(), "say.json"), dir, shotSelf, 7777)}
+	a.SetHooks(home.Hooks{Settings: a.iconItem})                           // Say's icon in the settings
+	a.SetDial(func(context.Context, contacts.Device) error { return nil }) // nothing is called
+	a.AskPresence(func(host string, _ int) bool { return host == shotPeer || host == shotMaria })
 	ui.SetAccentAddresses(shotSelf, "")
 
 	in := gui.Input{
@@ -135,7 +137,7 @@ func TestShots(t *testing.T) {
 		}
 	}
 
-	ui.SetHome(a.root, a.paste, func() {})
+	ui.SetHome(a.Root, a.Paste, func() {})
 	ui.ShowHome(true)
 	shot("home", low)
 	pressKeys(t, '\r')
@@ -152,14 +154,14 @@ func TestShots(t *testing.T) {
 
 	// Ghost mode: a voice and its settings (heard nowhere), and Appearance
 	// with the camera's picture covered (no camera started).
-	wasPlay := ghostPlayStream
-	ghostPlayStream = func(func([]int16), int) func() { return func() {} }
-	defer func() { ghostPlayStream = wasPlay }()
+	wasPlay := home.GhostPlayStream
+	home.GhostPlayStream = func(func([]int16), int) func() { return func() {} }
+	defer func() { home.GhostPlayStream = wasPlay }()
 	ui.SetHomeCamera(nil)
-	ui.SetHome(a.root, a.paste, func() {})
+	ui.SetHome(a.Root, a.Paste, func() {})
 	ui.HomeDescend([]string{"settings", "ghost", "voices", "v:ghost"})
 	shot("ghost-voice", rows)
-	ui.SetHome(a.root, a.paste, func() {})
+	ui.SetHome(a.Root, a.Paste, func() {})
 	ui.HomeDescend([]string{"settings", "ghost", "look"})
 	ui.Shot(cols, rows) // laid out: the picture's size
 	face := *shotsFace
@@ -247,4 +249,27 @@ func shotImage(t *testing.T, path string) image.Image {
 		t.Fatal(err)
 	}
 	return img
+}
+
+func pressKeys(t *testing.T, rs ...rune) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		for _, r := range rs {
+			ui.KeyInput(r)
+		}
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatalf("hung after %q", rs)
+	}
+}
+
+func writeCard(t *testing.T, path, card string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(card), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }

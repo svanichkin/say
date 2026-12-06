@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"github.com/svanichkin/say/core"
 	"github.com/svanichkin/say/core/callstate"
+	"github.com/svanichkin/say/core/home"
+	"github.com/svanichkin/say/core/menu"
 	"github.com/svanichkin/say/core/screen"
 	"github.com/svanichkin/say/lang"
 	"io"
@@ -342,6 +344,7 @@ func run() (err error) {
 	tcp.SetLocalMonoView(ui.ColorFilterActive())
 	ui.SetColorMode(opts.Colors)
 	screen.Set(ui.Screen()) // calls are shown in Say's window or terminal (core/screen)
+	menu.Set(ui.Menu())     // and the menu (core/menu)
 	ui.EnsureRenderer(appCtx)
 	if logWriter != nil {
 		log.SetOutput(logs.Tap(logWriter)) // DEBUG-TEMP: Tap keeps lines for the peer
@@ -373,8 +376,8 @@ func run() (err error) {
 	// address on it once it is known; a call made before it is up waits).
 	// A call by an address given on the command line goes there first; the
 	// home screen comes after it.
-	homeSide := newHomeApp(opts.ConfigPath, opts.ContactsDir, "", opts.ListenPort)
-	ui.SetHangup(homeSide.hangup)
+	homeSide := &trayApp{App: home.New(opts.ConfigPath, opts.ContactsDir, "", opts.ListenPort)}
+	ui.SetHangup(homeSide.Hangup)
 	// The window's close button hides it (gui), and so does x on the first
 	// column: Say goes on, waiting for calls; a call coming in shows it
 	// again. Cmd+Q, Ctrl+C quit; in a terminal (and Plan 9's window) x does.
@@ -385,7 +388,7 @@ func run() (err error) {
 			quit = gui.HideWindow
 		}
 	}
-	ui.SetHome(homeSide.root, homeSide.paste, quit)
+	ui.SetHome(homeSide.Root, homeSide.Paste, quit)
 	homeSide.initTray(trayPath(os.Args[1:]), appCancel) // Say's icon in the Dock or the tray (tray.go)
 	if opts.Mode != conf.ModeClient {
 		ui.ShowHome(true)
@@ -397,7 +400,7 @@ func run() (err error) {
 	}
 	if addr := strings.TrimSpace(transport.LocalAddr()); addr != "" {
 		ui.SetAccentAddresses(addr, "")
-		homeSide.setSelf(addr)
+		homeSide.SetSelf(addr)
 		ui.HomeRefresh()
 	}
 	defer transport.Close()
@@ -427,7 +430,7 @@ func run() (err error) {
 	calls, err := core.NewCalls(transport, opts.ListenPort, termSync, core.MediaHooks{
 		Before: func(peerHost string) {
 			ui.SetAccentAddresses(localAddr, peerHost)
-			homeSide.noted(peerHost)
+			homeSide.Noted(peerHost)
 		},
 	})
 	if err != nil {
@@ -440,15 +443,15 @@ func run() (err error) {
 		logs.LogV("[p2p] UDP bound on %s", udpAddr.String())
 	}
 
-	homeSide.setSelf(localAddr)
+	homeSide.SetSelf(localAddr)
 	// Our card goes to whoever we talk to, and theirs comes to us, into the
 	// book (a known address's additions written, an unknown one's card
 	// waiting to be confirmed). The chat is only what people write.
-	tcp.SetCards(homeSide.store.MyCard, func(host string, card []byte) {
-		homeSide.store.Received(host, card)
+	tcp.SetCards(homeSide.Store().MyCard, func(host string, card []byte) {
+		homeSide.Store().Received(host, card)
 	})
 	if opts.FriendName != "" {
-		d, ok := homeSide.lookup(opts.FriendName)
+		d, ok := homeSide.Lookup(opts.FriendName)
 		if !ok {
 			return fmt.Errorf("%q is not in the contacts", opts.FriendName)
 		}
@@ -461,7 +464,7 @@ func run() (err error) {
 	// the command line redials while the line drops, until hung up; then
 	// the home screen. Its port may be taken (a server of the same
 	// machine): it calls out all the same.
-	if err := calls.Serve(opts.ListenPort, homeSide.nameOf); err != nil {
+	if err := calls.Serve(opts.ListenPort, homeSide.NameOf); err != nil {
 		if opts.DialAddr == "" {
 			return err
 		}
@@ -469,12 +472,12 @@ func run() (err error) {
 	} else if localAddr != "" {
 		log.Printf("[hint] %s", formatSayHint(opts.Transport, localAddr, opts.ListenPort))
 	}
-	homeSide.setDial(func(ctx context.Context, d contacts.Device) error {
+	homeSide.SetDial(func(ctx context.Context, d contacts.Device) error {
 		// A phone asleep: the relay wakes it, and it is dialled until it
 		// is up.
-		woken := homeSide.toWake(d.Host)
+		woken := homeSide.ToWake(d.Host)
 		if woken {
-			go calls.Wake(ctx, homeSide.store.Snapshot().Self, d.Host)
+			go calls.Wake(ctx, homeSide.Store().Snapshot().Self, d.Host)
 		}
 		ring := &ringer{}
 		ring.start() // from the first moment of «Вызов» to the answer, or the end
@@ -487,17 +490,17 @@ func run() (err error) {
 			showDial(e)
 		})
 	})
-	homeSide.setRelayDial(transport.DialTCP)
+	homeSide.SetRelayDial(transport.DialTCP)
 	// Who of the contacts is online: asked now and then (presence.go).
-	go homeSide.watchPresence(appCtx, func(host string, port int) bool {
-		return tcp.Probe(host, port, transport.DialTCP, presenceTimeout)
+	go homeSide.WatchPresence(appCtx, func(host string, port int) bool {
+		return tcp.Probe(host, port, transport.DialTCP, home.PresenceTimeout)
 	})
 	if opts.DialAddr != "" {
 		host, port, err := conf.ParseDialTarget(opts.DialAddr, opts.ListenPort)
 		if err != nil {
 			return fmt.Errorf("dial target: %w", err)
 		}
-		homeSide.place(contacts.Device{Host: host, Port: port}, func(ctx context.Context, d contacts.Device) error {
+		homeSide.Place(contacts.Device{Host: host, Port: port}, func(ctx context.Context, d contacts.Device) error {
 			var ring tryRing
 			defer ring.end()
 			return calls.Redial(ctx, d.Host, d.Port, func(e core.DialEvent) {
@@ -509,7 +512,7 @@ func run() (err error) {
 
 	<-appCtx.Done()
 	log.Println("shutting down")
-	homeSide.hangup()
+	homeSide.Hangup()
 	return nil
 }
 

@@ -1,10 +1,10 @@
-package main
+package home
 
 import (
 	"github.com/svanichkin/say/contacts"
+	"github.com/svanichkin/say/core/menu"
 	"github.com/svanichkin/say/ghost"
 	"github.com/svanichkin/say/lang"
-	"github.com/svanichkin/say/ui"
 )
 
 // How a call is made: after a device or an address is chosen to call, a
@@ -15,16 +15,16 @@ import (
 // card (network/tcp).
 
 // callModeMenu is the column of the two ways to call d.
-func (a *homeApp) callModeMenu(d contacts.Device) []ui.HomeItem {
+func (a *App) callModeMenu(d contacts.Device) []menu.Item {
 	// once a way is chosen, the address typed is done with
 	call := func(ghostMode bool) {
 		a.mu.Lock()
 		a.typed = nil
 		a.mu.Unlock()
-		a.call(d, ghostMode)
+		a.Call(d, ghostMode)
 	}
 	last := ghost.For(d.Host)
-	return []ui.HomeItem{
+	return []menu.Item{
 		{Key: "plain", Text: lang.T(lang.CallPlain), Start: !last, Do: func() { call(false) }},
 		{Key: "ghost", Text: lang.T(lang.CallGhost), Start: last, Do: func() { call(true) }},
 		back(), closeItem(),
@@ -33,22 +33,22 @@ func (a *homeApp) callModeMenu(d contacts.Device) []ui.HomeItem {
 
 // chooseMode opens the way to call an address typed or pasted: it shows on
 // the first column under the field, opened at once.
-func (a *homeApp) chooseMode(d contacts.Device) {
+func (a *App) chooseMode(d contacts.Device) {
 	a.mu.Lock()
 	a.typed = &d
 	a.mu.Unlock()
-	ui.HomeOpenKey("typed")
+	menu.Get().OpenKey("typed")
 }
 
 // typedItem is the address typed or pasted, opening the way to call it
 // (false: none).
-func (a *homeApp) typedItem() (ui.HomeItem, bool) {
+func (a *App) typedItem() (menu.Item, bool) {
 	a.mu.Lock()
 	d := a.typed
 	a.mu.Unlock()
 	if d == nil {
-		return ui.HomeItem{}, false
+		return menu.Item{}, false
 	}
 	dd := *d
-	return ui.HomeItem{Key: "typed", Text: dd.Shown(), Open: func() []ui.HomeItem { return a.callModeMenu(dd) }}, true
+	return menu.Item{Key: "typed", Text: dd.Shown(), Open: func() []menu.Item { return a.callModeMenu(dd) }}, true
 }

@@ -1,4 +1,4 @@
-package main
+package home
 
 import (
 	"context"
@@ -9,11 +9,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/svanichkin/say/core/menu"
 	"github.com/svanichkin/say/device"
 	"github.com/svanichkin/say/ghost"
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/tones"
-	"github.com/svanichkin/say/ui"
 )
 
 // ---- ghost mode («режим призрак») in the settings ----
@@ -26,8 +26,8 @@ import (
 // it, the loop not restarted.
 
 // ghostMenu is the ghost mode's settings.
-func (a *homeApp) ghostMenu() []ui.HomeItem {
-	return []ui.HomeItem{
+func (a *App) ghostMenu() []menu.Item {
+	return []menu.Item{
 		{Key: "voices", Text: lang.T(lang.GhostVoice), Open: a.ghostVoicesMenu, Leave: ghostPreview.stop},
 		{Key: "look", Text: lang.T(lang.GhostLook), Open: a.ghostLookMenu, Camera: true}, // our camera over it (ghost_look.go)
 		back(), closeItem(),
@@ -37,20 +37,20 @@ func (a *homeApp) ghostMenu() []ui.HomeItem {
 // ghostLookMenu is the picture's settings: what it hides and with what, each
 // as "name value", opening its choices; for the eyes, whether their rectangle
 // turns with them (Enter turns it).
-func (a *homeApp) ghostLookMenu() []ui.HomeItem {
-	items := []ui.HomeItem{
-		{Key: "cover", Text: lang.T(lang.GhostCover) + " " + lang.T(ghostCoverName[ghost.Cover()]), Open: func() []ui.HomeItem {
-			return ghostChoiceMenu(ghost.Covers, ghostCoverName, ghost.Cover(), ghost.SetCover, func(v, was string) { ghostTry(true, v, was) })
+func (a *App) ghostLookMenu() []menu.Item {
+	items := []menu.Item{
+		{Key: "cover", Text: lang.T(lang.GhostCover) + " " + lang.T(ghostCoverName[ghost.Cover()]), Open: func() []menu.Item {
+			return ghostChoiceMenu(ghost.Covers, ghostCoverName, ghost.Cover(), ghost.SetCover, func(v, was string) { ghost.Try(true, v, was) })
 		}},
 	}
 	if ghost.Cover() == ghost.CoverEyes {
 		on := ghost.Tilt()
-		mark, colour := ui.OnOff(on)
-		items = append(items, ui.HomeItem{Key: "tilt", Text: lang.T(lang.GhostTilt), Mark: mark, MarkColour: colour, Do: func() { ghost.SetTilt(!on) }})
+		mark, colour := menu.OnOff(on)
+		items = append(items, menu.Item{Key: "tilt", Text: lang.T(lang.GhostTilt), Mark: mark, MarkColour: colour, Do: func() { ghost.SetTilt(!on) }})
 	}
 	return append(items,
-		ui.HomeItem{Key: "fill", Text: lang.T(lang.GhostFill) + " " + lang.T(ghostFillName[ghost.Fill()]), Open: func() []ui.HomeItem {
-			return ghostChoiceMenu(ghost.Fills, ghostFillName, ghost.Fill(), ghost.SetFill, func(v, was string) { ghostTry(false, v, was) })
+		menu.Item{Key: "fill", Text: lang.T(lang.GhostFill) + " " + lang.T(ghostFillName[ghost.Fill()]), Open: func() []menu.Item {
+			return ghostChoiceMenu(ghost.Fills, ghostFillName, ghost.Fill(), ghost.SetFill, func(v, was string) { ghost.Try(false, v, was) })
 		}},
 		back(), closeItem())
 }
@@ -64,9 +64,9 @@ var (
 // ghostChoiceMenu: the choices, the one kept ticked; each tried in the
 // camera's picture while the cursor is on it (try(k, ""); leaving it,
 // try("", k)).
-func ghostChoiceMenu(keys []string, names map[string]lang.Key, at string, set func(string), try func(v, was string)) (items []ui.HomeItem) {
+func ghostChoiceMenu(keys []string, names map[string]lang.Key, at string, set func(string), try func(v, was string)) (items []menu.Item) {
 	for _, k := range keys {
-		items = append(items, ui.HomeItem{Key: "c:" + k, Text: lang.T(names[k]), Tick: k == at, Start: k == at, Do: func() { set(k) },
+		items = append(items, menu.Item{Key: "c:" + k, Text: lang.T(names[k]), Tick: k == at, Start: k == at, Do: func() { set(k) },
 			Hover: func() { try(k, "") }, Unhover: func() { try("", k) }})
 	}
 	return append(items, back(), closeItem())
@@ -88,25 +88,25 @@ func ghostVoiceName(v ghost.Voice) string {
 
 // ghostVoicesMenu: Образец first, then the voices, the chosen one ticked,
 // and + to add one.
-func (a *homeApp) ghostVoicesMenu() []ui.HomeItem {
+func (a *App) ghostVoicesMenu() []menu.Item {
 	chosen := ghost.Chosen()
-	items := []ui.HomeItem{{Key: "sample", Text: lang.T(lang.GhostSample), Open: a.ghostSampleMenu, Leave: ghostPreview.stop}}
+	items := []menu.Item{{Key: "sample", Text: lang.T(lang.GhostSample), Open: a.ghostSampleMenu, Leave: ghostPreview.stop}}
 	for _, v := range ghost.Voices() {
 		id := v.ID
 		var token atomic.Int64 // Hover and Unhover may run on different goroutines
-		items = append(items, ui.HomeItem{
+		items = append(items, menu.Item{
 			Key: "v:" + id, Text: ghostVoiceName(v), Tick: id == chosen, Start: id == chosen,
-			Open:    func() []ui.HomeItem { return a.ghostKnobsMenu(id) },
+			Open:    func() []menu.Item { return a.ghostKnobsMenu(id) },
 			Enter:   func() { ghostEnterVoice(id) },
 			Leave:   ghostLeaveVoice,
 			Hover:   func() { token.Store(ghostPreview.play(ghost.NamePCM(id), ptr(ghostParams(id)), false)) },
 			Unhover: func() { ghostPreview.stopIf(token.Load()) },
 		})
 	}
-	items = append(items, ui.HomeItem{Key: "+", Text: "+", Bottom: true, Do: func() {
+	items = append(items, menu.Item{Key: "+", Text: "+", Bottom: true, Do: func() {
 		id := ghost.Add()
 		ghostEnterVoice(id)
-		ui.HomeOpenKey("v:" + id)
+		menu.Get().OpenKey("v:" + id)
 	}})
 	return append(items, back(), closeItem())
 }
@@ -150,14 +150,14 @@ func ghostLeaveVoice() {
 // ghostKnobsMenu: a voice of the user's its name first (a field, «Голос N»
 // while it has none), then the knobs as "name value", each opening its
 // values; Рандом, Ресет, По умолчанию (Призрак's), − (the user's own).
-func (a *homeApp) ghostKnobsMenu(id string) []ui.HomeItem {
+func (a *App) ghostKnobsMenu(id string) []menu.Item {
 	v, ok := ghost.Get(id)
 	if !ok {
-		return []ui.HomeItem{back(), closeItem()}
+		return []menu.Item{back(), closeItem()}
 	}
-	var items []ui.HomeItem
+	var items []menu.Item
 	if !v.Builtin() {
-		items = append(items, ui.HomeItem{Key: "name", Field: &ui.HomeField{
+		items = append(items, menu.Item{Key: "name", Field: &menu.Field{
 			Value: v.Name, Placeholder: lang.T(lang.GhostVoiceN, v.N),
 			Set: func(name string) { ghost.Rename(id, strings.TrimSpace(name)) },
 		}})
@@ -165,9 +165,9 @@ func (a *homeApp) ghostKnobsMenu(id string) []ui.HomeItem {
 	for _, k := range ghost.Knobs {
 		k := k
 		cur := v.Values[k.Key]
-		items = append(items, ui.HomeItem{
+		items = append(items, menu.Item{
 			Key: "k:" + k.Key, Text: lang.T(ghostKnobName[k.Key]) + " " + ghostFormat(k, cur),
-			Open: func() []ui.HomeItem { return a.ghostValuesMenu(id, k) },
+			Open: func() []menu.Item { return a.ghostValuesMenu(id, k) },
 			// the values column closed: what was heard is what is kept
 			Leave: func() { ghostPreview.set(ghostParams(id)) },
 		})
@@ -177,8 +177,8 @@ func (a *homeApp) ghostKnobsMenu(id string) []ui.HomeItem {
 		ghostPreview.set(vals.Params())
 	}
 	items = append(items,
-		ui.HomeItem{Key: "random", Text: lang.T(lang.GhostRandom), Do: func() { set(ghost.Random()) }},
-		ui.HomeItem{Key: "reset", Text: lang.T(lang.GhostReset), Do: func() {
+		menu.Item{Key: "random", Text: lang.T(lang.GhostRandom), Do: func() { set(ghost.Random()) }},
+		menu.Item{Key: "reset", Text: lang.T(lang.GhostReset), Do: func() {
 			ghostEditing.Lock()
 			from := ghostEditing.from
 			ghostEditing.Unlock()
@@ -187,17 +187,17 @@ func (a *homeApp) ghostKnobsMenu(id string) []ui.HomeItem {
 			}
 		}})
 	if id == "ghost" {
-		items = append(items, ui.HomeItem{Key: "default", Text: lang.T(lang.GhostDefault), Do: func() {
+		items = append(items, menu.Item{Key: "default", Text: lang.T(lang.GhostDefault), Do: func() {
 			if f, ok := ghost.Factory(id); ok {
 				set(f)
 			}
 		}})
 	}
 	if !v.Builtin() {
-		items = append(items, ui.HomeItem{Key: "del", Text: "−", Bottom: true, Danger: true, Confirm: lang.T(lang.HomeDeleteForever), Do: func() {
+		items = append(items, menu.Item{Key: "del", Text: "−", Bottom: true, Danger: true, Confirm: lang.T(lang.HomeDeleteForever), Do: func() {
 			ghost.Delete(id)
 			ghostPreview.stop()
-			ui.HomeBackTo("v:" + ghost.Chosen())
+			menu.Get().BackTo("v:" + ghost.Chosen())
 		}})
 	}
 	return append(items, back(), closeItem())
@@ -205,13 +205,13 @@ func (a *homeApp) ghostKnobsMenu(id string) []ui.HomeItem {
 
 // ghostValuesMenu: a knob's values, the voice's ticked; each heard as the
 // cursor comes onto it, kept when chosen.
-func (a *homeApp) ghostValuesMenu(id string, k ghost.Knob) []ui.HomeItem {
+func (a *App) ghostValuesMenu(id string, k ghost.Knob) []menu.Item {
 	v, ok := ghost.Get(id)
 	if !ok {
-		return []ui.HomeItem{back(), closeItem()}
+		return []menu.Item{back(), closeItem()}
 	}
 	at := k.Nearest(v.Values[k.Key])
-	var items []ui.HomeItem
+	var items []menu.Item
 	for i, x := range k.Values {
 		x := x
 		with := func() ghost.Values {
@@ -219,7 +219,7 @@ func (a *homeApp) ghostValuesMenu(id string, k ghost.Knob) []ui.HomeItem {
 			cur.Values[k.Key] = x
 			return cur.Values
 		}
-		items = append(items, ui.HomeItem{
+		items = append(items, menu.Item{
 			Key: "val:" + strconv.Itoa(i), Text: ghostFormat(k, x), Tick: i == at, Start: i == at,
 			Hover: func() { ghostPreview.set(with().Params()) },
 			Do:    func() { ghost.SetValues(id, with()) },
@@ -239,12 +239,12 @@ var ghostKnobName = map[string]lang.Key{
 // ghostSampleMenu: what the voices are heard on: a generated female or
 // male voice, or our own once recorded; Записать records it. Each is heard
 // as it is, no voice over it, as the cursor comes onto it.
-func (a *homeApp) ghostSampleMenu() []ui.HomeItem {
+func (a *App) ghostSampleMenu() []menu.Item {
 	cur := ghost.Sample()
-	var items []ui.HomeItem
+	var items []menu.Item
 	add := func(key string, name lang.Key) {
 		var token atomic.Int64 // Hover and Unhover may run on different goroutines
-		items = append(items, ui.HomeItem{
+		items = append(items, menu.Item{
 			Key: key, Text: lang.T(name), Tick: key == cur, Start: key == cur,
 			Do:      func() { ghost.SetSample(key) },
 			Hover:   func() { token.Store(ghostPreview.play(ghost.SampleOf(key), nil, false)) },
@@ -256,7 +256,7 @@ func (a *homeApp) ghostSampleMenu() []ui.HomeItem {
 	if len(ghost.OwnSample()) > 0 {
 		add(ghost.SampleOwn, lang.GhostSampleOwn)
 	}
-	items = append(items, ui.HomeItem{Key: "record", Text: lang.T(lang.GhostRecord), Do: ghostRecord})
+	items = append(items, menu.Item{Key: "record", Text: lang.T(lang.GhostRecord), Do: ghostRecord})
 	return append(items, back(), closeItem())
 }
 
@@ -267,14 +267,14 @@ const ghostRecordFor = 5 * time.Second
 // goes on, "Говорите…" shown meanwhile), keeps it and makes it the sample.
 func ghostRecord() {
 	ghostPreview.stop()
-	ui.HomeFlash("record", lang.T(lang.GhostSpeak))
+	menu.Get().Flash("record", lang.T(lang.GhostSpeak))
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), ghostRecordFor)
 		defer cancel()
 		frames, err := device.StartMicrophoneStream(ctx, ghost.Rate, 1)
 		if err != nil {
 			log.Printf("[ghost] recording: %v", err)
-			ui.HomeFlash("record", lang.T(lang.GhostNoMic))
+			menu.Get().Flash("record", lang.T(lang.GhostNoMic))
 			return
 		}
 		var pcm []int16
@@ -285,7 +285,7 @@ func ghostRecord() {
 			}
 		}
 		if len(pcm) == 0 {
-			ui.HomeFlash("record", lang.T(lang.GhostNoMic))
+			menu.Get().Flash("record", lang.T(lang.GhostNoMic))
 			return
 		}
 		if err := ghost.SaveOwnSample(pcm); err != nil {
@@ -293,14 +293,14 @@ func ghostRecord() {
 			return
 		}
 		ghost.SetSample(ghost.SampleOwn)
-		ui.HomeRefresh()
-		ui.HomeFlash("record", lang.T(lang.GhostRecorded))
+		menu.Get().Refresh()
+		menu.Get().Flash("record", lang.T(lang.GhostRecorded))
 		ghostPreview.play(pcm, nil, false)
 	}()
 }
 
-// ghostPlayStream plays a stream on the tones' device (a test's own).
-var ghostPlayStream = device.PlayStream
+// GhostPlayStream plays a stream on the tones' device (a test's own: a screenshot's, heard nowhere).
+var GhostPlayStream = device.PlayStream
 
 // ghostPreview plays a sample through a voice on the tones' device, the
 // voice changeable as it plays (set). One at a time: a new one replaces it.
@@ -376,7 +376,7 @@ func (g *ghostPlayer) play(pcm []int16, p *ghost.Params, loop bool) int64 {
 			at += step
 		}
 	}
-	g.stopF = ghostPlayStream(gen, tones.Rate)
+	g.stopF = GhostPlayStream(gen, tones.Rate)
 	return g.n
 }
 

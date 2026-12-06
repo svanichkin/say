@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"log"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -23,35 +22,10 @@ import (
 // the window is hidden.
 
 var (
-	ghostLookOn  atomic.Bool // the camera runs for the picture
-	ghostLookTry struct {
-		sync.Mutex
-		cover, fill string // tried ("": the settings')
-	}
+	ghostLookOn atomic.Bool // the camera runs for the picture
 )
 
 func init() { ui.SetHomeCamera(startGhostLook) }
-
-// ghostTry tries a cover (cover true) or a fill; "" the settings' again.
-// Only the one tried is taken back: the cursor's leaving may come after it
-// came onto the next.
-func ghostTry(cover bool, v, was string) {
-	ghostLookTry.Lock()
-	defer ghostLookTry.Unlock()
-	at := &ghostLookTry.fill
-	if cover {
-		at = &ghostLookTry.cover
-	}
-	if v != "" || *at == was {
-		*at = v
-	}
-}
-
-func ghostTried() (cover, fill string) {
-	ghostLookTry.Lock()
-	defer ghostLookTry.Unlock()
-	return ghostLookTry.cover, ghostLookTry.fill
-}
 
 // ghostLookShown is the picture's size while it is to be fed.
 func ghostLookShown() (cols, rows int, ok bool) {
@@ -110,7 +84,7 @@ func runGhostLook() {
 				continue
 			}
 			eyes.Accent, _ = ui.Accents()
-			eyes.CoverAs, eyes.FillAs = ghostTried()
+			eyes.CoverAs, eyes.FillAs = ghost.Tried()
 			data, _ := eyes.Frame(f.Data, f.Width, f.Height, time.Since(start))
 			if data == nil {
 				continue

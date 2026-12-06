@@ -160,7 +160,7 @@ func homePath(n int) []string {
 	path := make([]string, 0, n+1)
 	for _, col := range home.stack[:min(n, len(home.stack))] {
 		if col.cur < len(col.items) {
-			path = append(path, col.items[col.cur].key())
+			path = append(path, col.items[col.cur].ID())
 		}
 	}
 	return path

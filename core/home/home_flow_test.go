@@ -1,4 +1,4 @@
-package main
+package home
 
 import (
 	"context"
@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/svanichkin/say/contacts"
+	"github.com/svanichkin/say/core/menu"
 	"github.com/svanichkin/say/keys"
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/ui"
@@ -62,10 +63,10 @@ func TestHomeChangeFolder(t *testing.T) {
 	os.Mkdir(old, 0o755)
 	os.Mkdir(other, 0o755)
 	cfg := filepath.Join(t.TempDir(), "server.json")
-	a := newHomeApp(cfg, old, "200::1", 7777)
-	ui.SetHome(a.root, a.paste, func() {})
-	ui.ShowHome(true)
-	defer func() { ui.SetHome(nil, nil, nil); ui.ShowHome(false) }()
+	a := New(cfg, old, "200::1", 7777)
+	ui.SetHome(a.Root, a.Paste, func() {})
+	menu.Get().Show(true)
+	defer func() { ui.SetHome(nil, nil, nil); menu.Get().Show(false) }()
 
 	pressKeys(t, keys.Down, keys.Down, keys.Down, '\r') // settings (after contacts, an address to call, ours)
 	pressKeys(t, '\r')                                  // the folder: in use
@@ -92,7 +93,7 @@ func TestHomeChangeFolder(t *testing.T) {
 // contacts, its label chosen in the settings.
 func TestMyCard(t *testing.T) {
 	dir := t.TempDir()
-	a := newHomeApp(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7000)
+	a := New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7000)
 	// An empty folder: our card made at start (the computer's name), + for
 	// another.
 	if me := a.store.Snapshot().Me; me == nil || me.Nick == "" {
@@ -161,7 +162,7 @@ func TestMeByMark(t *testing.T) {
 		t.Skip("the file system takes no attributes:", err)
 	}
 	os.Rename(geek, filepath.Join(dir, "mr.Geek.vcf")) // another program renames it
-	a := newHomeApp(filepath.Join(t.TempDir(), "c.json"), dir, "200::9", 7000)
+	a := New(filepath.Join(t.TempDir(), "c.json"), dir, "200::9", 7000)
 	sn := a.store.Snapshot()
 	if sn.Me == nil || sn.Me.UID != "ME-4" || !sn.Me.Has("200::9") || sn.Me.Devices[0].Label != sn.Kind {
 		t.Fatalf("our card: %+v", sn.Me)
@@ -189,7 +190,7 @@ func TestMeByMark(t *testing.T) {
 // tells of it.
 func TestFolderChangedOnDisk(t *testing.T) {
 	dir := t.TempDir()
-	a := newHomeApp(filepath.Join(t.TempDir(), "c.json"), dir, "200::5", 7777)
+	a := New(filepath.Join(t.TempDir(), "c.json"), dir, "200::5", 7777)
 	writeCard(t, filepath.Join(dir, "bob.vcf"), "BEGIN:VCARD\nVERSION:3.0\nFN:Bob\nitem1.URL:say:[201::1]\nEND:VCARD\n")
 	eventually(t, "Bob read", func() bool { return len(a.store.Snapshot().People) == 1 })
 }
@@ -198,7 +199,7 @@ func TestFolderChangedOnDisk(t *testing.T) {
 // own name looks in it.
 func TestDisplay(t *testing.T) {
 	dir := t.TempDir()
-	a := newHomeApp(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
+	a := New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
 	form := a.createMeMenu()
 	form[0].Field.Set("Сергей")
 	form[1].Field.Set("Ваничкин")
@@ -226,8 +227,8 @@ func TestMarkLostOneCardWithOurAddress(t *testing.T) {
 	}
 	dir := t.TempDir()
 	writeCard(t, filepath.Join(dir, "mr.Geek.vcf"), "BEGIN:VCARD\nVERSION:3.0\nUID:ME-6\nFN:mr.Geek\nitem1.URL:say:[200::6]:7000\nitem1.X-ABLabel:ноутбук\nEND:VCARD\n")
-	a := newHomeApp(filepath.Join(t.TempDir(), "c.json"), dir, "", 7000)
-	a.setSelf("200::6") // the node's address comes later
+	a := New(filepath.Join(t.TempDir(), "c.json"), dir, "", 7000)
+	a.SetSelf("200::6") // the node's address comes later
 	sn := a.store.Snapshot()
 	if sn.Me == nil || sn.Me.UID != "ME-6" || len(sn.People) != 0 {
 		t.Fatalf("our card %+v, people %d", sn.Me, len(sn.People))
@@ -241,7 +242,7 @@ func TestMarkLostOneCardWithOurAddress(t *testing.T) {
 	}
 }
 
-func keysOf(items []ui.HomeItem) string {
+func keysOf(items []menu.Item) string {
 	var ks []string
 	for _, it := range items {
 		ks = append(ks, it.Key)
@@ -254,10 +255,10 @@ func keysOf(items []ui.HomeItem) string {
 // address); the form starts afresh.
 func TestNewPerson(t *testing.T) {
 	dir := t.TempDir()
-	a := newHomeApp(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
-	ui.SetHome(a.root, a.paste, func() {})
-	ui.ShowHome(true)
-	defer func() { ui.SetHome(nil, nil, nil); ui.ShowHome(false) }()
+	a := New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
+	ui.SetHome(a.Root, a.Paste, func() {})
+	menu.Get().Show(true)
+	defer func() { ui.SetHome(nil, nil, nil); menu.Get().Show(false) }()
 	pressKeys(t, '\r') // contacts
 	for range a.contactsMenu()[:len(a.contactsMenu())-3] {
 		pressKeys(t, keys.Down)
@@ -297,7 +298,7 @@ func TestEditPerson(t *testing.T) {
 	dir := t.TempDir()
 	writeCard(t, filepath.Join(dir, "bob.vcf"), "BEGIN:VCARD\nVERSION:3.0\nUID:BOB\nN:Smith;Bob;;;\nFN:Bob Smith\n"+
 		"item1.URL:say:[201::1]\nitem1.X-ABLabel:home\nitem2.URL:say:[201::2]:7001\nitem2.X-ABLabel:phone\nEND:VCARD\n")
-	a := newHomeApp(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
+	a := New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
 	menu := a.personMenu("BOB")
 	if len(menu) != 4 || menu[0].Text != lang.T(lang.HomeCallOn, "home") || menu[1].Text != lang.T(lang.HomeCallOn, "phone") || !menu[2].Back {
 		t.Fatalf("Bob's menu: %q %q %q", menu[0].Text, menu[1].Text, menu[2].Key)
@@ -351,7 +352,7 @@ func TestEditPerson(t *testing.T) {
 // a field.
 func TestThisDeviceShowsAddress(t *testing.T) {
 	dir := t.TempDir()
-	a := newHomeApp(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7000)
+	a := New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7000)
 	a.createMeMenu()[0].Field.Set("mr.Geek")
 	me := a.store.Snapshot().Me
 	if me == nil {
@@ -366,12 +367,12 @@ func TestThisDeviceShowsAddress(t *testing.T) {
 // An address typed on the home screen and Enter is called; not an address,
 // nothing is.
 func TestDialTyped(t *testing.T) {
-	a := newHomeApp(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
+	a := New(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
 	called := make(chan contacts.Device, 1)
-	a.setDial(func(ctx context.Context, d contacts.Device) error { called <- d; return nil })
-	ui.SetHome(a.root, a.paste, func() {})
-	ui.ShowHome(true)
-	defer func() { ui.SetHome(nil, nil, nil); ui.ShowHome(false) }()
+	a.SetDial(func(ctx context.Context, d contacts.Device) error { called <- d; return nil })
+	ui.SetHome(a.Root, a.Paste, func() {})
+	menu.Get().Show(true)
+	defer func() { ui.SetHome(nil, nil, nil); menu.Get().Show(false) }()
 	pressKeys(t, keys.Down) // the address field: typed in at once
 	for _, r := range "nonsense" {
 		pressKeys(t, r)
@@ -405,7 +406,7 @@ func TestDialTyped(t *testing.T) {
 // My addresses: this Say's first, with its label from our card, the port
 // only when it is not 7777.
 func TestMyAddress(t *testing.T) {
-	a := newHomeApp(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7001)
+	a := New(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7001)
 	col := a.myAddressMenu()
 	if !strings.HasSuffix(col[0].Text, " — [200::1]:7001") || col[0].Do == nil || !col[0].Start || col[0].Flash != lang.T(lang.HomeCopied) || len(col) != 3 {
 		t.Fatalf("my address: %+v", col)
@@ -417,11 +418,11 @@ func TestMyAddress(t *testing.T) {
 // press back.
 func TestDeleteTwice(t *testing.T) {
 	deleted := 0
-	ui.SetHome(func() []ui.HomeItem {
-		return []ui.HomeItem{{Key: "a", Text: "A"}, deleteItem(func() { deleted++ }), back(), closeItem()}
+	ui.SetHome(func() []menu.Item {
+		return []menu.Item{{Key: "a", Text: "A"}, deleteItem(func() { deleted++ }), back(), closeItem()}
 	}, nil, func() {})
-	ui.ShowHome(true)
-	defer func() { ui.SetHome(nil, nil, nil); ui.ShowHome(false) }()
+	menu.Get().Show(true)
+	defer func() { ui.SetHome(nil, nil, nil); menu.Get().Show(false) }()
 	it := deleteItem(nil)
 	if it.Text != "−" || !it.Danger || !it.Bottom || it.Confirm != lang.T(lang.HomeDeleteForever) {
 		t.Fatalf("the delete: %+v", it)
@@ -447,11 +448,11 @@ func TestOfflineDeviceNotCalled(t *testing.T) {
 	writeCard(t, filepath.Join(dir, "bob.vcf"), "BEGIN:VCARD\nVERSION:3.0\nUID:BOB\nN:Smith;Bob;;;\nFN:Bob Smith\n"+
 		"item1.URL:say:[201::1]\nitem1.X-ABLabel:home\nitem2.URL:say:[201::2]\nitem2.X-ABLabel:phone\n"+
 		"item3.URL:say:[200::1]\nitem3.X-ABLabel:laptop\nEND:VCARD\n")
-	a := newHomeApp(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
+	a := New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
 	if m := a.personMenu("BOB"); m[0].Off || m[1].Off || len(m) != 5 || !m[2].Off || !m[0].Offline || m[2].Offline {
 		t.Fatal("before anyone was asked: called, red; this device shown, not called, no dot")
 	}
-	a.askPresence(func(host string, _ int) bool { return host == "201::2" })
+	a.AskPresence(func(host string, _ int) bool { return host == "201::2" })
 	m := a.personMenu("BOB")
 	if !m[0].Off || m[1].Off || !m[0].Offline || m[1].Offline || !m[1].Online {
 		t.Fatalf("home off %v (red %v), phone off %v (green %v)", m[0].Off, m[0].Offline, m[1].Off, m[1].Online)
@@ -460,7 +461,7 @@ func TestOfflineDeviceNotCalled(t *testing.T) {
 	if a.personOffline(bob, "200::1") {
 		t.Fatal("Bob red with his phone online")
 	}
-	a.askPresence(func(string, int) bool { return false })
+	a.AskPresence(func(string, int) bool { return false })
 	if !a.personOffline(bob, "200::1") {
 		t.Fatal("Bob not red with nothing answering")
 	}
@@ -478,9 +479,9 @@ func TestOfflineDeviceNotCalled(t *testing.T) {
 	}
 	called := false
 	m[0].Do = func() { called = true }
-	ui.SetHome(func() []ui.HomeItem { return []ui.HomeItem{m[0], back(), closeItem()} }, nil, func() {})
-	ui.ShowHome(true)
-	defer func() { ui.SetHome(nil, nil, nil); ui.ShowHome(false) }()
+	ui.SetHome(func() []menu.Item { return []menu.Item{m[0], back(), closeItem()} }, nil, func() {})
+	menu.Get().Show(true)
+	defer func() { ui.SetHome(nil, nil, nil); menu.Get().Show(false) }()
 	pressKeys(t, '\r')
 	if called {
 		t.Fatal("an offline device was called")
@@ -493,7 +494,7 @@ func TestRemovePerson(t *testing.T) {
 	dir := t.TempDir()
 	writeCard(t, filepath.Join(dir, "bob.vcf"), "BEGIN:VCARD\nVERSION:3.0\nUID:BOB\nN:Smith;Bob;;;\nFN:Bob Smith\nTEL:+100\n"+
 		"item1.URL:say:[201::1]\nitem1.X-ABLabel:home\nEND:VCARD\n")
-	a := newHomeApp(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
+	a := New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
 	ann, err := a.store.Update("", func(p *contacts.Person) { // made by Say
 		p.Given, p.Devices = "Ann", []contacts.Device{{Host: "201::7", Port: 7777}}
 	})
@@ -529,23 +530,6 @@ func TestRemovePerson(t *testing.T) {
 	}
 }
 
-// Where Say's icon lives: the tray until chosen otherwise; kept in its file,
-// read back at the next start.
-func TestTrayChoiceKept(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "c-tray.json")
-	a := newHomeApp(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
-	a.initTray(path, nil)
-	if !a.trayOn() {
-		t.Fatal("not in the tray from the start")
-	}
-	a.setTray(false)
-	b := newHomeApp(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
-	b.initTray(path, nil)
-	if b.trayOn() {
-		t.Fatal("the Dock choice not kept")
-	}
-}
-
 // A call in ghost mode: chosen in the column of two, in ghost mode while it
 // is dialled (our HELLO says so), the choice kept for the address and chosen
 // first next time.
@@ -553,9 +537,9 @@ func TestCallInGhostMode(t *testing.T) {
 	if err := ghost.Load(filepath.Join(t.TempDir(), "g.json")); err != nil {
 		t.Fatal(err)
 	}
-	a := newHomeApp(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
+	a := New(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
 	inGhost := make(chan bool, 1)
-	a.setDial(func(ctx context.Context, d contacts.Device) error { inGhost <- tcp.CallGhost(); return nil })
+	a.SetDial(func(ctx context.Context, d contacts.Device) error { inGhost <- tcp.CallGhost(); return nil })
 	d := contacts.Device{Host: "201::8", Port: 7777}
 	items := a.callModeMenu(d)
 	if !items[0].Start || items[1].Start {
@@ -574,4 +558,10 @@ func TestCallInGhostMode(t *testing.T) {
 	if items := a.callModeMenu(d); !items[1].Start {
 		t.Fatal("ghost mode not chosen first the next time")
 	}
+}
+
+// The menu's commands go to Say's home screen, which the tests drive.
+func TestMain(m *testing.M) {
+	menu.Set(ui.Menu())
+	os.Exit(m.Run())
 }

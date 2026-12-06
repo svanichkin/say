@@ -10,6 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/svanichkin/say/core/menu"
 	"github.com/svanichkin/say/keys"
 )
 
@@ -21,79 +22,12 @@ import (
 // colour; a long name runs off the left edge), and what the chosen item
 // opens is shown faint to the right.
 
-// HomeItem is a line of the home screen's menu.
-type HomeItem struct {
-	Key     string // keeps the item chosen when the menu is built again ("": Text)
-	Text    string
-	Start   bool // chosen when its column opens
-	Bottom  bool // with < and x, under the line (+)
-	Tick    bool // the one chosen of its kind: a green ✓ before it
-	Online  bool // a person whose Say answers: a green ● before them
-	Offline bool // asked, and nothing answered: a red ●
-	// Mark is a mark of its own before it, in MarkColour (a call view's
-	// menu: ✓ on, x off, → opens something else).
-	Mark       string
-	MarkColour [3]int
-
-	Open func() []HomeItem // opens a column of its own (also to show it: no side effects)
-	// Camera: while the column it opens is open (and those opened from
-	// it), our camera's picture stands over the middle column (homecam.go).
-	Camera bool
-	Enter  func() // done as the column is opened by the user
-	// Hover is done when the cursor comes onto the item (keys, a click, the
-	// menu built again), Unhover when it leaves; both outside the menu's
-	// lock (a voice heard as it is chosen in a list).
-	Hover   func()
-	Unhover func()
-	Leave   func() // done as the column it opened is closed (under the menu's lock: no menu calls)
-	// Leaf: a column with nothing but < and x is not opened, only Enter
-	// done (a folder without folders).
-	Leaf  bool
-	Do    func()     // what Enter does
-	Flash string     // shown in place of Text for a moment after Do
-	Field *HomeField // an editable value
-	// Need and Filled: an item (not a field) of a group to fill before the
-	// form is left (a field's group is its HomeField.Need, its value its
-	// filling): the device a person needs, its "+".
-	Need   string
-	Filled bool
-	// Danger: it deletes; red as x. Confirm: what it reads after a first
-	// press, which does nothing more; a second press does it. Moving off
-	// it, or the menu, takes the first press back.
-	Danger  bool
-	Confirm string
-	// Off: it cannot be done now (a device not online, this one): Enter
-	// makes it blink instead.
-	Off   bool
-	Back  bool // "<": the column before
-	Close bool // "x": back to the first column, or quit Say from it
-	// CloseTo: "x" goes back to the column with this item (where a long
-	// way down, the folders, began) instead of the first one.
-	CloseTo string
-}
-
-// HomeField is an editable line: its value, or the placeholder (faint)
-// while it is empty.
-type HomeField struct {
-	Value       string
-	Placeholder string
-	Set         func(v string) // Enter: the value typed
-	Suffix      string         // after the value when it is not being edited (a tick)
-	// Submit: Enter does this with what was typed (instead of going on to
-	// the next line), and the field is empty again; leaving it keeps nothing.
-	Submit func(v string)
-	// Need names a group of fields of which one must be filled before
-	// the form is left: the first try to leave makes the empty ones blink
-	// and stays; the second leaves.
-	Need string
-}
-
-func (it HomeItem) key() string {
-	if it.Key != "" {
-		return it.Key
-	}
-	return it.Text
-}
+// HomeItem and HomeField are the menu's model (core/menu), as the home
+// screen draws it.
+type (
+	HomeItem  = menu.Item
+	HomeField = menu.Field
+)
 
 type homeColumn struct {
 	items []HomeItem
@@ -290,7 +224,7 @@ func HomeBackTo(key string) {
 		top := &home.stack[len(home.stack)-1]
 		found := false
 		for i, it := range top.items {
-			if it.key() == key {
+			if it.ID() == key {
 				top.cur, found = i, true
 				break
 			}
@@ -316,7 +250,7 @@ func HomeDescend(keys []string) {
 		top := &home.stack[len(home.stack)-1]
 		at := -1
 		for i, it := range top.items {
-			if it.key() == k {
+			if it.ID() == k {
 				at = i
 				break
 			}
@@ -341,7 +275,7 @@ func HomeOpenKey(key string) {
 	if len(home.stack) > 0 {
 		top := &home.stack[len(home.stack)-1]
 		for i, it := range top.items {
-			if it.key() == key && it.Open != nil {
+			if it.ID() == key && it.Open != nil {
 				top.cur = i
 				pushLocked(openColumn(it.Open()))
 				break
@@ -375,9 +309,9 @@ func refreshLocked() {
 		col := homeColumn{items: items, cur: max(0, min(old[i].cur, len(items)-1))}
 		was := ""
 		if old[i].cur < len(old[i].items) {
-			was = old[i].items[old[i].cur].key()
+			was = old[i].items[old[i].cur].ID()
 			for j, it := range items {
-				if it.key() == was {
+				if it.ID() == was {
 					col.cur = j
 					break
 				}
@@ -388,7 +322,7 @@ func refreshLocked() {
 			break
 		}
 		it := items[col.cur]
-		if it.key() != was || it.Open == nil {
+		if it.ID() != was || it.Open == nil {
 			break // the item that column came from is gone
 		}
 		items = it.Open()
@@ -566,7 +500,7 @@ func mayLeaveLocked() bool {
 			filled[g] = filled[g] || it.Filled
 			continue
 		}
-		v, k := it.Field.Value, strconv.Itoa(level)+"/"+it.key()
+		v, k := it.Field.Value, strconv.Itoa(level)+"/"+it.ID()
 		if k == home.pendKey {
 			v = home.pendVal
 		}
@@ -578,14 +512,14 @@ func mayLeaveLocked() bool {
 	need := map[string]bool{}
 	for _, it := range top.items {
 		if g := groupOf(it); g != "" && !filled[g] {
-			need[it.key()] = true
+			need[it.ID()] = true
 		}
 	}
 	form := strconv.Itoa(level)
 	if level > 1 {
 		parent := home.stack[level-2]
 		if parent.cur < len(parent.items) {
-			form += "/" + parent.items[parent.cur].key()
+			form += "/" + parent.items[parent.cur].ID()
 		}
 	}
 	if len(need) == 0 || home.needFor == form {
@@ -636,7 +570,7 @@ func needGone(key string) bool {
 }
 
 // fieldKey names the chosen field: its column and key.
-func fieldKeyLocked(it HomeItem) string { return strconv.Itoa(len(home.stack)) + "/" + it.key() }
+func fieldKeyLocked(it HomeItem) string { return strconv.Itoa(len(home.stack)) + "/" + it.ID() }
 
 // typeLocked starts typing in the chosen field: from its value.
 func typeLocked(it HomeItem) {
@@ -799,7 +733,7 @@ func activateLocked() func() {
 			return it.Enter
 		}
 	case it.Off:
-		blinkLocked(map[string]bool{it.key(): true})
+		blinkLocked(map[string]bool{it.ID(): true})
 	case it.Do != nil && it.Confirm != "" && home.armed != fieldKeyLocked(it):
 		home.armed = fieldKeyLocked(it) // pressed once: it reads its Confirm
 		homeSoundLocked("arm")
@@ -807,7 +741,7 @@ func activateLocked() func() {
 		home.armed = ""
 		homeSoundLocked(doSound(it, home.stack[len(home.stack)-1].items))
 		if it.Flash != "" {
-			home.flashAt, home.flashText, home.flashTo = it.key(), "", time.Now().Add(1200*time.Millisecond)
+			home.flashAt, home.flashText, home.flashTo = it.ID(), "", time.Now().Add(1200*time.Millisecond)
 			time.AfterFunc(1300*time.Millisecond, RequestRedraw)
 		}
 		return func() {
@@ -856,7 +790,7 @@ func onlyNav(items []HomeItem) bool {
 
 func hasKey(items []HomeItem, key string) bool {
 	for _, it := range items {
-		if it.key() == key {
+		if it.ID() == key {
 			return true
 		}
 	}
@@ -1029,7 +963,7 @@ func renderHomeScreen(cols, rows int) string {
 		if i == cur.cur {
 			drawBlock(left-homePadCols(), left+width-1+homePadCols(), block)
 		}
-		if needGone(it.key()) {
+		if needGone(it.ID()) {
 			continue // to fill, blinking: gone this moment
 		}
 		homePut(&out, row, x, cols, text, style)
@@ -1131,16 +1065,10 @@ func homeMark(it HomeItem) string {
 }
 
 // homeMarkColour is the marks' green (the call's menu's).
-var homeMarkColour = [3]int{40, 200, 70}
+var homeMarkColour = menu.Green
 
-// OnOff is an item's mark for a switch: a green ✓ on, a red x off
-// (CLAUDE.md, Интерфейс 7).
-func OnOff(on bool) (mark string, colour [3]int) {
-	if on {
-		return "✓", homeMarkColour
-	}
-	return "x", homeCloseColour
-}
+// OnOff is an item's mark for a switch (menu.OnOff).
+func OnOff(on bool) (mark string, colour [3]int) { return menu.OnOff(on) }
 
 // homeMenuFrame frames a menu's column (the home screen's, a call view's):
 // its items' rows, the chosen one (cur) on row mid, and its block's cells
@@ -1201,7 +1129,7 @@ func homeText(it HomeItem) string {
 }
 
 // homeCloseColour is x's red in every menu (it closes, hangs up).
-var homeCloseColour = [3]int{230, 40, 40}
+var homeCloseColour = menu.Red
 
 // putTick colours the mark of an item of the active menu (the middle
 // column, a call view's) drawn at row, x with style (its block's background
@@ -1247,7 +1175,7 @@ func homeTextPlain(it HomeItem) string {
 		return "x"
 	case it.Confirm != "" && home.armed == fieldKeyLocked(it):
 		return it.Confirm
-	case home.flashAt != "" && it.key() == home.flashAt && time.Now().Before(home.flashTo):
+	case home.flashAt != "" && it.ID() == home.flashAt && time.Now().Before(home.flashTo):
 		if home.flashText != "" {
 			return home.flashText
 		}

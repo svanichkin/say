@@ -1,6 +1,6 @@
 //go:build darwin || windows
 
-package main
+package home
 
 import (
 	"github.com/svanichkin/say/contacts"
@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/svanichkin/say/core/menu"
 	"github.com/svanichkin/say/ghost"
 	"github.com/svanichkin/say/gui"
 	"github.com/svanichkin/say/keys"
@@ -30,9 +31,9 @@ func TestGhostMenus(t *testing.T) {
 	var mu sync.Mutex
 	plays, stops := 0, 0
 	var gen func([]int16)
-	was := ghostPlayStream
-	defer func() { ghostPlayStream = was }()
-	ghostPlayStream = func(g func([]int16), rate int) func() {
+	was := GhostPlayStream
+	defer func() { GhostPlayStream = was }()
+	GhostPlayStream = func(g func([]int16), rate int) func() {
 		mu.Lock()
 		plays++
 		gen = g
@@ -44,7 +45,7 @@ func TestGhostMenus(t *testing.T) {
 	if err := ghost.Load(filepath.Join(t.TempDir(), "say-ghost.json")); err != nil {
 		t.Fatal(err)
 	}
-	a := &homeApp{}
+	a := &App{}
 	shotsDir := os.Getenv("GHOST_SHOTS")
 	cols, rows := 100, 24
 	if shotsDir != "" {
@@ -81,9 +82,9 @@ func TestGhostMenus(t *testing.T) {
 	}
 
 	ui.SetHome(a.ghostVoicesMenu, func(string) {}, func() {})
-	ui.ShowHome(true)
-	defer func() { ui.ShowHome(false); ui.SetHome(nil, nil, nil) }()
-	ui.HomeRefresh()
+	menu.Get().Show(true)
+	defer func() { menu.Get().Show(false); ui.SetHome(nil, nil, nil) }()
+	menu.Get().Refresh()
 	if p, _ := count(); p != 1 {
 		t.Fatalf("the voice under the cursor not heard: %d plays", p)
 	}
@@ -135,16 +136,16 @@ func TestGhostMenus(t *testing.T) {
 		t.Fatalf("the voices' list not drawn after going back")
 	}
 	if shotsDir != "" { // the incoming screen of a call in ghost mode, the call's column of two
-		ui.ShowHome(false)
+		menu.Get().Show(false)
 		ui.Ringing("ghost\n201:8c3a:15f2:e9b0:4d71:a6c8:3f05:92de", true, true, func(bool, bool) {})
 		shot("incoming-ghost")
 		ui.RingingOver()
-		ui.ShowHome(true)
-		ui.SetHome(func() []ui.HomeItem { return a.callModeMenu(contacts.Device{Host: "201::8", Port: 7777}) }, func(string) {}, func() {})
-		ui.HomeRefresh()
+		menu.Get().Show(true)
+		ui.SetHome(func() []menu.Item { return a.callModeMenu(contacts.Device{Host: "201::8", Port: 7777}) }, func(string) {}, func() {})
+		menu.Get().Refresh()
 		shot("call-mode")
 		ui.SetHome(a.ghostVoicesMenu, func(string) {}, func() {})
-		ui.HomeRefresh()
+		menu.Get().Refresh()
 	}
 	// + makes «Голос 2» and opens it, its name first, typed in at once
 	pressKeys(t, keys.Down, '\r')
@@ -176,15 +177,15 @@ func TestGhostCoverMenu(t *testing.T) {
 	if err := ghost.Load(filepath.Join(t.TempDir(), "say-ghost.json")); err != nil {
 		t.Fatal(err)
 	}
-	a := &homeApp{}
-	item := func(key string) ui.HomeItem {
+	a := &App{}
+	item := func(key string) menu.Item {
 		for _, it := range a.ghostLookMenu() {
 			if it.Key == key {
 				return it
 			}
 		}
 		t.Fatal("no item", key)
-		return ui.HomeItem{}
+		return menu.Item{}
 	}
 	if it := a.ghostMenu()[1]; it.Text != "Внешность" || it.Open == nil || len(a.ghostMenu()) != 4 {
 		t.Fatal("no Внешность after Голос", it.Text)

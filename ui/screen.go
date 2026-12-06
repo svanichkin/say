@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/say/core/menu"
 	"github.com/svanichkin/say/core/screen"
 )
 
@@ -25,3 +26,17 @@ func (sayScreen) RingingOver()                      { RingingOver() }
 func (sayScreen) Ringing(who string, peerGhost, ghostFirst bool, answer func(yes, ghost bool)) {
 	Ringing(who, peerGhost, ghostFirst, answer)
 }
+
+// Menu is the home screen as the menu's screen (core/menu).
+func Menu() menu.Screen { return homeMenu{} }
+
+type homeMenu struct{}
+
+func (homeMenu) Show(on bool)           { ShowHome(on) }
+func (homeMenu) Refresh()               { HomeRefresh() }
+func (homeMenu) Flash(key, text string) { HomeFlash(key, text) }
+func (homeMenu) BackTo(key string)      { HomeBackTo(key) }
+func (homeMenu) Descend(keys []string)  { HomeDescend(keys) }
+func (homeMenu) OpenKey(key string)     { HomeOpenKey(key) }
+func (homeMenu) Blink(key string)       { HomeBlink(key) }
+func (homeMenu) DialCancel(f func())    { SetDialCancel(f) }
