@@ -171,7 +171,16 @@ More in [Calls](docs/calls.md#ghost-mode) and [Menus and keys](docs/menus.md).
 
 ## License
 
-[MIT](LICENSE).
+Copyright (c) 2025–2026 s.vanichkin
+
+Say is dual-licensed:
+
+- **AGPL-3.0-only** ([LICENSE](LICENSE)): free to use, change and distribute.
+  If you distribute a program with Say in it, or let people use a changed Say
+  over a network, you must offer them the source of the whole program under the
+  AGPL.
+- **Commercial licence** ([COMMERCIAL.md](COMMERCIAL.md)) for closed-source
+  products: s.vanichkin@me.com.
 
 ### Donate
 
