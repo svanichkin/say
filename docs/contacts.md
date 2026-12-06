@@ -95,6 +95,11 @@ dot, and so does its person; a device asked that did not answer has a red dot
 and is not called. Asking takes no call and does not take the line. See
 [How it works](network.md#presence).
 
+A phone with Say asleep does not answer. Say asks the relay that wakes phones
+once about each device; the ones it wakes are green for good. Calling one
+wakes it first (the push carries only a random call number) and dials it for
+up to 45 seconds.
+
 ## Cards sent in a call
 
 Right after a call connects, each side sends its own card (the names, the

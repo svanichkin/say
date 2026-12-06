@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
+	"log"
 	"sync"
 	"time"
 
 	"github.com/svanichkin/say/contacts"
+	"github.com/svanichkin/say/network/relay"
 	"github.com/svanichkin/say/network/tcp"
 	"github.com/svanichkin/say/ui"
 )
@@ -14,7 +17,9 @@ import (
 // whether Say runs there (tcp.Probe: PING, no call) now and then,
 // while no call is on; the people with one that answers have a green dot
 // in the list, and so have their devices to call. A mesh peer cannot tell
-// us it came up, so asking is the only way to know.
+// us it came up, so asking is the only way to know. Phones asleep do not
+// answer: the relay, asked once about each device, tells which it wakes,
+// and those are green for good (a call wakes them first).
 
 const (
 	presenceEvery   = 30 * time.Second // between two rounds
@@ -25,6 +30,11 @@ const (
 	// not reached at once turns green seconds later, not 30.
 	presenceStartup    = time.Minute
 	presenceStartEvery = 5 * time.Second
+	// The relay is asked once about each device (whether it is a phone it
+	// wakes); after no answer, again phonesRetry later (it lets an address
+	// ask once in 10 s, and the ask costs work).
+	phonesRetry   = time.Minute
+	phonesTimeout = 20 * time.Second
 )
 
 // watchPresence asks round after round until ctx ends (probe: whether Say
@@ -85,6 +95,7 @@ func (a *homeApp) askPresence(probe func(host string, port int) bool) {
 		}
 	}
 	online := map[string]bool{}
+	phones := a.askPhones(sn.Self, devs)
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, presenceAtOnce)
@@ -103,10 +114,24 @@ func (a *homeApp) askPresence(probe func(host string, port int) bool) {
 		}(d)
 	}
 	wg.Wait()
+	ph := <-phones
 	a.mu.Lock()
 	changed := len(online) != len(a.online)
 	for h := range online {
 		changed = changed || !a.online[h]
+	}
+	for h, phone := range ph {
+		if a.phonesKnown == nil {
+			a.phonesKnown = map[string]bool{}
+		}
+		a.phonesKnown[h] = true
+		if phone {
+			if a.phones == nil {
+				a.phones = map[string]bool{}
+			}
+			changed = changed || !a.phones[h]
+			a.phones[h] = true
+		}
 	}
 	a.online = online
 	a.asked = seen
@@ -117,19 +142,83 @@ func (a *homeApp) askPresence(probe func(host string, port int) bool) {
 	}
 }
 
-// deviceOnline reports whether the device's Say answered last time.
+// askPhones asks the relay, alongside the round, about the devices it was
+// not asked about yet: which are phones it wakes. On the channel: each
+// asked host, true for a phone; nil: nothing asked now (or no answer).
+func (a *homeApp) askPhones(self string, devs []contacts.Device) <-chan map[string]bool {
+	out := make(chan map[string]bool, 1)
+	a.mu.Lock()
+	dial := a.relayDial
+	var hosts []string
+	for _, d := range devs {
+		if !a.phonesKnown[d.Host] {
+			hosts = append(hosts, d.Host)
+		}
+	}
+	due := dial != nil && self != "" && len(hosts) > 0 && time.Since(a.phonesAt) >= phonesRetry
+	if due {
+		a.phonesAt = time.Now()
+	}
+	a.mu.Unlock()
+	if !due {
+		out <- nil
+		return out
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), phonesTimeout)
+		defer cancel()
+		got, err := relay.Which(ctx, dial, self, hosts)
+		if err != nil {
+			if !errors.Is(err, relay.ErrUnavailable) {
+				log.Printf("[relay] which: %v", err)
+			}
+			out <- nil
+			return
+		}
+		m := map[string]bool{}
+		for _, h := range hosts {
+			m[h] = false
+		}
+		for _, h := range got {
+			m[h] = true
+		}
+		a.mu.Lock()
+		a.phonesAt = time.Time{} // answered: a device added later is asked at once
+		a.mu.Unlock()
+		out <- m
+	}()
+	return out
+}
+
+// setRelayDial is how the relay is reached, once the node is up.
+func (a *homeApp) setRelayDial(dial relay.DialFunc) {
+	a.mu.Lock()
+	a.relayDial = dial
+	a.mu.Unlock()
+}
+
+// deviceOnline reports whether the device's Say answered last time, or it
+// is a phone the relay wakes: green either way, and called.
 func (a *homeApp) deviceOnline(host string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.online[host]
+	return a.online[host] || a.phones[host]
 }
 
-// deviceOffline reports whether the device was asked and did not answer:
-// it is not called (one not asked yet may be).
+// deviceOffline reports whether the device was asked and did not answer,
+// and is no phone to wake: it is not called (one not asked yet may be).
 func (a *homeApp) deviceOffline(host string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.asked[host] && !a.online[host]
+	return a.asked[host] && !a.online[host] && !a.phones[host]
+}
+
+// toWake reports whether the device is a phone asleep: woken by the relay
+// before it is called.
+func (a *homeApp) toWake(host string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.phones[host] && !a.online[host]
 }
 
 // personOffline reports whether none of the person's devices (but this

@@ -1,0 +1,125 @@
+// Package api is Say's core for the interfaces drawn around it: first the
+// phones' apps (say-mobile), bound with gomobile into a static framework
+// for iOS and an .aar for Android: the Go core (the Yggdrasil node, and in steps the calls,
+// Babe's video, the voice, the contacts) with an API of plain types; the
+// apps around it are native (PushKit and CallKit, FCM and
+// ConnectionService), as a phone's calls must be.
+//
+// Its first step: the node up, its address, and the push token registered
+// with the relay, so a call wakes the phone.
+//
+//	gomobile bind -tags purego -target ios ./api
+//	gomobile bind -tags purego -target android ./api
+package api
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/svanichkin/say/network"
+	"github.com/svanichkin/say/network/relay"
+)
+
+var (
+	mu sync.Mutex
+	tr network.Transport
+)
+
+// relayTimeout bounds a talk with the relay; RegisterPush tries again,
+// relayGap apart, for registerFor (a node just up may not have its way to
+// the relay yet).
+const (
+	relayTimeout = 20 * time.Second
+	relayGap     = 3 * time.Second
+	registerFor  = 2 * time.Minute
+)
+
+// Start brings the Yggdrasil node up, its key kept in dir (the app's own
+// folder): the phone's address is for good.
+func Start(dir string) error {
+	mu.Lock()
+	defer mu.Unlock()
+	if tr != nil {
+		return nil
+	}
+	t, err := network.SetupTransport(network.TransportYggdrasil, false, filepath.Join(dir, "ygg.json"))
+	if err != nil {
+		return err
+	}
+	tr = t
+	return nil
+}
+
+// Address is the phone's Yggdrasil address ("" before Start): the one on
+// its card, the one a call wakes.
+func Address() string {
+	mu.Lock()
+	defer mu.Unlock()
+	if tr == nil {
+		return ""
+	}
+	return tr.LocalAddr()
+}
+
+// WaitReady waits until the node has found the network (at most seconds).
+func WaitReady(seconds int) error {
+	t, err := transport()
+	if err != nil {
+		return err
+	}
+	return t.WaitReady(context.Background(), time.Duration(seconds)*time.Second)
+}
+
+// RegisterPush gives the relay the token Apple or Google gave the app
+// (platform "apns" or "fcm"; sandbox: APNs' development server, a debug
+// build's): a call to this phone's address then wakes it. Call it at each
+// start, and when the token changes.
+func RegisterPush(platform, token string, sandbox bool) error {
+	t, err := transport()
+	if err != nil {
+		return err
+	}
+	end := time.Now().Add(registerFor)
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), relayTimeout)
+		err = relay.Register(ctx, t.DialTCP, platform, token, sandbox)
+		cancel()
+		if err == nil || time.Now().Add(relayGap).After(end) {
+			return err
+		}
+		time.Sleep(relayGap)
+	}
+}
+
+// UnregisterPush: no more pushes to this phone (the user turned them off).
+func UnregisterPush() error {
+	t, err := transport()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), relayTimeout)
+	defer cancel()
+	return relay.Unregister(ctx, t.DialTCP)
+}
+
+// Stop brings the node down.
+func Stop() {
+	mu.Lock()
+	defer mu.Unlock()
+	if tr != nil {
+		tr.Close()
+		tr = nil
+	}
+}
+
+func transport() (network.Transport, error) {
+	mu.Lock()
+	defer mu.Unlock()
+	if tr == nil {
+		return nil, errors.New("say: not started")
+	}
+	return tr, nil
+}

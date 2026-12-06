@@ -5,9 +5,14 @@ BIN_DIR := bin
 GO := go
 
 VERSION ?= $(shell git describe --tags --dirty --always 2>/dev/null)
-# GOTAGS=debug makes a debug build (see README, "Debug build").
+# GOTAGS=debug makes a debug build (see README, "Debug build"). purego is
+# always there: the relay's cryptography (keyvault) builds only with it.
 GOTAGS ?=
-BUILD_FLAGS := -tags "$(GOTAGS)"
+BUILD_FLAGS := -tags "purego $(GOTAGS)"
+# Say's part of the push keys, sealed into the build when this file is
+# there (cmd/sealpart; in CI the SAY_KV secret): without it Say wakes
+# phones but signs no provider token.
+SAY_KV_FILE ?= ../keys/parts/say.kv
 # A release build has no debugging information (a third of the size; a
 # crash still names its functions); a debug build keeps it for a debugger.
 LDFLAGS := -X main.version=$(VERSION)
@@ -40,6 +45,7 @@ TARGETS := \
 
 build:
 	@mkdir -p $(BIN_DIR)
+	@if [ -f "$(SAY_KV_FILE)" ]; then SAY_KV="$$(cat "$(SAY_KV_FILE)")" $(GO) run ./cmd/sealpart; fi
 	CGO_ENABLED=1 $(GO) build $(BUILD_FLAGS) -o $(HOST_BIN) $(BUILD_PKG)
 
 # debug: a debug build for this machine (see README, "Debug build").

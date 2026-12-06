@@ -1,6 +1,6 @@
 module github.com/svanichkin/say
 
-go 1.27.3
+go 1.27.4
 
 require (
 	github.com/VoiceBlender/goamr-nb v1.1.0
@@ -14,6 +14,7 @@ require (
 	github.com/rivo/uniseg v0.4.7
 	github.com/svanichkin/Babe v0.5.0
 	github.com/svanichkin/gocam v0.5.0
+	github.com/svanichkin/keyvault v0.1.0
 	github.com/svanichkin/ygg v0.7.0
 	github.com/thesyncim/gopus v0.2.2
 	github.com/yggdrasil-network/yggdrasil-go v0.5.15
@@ -29,10 +30,14 @@ require (
 	github.com/Arceliar/phony v0.0.0-20220903101357-530938a4b13d // indirect
 	github.com/bits-and-blooms/bitset v1.30.0 // indirect
 	github.com/bits-and-blooms/bloom/v3 v3.7.2 // indirect
+	github.com/bronlabs/bron-crypto v0.1.1-0.20261204173228-8090f5eb4944 // indirect
+	github.com/bronlabs/errs-go v0.2.2 // indirect
 	github.com/coder/websocket v1.8.15 // indirect
+	github.com/cronokirby/saferith v0.33.0 // indirect
 	github.com/ebitengine/gomobile v0.0.0-20260820040257-d11f821a26a6 // indirect
 	github.com/ebitengine/hideconsole v1.0.0 // indirect
 	github.com/ebitengine/purego v0.11.0 // indirect
+	github.com/fxamacker/cbor/v2 v2.9.0 // indirect
 	github.com/go-text/typesetting v0.3.5 // indirect
 	github.com/gologme/log v1.3.0 // indirect
 	github.com/google/btree v1.1.3 // indirect
@@ -40,6 +45,7 @@ require (
 	github.com/quic-go/quic-go v0.66.0 // indirect
 	github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
+	github.com/x448/float16 v0.8.4 // indirect
 	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/exp v0.0.0-20261128033645-f63ec7c7eed0 // indirect
 	golang.org/x/net v0.63.0 // indirect

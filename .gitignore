@@ -49,3 +49,4 @@ vm/
 
 # Builds (make build, make app, Windows), their logs and configs
 bin/
+network/relay/part_gen.go

@@ -500,8 +500,15 @@ func run() (err error) {
 		log.Printf("[hint] %s", formatSayHint(opts.Transport, localAddr, opts.ListenPort))
 	}
 	homeSide.setDial(func(ctx context.Context, d contacts.Device) error {
-		return dialOnce(ctx, d, termSync, mediaFactory, transport.DialTCP)
+		// A phone asleep: the relay wakes it, and it is dialled until it
+		// is up (relay.go).
+		woken := homeSide.toWake(d.Host)
+		if woken {
+			go wakePhone(ctx, transport.DialTCP, homeSide.store.Snapshot().Self, d.Host)
+		}
+		return dialOnce(ctx, d, termSync, mediaFactory, transport.DialTCP, woken)
 	})
+	homeSide.setRelayDial(transport.DialTCP)
 	// Who of the contacts is online: asked now and then (presence.go).
 	go homeSide.watchPresence(appCtx, func(host string, port int) bool {
 		return tcp.Probe(host, port, transport.DialTCP, presenceTimeout)
@@ -728,8 +735,12 @@ func autodial(ctx context.Context, host string, port int, termSync *tcp.TermSize
 // dialOnce makes a call from the home screen: a few tries while the line
 // cannot be reached, then the call until either side hangs up or it drops
 // (no redial: the home screen is back). ctx ends it at any time (Esc).
-func dialOnce(ctx context.Context, d contacts.Device, termSync *tcp.TermSizeSync, mediaFactory tcp.MediaSessionFactory, dial tcp.TCPDialFunc) error {
-	const tries = 3
+func dialOnce(ctx context.Context, d contacts.Device, termSync *tcp.TermSizeSync, mediaFactory tcp.MediaSessionFactory, dial tcp.TCPDialFunc, woken bool) error {
+	tries := 3
+	if woken { // a phone waking up: tried until wakeFor has passed
+		tries = 1 << 30
+	}
+	began := time.Now()
 	target := formatPeerAddr(d.Host, d.Port)
 	ring := &ringer{}
 	ring.start() // from the first moment of «Вызов» to the answer, or the end
@@ -781,15 +792,19 @@ func dialOnce(ctx context.Context, d contacts.Device, termSync *tcp.TermSizeSync
 			return res.err
 		case failed(res.err): // busy, declined, unanswered: the home screen at once
 			return res.err
-		case attempt >= tries:
+		case attempt >= tries, woken && time.Since(began) >= wakeFor:
 			ui.SetStatusMessage(lang.T(lang.NoCarrier) + "\n" + target + "\n" + res.err.Error())
 			return res.err
 		}
 		log.Printf("[p2p] dial %s failed: %v", target, res.err)
+		wait := time.Duration(attempt) * time.Second
+		if woken && wait > wakeGap {
+			wait = wakeGap
+		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(time.Duration(attempt) * time.Second):
+		case <-time.After(wait):
 		}
 	}
 }

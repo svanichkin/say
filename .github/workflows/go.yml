@@ -10,6 +10,10 @@ permissions:
   contents: write
   packages: write
 
+# Say builds with purego: the relay's cryptography (keyvault) needs it.
+env:
+  GOFLAGS: -tags=purego
+
 jobs:
   build_check:
     name: Check
@@ -70,6 +74,11 @@ jobs:
         with:
           go-version: '1.x'
 
+      - name: Seal Say's part of the push keys
+        env:
+          SAY_KV: ${{ secrets.SAY_KV }}
+        run: go run ./cmd/sealpart
+
       - name: Cross compiler for linux/${{ matrix.name }}
         if: matrix.cc != ''
         run: sudo apt-get update && sudo apt-get install -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf
@@ -110,6 +119,11 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: '1.x'
+
+      - name: Seal Say's part of the push keys
+        env:
+          SAY_KV: ${{ secrets.SAY_KV }}
+        run: go run ./cmd/sealpart
 
       - name: Build windows/amd64
         shell: bash
@@ -157,6 +171,11 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: '1.x'
+
+      - name: Seal Say's part of the push keys
+        env:
+          SAY_KV: ${{ secrets.SAY_KV }}
+        run: go run ./cmd/sealpart
 
       - name: Build darwin/amd64 and darwin/arm64
         run: |
@@ -245,6 +264,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.x'
+
+      - name: Seal Say's part of the push keys
+        env:
+          SAY_KV: ${{ secrets.SAY_KV }}
+        run: go run ./cmd/sealpart
+
       - name: Build freebsd/amd64
         if: matrix.os == 'freebsd'
         uses: vmactions/freebsd-vm@v1
@@ -257,7 +286,7 @@ jobs:
           prepare: pkg install -y go git
           run: |
             git config --global --add safe.directory '*' # the checkout is the runner's, not this machine's user's
-            export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1
+            export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1 GOFLAGS=-tags=purego
             go build -v -trimpath -ldflags "-s -w -X main.version=$REF" -o say .
             tar czvf say-$OS-amd64.tar.gz say
 
@@ -273,7 +302,7 @@ jobs:
           prepare: pkg_add go git
           run: |
             git config --global --add safe.directory '*' # the checkout is the runner's, not this machine's user's
-            export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1
+            export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1 GOFLAGS=-tags=purego
             go build -v -trimpath -ldflags "-s -w -X main.version=$REF" -o say .
             tar czvf say-$OS-amd64.tar.gz say
 
@@ -289,7 +318,7 @@ jobs:
           prepare: /usr/sbin/pkg_add pkgin; pkgin -y install go git
           run: |
             git config --global --add safe.directory '*' # the checkout is the runner's, not this machine's user's
-            export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1
+            export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1 GOFLAGS=-tags=purego
             go build -v -trimpath -ldflags "-s -w -X main.version=$REF" -o say .
             tar czvf say-$OS-amd64.tar.gz say
 
@@ -315,6 +344,11 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: '1.x'
+
+      - name: Seal Say's part of the push keys
+        env:
+          SAY_KV: ${{ secrets.SAY_KV }}
+        run: go run ./cmd/sealpart
 
       - name: Build plan9/${{ matrix.arch }}
         run: |

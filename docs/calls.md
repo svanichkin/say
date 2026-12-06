@@ -30,8 +30,9 @@ sound and goes back to the home screen. A call made from the home screen is
 tried three times before Say gives up.
 
 Say only calls devices that answered the last time it asked whether Say runs
-there (the green dot). It asks every 30 seconds while no call is on, and at
-once when it starts or the contacts change.
+there (the green dot), or a phone the relay can wake: the call wakes it first.
+It asks every 30 seconds while no call is on, and at once when it starts or
+the contacts change.
 
 ## Answering
 

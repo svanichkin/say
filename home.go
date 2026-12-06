@@ -18,6 +18,7 @@ import (
 	"github.com/svanichkin/say/ghost"
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/logs"
+	"github.com/svanichkin/say/network/relay"
 	"github.com/svanichkin/say/network/tcp"
 	"github.com/svanichkin/say/tones"
 	"github.com/svanichkin/say/ui"
@@ -38,7 +39,15 @@ type homeApp struct {
 
 	online map[string]bool // the devices whose Say answered last time, by host (presence.go)
 	asked  map[string]bool // the devices asked last time
-	tray   trayState       // Say's icon in the tray, its menu (tray.go)
+	// phones are the devices the relay wakes (presence.go): there, if
+	// asleep, as the ones that answer; phonesKnown the ones it was asked
+	// about (once each); phonesAt when it was asked without an answer.
+	phones      map[string]bool
+	phonesKnown map[string]bool
+	phonesAt    time.Time
+	// relayDial dials the relay over Yggdrasil (nil: the node not up yet).
+	relayDial relay.DialFunc
+	tray      trayState // Say's icon in the tray, its menu (tray.go)
 	// presenceKick asks now, not at the next round (askPresenceSoon).
 	presenceKick chan struct{}
 
