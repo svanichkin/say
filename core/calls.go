@@ -179,13 +179,19 @@ type dialResult struct {
 	err    error
 }
 
+// signal is a dial and its handshake (tcp.StartSignalClientTCP over c's
+// network; a test's own).
+var signal = func(c *Calls, ctx context.Context, host string, port int, ringing func()) (stop func() error, done <-chan struct{}, hungUp func() bool, err error) {
+	return tcp.StartSignalClientTCP(ctx, conf.HostnameOr("me"), host, port, c.view, c.media, c.t.DialTCP, ringing)
+}
+
 // dial runs a dial and its handshake aside (they have their own timeouts,
 // up to 10 s each, and take no context), so that ctx's end does not wait
 // for them: a connection that still comes up afterwards is hung up.
 func (c *Calls) dial(ctx context.Context, host string, port int, ringing func()) (dialResult, error) {
 	dialed := make(chan dialResult, 1)
 	go func() {
-		stop, done, hungUp, err := tcp.StartSignalClientTCP(ctx, conf.HostnameOr("me"), host, port, c.view, c.media, c.t.DialTCP, ringing)
+		stop, done, hungUp, err := signal(c, ctx, host, port, ringing)
 		dialed <- dialResult{stop, done, hungUp, err}
 	}()
 	select {
@@ -206,6 +212,112 @@ func (c *Calls) dial(ctx context.Context, host string, port int, ringing func())
 // then the call until either side hangs up or it drops; no redial. ctx
 // ends it at any time.
 func (c *Calls) Dial(ctx context.Context, d contacts.Device, woken bool, ev func(DialEvent)) error {
+	target := PeerAddr(d.Host, d.Port)
+	res, err := c.connect(ctx, d, woken, ev)
+	if err != nil {
+		failed(err, target, ev)
+		return err
+	}
+	return talk(ctx, res, target, ev)
+}
+
+// DialAll calls a person's devices at once (woken[i]: device i a phone
+// waking up): each dialled as Dial dials one, the first to answer is the
+// call and the others' dials are given up (their lines closed: it stops
+// ringing there). The screen hears one call: calling, ringing there (the
+// first to ring), answered. None answering: why, by what matters most
+// (declined, busy, unanswered, the versions, the last reason).
+func (c *Calls) DialAll(ctx context.Context, ds []contacts.Device, woken []bool, ev func(DialEvent)) error {
+	if len(ds) == 0 {
+		return errors.New("no device to call")
+	}
+	if len(ds) == 1 {
+		return c.Dial(ctx, ds[0], woken[0], ev)
+	}
+	type outcome struct {
+		i   int
+		res dialResult
+		err error
+	}
+	first := PeerAddr(ds[0].Host, ds[0].Port)
+	var calling, ringing sync.Once
+	one := func(e DialEvent) { // one call to the screen, whichever device
+		switch e.Step {
+		case DialCalling:
+			calling.Do(func() { ev(DialEvent{Step: DialCalling, Target: first, Attempt: 1}) })
+		case DialRingingThere:
+			ringing.Do(func() { ev(DialEvent{Step: DialRingingThere, Target: first}) })
+		}
+	}
+	results := make(chan outcome, len(ds))
+	cancels := make([]context.CancelFunc, len(ds))
+	for i, d := range ds {
+		dctx, cancel := context.WithCancel(ctx)
+		cancels[i] = cancel
+		go func() {
+			res, err := c.connect(dctx, d, woken[i], one)
+			results <- outcome{i, res, err}
+		}()
+	}
+	defer func() {
+		for _, cancel := range cancels {
+			cancel()
+		}
+	}()
+	var errs []error
+	for n := 0; n < len(ds); n++ {
+		r := <-results
+		if r.err != nil {
+			errs = append(errs, r.err)
+			continue
+		}
+		for j, cancel := range cancels { // answered here: the others stop ringing
+			if j != r.i {
+				cancel()
+			}
+		}
+		go func(left int) { // one that came up all the same is hung up
+			for range left {
+				if o := <-results; o.err == nil {
+					o.res.stop()
+				}
+			}
+		}(len(ds) - n - 1)
+		target := PeerAddr(ds[r.i].Host, ds[r.i].Port)
+		log.Printf("[p2p] answered on %s of %d devices", target, len(ds))
+		return talk(ctx, r.res, target, ev)
+	}
+	err := worst(errs)
+	if ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	failed(err, first, ev)
+	return err
+}
+
+// worst is why no device took the call: declined, busy, unanswered, the
+// versions, else the last reason.
+func worst(errs []error) error {
+	var incompatible *tcp.IncompatibleError
+	for _, want := range []func(error) bool{
+		func(e error) bool { return errors.Is(e, tcp.ErrDeclined) },
+		func(e error) bool { return errors.Is(e, tcp.ErrPeerBusy) },
+		func(e error) bool { return errors.Is(e, tcp.ErrNoAnswer) },
+		func(e error) bool { return errors.As(e, &incompatible) },
+	} {
+		for _, e := range errs {
+			if want(e) {
+				return e
+			}
+		}
+	}
+	return errs[len(errs)-1]
+}
+
+// connect dials d until it answers: a few tries while the line cannot be
+// reached (woken: a phone waking up, tried until wakeFor has passed); not
+// taken there (busy, declined, unanswered) or other versions: at once.
+func (c *Calls) connect(ctx context.Context, d contacts.Device, woken bool, ev func(DialEvent)) (dialResult, error) {
 	tries := 3
 	if woken {
 		tries = 1 << 30
@@ -218,29 +330,14 @@ func (c *Calls) Dial(ctx context.Context, d contacts.Device, woken bool, ev func
 		ev(DialEvent{Step: DialCalling, Target: target, Attempt: 1})
 		res, err := c.dial(ctx, d.Host, d.Port, func() { ev(DialEvent{Step: DialRingingThere, Target: target}) })
 		if err != nil {
-			return err
+			return dialResult{}, err
 		}
 		if res.err == nil {
-			ev(DialEvent{Step: DialConnected, Target: target})
-			log.Printf("[p2p] dial established to %s", target)
-			select {
-			case <-ctx.Done():
-			case <-res.done:
-			}
-			res.stop()
-			log.Printf("[p2p] the call with %s is over", target)
-			return nil
+			return res, nil
 		}
 		var incompatible *tcp.IncompatibleError
-		switch {
-		case errors.As(res.err, &incompatible):
-			ev(DialEvent{Step: DialIncompatible, Target: target, Err: res.err})
-			return res.err
-		case NotTaken(res.err): // busy, declined, unanswered: the home screen at once
-			return res.err
-		case attempt >= tries, woken && time.Since(began) >= wakeFor:
-			ev(DialEvent{Step: DialFailed, Target: target, Err: res.err})
-			return res.err
+		if errors.As(res.err, &incompatible) || NotTaken(res.err) || attempt >= tries || woken && time.Since(began) >= wakeFor {
+			return dialResult{}, res.err
 		}
 		log.Printf("[p2p] dial %s failed: %v", target, res.err)
 		wait := time.Duration(attempt) * time.Second
@@ -249,10 +346,38 @@ func (c *Calls) Dial(ctx context.Context, d contacts.Device, woken bool, ev func
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return dialResult{}, ctx.Err()
 		case <-time.After(wait):
 		}
 	}
+}
+
+// failed tells the screen why a call made did not come about: the versions
+// cannot talk, or it could not be reached; not taken there or given up by
+// us, nothing (the home screen at once).
+func failed(err error, target string, ev func(DialEvent)) {
+	var incompatible *tcp.IncompatibleError
+	switch {
+	case errors.As(err, &incompatible):
+		ev(DialEvent{Step: DialIncompatible, Target: target, Err: err})
+	case NotTaken(err), errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+	default:
+		ev(DialEvent{Step: DialFailed, Target: target, Err: err})
+	}
+}
+
+// talk is a call answered, until either side hangs up, it drops or ctx
+// ends.
+func talk(ctx context.Context, res dialResult, target string, ev func(DialEvent)) error {
+	ev(DialEvent{Step: DialConnected, Target: target})
+	log.Printf("[p2p] dial established to %s", target)
+	select {
+	case <-ctx.Done():
+	case <-res.done:
+	}
+	res.stop()
+	log.Printf("[p2p] the call with %s is over", target)
+	return nil
 }
 
 // Redial calls host (an address on the command line) and dials again

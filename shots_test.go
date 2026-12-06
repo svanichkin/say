@@ -3,14 +3,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"flag"
 	"github.com/svanichkin/say/core/callstate"
 	"github.com/svanichkin/say/core/chat"
 	"github.com/svanichkin/say/core/home"
 	"image"
 	"image/color"
-	_ "image/jpeg"
+	"image/jpeg"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -94,8 +96,13 @@ func TestShots(t *testing.T) {
 	self, peer := shotImage(t, *shotsSelf), shotImage(t, *shotsPeer)
 
 	dir := t.TempDir()
+	photo := "" // the next card's picture (PHOTO), as JPEG
 	card := func(file, uid, family, given string, devices ...string) {
 		c := "BEGIN:VCARD\nVERSION:3.0\nUID:" + uid + "\nN:" + family + ";" + given + ";;;\nFN:" + given + " " + family + "\n"
+		if photo != "" {
+			c += "PHOTO;ENCODING=b;TYPE=JPEG:" + photo + "\n"
+			photo = ""
+		}
 		for i := 0; i+1 < len(devices); i += 2 {
 			n := string(rune('1' + i/2))
 			c += "item" + n + ".URL:say:[" + devices[i] + "]\nitem" + n + ".X-ABLabel:" + devices[i+1] + "\n"
@@ -104,16 +111,17 @@ func TestShots(t *testing.T) {
 	}
 	card("me.vcf", "ME", "Carter", "Sam", shotSelf, "laptop")
 	card("jordan.vcf", "JORDAN", "Lee", "Jordan", shotPeer, "laptop", shotPhone, "phone")
+	photo = shotPhoto(t, peer) // Maria's card has a picture: the peer's camera's
 	card("maria.vcf", "MARIA", "Santos", "Maria", shotMaria, "desktop")
 	card("kenji.vcf", "KENJI", "Watanabe", "Kenji", shotKenji, "laptop")
 	a := &trayApp{App: home.New(filepath.Join(t.TempDir(), "say.json"), dir, shotSelf, 7777)}
-	a.SetHooks(home.Hooks{Settings: a.iconItem})                           // Say's icon in the settings
-	a.SetDial(func(context.Context, contacts.Device) error { return nil }) // nothing is called
+	a.SetHooks(home.Hooks{Settings: a.iconItem})                             // Say's icon in the settings
+	a.SetDial(func(context.Context, []contacts.Device) error { return nil }) // nothing is called
 	a.AskPresence(func(host string, _ int) bool { return host == shotPeer || host == shotMaria })
 	ui.SetAccentAddresses(shotSelf, "")
 
 	in := gui.Input{
-		Frame: ui.PixelFrame, FrameRGB: ui.FrameRGB, FrameRGBRow: ui.FrameRGBRow, FrameY: ui.FrameY,
+		Frame: ui.PixelFrame, Photo: ui.PixelPhoto, FrameRGB: ui.FrameRGB, FrameRGBRow: ui.FrameRGBRow, FrameY: ui.FrameY,
 		Accents: ui.Accents, Chat: ui.ChatAccent, Brick: ui.BrickColour, Mono: ui.AccentMono,
 		Seeds: ui.FrameSeeds, Latency: callstate.PeerLatencySnapshot,
 	}
@@ -272,4 +280,14 @@ func writeCard(t *testing.T, path, card string) {
 	if err := os.WriteFile(path, []byte(card), 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// shotPhoto is a picture as a card's PHOTO: JPEG, base64.
+func shotPhoto(t *testing.T, img image.Image) string {
+	t.Helper()
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, img, &jpeg.Options{Quality: 85}); err != nil {
+		t.Fatal(err)
+	}
+	return base64.StdEncoding.EncodeToString(b.Bytes())
 }

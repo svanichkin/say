@@ -25,8 +25,8 @@ func (a *App) callModeMenu(d contacts.Device) []menu.Item {
 	}
 	last := ghost.For(d.Host)
 	return []menu.Item{
-		{Key: "plain", Text: lang.T(lang.CallPlain), Start: !last, Do: func() { call(false) }},
-		{Key: "ghost", Text: lang.T(lang.CallGhost), Start: last, Do: func() { call(true) }},
+		{Key: "plain", Text: lang.T(lang.CallPlain), Icon: "phone", Start: !last, Do: func() { call(false) }},
+		{Key: "ghost", Text: lang.T(lang.CallGhost), Icon: "ghost", Start: last, Do: func() { call(true) }},
 		back(), closeItem(),
 	}
 }

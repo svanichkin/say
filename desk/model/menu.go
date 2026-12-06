@@ -170,7 +170,7 @@ func Mark(it api.Item) string {
 		return it.Mark
 	case it.Tick:
 		return "✓"
-	case it.Online, it.Offline:
+	case it.Online, it.Offline, it.Here:
 		return "●"
 	}
 	return ""
@@ -290,6 +290,8 @@ func (m *Menu) Enter() {
 		act = m.closeLocked()
 	case m.ownLocked(it.Key) != nil:
 		act = m.ownLocked(it.Key)
+	case it.Off: // not to be chosen (this device): not opened either
+		m.blinkLocked(path)
 	case it.Opens:
 		keys := append(append([]string(nil), top.Keys...), it.Key)
 		col := m.columnAt(keys, "")
@@ -307,8 +309,6 @@ func (m *Menu) Enter() {
 			api.MenuEnter(path)
 			api.MenuShown(path)
 		}
-	case it.Off:
-		m.blinkLocked(path)
 	case it.Does && it.Confirm != "" && m.armed != path:
 		m.armed = path // pressed once: it reads its Confirm
 		m.soundLocked("arm")

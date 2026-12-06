@@ -37,16 +37,15 @@ type trayApp struct {
 type trayState struct {
 	mu    sync.Mutex
 	path  string
-	on    bool
 	skin  string
 	quit  func()
 	sound func(name string)
 	desk  *desk.Desk
 }
 
-// trayChoice is what the file keeps.
+// trayChoice is what the file keeps: the tray's look (Say lives in the
+// tray; a Tray kept by an older Say is not read).
 type trayChoice struct {
-	Tray bool
 	Skin string `json:",omitempty"`
 }
 
@@ -59,31 +58,21 @@ func trayPath(args []string) string {
 	return strings.TrimSuffix(cfg, filepath.Ext(cfg)) + "-tray.json"
 }
 
-// initTray reads the choice (none made: the tray, Say's look) and, in the
-// tray, puts the icon there.
+// initTray reads the choice of look (none made: Say's) and puts the icon
+// in the tray.
 func (a *trayApp) initTray(path string, quit func(), sound func(string)) {
 	a.SetHooks(home.Hooks{Settings: a.iconItem})
 	core.OnPrefs(menu.Refresh) // a switch turned in the tray or the window: both drawn again
 	a.tray.mu.Lock()
-	a.tray.path, a.tray.quit, a.tray.sound, a.tray.on, a.tray.skin = path, quit, sound, true, skin.Classic
+	a.tray.path, a.tray.quit, a.tray.sound, a.tray.skin = path, quit, sound, skin.Classic
 	if data, err := os.ReadFile(path); err == nil {
 		var v trayChoice
 		if json.Unmarshal(data, &v) == nil {
-			a.tray.on, a.tray.skin = v.Tray, skin.Of(v.Skin)
+			a.tray.skin = skin.Of(v.Skin)
 		}
 	}
-	on := a.tray.on
 	a.tray.mu.Unlock()
-	if on {
-		a.startTray()
-	}
-}
-
-// trayOn reports whether Say lives in the tray.
-func (a *trayApp) trayOn() bool {
-	a.tray.mu.Lock()
-	defer a.tray.mu.Unlock()
-	return a.tray.on
+	a.startTray()
 }
 
 func (a *trayApp) traySkin() string {
@@ -95,7 +84,7 @@ func (a *trayApp) traySkin() string {
 // keep writes the choice down.
 func (a *trayApp) keep() {
 	a.tray.mu.Lock()
-	path, v := a.tray.path, trayChoice{a.tray.on, a.tray.skin}
+	path, v := a.tray.path, trayChoice{a.tray.skin}
 	a.tray.mu.Unlock()
 	if path == "" {
 		return
@@ -103,20 +92,6 @@ func (a *trayApp) keep() {
 	data, _ := json.Marshal(v)
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		log.Printf("[gui] the tray choice not kept: %v", err)
-	}
-}
-
-// setTray moves the icon (true: to the tray) and keeps the choice.
-func (a *trayApp) setTray(on bool) {
-	a.tray.mu.Lock()
-	a.tray.on = on
-	d := a.tray.desk
-	a.tray.mu.Unlock()
-	a.keep()
-	if on {
-		a.startTray()
-	} else if d != nil {
-		d.Stop()
 	}
 }
 
@@ -172,21 +147,13 @@ func openWindow() {
 	gui.ShowWindow()
 }
 
-// iconItem is the settings' choice of where Say's icon lives and how its
-// tray looks (where the tray is to be had, in the window).
+// iconItem is the settings' choice of how the tray looks (where the tray
+// is to be had, in the window).
 func (a *trayApp) iconItem() []menu.Item {
 	if !desk.Available() || !ui.PixelMode() {
 		return nil
 	}
 	return []menu.Item{
-		{Key: "icon", Text: lang.T(lang.HomeIcon), Open: func() []menu.Item {
-			on := a.trayOn()
-			return []menu.Item{
-				{Key: "dock", Text: lang.T(lang.HomeInDock), Tick: !on, Start: !on, Do: func() { a.setTray(false) }},
-				{Key: "tray", Text: lang.T(lang.HomeInTray), Tick: on, Start: on, Do: func() { a.setTray(true) }},
-				menu.BackItem(), menu.CloseItem(),
-			}
-		}},
 		{Key: "skin", Text: lang.T(lang.HomeSkin), Open: func() []menu.Item {
 			s := a.traySkin()
 			return []menu.Item{

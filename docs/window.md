@@ -32,16 +32,14 @@ size (kept in `config-window.json` beside the configuration).
 - On Windows the window is minimised instead of hidden for now; Ctrl+C quits.
 - In a terminal, `x` in the first column quits.
 
-## Dock or tray (macOS)
+## The tray (macOS)
 
-**Settings → Say's icon**: **In the tray** (the first time): an icon in the
-menu bar, and one in the Dock only while the window is open (hidden, Say
-leaves the Dock), or **In the Dock** (as any app). A click on the tray's icon
+Say lives in the tray: an icon in the menu bar, and one in the Dock only
+while the window is open (hidden, Say leaves the Dock). A click on the tray's icon
 opens Say's menu under it, the same as the window's: the contacts (a green or
 red dot before each), the settings, then **Open Say** and **Quit**. In ghost
 mode's **Appearance** your camera's picture stands over that menu, not in the
-window. The choice is kept in `config-tray.json`. Windows' notification area
-is still to come.
+window. Windows' notification area is still to come.
 
 **Settings → Interface** is how the tray's menu looks:
 
@@ -50,7 +48,7 @@ is still to come.
 - **System**: macOS's own, a panel of native rows; `<`, `+`, `−` and `x` at
   the bottom, a long list scrolls.
 
-Either one is chosen on the go; the choice is kept with Say's icon's.
+Either one is chosen on the go; the choice is kept in `config-tray.json`.
 
 ## Video in the window
 

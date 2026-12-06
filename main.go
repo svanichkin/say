@@ -57,7 +57,7 @@ func main() {
 			return gui.Run(app, gui.Input{
 				Key: ui.KeyInput, Paste: ui.PasteInput, Click: ui.ClickAt, Hover: ui.HoverAt, Interrupt: ui.Interrupt, Closed: ui.WindowClosed,
 				Resized: ui.RequestRedraw, Detail: ui.StepVideoDetail,
-				Frame: ui.PixelFrame, FrameRGB: ui.FrameRGB, FrameRGBRow: ui.FrameRGBRow, FrameY: ui.FrameY,
+				Frame: ui.PixelFrame, Photo: ui.PixelPhoto, FrameRGB: ui.FrameRGB, FrameRGBRow: ui.FrameRGBRow, FrameY: ui.FrameY,
 				Accents: ui.Accents, Chat: ui.ChatAccent, Brick: ui.BrickColour, Mono: ui.AccentMono, Seeds: ui.FrameSeeds, Latency: callstate.PeerLatencySnapshot,
 				Place: windowPlacePath(os.Args[1:]),
 			})
@@ -475,18 +475,20 @@ func run() (err error) {
 	} else if localAddr != "" {
 		log.Printf("[hint] %s", formatSayHint(opts.Transport, localAddr, opts.ListenPort))
 	}
-	homeSide.SetDial(func(ctx context.Context, d contacts.Device) error {
-		// A phone asleep: the relay wakes it, and it is dialled until it
-		// is up.
+	homeSide.SetDial(func(ctx context.Context, ds []contacts.Device) error {
+		// One device, or a person's at once; a phone asleep: the relay
+		// wakes it, and it is dialled until it is up.
 		ring := &ringer{}
 		ring.start() // from the first moment of «Вызов» to the answer, or the end
 		defer ring.end()
-		showDial(core.DialEvent{Step: core.DialCalling, Target: core.PeerAddr(d.Host, d.Port), Attempt: 1})
-		woken := homeSide.ToWake(ctx, d.Host)
-		if woken {
-			go calls.Wake(ctx, homeSide.Store().Snapshot().Self, d.Host)
+		showDial(core.DialEvent{Step: core.DialCalling, Target: core.PeerAddr(ds[0].Host, ds[0].Port), Attempt: 1})
+		woken := make([]bool, len(ds))
+		for i, d := range ds {
+			if woken[i] = homeSide.ToWake(ctx, d.Host); woken[i] {
+				go calls.Wake(ctx, homeSide.Store().Snapshot().Self, d.Host)
+			}
 		}
-		return calls.Dial(ctx, d, woken, func(e core.DialEvent) {
+		return calls.DialAll(ctx, ds, woken, func(e core.DialEvent) {
 			if e.Step == core.DialConnected {
 				ring.end() // answered: the call's sound
 				return

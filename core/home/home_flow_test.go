@@ -300,62 +300,56 @@ func TestNewPerson(t *testing.T) {
 	}
 }
 
-// A person's menu: a call to each device, then Edit: names, the devices
-// (each opening to its label and address; an address erased removes it),
-// + for another, written once its address is in.
-func TestEditPerson(t *testing.T) {
+// A person's column: their names and nickname (fields), then, apart, a call
+// to all their devices at once and one in ghost mode, then, apart, their
+// devices by label, then − (the person out of Say); a device's: its label
+// and address (fields), then, apart, a call to it or one in ghost mode, then
+// − (the device off the card). Our own card has its − too.
+func TestPersonAndDeviceMenus(t *testing.T) {
 	dir := t.TempDir()
 	writeCard(t, filepath.Join(dir, "bob.vcf"), "BEGIN:VCARD\nVERSION:3.0\nUID:BOB\nN:Smith;Bob;;;\nFN:Bob Smith\n"+
 		"item1.URL:say:[201::1]\nitem1.X-ABLabel:home\nitem2.URL:say:[201::2]:7001\nitem2.X-ABLabel:phone\nEND:VCARD\n")
 	a := New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
-	menu := a.personMenu("BOB")
-	if len(menu) != 5 || menu[0].Text != lang.T(lang.HomeCallOn, "home") || menu[1].Text != lang.T(lang.HomeCallOn, "phone") || menu[2].Key != "edit" || !menu[3].Back {
-		t.Fatalf("Bob's menu: %s", keysOf(menu))
+	m := a.personMenu("BOB")
+	if got := keysOf(m); got != "given family middle nick plain ghost dev:0 dev:1 del < x" || m[4].Icon != "phone" || m[5].Icon != "ghost" ||
+		!m[4].Apart || m[5].Apart || m[6].Text != "home" || !m[6].Apart || m[7].Apart || !m[8].Danger {
+		t.Fatalf("Bob's column: %s", got)
 	}
-	form := menu[2].Open()
-	if got := keysOf(form); got != "given family middle nick dev:0 dev:1 + del < x" || form[5].Text != "phone" {
-		t.Fatalf("the form: %s (%q)", got, form[5].Text)
+	called := make(chan []contacts.Device, 1)
+	a.SetDial(func(ctx context.Context, ds []contacts.Device) error { called <- ds; return nil })
+	m[4].Do() // a call to all his devices
+	select {
+	case ds := <-called:
+		if len(ds) != 2 || ds[0].Host != "201::1" || ds[1].Host != "201::2" {
+			t.Fatalf("called %+v", ds)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("not called")
 	}
-	if phone := form[5].Open(); phone[1].Field.Value != "[201::2]:7001" || keysOf(phone) != "label addr del < x" {
-		t.Fatalf("the phone: %s, its address shown as %q", keysOf(phone), phone[1].Field.Value)
+	eventually(t, "the call over", func() bool { a.mu.Lock(); defer a.mu.Unlock(); return a.calling == nil })
+	m[0].Field.Set("Robert")
+	phone := m[7].Open()
+	if got := keysOf(phone); got != "label addr plain ghost del < x" || phone[1].Field.Value != "[201::2]:7001" || !phone[2].Apart {
+		t.Fatalf("the phone: %s, its address %q", got, phone[1].Field.Value)
 	}
-	form[0].Field.Set("Robert")
-	form[4].Open()[1].Field.Set("") // the home's address erased: it goes
+	phone[0].Field.Set("mobile")
 	p := a.store.Snapshot().ByUID("BOB")
-	if p.Given != "Robert" || len(p.Devices) != 1 || p.Devices[0].Label != "phone" {
+	if p.Given != "Robert" || p.Devices[1].Label != "mobile" {
 		t.Fatalf("after editing: %q %+v", p.Given, p.Devices)
 	}
-	form = a.editPersonMenu("BOB")
-	form[len(form)-4].Do() // +
-	form = a.editPersonMenu("BOB")
-	if got := keysOf(form); got != "given family middle nick dev:0 dev:1 + del < x" {
-		t.Fatalf("the form after +: %s", got)
+	a.deviceMenu("BOB", 0)[1].Field.Set("") // the home's address erased: it goes
+	if p := a.store.Snapshot().ByUID("BOB"); len(p.Devices) != 1 || p.Devices[0].Label != "mobile" {
+		t.Fatalf("after erasing: %+v", p.Devices)
 	}
-	block := form[5].Open()
-	block[0].Field.Set("work")
-	block[1].Field.Set("[202::3]:7002")
-	p = a.store.Snapshot().ByUID("BOB")
-	if len(p.Devices) != 2 || p.Devices[1] != (contacts.Device{Label: "work", Host: "202::3", Port: 7002}) {
-		t.Fatalf("the new device: %+v", p.Devices)
+	a.deviceMenu("BOB", 0)[4].Do() // −: the last device off the card
+	if p := a.store.Snapshot().ByUID("BOB"); len(p.Devices) != 0 {
+		t.Fatalf("after −: %+v", p.Devices)
 	}
-	if got := keysOf(a.editPersonMenu("BOB")); got != "given family middle nick dev:0 dev:1 + del < x" {
-		t.Fatalf("after writing it: %s", got)
-	}
-}
-
-// This device on our card opens to its label and its address, shown, not
-// a field.
-func TestThisDeviceShowsAddress(t *testing.T) {
-	dir := t.TempDir()
-	a := New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7000)
 	a.createMeMenu()[0].Field.Set("mr.Geek")
-	me := a.store.Snapshot().Me
-	if me == nil {
-		t.Skip("no extended attributes: no card of ours in a folder")
-	}
-	col := a.editDeviceMenu(me.UID, "200::1", true)
-	if col[0].Field == nil || col[1].Key != "addr" || col[1].Field != nil || col[1].Text != "[200::1]:7000" {
-		t.Fatalf("this device's column: %+v / %+v", col[0], col[1])
+	if me := a.store.Snapshot().Me; me != nil {
+		if got := keysOf(a.personMenu(me.UID)); !strings.HasSuffix(got, "del < x") {
+			t.Fatalf("our own card: %s (no −)", got)
+		}
 	}
 }
 
@@ -364,7 +358,7 @@ func TestThisDeviceShowsAddress(t *testing.T) {
 func TestDialTyped(t *testing.T) {
 	a := New(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
 	called := make(chan contacts.Device, 1)
-	a.SetDial(func(ctx context.Context, d contacts.Device) error { called <- d; return nil })
+	a.SetDial(func(ctx context.Context, ds []contacts.Device) error { called <- ds[0]; return nil })
 	ui.SetHome(a.Root, a.Paste, func() {})
 	menu.Get().Show(true)
 	defer func() { ui.SetHome(nil, nil, nil); menu.Get().Show(false) }()
@@ -444,13 +438,20 @@ func TestOfflineDeviceNotCalled(t *testing.T) {
 		"item1.URL:say:[201::1]\nitem1.X-ABLabel:home\nitem2.URL:say:[201::2]\nitem2.X-ABLabel:phone\n"+
 		"item3.URL:say:[200::1]\nitem3.X-ABLabel:laptop\nEND:VCARD\n")
 	a := New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
-	if m := a.personMenu("BOB"); m[0].Off || m[1].Off || len(m) != 6 || !m[2].Off || !m[0].Offline || m[2].Offline {
-		t.Fatal("before anyone was asked: called, red; this device shown, not called, no dot")
+	// Bob's card has this device: it is ours (a call to the others).
+	// Its devices from the seventh item on; a device's calls are its third
+	// and fourth (this device's column has none).
+	callOff := func(i int) bool { c := a.deviceMenu("BOB", i); return c[2].Off || c[3].Off }
+	if m := a.personMenu("BOB"); len(m) != 12 || m[4].Key != "plain" || !m[6].Offline || m[8].Offline || !m[8].Here || callOff(0) || callOff(1) || keysOf(a.deviceMenu("BOB", 2)) != "label addr < x" {
+		t.Fatalf("before anyone was asked: called, red; this device shown, not called, a grey dot: %s", keysOf(a.personMenu("BOB")))
 	}
 	a.AskPresence(func(host string, _ int) bool { return host == "201::2" })
 	m := a.personMenu("BOB")
-	if !m[0].Off || m[1].Off || !m[0].Offline || m[1].Offline || !m[1].Online {
-		t.Fatalf("home off %v (red %v), phone off %v (green %v)", m[0].Off, m[0].Offline, m[1].Off, m[1].Online)
+	if !callOff(0) || callOff(1) || !m[6].Offline || m[7].Offline || !m[7].Online {
+		t.Fatalf("home off %v (red %v), phone off %v (green %v)", callOff(0), m[6].Offline, callOff(1), m[7].Online)
+	}
+	if ds := a.callable("BOB"); len(ds) != 1 || ds[0].Host != "201::2" {
+		t.Fatalf("a call to all goes to %+v: the phone alone", ds)
 	}
 	bob := a.store.Snapshot().ByUID("BOB")
 	if a.personOffline(bob, "200::1") {
@@ -473,8 +474,9 @@ func TestOfflineDeviceNotCalled(t *testing.T) {
 		t.Fatal("Bob not in the list")
 	}
 	called := false
-	m[0].Do = func() { called = true }
-	ui.SetHome(func() []menu.Item { return []menu.Item{m[0], back(), closeItem()} }, nil, func() {})
+	plain := a.deviceMenu("BOB", 0)[2]
+	plain.Do = func() { called = true }
+	ui.SetHome(func() []menu.Item { return []menu.Item{plain, back(), closeItem()} }, nil, func() {})
 	menu.Get().Show(true)
 	defer func() { ui.SetHome(nil, nil, nil); menu.Get().Show(false) }()
 	pressKeys(t, '\r')
@@ -497,7 +499,7 @@ func TestRemovePerson(t *testing.T) {
 		t.Fatal(err)
 	}
 	del := func(uid string) {
-		for _, it := range a.editPersonMenu(uid) {
+		for _, it := range a.personMenu(uid) {
 			if it.Key == "del" {
 				it.Do()
 				return
@@ -518,11 +520,6 @@ func TestRemovePerson(t *testing.T) {
 	if !strings.Contains(string(data), "TEL") || strings.Contains(string(data), "201::1") {
 		t.Fatalf("Bob's file: %s", data)
 	}
-	for _, it := range a.editPersonMenu(sn.Me.UID) {
-		if it.Key == "del" {
-			t.Fatal("− on our own card")
-		}
-	}
 }
 
 // A call in ghost mode: chosen in the column of two, in ghost mode while it
@@ -534,7 +531,7 @@ func TestCallInGhostMode(t *testing.T) {
 	}
 	a := New(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
 	inGhost := make(chan bool, 1)
-	a.SetDial(func(ctx context.Context, d contacts.Device) error { inGhost <- tcp.CallGhost(); return nil })
+	a.SetDial(func(ctx context.Context, _ []contacts.Device) error { inGhost <- tcp.CallGhost(); return nil })
 	d := contacts.Device{Host: "201::8", Port: 7777}
 	items := a.callModeMenu(d)
 	if !items[0].Start || items[1].Start {

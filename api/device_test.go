@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,63 +10,6 @@ import (
 	"github.com/svanichkin/say/core"
 	"github.com/svanichkin/say/core/home"
 )
-
-// + in a card's form adds a device and opens it; left with neither a
-// label nor an address, the device is gone from the form; given a label,
-// it stays; − takes one out.
-func TestEmptyDeviceDropped(t *testing.T) {
-	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "bob.vcf"), []byte("BEGIN:VCARD\nVERSION:3.0\nUID:BOB\nN:Smith;Bob;;;\nFN:Bob Smith\nitem1.URL:say:[201::1]\nitem1.X-ABLabel:home\nEND:VCARD\n"), 0o644)
-	core.LoadPrefs("", false, false)
-	UseMenu(home.New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777))
-	ev := &menuEvents{}
-	ListenMenu(ev)
-	for _, form := range []string{`["contacts","p:BOBBob Smith","edit"]`} {
-		MenuEnter(form)
-		MenuShown(form)
-		before := len(items(t, form))
-		if err := MenuDo(form[:len(form)-1] + `,"+"]`); err != nil {
-			t.Fatal(err)
-		}
-		if len(ev.navigated) == 0 {
-			t.Fatalf("%s: + opened nothing", form)
-		}
-		dev := ev.navigated[len(ev.navigated)-1]
-		if n := len(items(t, form)); n != before+1 {
-			t.Fatalf("%s: %d items after +, %d before", form, n, before)
-		}
-		MenuLeave(dev) // back, nothing typed
-		ok := false
-		for end := time.Now().Add(time.Second); time.Now().Before(end) && !ok; time.Sleep(10 * time.Millisecond) {
-			ok = len(items(t, form)) == before
-		}
-		if !ok {
-			t.Fatalf("%s: the empty device stayed", form)
-		}
-		// Given a label, it stays.
-		MenuDo(form[:len(form)-1] + `,"+"]`)
-		dev = ev.navigated[len(ev.navigated)-1]
-		MenuSet(dev[:len(dev)-1]+`,"label"]`, "work")
-		MenuLeave(dev)
-		if n := len(items(t, form)); n != before+1 {
-			t.Fatalf("%s: a labelled device gone (%d items)", form, n)
-		}
-		// − on a new device: out of the form, back to it.
-		MenuDo(form[:len(form)-1] + `,"+"]`)
-		dev = ev.navigated[len(ev.navigated)-1]
-		MenuShown(dev)
-		if err := MenuDo(dev[:len(dev)-1] + `,"del"]`); err != nil {
-			t.Fatalf("%s: − on a new device: %v", form, err)
-		}
-		if back := ev.navigated[len(ev.navigated)-1]; back != form {
-			t.Fatalf("%s: − went to %s", form, back)
-		}
-		if n := len(items(t, form)); n != before+1 {
-			t.Fatalf("%s: %d items after −, the labelled one kept: %d wanted", form, n, before+1)
-		}
-		MenuLeave(form)
-	}
-}
 
 // A new person's form: each device a label and an address in the form,
 // one pair empty at the end; an address typed in it, another pair comes;

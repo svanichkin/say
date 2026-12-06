@@ -7,8 +7,11 @@
 package system
 
 import (
+	"bytes"
 	"encoding/json"
 	"image"
+	"image/png"
+	"strconv"
 
 	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/desk/mac"
@@ -38,7 +41,18 @@ type row struct {
 	Gone        bool   `json:"g,omitempty"`
 	Line        bool   `json:"l,omitempty"`
 	Centre      bool   `json:"ctr,omitempty"`
+	// A person's picture at the row's right (by the golden ratio, its
+	// corners round): Photo, its PNG
+	// (named by PhotoKey: the same picture, the same key), else Initials.
+	Photo    []byte `json:"av,omitempty"`
+	PhotoKey string `json:"ak,omitempty"`
+	Initials string `json:"in,omitempty"`
+	Icon     string `json:"ic,omitempty"` // "phone", "ghost": a call's icon at the row's right
 }
+
+// avatarPt is an avatar's height in the panel, in points (the row's, less
+// a gap above and below); its width by the golden ratio.
+const avatarPt = 18
 
 type column struct {
 	Rows  []row `json:"rows"`
@@ -67,6 +81,8 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 			r.MarkColour = colourName([3]int{it.MarkColour[0], it.MarkColour[1], it.MarkColour[2]}, green, red)
 		case it.Offline:
 			r.MarkColour = "red"
+		case it.Here:
+			r.MarkColour = "grey"
 		case r.Mark != "":
 			r.MarkColour = "green"
 		}
@@ -75,6 +91,22 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 			r.Colour = "red"
 		case it.Bottom && text == "+":
 			r.Colour = "green"
+		}
+		r.Icon = it.Icon
+		if a := it.Avatar; a != nil {
+			pw, ph := int(avatarPt*api.Golden*scale+0.5), int(avatarPt*scale+0.5)
+			if img := api.PhotoImage(a, pw, ph); img != nil {
+				var b bytes.Buffer
+				if png.Encode(&b, img) == nil {
+					r.Photo, r.PhotoKey = b.Bytes(), a.UID+"/"+a.Tag+"/"+strconv.Itoa(pw)+"x"+strconv.Itoa(ph)
+				}
+			}
+			if r.Photo == nil {
+				r.Initials = a.Initials
+				if r.Initials == "" {
+					r.Initials = " "
+				}
+			}
 		}
 		if it.Field != nil {
 			r.Field, r.Value, r.Placeholder = true, it.Field.Value, it.Field.Placeholder

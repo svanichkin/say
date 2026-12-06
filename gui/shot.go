@@ -37,5 +37,11 @@ func Shot(data string, cols, rows, cw, ch int, in Input, pixel bool) (*image.RGB
 	for i, o := 0, 0; i+softBytes <= len(pix) && o+4 <= len(img.Pix); i, o = i+softBytes, o+4 {
 		img.Pix[o], img.Pix[o+1], img.Pix[o+2], img.Pix[o+3] = pix[i+2], pix[i+1], pix[i], 255
 	}
+	if pixel {
+		for _, a := range s.Avatars() {
+			b := avatarBox(a, cw, ch, 0, 0)
+			overRGBA(img, avatarPicture(in, a, b.Dx(), b.Dy(), ch), b.Min)
+		}
+	}
 	return img, nil
 }

@@ -58,6 +58,9 @@ type Person struct {
 	fn   string // FN as read
 	file string // the file the card is in
 	c    *card
+
+	photoTag string // the card's picture as it is ("": none): PhotoTag
+	osPhoto  bool   // the picture is the system book's (readOSPhoto)
 }
 
 // Name is the person's name as shown: FN, else what N gives.
@@ -279,6 +282,7 @@ func (b *Book) ByName(name string) *Person {
 // personOf reads a card.
 func personOf(c *card, file string) *Person {
 	p := &Person{UID: c.get("UID"), fn: c.get("FN"), file: file, c: c}
+	p.photoTag = c.photoTag()
 	if n := splitList(rawOf(c, "NICKNAME")); len(n) > 0 {
 		p.Nick = n[0]
 	}

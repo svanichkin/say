@@ -719,6 +719,8 @@ func activateLocked() func() {
 		}
 	case it.Field != nil:
 		typeLocked(it)
+	case it.Off: // not to be chosen (this device): not opened either
+		blinkLocked(map[string]bool{it.ID(): true})
 	case it.Open != nil:
 		col := openColumn(it.Open())
 		if it.Leaf && onlyNav(col.items) {
@@ -733,8 +735,6 @@ func activateLocked() func() {
 		if it.Enter != nil {
 			return it.Enter
 		}
-	case it.Off:
-		blinkLocked(map[string]bool{it.ID(): true})
 	case it.Do != nil && it.Confirm != "" && home.armed != fieldKeyLocked(it):
 		home.armed = fieldKeyLocked(it) // pressed once: it reads its Confirm
 		homeSoundLocked("arm")
@@ -963,6 +963,12 @@ func renderHomeScreen(cols, rows int) string {
 		}
 		text, style := homeLine(it, i == cur.cur, true, tint)
 		x := centre - displayWidth(text)/2
+		if homeAvatarOn(it) {
+			x = homeAvatarText(it, left)
+		}
+		if homeIconWidth(it) > 0 {
+			x = left
+		}
 		if i == cur.cur {
 			drawBlock(left-homePadCols(), left+width-1+homePadCols(), block)
 		}
@@ -971,6 +977,20 @@ func renderHomeScreen(cols, rows int) string {
 		}
 		homePut(&out, row, x, cols, text, style)
 		putTick(&out, it, text, row, x, cols, style, i == cur.cur)
+		if homeAvatarOn(it) {
+			c := tint
+			if framed() {
+				c = BrickColour(tint)
+			}
+			writeHomeAvatar(&out, it, row, left+width-3, cols, style, c)
+		}
+		if homeIconWidth(it) > 0 {
+			ic := style
+			if i != cur.cur && framed() {
+				ic = homeFg(BrickColour(tint))
+			}
+			writeHomeIcon(&out, it, row, left+width-2, cols, ic)
+		}
 		home.clicks = append(home.clicks, homeClickArea{row, max(1, x) + home.shift, x + displayWidth(text) - 1 + home.shift, level, i})
 	}
 	middle := [2]int{left, left + width - 1}
@@ -1002,6 +1022,18 @@ func renderHomeScreen(cols, rows int) string {
 			// Centred in its column's block, as the middle column's are (a
 			// name past the left edge is cut there).
 			x := right - w + 1 + (w-displayWidth(text))/2
+			if homeIconWidth(it) > 0 {
+				x = right - w + 1
+				if right-1 >= 1 {
+					writeHomeIcon(&out, it, row, right-1, cols, style)
+				}
+			}
+			if homeAvatarOn(it) {
+				x = homeAvatarText(it, right-w+1)
+				if right-2 >= 1 {
+					writeHomeAvatar(&out, it, row, right-2, cols, style, homeFaintColour)
+				}
+			}
 			homePut(&out, row, x, cols, text, style)
 			home.clicks = append(home.clicks, homeClickArea{row, max(1, x) + home.shift, min(edge, x+displayWidth(text)-1) + home.shift, l, i})
 		}
@@ -1012,7 +1044,7 @@ func renderHomeScreen(cols, rows int) string {
 	blocks = append(append(blocks, before...), middle)
 
 	// What the chosen item opens, faint, to the right (its block too).
-	if !home.editing && chosen.Open != nil {
+	if !home.editing && chosen.Open != nil && !chosen.Off { // one not to be chosen opens nothing
 		next := openColumn(chosen.Open()) // at the item it opens at
 		if chosen.Leaf && onlyNav(next.items) {
 			next.items = nil // a folder without folders: nothing to show
@@ -1024,6 +1056,12 @@ func renderHomeScreen(cols, rows int) string {
 			row := mid + homeSlot(next.items, i) - homeSlot(next.items, next.cur)
 			text, style := homeText(it), homeFaint()
 			x := bl + (w-displayWidth(text))/2 // centred in its block
+			if homeAvatarOn(it) {
+				x = homeAvatarText(it, bl)
+			}
+			if homeIconWidth(it) > 0 {
+				x = bl
+			}
 			if row < top || row > bottom || x > cols {
 				continue
 			}
@@ -1035,6 +1073,12 @@ func renderHomeScreen(cols, rows int) string {
 				text = truncateWidth(text, cols-x+1)
 			}
 			homePut(&out, row, x, cols, text, style)
+			if homeAvatarOn(it) && bl+w-1 <= cols {
+				writeHomeAvatar(&out, it, row, bl+w-3, cols, style, homeFaintColour)
+			}
+			if homeIconWidth(it) > 0 && bl+w-1 <= cols {
+				writeHomeIcon(&out, it, row, bl+w-2, cols, style)
+			}
 			home.clicks = append(home.clicks, homeClickArea{row, x + home.shift, x + displayWidth(text) - 1 + home.shift, level + 1, i})
 		}
 		if next.cur < len(next.items) && bl+1+home.shift <= cols { // not to a block off the screen
@@ -1061,7 +1105,7 @@ func homeMark(it HomeItem) string {
 		return it.Mark
 	case it.Tick:
 		return "✓"
-	case it.Online, it.Offline:
+	case it.Online, it.Offline, it.Here:
 		return "●"
 	}
 	return ""
@@ -1165,6 +1209,8 @@ func putTick(out *strings.Builder, it HomeItem, text string, row, x, cols int, s
 			c = it.MarkColour
 		case it.Offline:
 			c = homeCloseColour
+		case it.Here:
+			c = homeHereColour // this device's grey
 		}
 		put(m, c)
 	}
@@ -1243,7 +1289,7 @@ func homePlate(it HomeItem, tint [3]int) [3]int {
 func homeColumnWidth(items []HomeItem) int {
 	w := 0
 	for _, it := range items {
-		w = max(w, displayWidth(homeText(it)))
+		w = max(w, displayWidth(homeText(it))+homeAvatarWidth(it)+homeIconWidth(it))
 	}
 	for _, it := range items {
 		if it.Field != nil { // a field's cursor, chosen
@@ -1411,3 +1457,6 @@ func doSound(it HomeItem, col []HomeItem) string {
 	}
 	return "set"
 }
+
+// homeHereColour is this device's ● (it is not called).
+var homeHereColour = [3]int{128, 128, 128}

@@ -44,6 +44,23 @@ static char *sayJSON(id obj) {
 	return s;
 }
 
+// sayContactsPhoto is the card's picture, its thumbnail (n its length; NULL:
+// none), to be freed.
+static void *sayContactsPhoto(const char *cid, int *n) {
+	@autoreleasepool {
+		*n = 0;
+		CNContactStore *store = [CNContactStore new];
+		CNContact *c = [store unifiedContactWithIdentifier:[NSString stringWithUTF8String:cid]
+			keysToFetch:@[CNContactThumbnailImageDataKey] error:nil];
+		NSData *d = c.thumbnailImageData;
+		if (d.length == 0) return NULL;
+		void *p = malloc(d.length);
+		memcpy(p, d.bytes, d.length);
+		*n = (int)d.length;
+		return p;
+	}
+}
+
 // sayContactsRead is every card: names and instant messaging addresses,
 // and which card is ours, as JSON.
 static char *sayContactsRead(void) {
@@ -53,7 +70,7 @@ static char *sayContactsRead(void) {
 		CFAbsoluteTime tStore = CFAbsoluteTimeGetCurrent();
 		NSArray *keys = @[CNContactIdentifierKey, CNContactGivenNameKey, CNContactFamilyNameKey,
 			CNContactMiddleNameKey, CNContactNicknameKey, CNContactOrganizationNameKey,
-			CNContactInstantMessageAddressesKey, CNContactUrlAddressesKey];
+			CNContactInstantMessageAddressesKey, CNContactUrlAddressesKey, CNContactImageDataAvailableKey];
 		NSError *err = nil;
 		CFAbsoluteTime tMe = CFAbsoluteTimeGetCurrent(); // our card is asked aside (sayContactsMe): it takes seconds
 		NSMutableArray *people = [NSMutableArray array];
@@ -72,7 +89,7 @@ static char *sayContactsRead(void) {
 			}
 			NSString *name = c.organizationName ?: @""; // the name is made of the parts (Go)
 			[people addObject:@{@"id": c.identifier, @"given": c.givenName ?: @"", @"family": c.familyName ?: @"",
-				@"middle": c.middleName ?: @"", @"nick": c.nickname ?: @"", @"name": name ?: @"", @"im": ims, @"url": urls}];
+				@"middle": c.middleName ?: @"", @"nick": c.nickname ?: @"", @"name": name ?: @"", @"im": ims, @"url": urls, @"photo": @(c.imageDataAvailable)}];
 		}];
 		CFAbsoluteTime tEnum = CFAbsoluteTimeGetCurrent();
 		// The order names are shown in (Contacts' setting): asked once.
@@ -282,4 +299,20 @@ func writeOS(in []byte) ([]byte, error) {
 	s := C.sayContactsWrite(cin)
 	defer C.free(unsafe.Pointer(s))
 	return []byte(C.GoString(s)), nil
+}
+
+// readOSPhoto is the system's thumbnail of the card id (nil: none).
+func readOSPhoto(id string) []byte {
+	if C.sayContactsStatus() != 1 { // never asks
+		return nil
+	}
+	cid := C.CString(id)
+	defer C.free(unsafe.Pointer(cid))
+	var n C.int
+	p := C.sayContactsPhoto(cid, &n)
+	if p == nil {
+		return nil
+	}
+	defer C.free(p)
+	return C.GoBytes(p, n)
 }

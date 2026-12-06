@@ -98,12 +98,8 @@ const (
 	HomePhone
 	HomeNetwork
 	HomeThisDevice
-	HomeEdit
 	HomeNick
 	HomeDisplay
-	HomeIcon
-	HomeInDock
-	HomeInTray
 	HomeSkin
 	HomeSkinClassic
 	HomeSkinSystem
@@ -254,12 +250,8 @@ var en = map[Key]string{
 	HomePhone:           "Phone",
 	HomeNetwork:         "Network",
 	HomeThisDevice:      "This device",
-	HomeEdit:            "Edit",
 	HomeNick:            "Nickname",
 	HomeDisplay:         "Show contacts as",
-	HomeIcon:            "Say's icon",
-	HomeInDock:          "In the Dock",
-	HomeInTray:          "In the tray",
 	HomeSkin:            "Interface",
 	HomeSkinClassic:     "Classic",
 	HomeSkinSystem:      "System",

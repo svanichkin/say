@@ -52,9 +52,15 @@ pane during a call shows that pane's menu.
 
 ## Lines and marks
 
-A person opens to their devices, then **Edit**: their card's form. A green dot means the device answered the
-last time Say asked; a red dot means it did not, and Enter on it only makes
-it blink. Your own device is shown on your card, but it cannot be called.
+A person opens to their card: their names and nickname (fields, each saved
+as you leave it), then **Call** 📞 and **Call in ghost mode** 👻, which call
+all their devices at once (the first to answer is the call; the others stop
+ringing), then their devices by label. A device opens to its label and
+address (fields) and a call to it alone, plain or in ghost mode. A green dot
+means the device answered the last time Say asked; a red dot means it did
+not, and its calls only blink. This device has a grey dot: it is never
+called. People in the list show the picture on their card at the right, or
+their initials.
 
 | Window | Terminal |
 | --- | --- |
@@ -132,9 +138,8 @@ address being typed into **Call an address**:
   in a menu — moving, opening, back, closing, a choice, a switch, copied,
   something not possible, `+`, `−`, a field set, a key typed. Also in the
   tray's **Settings**.
-- **Say's icon**: **In the tray** (at first), or **In the Dock** (macOS); and
-  **Interface**: how the tray's menu looks, **Classic** (Say's own) or
-  **System** (macOS's own). See [Window, tray and terminal](window.md).
+- **Interface** (macOS): how the tray's menu looks, **Classic** (Say's own)
+  or **System** (macOS's own). See [Window, tray and terminal](window.md).
   - **Voice sample**: what the voices are heard on here: a female or a male
     voice, or your own (**Record**: five seconds from the microphone). Each
     plays as it is as the cursor comes onto it.

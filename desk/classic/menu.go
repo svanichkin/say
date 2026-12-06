@@ -106,8 +106,17 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 		} else if mark != "" && !it.Back && !it.Close {
 			l.text, l.marked = mark+" "+text, true
 		}
+		if it.Icon != "" {
+			l.icon = iconCells
+		}
+		if it.Avatar != nil && !(i == cur && it.Field != nil) {
+			l.avatar = avatarCells
+			if !l.marked {
+				l.avatar += 2 // the names in line: where a mark and its space would be
+			}
+		}
 		lines[i] = l
-		w := f.width(l.text)
+		w := f.width(l.text) + l.avatar + l.icon
 		if it.Field != nil {
 			w = max(w, f.width(text)+1)
 		}
@@ -227,7 +236,7 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 		if l.gone {
 			continue // blinking: gone this moment
 		}
-		if room := rect.Cols - 2*padCols; f.width(l.text) > room {
+		if room := rect.Cols - 2*padCols - l.avatar - l.icon; f.width(l.text) > room {
 			var again time.Duration
 			l.text, again = fit(f, l.text, room, chosen, it.Field != nil, now)
 			if again > 0 && (pic.Again == 0 || again < pic.Again) {
@@ -235,6 +244,18 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 			}
 		}
 		x := left + (rect.Cols-f.width(l.text))/2*cw
+		if l.icon > 0 { // the text from the left, its icon at the right
+			x = left + padCols*cw
+			ic := fg
+			if !chosen {
+				ic = runeColour(it, l, 1, fg, green, red)
+			}
+			iconOn(img, inner, f, it.Icon, left+(rect.Cols-padCols)*cw, y, cw, ic)
+		}
+		if l.avatar > 0 { // across the row: the mark and the name from the left, the picture at the right
+			x = left + (padCols+l.avatar-avatarCells)*cw
+			avatarOn(img, inner, f, it.Avatar, left+(rect.Cols-padCols)*cw, y, cw, ch, fg, brick)
+		}
 		for k, r := range []rune(l.text) {
 			c := fg
 			if !chosen {
@@ -302,6 +323,9 @@ type line struct {
 	text   string
 	gone   bool
 	marked bool
+	// avatar: the cells a person's picture takes at the row's right (0:
+	// none); the text then begins at its left. icon: a call's icon's.
+	avatar, icon int
 }
 
 // plateOf is the chosen item's plate: its mark's colour where it has one
@@ -335,6 +359,8 @@ func runeColour(it api.Item, l line, k int, fg, green, red [3]int) [3]int {
 			return markColour(it, green)
 		case it.Offline:
 			return red
+		case it.Here:
+			return hereGrey
 		}
 		return green
 	}
@@ -612,3 +638,6 @@ func fit(f *face, text string, room int, chosen, field bool, now time.Time) (str
 	}
 	return string(take(rs, room-1)) + "…", 0
 }
+
+// hereGrey is this device's ● (it is not called).
+var hereGrey = [3]int{128, 128, 128}

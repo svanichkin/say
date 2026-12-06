@@ -77,16 +77,31 @@ takes it off any other.
   pair under it for another device; erasing an address takes its pair away.
   Nothing is written while the form is open. Leaving it makes the card, if it
   has a name and an address; otherwise the empty fields blink the first time.
-- A person's **Edit** (in **Contacts**, under their devices) opens their
-  card's form: the names, the devices (each opening to its label and address), `+`
-  to add a device and `−` to delete the person. A field is saved as you leave
-  it.
-- A device is removed by erasing its address, or by its `−` (a device just
-  added has one too; one left without an address goes when its page is
-  left). `−` asks twice: the first press turns it into **Delete forever**.
+- A person opens to their card: the names and the nickname are fields, each
+  saved as you leave it; each device opens to its label and address, fields
+  too. `−` under the person deletes them, `−` under a device removes it.
+- A device is also removed by erasing its address. `−` asks twice: the first
+  press turns it into **Delete forever**.
 - Deleting a person deletes a card Say made. A card made elsewhere (the
   system's book, a folder shared with other programs) loses only its Say
-  addresses. Your own card cannot be deleted.
+  addresses. Your own card can be deleted too: Say makes a new one at its
+  next start.
+
+## Calling a person
+
+**Call** and **Call in ghost mode** on a person call all their devices at
+once: computers directly, phones asleep woken first. The first device to
+answer is the call; the others stop ringing. Not called: this device, and a
+device asked and not answering (red). Declined anywhere and answered
+nowhere, the call ends as declined; then busy, then unanswered. A device's
+own **Call** calls it alone.
+
+## Pictures
+
+The picture on a card (a vCard's `PHOTO`, or the system book's) is shown at
+the right of its person in the list, its middle cut to the golden ratio
+(wider than tall), its corners round; without one, the initials. A terminal
+shows the initials.
 
 ## Who is online
 

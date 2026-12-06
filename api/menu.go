@@ -50,30 +50,41 @@ type MenuEvents interface {
 // its colour), what it does (opens a column, does something, is a field),
 // and how (danger: it deletes, confirm: what to ask first; off: not now).
 type Item struct {
-	Key        string `json:"key"`
-	Text       string `json:"text,omitempty"`
-	Start      bool   `json:"start,omitempty"`  // chosen when its column opens
-	Bottom     bool   `json:"bottom,omitempty"` // under the line, with < and x (+)
-	Tick       bool   `json:"tick,omitempty"`
-	Online     bool   `json:"online,omitempty"`
-	Offline    bool   `json:"offline,omitempty"`
-	Mark       string `json:"mark,omitempty"`
-	MarkColour []int  `json:"markColour,omitempty"`
-	Opens      bool   `json:"opens,omitempty"`  // Menu(its path) is its column
-	Leaf       bool   `json:"leaf,omitempty"`   // opened: only entered (MenuEnter), nothing to show
-	Does       bool   `json:"does,omitempty"`   // MenuDo does something
-	Camera     bool   `json:"camera,omitempty"` // its column shows our camera (ghost mode's look)
-	Hovers     bool   `json:"hovers,omitempty"` // MenuHover: heard as it is chosen (a voice)
-	Flash      string `json:"flash,omitempty"`  // shown for a moment after MenuDo
-	Danger     bool   `json:"danger,omitempty"`
-	Confirm    string `json:"confirm,omitempty"`
-	Off        bool   `json:"off,omitempty"`
-	Back       bool   `json:"back,omitempty"`  // "<": the column before (a native list has its own)
-	Close      bool   `json:"close,omitempty"` // "x": back to the first column
-	Need       string `json:"need,omitempty"`  // a group of which one is to be filled
-	Filled     bool   `json:"filled,omitempty"`
-	Apart      bool   `json:"apart,omitempty"` // a block of its own begins with it (set off from those before)
-	Field      *Field `json:"field,omitempty"`
+	Key        string  `json:"key"`
+	Text       string  `json:"text,omitempty"`
+	Start      bool    `json:"start,omitempty"`  // chosen when its column opens
+	Bottom     bool    `json:"bottom,omitempty"` // under the line, with < and x (+)
+	Tick       bool    `json:"tick,omitempty"`
+	Online     bool    `json:"online,omitempty"`
+	Offline    bool    `json:"offline,omitempty"`
+	Here       bool    `json:"here,omitempty"` // this device itself (not called): a grey ●
+	Mark       string  `json:"mark,omitempty"`
+	MarkColour []int   `json:"markColour,omitempty"`
+	Opens      bool    `json:"opens,omitempty"`  // Menu(its path) is its column
+	Leaf       bool    `json:"leaf,omitempty"`   // opened: only entered (MenuEnter), nothing to show
+	Does       bool    `json:"does,omitempty"`   // MenuDo does something
+	Camera     bool    `json:"camera,omitempty"` // its column shows our camera (ghost mode's look)
+	Hovers     bool    `json:"hovers,omitempty"` // MenuHover: heard as it is chosen (a voice)
+	Flash      string  `json:"flash,omitempty"`  // shown for a moment after MenuDo
+	Danger     bool    `json:"danger,omitempty"`
+	Confirm    string  `json:"confirm,omitempty"`
+	Off        bool    `json:"off,omitempty"`
+	Back       bool    `json:"back,omitempty"`  // "<": the column before (a native list has its own)
+	Close      bool    `json:"close,omitempty"` // "x": back to the first column
+	Need       string  `json:"need,omitempty"`  // a group of which one is to be filled
+	Filled     bool    `json:"filled,omitempty"`
+	Apart      bool    `json:"apart,omitempty"` // a block of its own begins with it (set off from those before)
+	Icon       string  `json:"icon,omitempty"`  // "phone" (a call), "ghost" (one in ghost mode): an app may draw it as a round button
+	Field      *Field  `json:"field,omitempty"`
+	Avatar     *Avatar `json:"avatar,omitempty"` // a person's picture, at the row's right
+}
+
+// Avatar is a person's picture: Photo(UID, Tag, px) when Tag is set (it
+// changes with the picture), else the Initials.
+type Avatar struct {
+	UID      string `json:"uid"`
+	Tag      string `json:"tag,omitempty"`
+	Initials string `json:"initials,omitempty"`
 }
 
 // Field is an item's editable value (MenuSet).
@@ -116,7 +127,7 @@ func StartMenu(dir, contactsDir string, ev MenuEvents) error {
 	a.SetRelayDial(t.DialTCP)
 	// A call from the menu: a phone asleep woken by the relay first, as
 	// Say's (core.Calls; taking calls, Listen, made them).
-	a.SetDial(func(ctx context.Context, d contacts.Device) error {
+	a.SetDial(func(ctx context.Context, ds []contacts.Device) error {
 		callMu.Lock()
 		c := calls
 		callMu.Unlock()
@@ -124,12 +135,14 @@ func StartMenu(dir, contactsDir string, ev MenuEvents) error {
 			return errors.New("say: not taking calls (Listen)")
 		}
 		status := func(e core.DialEvent) { heard().Status(core.DialText(e)) }
-		status(core.DialEvent{Step: core.DialCalling, Target: core.PeerAddr(d.Host, d.Port), Attempt: 1})
-		woken := a.ToWake(ctx, d.Host)
-		if woken {
-			go c.Wake(ctx, a.Store().Snapshot().Self, d.Host)
+		status(core.DialEvent{Step: core.DialCalling, Target: core.PeerAddr(ds[0].Host, ds[0].Port), Attempt: 1})
+		woken := make([]bool, len(ds)) // each phone asleep woken by the relay
+		for i, d := range ds {
+			if woken[i] = a.ToWake(ctx, d.Host); woken[i] {
+				go c.Wake(ctx, a.Store().Snapshot().Self, d.Host)
+			}
 		}
-		return c.Dial(ctx, d, woken, status)
+		return c.DialAll(ctx, ds, woken, status)
 	})
 	tcp.SetCards(a.Store().MyCard, func(host string, card []byte) { a.Store().Received(host, card) })
 	go a.WatchPresence(ctx, func(host string, port int) bool {
@@ -376,15 +389,18 @@ func find(col []menu.Item, key string) (menu.Item, bool) {
 
 func itemOf(it menu.Item) Item {
 	out := Item{Key: it.ID(), Text: it.Text, Start: it.Start, Bottom: it.Bottom, Tick: it.Tick,
-		Online: it.Online, Offline: it.Offline, Mark: it.Mark, Opens: it.Open != nil, Leaf: it.Leaf,
+		Online: it.Online, Offline: it.Offline, Here: it.Here, Mark: it.Mark, Opens: it.Open != nil, Leaf: it.Leaf,
 		Does: it.Do != nil, Camera: it.Camera, Hovers: it.Hover != nil, Flash: it.Flash,
 		Danger: it.Danger, Confirm: it.Confirm, Off: it.Off, Back: it.Back, Close: it.Close,
-		Need: it.Need, Filled: it.Filled, Apart: it.Apart}
+		Need: it.Need, Filled: it.Filled, Apart: it.Apart, Icon: it.Icon}
 	if it.Mark != "" {
 		out.MarkColour = it.MarkColour[:]
 	}
 	if f := it.Field; f != nil {
 		out.Field = &Field{Value: f.Value, Placeholder: f.Placeholder, Suffix: f.Suffix, Submit: f.Submit != nil, Need: f.Need, Live: f.Live}
+	}
+	if a := it.Avatar; a != nil {
+		out.Avatar = &Avatar{UID: a.UID, Tag: a.Tag, Initials: a.Initials}
 	}
 	return out
 }

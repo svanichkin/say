@@ -23,9 +23,10 @@ type osPerson struct {
 	Family string  `json:"family"`
 	Middle string  `json:"middle"`
 	Nick   string  `json:"nick"`
-	Name   string  `json:"name"` // the company, for a card without a name
-	IM     []osIM  `json:"im"`   // instant messaging (Say's before)
-	URL    []osURL `json:"url"`  // links: Say's say:[host]:port
+	Name   string  `json:"name"`  // the company, for a card without a name
+	IM     []osIM  `json:"im"`    // instant messaging (Say's before)
+	URL    []osURL `json:"url"`   // links: Say's say:[host]:port
+	Photo  bool    `json:"photo"` // the card has a picture (readOSPhoto)
 }
 
 type osURL struct {
@@ -70,6 +71,9 @@ func LoadOS() (*Book, error) {
 	b := &Book{os: true, Timing: "access " + accessTook.Round(time.Millisecond).String() + ", " + d.Timing}
 	for _, op := range d.People {
 		p := &Person{UID: op.ID, Given: op.Given, Family: op.Family, Middle: op.Middle, Nick: op.Nick}
+		if op.Photo {
+			p.photoTag, p.osPhoto = "os", true // its changes come as the book is read again
+		}
 		switch {
 		case joinName(op.Given, op.Middle, op.Family) == "":
 			p.fn = op.Name // a company

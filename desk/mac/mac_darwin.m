@@ -312,9 +312,98 @@ void deskTray(int on) {
 // "red"), "c": the text's colour ("red", "green"), "on": can be chosen,
 // "f": a field ("v" its value, "ph" its placeholder; not highlighted: its
 // focus shows), "g": gone this moment (blinking), "l": a line above it,
-// "ctr": centred}, ...], "cur": the chosen row}.
+// "ctr": centred, "av": a person's picture (PNG, base64; "ak" names it),
+// "in": their initials without one}, ...], "cur": the chosen row}.
 
-static const CGFloat deskRowH = 22, deskLineH = 11, deskPadV = 5, deskPadH = 5, deskMarkW = 22;
+static const CGFloat deskRowH = 22, deskLineH = 11, deskPadV = 5, deskPadH = 5, deskMarkW = 22, deskAvatarH = 18, deskAvatarW = 29; // the avatar: by the golden ratio
+
+// deskPhoto is a row's picture, made once for its key.
+static NSImage *deskPhoto(NSDictionary *d) {
+	static NSCache *kept;
+	if (kept == nil) {
+		kept = [NSCache new];
+		kept.countLimit = 256;
+	}
+	NSString *key = d[@"ak"];
+	NSImage *img = key ? [kept objectForKey:key] : nil;
+	if (img == nil && key != nil) {
+		NSData *png = [[NSData alloc] initWithBase64EncodedString:d[@"av"] options:0];
+		img = png ? [[NSImage alloc] initWithData:png] : nil;
+		if (img != nil) {
+			[kept setObject:img forKey:key];
+		}
+	}
+	return img;
+}
+
+// deskAvatarAt draws a row's person at x in r, its corners round: their
+// picture, or their initials on grey.
+static void deskAvatarAt(NSDictionary *d, NSRect r, CGFloat x) {
+	NSRect a = NSMakeRect(x, NSMidY(r) - deskAvatarH / 2, deskAvatarW, deskAvatarH);
+	NSBezierPath *circle = [NSBezierPath bezierPathWithRoundedRect:a xRadius:deskAvatarH / 4 yRadius:deskAvatarH / 4];
+	NSImage *img = deskPhoto(d);
+	[NSGraphicsContext saveGraphicsState];
+	[circle addClip];
+	if (img != nil) {
+		[img drawInRect:a fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
+	} else {
+		[[NSColor systemGrayColor] setFill];
+		[circle fill];
+		NSString *in = d[@"in"];
+		NSDictionary *at = @{NSFontAttributeName: [NSFont systemFontOfSize:11 weight:NSFontWeightSemibold],
+			NSForegroundColorAttributeName: [NSColor whiteColor]};
+		NSSize s = [in sizeWithAttributes:at];
+		[in drawAtPoint:NSMakePoint(NSMidX(a) - s.width / 2, NSMidY(a) - s.height / 2) withAttributes:at];
+	}
+	[NSGraphicsContext restoreGraphicsState];
+}
+
+// DeskFieldEditor types in a field as the classic menu's do: a block for
+// the cursor, blinking (the system's own blink), as wide as a digit.
+@interface DeskFieldEditor : NSTextView
+@end
+
+@implementation DeskFieldEditor
+- (void)drawInsertionPointInRect:(NSRect)r color:(NSColor *)c turnedOn:(BOOL)on {
+	r.size.width = ceil([@"0" sizeWithAttributes:@{NSFontAttributeName: self.font ?: [NSFont menuFontOfSize:0]}].width);
+	if (on) {
+		[c set];
+		NSRectFill(r);
+	} else {
+		[self setNeedsDisplayInRect:r avoidAdditionalLayout:YES];
+	}
+}
+
+// What the block covered is drawn again when it goes (wider than a bar).
+- (void)setNeedsDisplayInRect:(NSRect)r avoidAdditionalLayout:(BOOL)flag {
+	r.size.width += 12;
+	[super setNeedsDisplayInRect:r avoidAdditionalLayout:flag];
+}
+@end
+
+// DeskFieldCell gives its field the block's editor.
+@interface DeskFieldCell : NSTextFieldCell
+@end
+
+@implementation DeskFieldCell
+- (NSTextView *)fieldEditorForView:(NSView *)v {
+	static DeskFieldEditor *ed;
+	if (ed == nil) {
+		ed = [[DeskFieldEditor alloc] initWithFrame:NSZeroRect];
+		ed.fieldEditor = YES;
+	}
+	return ed;
+}
+@end
+
+// DeskField is a field bare as a row's text: no border, no background, no
+// focus ring (the row's plate shows it chosen).
+@interface DeskField : NSTextField
+@end
+
+@implementation DeskField
++ (Class)cellClass { return [DeskFieldCell class]; }
+@end
 
 @interface DeskList : NSView <NSTextFieldDelegate>
 @property(strong) NSArray *rows;
@@ -338,6 +427,9 @@ static NSColor *deskColour(NSString *name, NSColor *def) {
 	}
 	if ([name isEqualToString:@"green"]) {
 		return [NSColor systemGreenColor];
+	}
+	if ([name isEqualToString:@"grey"]) {
+		return [NSColor tertiaryLabelColor];
 	}
 	return def;
 }
@@ -382,7 +474,7 @@ static NSFont *deskFont(void) { return [NSFont menuFontOfSize:0]; }
 			[[NSColor separatorColor] setFill];
 			NSRectFill(NSMakeRect(r.origin.x + 4, r.origin.y - deskLineH / 2 - 0.5, r.size.width - 8, 1));
 		}
-		BOOL on = [d[@"on"] boolValue], chosen = k == self.cur && ![d[@"f"] boolValue]; // a field: its own focus ring
+		BOOL on = [d[@"on"] boolValue], chosen = k == self.cur; // a field too: its plate as the others'
 		if (chosen) {
 			[[NSColor selectedContentBackgroundColor] setFill];
 			[[NSBezierPath bezierPathWithRoundedRect:r xRadius:4 yRadius:4] fill];
@@ -403,6 +495,23 @@ static NSFont *deskFont(void) { return [NSFont menuFontOfSize:0]; }
 			[mark drawAtPoint:NSMakePoint(r.origin.x + 6, ty) withAttributes:@{NSFontAttributeName: font, NSForegroundColorAttributeName: mc}];
 		}
 		CGFloat tx = r.origin.x + deskMarkW;
+		if (d[@"ak"] != nil || d[@"in"] != nil) { // at the row's right
+			deskAvatarAt(d, r, NSMaxX(r) - 6 - deskAvatarW);
+		}
+		NSString *ic = d[@"ic"];
+		if (ic.length > 0) { // a call's icon at the row's right, the text's colour
+			NSString *name = [ic isEqualToString:@"ghost"] ? @"eye.trianglebadge.exclamationmark.fill" : @"phone.fill";
+			NSImage *sym = [[NSImage imageWithSystemSymbolName:name accessibilityDescription:nil]
+				imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithPointSize:13 weight:NSFontWeightRegular]];
+			NSImage *tinted = [NSImage imageWithSize:sym.size flipped:NO drawingHandler:^BOOL(NSRect rect) {
+				[sym drawInRect:rect];
+				[text set];
+				NSRectFillUsingOperation(rect, NSCompositingOperationSourceAtop);
+				return YES;
+			}];
+			NSRect ir = NSMakeRect(NSMaxX(r) - 8 - sym.size.width, NSMidY(r) - sym.size.height / 2, sym.size.width, sym.size.height);
+			[tinted drawInRect:ir fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
+		}
 		if ([d[@"ctr"] boolValue]) { // +, −, <, x: in the middle
 			tx = NSMidX(r) - [(NSString *)d[@"t"] sizeWithAttributes:at].width / 2;
 		}
@@ -425,18 +534,25 @@ static NSFont *deskFont(void) { return [NSFont menuFontOfSize:0]; }
 		[keep addObject:@(k)];
 		NSTextField *f = self.fields[@(k)];
 		if (f == nil) {
-			f = [NSTextField textFieldWithString:@""];
+			f = [DeskField textFieldWithString:@""];
 			f.delegate = self;
 			f.tag = self.first + k;
-			f.bezelStyle = NSTextFieldRoundedBezel;
+			f.bordered = NO;
+			f.bezeled = NO;
+			f.drawsBackground = NO;
+			f.focusRingType = NSFocusRingTypeNone;
 			f.font = deskFont();
 			self.fields[@(k)] = f;
 			[self addSubview:f];
 		}
-		NSRect r = NSInsetRect([self rowRect:k], 2, 1);
-		r.origin.x += deskMarkW - 6;
-		r.size.width -= deskMarkW - 6;
-		f.frame = r;
+		NSRect row = [self rowRect:k];
+		CGFloat fh = ceil(deskFont().ascender - deskFont().descender) + 2;
+		f.frame = NSMakeRect(row.origin.x + deskMarkW - 2, NSMidY(row) - fh / 2, row.size.width - deskMarkW - 4, fh); // where a row's text is
+		NSColor *tc = k == self.cur ? [NSColor alternateSelectedControlTextColor] : [NSColor labelColor];
+		f.textColor = tc;
+		if (f.currentEditor != nil) {
+			((NSTextView *)f.currentEditor).insertionPointColor = tc;
+		}
 		f.placeholderString = d[@"ph"];
 		f.hidden = [d[@"g"] boolValue];
 		if (f.currentEditor == nil) { // not while typed in
@@ -456,6 +572,9 @@ static NSFont *deskFont(void) { return [NSFont menuFontOfSize:0]; }
 	if (want != nil && want.currentEditor == nil) {
 		self.told = -1;
 		[self.window makeFirstResponder:want];
+		NSTextView *ed = (NSTextView *)want.currentEditor; // the cursor at the end, nothing selected
+		ed.selectedRange = NSMakeRange(ed.string.length, 0);
+		ed.insertionPointColor = want.textColor;
 	} else if (want == nil && inField) {
 		[self.window makeFirstResponder:self]; // ends the typing: told
 	}
@@ -536,6 +655,12 @@ static NSSize deskListSize(NSArray *rows, CGFloat pad) {
 		if ([d[@"f"] boolValue]) {
 			tw = MAX(tw, 200);
 		}
+		if (d[@"ak"] != nil || d[@"in"] != nil) {
+			tw += deskAvatarW + 6;
+		}
+		if ([(NSString *)d[@"ic"] length] > 0) {
+			tw += 24;
+		}
 		w = MAX(w, ceil(tw) + deskMarkW + 2 * deskPadH + 16);
 		h += deskRowH + ([d[@"l"] boolValue] ? deskLineH : 0);
 	}
@@ -589,6 +714,7 @@ void deskListShow(const char *json, const void *pix, int pw, int ph, int place) 
 		if (deskListBack == nil) {
 			deskListBack = [[NSVisualEffectView alloc] initWithFrame:NSMakeRect(0, 0, 10, 10)];
 			deskListBack.material = NSVisualEffectMaterialMenu;
+			deskListBack.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]; // dark, as Say is, whatever the system's
 			deskListBack.blendingMode = NSVisualEffectBlendingModeBehindWindow;
 			deskListBack.state = NSVisualEffectStateActive;
 			deskListBack.maskImage = deskRounded(10); // the material cut round its corners (a layer's radius leaves them)

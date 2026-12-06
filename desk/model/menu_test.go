@@ -92,9 +92,7 @@ func TestMenuForm(t *testing.T) {
 	m.Enter()
 	at(t, m, "p:BOBBob Smith")
 	m.Enter()
-	at(t, m, "edit")
-	m.Enter()
-	at(t, m, "del")
+	at(t, m, "del") // − under Bob's devices
 	m.Enter()
 	if text, _ := m.Shown(len(m.Columns())-1, top(m).Items[top(m).Cur]); text == "−" {
 		t.Fatal("− pressed once does not read its Confirm")
@@ -104,12 +102,16 @@ func TestMenuForm(t *testing.T) {
 	if text, _ := m.Shown(len(m.Columns())-1, top(m).Items[top(m).Cur]); text != "−" {
 		t.Fatalf("after moving off it reads %q", text)
 	}
+	m.Back()
+	at(t, m, "+") // a new person's form
+	m.Enter()
 	at(t, m, "given")
 	for _, r := range "Rob" {
 		m.Type(r)
 	}
 	m.Down() // leaving the field sets it
-	if p := a.Store().Snapshot().ByUID("BOB"); p == nil || p.Given != "BobRob" {
-		t.Fatalf("the name typed: %+v", p)
+	js, _ := api.Menu(`["contacts","+"]`)
+	if !strings.Contains(js, `"value":"Rob"`) {
+		t.Fatalf("the name typed: %s", js)
 	}
 }

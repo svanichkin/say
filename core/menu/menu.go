@@ -5,7 +5,11 @@
 // tray as a menu of its own, a phone as native lists.
 package menu
 
-import "sync"
+import (
+	"image"
+	"sync"
+	"sync/atomic"
+)
 
 // Item is a line of the menu.
 type Item struct {
@@ -16,6 +20,7 @@ type Item struct {
 	Tick    bool // the one chosen of its kind: a green ✓ before it
 	Online  bool // a person whose Say answers: a green ● before them
 	Offline bool // asked, and nothing answered: a red ●
+	Here    bool // this device itself (not called): a grey ●
 	// Mark is a mark of its own before it, in MarkColour (a call view's
 	// menu: ✓ on, x off, → opens something else).
 	Mark       string
@@ -46,6 +51,11 @@ type Item struct {
 	// Apart: a block of its own begins with it (a device's fields in a
 	// form): a screen may set it off from those before.
 	Apart bool
+	// Icon: what an app may draw it as ("phone": a call, "ghost": one
+	// in ghost mode): a round button.
+	Icon string
+	// Avatar: a person's picture at the row's right (a contact).
+	Avatar *Avatar
 	// Danger: it deletes; red as x. Confirm: what it reads after a first
 	// press, which does nothing more; a second press does it. Moving off
 	// it, or the menu, takes the first press back.
@@ -213,3 +223,24 @@ func (none) DialCancel(func())    {}
 // column, or quit from it): every column's last two.
 func BackItem() Item  { return Item{Key: "<", Back: true} }
 func CloseItem() Item { return Item{Key: "x", Close: true} }
+
+// Avatar is a person's picture: their card's (UID, Tag naming the picture
+// as it is; "" none: Initials instead). Photo gives it.
+type Avatar struct {
+	UID, Tag, Initials string
+}
+
+var photos atomic.Pointer[func(uid string, w, h int) image.Image]
+
+// SetPhotos is where the cards' pictures are had (the contacts' store).
+func SetPhotos(f func(uid string, w, h int) image.Image) { photos.Store(&f) }
+
+// Photo is the picture of the avatar's card, w x h pixels (nil: none: its
+// initials are shown).
+func Photo(a *Avatar, w, h int) image.Image {
+	f := photos.Load()
+	if a == nil || a.Tag == "" || f == nil {
+		return nil
+	}
+	return (*f)(a.UID, w, h)
+}

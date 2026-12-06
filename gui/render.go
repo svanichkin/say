@@ -3,6 +3,7 @@
 package gui
 
 import (
+	"fmt"
 	"image/color"
 	"log"
 	"math"
@@ -44,6 +45,7 @@ type renderer struct {
 	scanOf     effectScan
 	scanCW     int // the cells' width scan was made for (the grid follows it)
 	white      *ebiten.Image
+	avatars    map[string]*ebiten.Image // the people's pictures drawn, by key, size and colour
 
 	static     *ebiten.Image // the cells and the text, redrawn when they change
 	staticGlow *ebiten.Image // their glow
@@ -98,6 +100,10 @@ func (r *renderer) release() {
 		pi.free()
 	}
 	r.paneImgs = nil
+	for _, im := range r.avatars {
+		im.Deallocate()
+	}
+	r.avatars = nil
 	stencilRelease()
 	r.framesDrawn = framesKey{}
 	r.dotsOf, r.scanOf, r.scanCW = 0, effectScan{}, 0
@@ -186,6 +192,7 @@ func (g *game) Draw(dst *ebiten.Image) {
 		g.drawFrames(dst, panes)
 		g.drawBricks(dst, panes)
 		g.drawBrackets(dst)
+		g.drawAvatars(dst)
 		g.drawCaptions(dst, panes, true)
 		g.glowOver(dst)
 		g.drawCaptions(dst, panes, false)
@@ -622,4 +629,31 @@ func (g *game) glowOver(dst *ebiten.Image) {
 	op.GeoM.Scale(float64(dst.Bounds().Dx())/float64(w), float64(dst.Bounds().Dy())/float64(h))
 	op.ColorScale.Scale(glowStrength, glowStrength, glowStrength, glowStrength)
 	dst.DrawImage(r.blurred, op)
+}
+
+// drawAvatars draws the people's pictures on the home screen's rows (each
+// made once for its key, size and colour). The screen's lock is held.
+func (g *game) drawAvatars(dst *ebiten.Image) {
+	r := &g.r
+	if len(g.screen.avatars) == 0 {
+		return
+	}
+	if r.avatars == nil || len(r.avatars) > 256 {
+		for _, im := range r.avatars {
+			im.Deallocate()
+		}
+		r.avatars = map[string]*ebiten.Image{}
+	}
+	for _, a := range g.screen.avatars {
+		b := avatarBox(a, g.cw, g.ch, g.ox, g.oy)
+		key := fmt.Sprintf("%s|%s|%dx%d|%v", a.Key, a.Initials, b.Dx(), b.Dy(), a.Colour)
+		im := r.avatars[key]
+		if im == nil {
+			im = ebiten.NewImageFromImage(avatarPicture(g.in, a, b.Dx(), b.Dy(), g.ch))
+			r.avatars[key] = im
+		}
+		op := &ebiten.DrawImageOptions{}
+		op.GeoM.Translate(float64(b.Min.X), float64(b.Min.Y))
+		dst.DrawImage(im, op)
+	}
 }
