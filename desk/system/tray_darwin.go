@@ -12,6 +12,7 @@ import (
 	"image"
 	"image/png"
 	"strconv"
+	"sync"
 
 	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/desk/mac"
@@ -48,6 +49,7 @@ type row struct {
 	PhotoKey string `json:"ak,omitempty"`
 	Initials string `json:"in,omitempty"`
 	Icon     string `json:"ic,omitempty"` // "phone", "ghost": a call's icon at the row's right
+	Arrow    bool   `json:"ar,omitempty"` // it opens a column of its own: > at the right
 }
 
 // avatarPt is an avatar's height in the panel, in points (the row's, less
@@ -73,7 +75,9 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 	sep := model.NavFrom(c.Items)
 	for i, it := range c.Items {
 		text, gone := m.Shown(at, it)
-		r := row{Text: text, On: !it.Off, Gone: gone, Line: i == sep, Mark: model.Mark(it), Centre: it.Bottom || it.Back || it.Close}
+		// A line above the items under it (+, <, x) and above a block set
+		// apart from those before it.
+		r := row{Text: text, On: !it.Off, Gone: gone, Line: i == sep || i > 0 && it.Apart, Mark: model.Mark(it), Centre: it.Bottom || it.Back || it.Close}
 		switch {
 		case it.Back, it.Close:
 			r.Mark = ""
@@ -92,13 +96,17 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 		case it.Bottom && text == "+":
 			r.Colour = "green"
 		}
-		r.Icon = it.Icon
+		r.Icon, r.Arrow = it.Icon, model.OpensFurther(it)
+		if it.Bottom && it.Danger && text == it.Text { // the delete: the system's trash can (pressed once: its Confirm's text)
+			r.Text, r.Icon = "", "trash"
+		}
 		if a := it.Avatar; a != nil {
 			pw, ph := int(avatarPt*api.Golden*scale+0.5), int(avatarPt*scale+0.5)
-			if img := api.PhotoImage(a, pw, ph); img != nil {
-				var b bytes.Buffer
-				if png.Encode(&b, img) == nil {
-					r.Photo, r.PhotoKey = b.Bytes(), a.UID+"/"+a.Tag+"/"+strconv.Itoa(pw)+"x"+strconv.Itoa(ph)
+			key := a.UID + "/" + a.Tag + "/" + strconv.Itoa(pw) + "x" + strconv.Itoa(ph)
+			if a.Tag != "" {
+				r.Photo, r.PhotoKey = photoPNG(a, key, pw, ph), key
+				if r.Photo == nil {
+					r.PhotoKey = ""
 				}
 			}
 			if r.Photo == nil {
@@ -160,3 +168,31 @@ func colourName(c, green, red [3]int) string {
 func (view) Hide() { mac.HidePanel() }
 
 func (view) ItemAt(int, int) int { return -1 } // the rows tell their own
+
+var photos struct {
+	sync.Mutex
+	png map[string][]byte // by key: made once (each Show would make it again: the wheel's steps)
+}
+
+// photoPNG is the avatar's picture w x h as PNG (nil: none).
+func photoPNG(a *api.Avatar, key string, w, h int) []byte {
+	photos.Lock()
+	b, ok := photos.png[key]
+	photos.Unlock()
+	if ok {
+		return b
+	}
+	if img := api.PhotoImage(a, w, h); img != nil {
+		var buf bytes.Buffer
+		if png.Encode(&buf, img) == nil {
+			b = buf.Bytes()
+		}
+	}
+	photos.Lock()
+	if photos.png == nil || len(photos.png) > 256 {
+		photos.png = map[string][]byte{}
+	}
+	photos.png[key] = b
+	photos.Unlock()
+	return b
+}

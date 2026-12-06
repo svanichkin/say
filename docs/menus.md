@@ -73,17 +73,33 @@ Each mark sits to the left of its text:
 | --- | --- |
 | ✓ (green) | On, or chosen |
 | `x` (red) | Off |
-| → | Opens another menu |
-| ● green / red | Online / not online |
+| ● green / red / grey | Online / not online / this device (never called) |
+
+At the right of a line:
+
+| Sign | Meaning |
+| --- | --- |
+| `>` | Opens a menu of its own (only where nothing else is at the right) |
+| 📞 / 👻 | Call / call in ghost mode (a terminal: `✆` / `⊘`) |
+| 📋 | Copies (a terminal: `⧉`) |
+| a picture or initials | A person's card |
+
+A line that opens further, and every line of a menu of choices (ticks,
+switches), starts at the left; the names line up under the marks. A block
+set apart from the one above it (the calls, the devices, Open Say and Quit
+in the tray, the voice's sample) has a dashed line over it (the system's
+look: its own line; a terminal: none). A choice made in a menu it opens is
+shown after its name: **Hide Eyes**, **Interface Classic**, **Voice
+Ghost**. Opening a menu chooses its most used line (a person: **Call**).
 
 Under the line at the bottom of a menu:
 
 | Item | What it does |
 | --- | --- |
 | `+` (green) | Add (a contact, a device) |
-| `−` (red) | Delete. The first press turns it into **Delete forever**; the second deletes. Moving off it, or leaving the menu, turns it back into `−` |
+| 🗑 (red) | Delete. The first press turns it into **Delete forever**; the second deletes. Moving off it, or leaving the menu, turns it back into 🗑 (a terminal: `−`; the phone: a trash can at the top) |
 | `<` | Back one column |
-| `x` (red) | Close: back to the first column; there, hide the window or quit. In a call's menu it hangs up; on the dialling screen it cancels the call |
+| `x` (red) | Close: back to the first column (in the folders of the contacts' path: back to the path); there, hide the window or quit. In a call's menu it hangs up; on the dialling screen it cancels the call |
 
 ## Fields
 

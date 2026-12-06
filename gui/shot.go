@@ -2,7 +2,10 @@
 
 package gui
 
-import "image"
+import (
+	"image"
+	"image/draw"
+)
 
 // Shot draws a screen of Say's output (what the window or a terminal is
 // sent), cols x rows cells of cw x ch pixels, into a picture by the
@@ -38,6 +41,11 @@ func Shot(data string, cols, rows, cw, ch int, in Input, pixel bool) (*image.RGB
 		img.Pix[o], img.Pix[o+1], img.Pix[o+2], img.Pix[o+3] = pix[i+2], pix[i+1], pix[i], 255
 	}
 	if pixel {
+		for _, d := range s.Dashes() {
+			for _, r := range dashRects(d, cw, ch, 0, 0) {
+				draw.Draw(img, r, &image.Uniform{d.Colour}, image.Point{}, draw.Src)
+			}
+		}
 		for _, a := range s.Avatars() {
 			b := avatarBox(a, cw, ch, 0, 0)
 			overRGBA(img, avatarPicture(in, a, b.Dx(), b.Dy(), ch), b.Min)

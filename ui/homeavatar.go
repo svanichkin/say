@@ -90,7 +90,11 @@ func PixelPhoto(key string, w, h int) image.Image {
 // 👻 one in ghost mode), two cells after a blank one.
 const homeIconCols = 3
 
-var homeIconRunes = map[string]string{"phone": "📞", "ghost": "👻"}
+var homeIconRunes = map[string]string{"phone": "📞", "ghost": "👻", "copy": "📋"}
+
+// homeTermIcons are the icons in a terminal: text characters a cell wide
+// (its own font draws emoji as pictures of their own).
+var homeTermIcons = map[string]string{"phone": "✆", "ghost": "⊘", "copy": "⧉"}
 
 // homeIconWidth is the cells the icon adds to the item's text.
 func homeIconWidth(it HomeItem) int {
@@ -100,9 +104,69 @@ func homeIconWidth(it HomeItem) int {
 	return homeIconCols
 }
 
-// writeHomeIcon writes the item's icon in the two cells from col on row.
+// writeHomeIcon writes the item's icon in the two cells from col on row
+// (a terminal's in the second).
 func writeHomeIcon(out *strings.Builder, it HomeItem, row, col, cols int, style string) {
+	if !pixelMode {
+		if ic := homeTermIcons[it.Icon]; ic != "" {
+			homePut(out, row, col+1, cols, ic, style)
+		}
+		return
+	}
 	if ic := homeIconRunes[it.Icon]; ic != "" {
 		homePut(out, row, col, cols, ic, style)
 	}
+}
+
+// A row that opens a column of its own and has nothing at its right
+// already (a picture, a call's icon) runs across its column too: its text
+// at the left, > at the right (as < goes back), after a blank cell.
+const homeArrowCols = 2
+
+// homeArrowOn reports whether the item's row has its >.
+func homeArrowOn(it HomeItem) bool {
+	return it.Open != nil && !it.Leaf && it.Field == nil && !it.Off && !it.Back && !it.Close && !it.Bottom &&
+		homeIconRunes[it.Icon] == "" && it.Avatar == nil
+}
+
+// homeArrowWidth is the cells the > adds to the item's text.
+func homeArrowWidth(it HomeItem) int {
+	if homeArrowOn(it) {
+		return homeArrowCols
+	}
+	return 0
+}
+
+// writeHomeDash marks a dashed line along the top of row across cols cells
+// from col (the window draws it; a terminal has no room between rows): a
+// block of the menu set apart from those above it.
+func writeHomeDash(out *strings.Builder, row, col, cells int, c [3]int) {
+	if !pixelMode {
+		return
+	}
+	fmt.Fprintf(out, "\x1b]5583;%d;%d;%d;%d;%d;%d\x07", row, col+home.shift, cells, c[0], c[1], c[2])
+}
+
+// homeChoices reports whether a column is one of choices (an item ticked
+// or switched): its items from the left, the names in line under the
+// marks (homeChoiceX).
+func homeChoices(items []HomeItem) bool {
+	for _, it := range items {
+		if it.Tick || it.Mark != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// homeChoiceX is where a choice's text begins in its block from l (ok
+// false: not one, the line's own items and fields stay centred).
+func homeChoiceX(it HomeItem, l int) (int, bool) {
+	if it.Field != nil || it.Back || it.Close || it.Bottom {
+		return 0, false
+	}
+	if homeMark(it) == "" {
+		return l + 2, true
+	}
+	return l, true
 }

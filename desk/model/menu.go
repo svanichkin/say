@@ -287,7 +287,7 @@ func (m *Menu) Enter() {
 			m.soundLocked("back")
 		}
 	case it.Close:
-		act = m.closeLocked()
+		act = m.closeLocked(it.CloseTo)
 	case m.ownLocked(it.Key) != nil:
 		act = m.ownLocked(it.Key)
 	case it.Off: // not to be chosen (this device): not opened either
@@ -306,8 +306,8 @@ func (m *Menu) Enter() {
 			m.soundLocked("open")
 		}
 		act = func() {
+			api.MenuShown(path) // first: a way down the core opens on entering goes from here
 			api.MenuEnter(path)
-			api.MenuShown(path)
 		}
 	case it.Does && it.Confirm != "" && m.armed != path:
 		m.armed = path // pressed once: it reads its Confirm
@@ -563,8 +563,8 @@ func (m *Menu) columnAt(keys []string, at string) Column {
 			at--
 		}
 		var own []api.Item
-		for _, o := range m.own {
-			own = append(own, api.Item{Key: o.Key, Text: o.Text, Does: true})
+		for i, o := range m.own {
+			own = append(own, api.Item{Key: o.Key, Text: o.Text, Does: true, Apart: i == 0}) // a block of their own
 		}
 		items = append(items[:at:at], append(own, items[at:]...)...)
 	}
@@ -683,7 +683,7 @@ func (m *Menu) popLocked() func() {
 }
 
 // closeLocked is x: back to the first column, or the window closed from it.
-func (m *Menu) closeLocked() func() {
+func (m *Menu) closeLocked(to string) func() {
 	if len(m.cols) == 1 {
 		m.soundLocked("close")
 		return m.Close
@@ -692,7 +692,7 @@ func (m *Menu) closeLocked() func() {
 		return nil
 	}
 	var leave []func()
-	for len(m.cols) > 1 {
+	for len(m.cols) > 1 && !(to != "" && hasItem(m.cols[len(m.cols)-1].Items, to)) { // to the first, or back to where to is
 		leave = append(leave, m.popLocked())
 	}
 	m.soundLocked("close")
@@ -942,4 +942,28 @@ func firstOr(keys []string, def string) string {
 		return keys[0]
 	}
 	return def
+}
+
+// OpensFurther reports whether the item opens a column of its own (not a
+// field typed in, nor one not to be chosen, nor the line's own items) and
+// has nothing at its right already (a picture, a call's icon): its >.
+func OpensFurther(it api.Item) bool {
+	return it.Opens && !it.Leaf && it.Field == nil && !it.Off && !it.Back && !it.Close && !it.Bottom && it.Icon == "" && it.Avatar == nil
+}
+
+// Chosen reports whether the item is one of a column of choices that is
+// drawn from the left (not a field, nor the line's own items) where any is
+// ticked or switched.
+func Chosen(it api.Item) bool {
+	return it.Field == nil && !it.Back && !it.Close && !it.Bottom
+}
+
+// hasItem reports whether one of items has key.
+func hasItem(items []api.Item, key string) bool {
+	for _, it := range items {
+		if it.Key == key {
+			return true
+		}
+	}
+	return false
 }

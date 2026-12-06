@@ -17,47 +17,89 @@ import (
 func NewTray(m *model.Menu) *tray.Tray { return tray.New(m, &view{}) }
 
 type view struct {
-	mu     sync.Mutex
-	scale  float64
-	pic    MenuPicture
-	glints Glints
-	again  *time.Timer
-	tick   *time.Ticker
-	placed bool
-	scroll Scroll // a column too tall for the screen: where it is scrolled
-	m      *model.Menu
+	mu      sync.Mutex
+	scale   float64
+	pic     MenuPicture
+	glints  Glints
+	again   *time.Timer
+	tick    *time.Ticker
+	placed  bool
+	scroll  Scroll // a column too tall for the screen: where it is scrolled (the drawing's alone)
+	m       *model.Menu
+	want    *showing // the menu to draw next (nil: drawn)
+	drawing bool     // a drawing runs: what comes meanwhile is drawn after it, once
+	hidden  bool
 }
 
+// showing is a Show asked for.
+type showing struct {
+	m           *model.Menu
+	scale, room float64
+	place       bool
+}
+
+// Show draws the menu aside: one drawing at a time, and of the Shows that
+// come while one runs (the wheel's steps, keys held) only the last is
+// drawn, so the picture keeps up instead of drawing each in turn.
 func (v *view) Show(m *model.Menu, scale, room float64, place bool) {
 	v.mu.Lock()
-	defer v.mu.Unlock()
-	v.m, v.scale = m, scale
-	if place {
-		v.placed = false
+	if v.want != nil {
+		place = place || v.want.place
 	}
-	v.pic = DrawMenu(m, Layout{Scale: max(1, int(math.Round(scale))), Tall: int(room * scale), Scroll: &v.scroll}, time.Now())
-	v.showLocked()
-	if v.again != nil {
-		v.again.Stop()
-		v.again = nil
+	v.want, v.hidden = &showing{m, scale, room, place}, false
+	busy := v.drawing
+	v.drawing = true
+	v.mu.Unlock()
+	if !busy {
+		go v.draw()
 	}
-	if v.pic.Again > 0 {
-		v.again = time.AfterFunc(v.pic.Again, func() { v.Show(m, scale, room, false) })
-	}
-	if v.tick == nil {
-		tick := time.NewTicker(GlintEvery)
-		v.tick = tick
-		go func() {
-			for range tick.C {
-				v.mu.Lock()
-				if v.tick != tick {
+}
+
+func (v *view) draw() {
+	for {
+		v.mu.Lock()
+		w := v.want
+		v.want = nil
+		if w == nil || v.hidden {
+			v.want, v.drawing = nil, false
+			v.mu.Unlock()
+			return
+		}
+		v.mu.Unlock()
+		pic := DrawMenu(w.m, Layout{Scale: max(1, int(math.Round(w.scale))), Tall: int(w.room * w.scale), Scroll: &v.scroll}, time.Now())
+		v.mu.Lock()
+		if v.hidden {
+			v.mu.Unlock()
+			continue
+		}
+		v.m, v.scale, v.pic = w.m, w.scale, pic
+		if w.place {
+			v.placed = false
+		}
+		v.showLocked()
+		if v.again != nil {
+			v.again.Stop()
+			v.again = nil
+		}
+		if pic.Again > 0 { // a cursor blinking, a name running: drawn again then
+			v.again = time.AfterFunc(pic.Again, func() { v.Show(w.m, w.scale, w.room, false) })
+		}
+		if v.tick == nil {
+			tick := time.NewTicker(GlintEvery)
+			v.tick = tick
+			go func() {
+				for range tick.C {
+					v.mu.Lock()
+					if v.tick != tick {
+						v.mu.Unlock()
+						return
+					}
+					v.showLocked()
 					v.mu.Unlock()
-					return
 				}
-				v.showLocked()
-				v.mu.Unlock()
-			}
-		}()
+			}()
+		}
+		v.mu.Unlock()
 	}
 }
 
@@ -69,6 +111,7 @@ func (v *view) showLocked() {
 
 func (v *view) Hide() {
 	v.mu.Lock()
+	v.hidden, v.want = true, nil
 	if v.again != nil {
 		v.again.Stop()
 		v.again = nil

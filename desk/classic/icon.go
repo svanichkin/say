@@ -6,9 +6,9 @@ import "image"
 // and its character, two cells wide.
 const iconCells = 3
 
-// iconRunes are the calls' icons, the font's own: a handset ("phone": a
-// call) and a ghost ("ghost": a call in ghost mode).
-var iconRunes = map[string]rune{"phone": '📞', "ghost": '👻'}
+// iconRunes are the icons, the font's own: a handset ("phone": a call), a
+// ghost ("ghost": a call in ghost mode), a clipboard ("copy": it copies).
+var iconRunes = map[string]rune{"phone": '📞', "ghost": '👻', "copy": '📋'}
 
 // iconOn draws the call's icon name in the row at y, its right side at
 // right, in c, inside mask.

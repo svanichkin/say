@@ -293,7 +293,7 @@ func (a *App) Root() []menu.Item {
 			}
 		}},
 		// An address typed and Enter: how to call it (not an address: it blinks).
-		{Key: "dial", Field: &menu.Field{Placeholder: lang.T(lang.HomeDial), Submit: a.dialTyped}},
+		{Key: "dial", Short: lang.T(lang.HomeAddress), Field: &menu.Field{Placeholder: lang.T(lang.HomeDial), Submit: a.dialTyped}},
 	}
 	if it, ok := a.typedItem(); ok {
 		items = append(items, it)
@@ -315,7 +315,7 @@ func (a *App) myAddressMenu() []menu.Item {
 	var items []menu.Item
 	for i, m := range myAddresses(sn) {
 		addr := m.addr
-		items = append(items, menu.Item{Key: "addr:" + addr, Text: m.text(), Flash: lang.T(lang.HomeCopied),
+		items = append(items, menu.Item{Key: "addr:" + addr, Text: m.text(), Icon: "copy", Flash: lang.T(lang.HomeCopied),
 			Do: func() { device.CopyToClipboard(addr) }, Start: i == 0})
 	}
 	return append(items, back(), closeItem())
@@ -359,6 +359,17 @@ func (a *App) dialTyped(v string) {
 		return
 	}
 	a.chooseMode(contacts.Device{Host: host, Port: port})
+}
+
+// CallAddress calls an address typed in an app's own field (its call
+// buttons beside it), in ghost mode or not; not an address: an error.
+func (a *App) CallAddress(s string, ghostMode bool) error {
+	host, port, err := contacts.ParseAddr(strings.TrimSpace(s))
+	if err != nil {
+		return err
+	}
+	a.Call(contacts.Device{Host: host, Port: port}, ghostMode)
+	return nil
 }
 
 // contactsMenu: our card first, the people, add one.
@@ -493,8 +504,10 @@ func (a *App) personMenu(uid string) []menu.Item {
 			}
 		}
 		items = append(items,
-			menu.Item{Key: "plain", Text: lang.T(lang.CallPlain), Icon: "phone", Apart: true, Off: off, Do: func() { a.CallPerson(uid, false) }},
-			menu.Item{Key: "ghost", Text: lang.T(lang.CallGhost), Icon: "ghost", Off: off, Start: last, Do: func() { a.CallPerson(uid, true) }})
+			// Chosen as the card opens: the call made last (plain at first);
+			// none to call, the device called last.
+			menu.Item{Key: "plain", Text: lang.T(lang.CallPlain), Icon: "phone", Apart: true, Off: off, Start: !off && !last, Do: func() { a.CallPerson(uid, false) }},
+			menu.Item{Key: "ghost", Text: lang.T(lang.CallGhost), Icon: "ghost", Off: off, Start: !off && last, Do: func() { a.CallPerson(uid, true) }})
 	}
 	for i, d := range p.Devices {
 		i := i
@@ -575,6 +588,7 @@ func (a *App) deviceMenu(uid string, i int) []menu.Item {
 		off := a.deviceOffline(d.Host) // one not there: not called
 		for k := range calls[:2] {
 			calls[k].Off, calls[k].Apart = off, k == 0
+			calls[k].Start = calls[k].Start && !off // chosen as it opens (a grey one not: its label)
 		}
 		items = append(append(items, calls[:2]...), deleteItem(remove))
 	}
@@ -602,7 +616,7 @@ func (a *App) updater(uid string) func(f func(p *contacts.Person)) {
 // deleteItem is − under the line, red: its first press makes it read
 // "Delete forever" (moving off takes that back), the second does del.
 func deleteItem(del func()) menu.Item {
-	return menu.Item{Key: "del", Text: "−", Bottom: true, Danger: true, Confirm: lang.T(lang.HomeDeleteForever), Do: del}
+	return menu.Item{Key: "del", Text: menu.Trash, Bottom: true, Danger: true, Confirm: lang.T(lang.HomeDeleteForever), Do: del}
 }
 
 // draft is a card being made, kept while its form is open.
@@ -800,7 +814,7 @@ func (a *App) useFolder(dir string) {
 
 // displayItem: how people are named in the list.
 func (a *App) displayItem() menu.Item {
-	return menu.Item{Key: "display", Text: lang.T(lang.HomeDisplay), Open: a.displayMenu}
+	return menu.Item{Key: "display", Text: lang.T(lang.HomeDisplay) + " " + lang.T(displayName[a.store.Snapshot().Display]), Open: a.displayMenu}
 }
 
 // addPersonItem is + under the line: a new person's form (the contacts,
@@ -1055,4 +1069,12 @@ func soundsItem() menu.Item {
 	snd := core.MenuSounds()
 	m, c := menu.OnOff(snd)
 	return menu.Item{Key: "sounds", Text: lang.T(lang.HomeMenuSounds), Mark: m, MarkColour: c, Do: func() { core.SetMenuSounds(!snd) }}
+}
+
+// displayName names the ways names are shown (after Отображение контактов).
+var displayName = map[string]lang.Key{
+	contacts.ShowNick:        lang.HomeNick,
+	contacts.ShowGivenFamily: lang.HomeShowGivenFamily,
+	contacts.ShowFamilyGiven: lang.HomeShowFamilyGiven,
+	contacts.ShowShort:       lang.HomeShowShort,
 }

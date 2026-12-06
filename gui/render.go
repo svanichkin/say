@@ -13,6 +13,7 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"github.com/hajimehoshi/ebiten/v2/vector"
 	"github.com/svanichkin/say/codec"
 )
 
@@ -193,6 +194,7 @@ func (g *game) Draw(dst *ebiten.Image) {
 		g.drawBricks(dst, panes)
 		g.drawBrackets(dst)
 		g.drawAvatars(dst)
+		g.drawDashes(dst)
 		g.drawCaptions(dst, panes, true)
 		g.glowOver(dst)
 		g.drawCaptions(dst, panes, false)
@@ -655,5 +657,14 @@ func (g *game) drawAvatars(dst *ebiten.Image) {
 		op := &ebiten.DrawImageOptions{}
 		op.GeoM.Translate(float64(b.Min.X), float64(b.Min.Y))
 		dst.DrawImage(im, op)
+	}
+}
+
+// drawDashes draws the dashed lines. The screen's lock is held.
+func (g *game) drawDashes(dst *ebiten.Image) {
+	for _, d := range g.screen.dashes {
+		for _, r := range dashRects(d, g.cw, g.ch, g.ox, g.oy) {
+			vector.DrawFilledRect(dst, float32(r.Min.X), float32(r.Min.Y), float32(r.Dx()), float32(r.Dy()), d.Colour, false)
+		}
 	}
 }

@@ -311,7 +311,7 @@ func TestPersonAndDeviceMenus(t *testing.T) {
 		"item1.URL:say:[201::1]\nitem1.X-ABLabel:home\nitem2.URL:say:[201::2]:7001\nitem2.X-ABLabel:phone\nEND:VCARD\n")
 	a := New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
 	m := a.personMenu("BOB")
-	if got := keysOf(m); got != "given family middle nick plain ghost dev:0 dev:1 del < x" || m[4].Icon != "phone" || m[5].Icon != "ghost" ||
+	if got := keysOf(m); got != "given family middle nick plain ghost dev:0 dev:1 del < x" || m[4].Icon != "phone" || m[5].Icon != "ghost" || !m[4].Start ||
 		!m[4].Apart || m[5].Apart || m[6].Text != "home" || !m[6].Apart || m[7].Apart || !m[8].Danger {
 		t.Fatalf("Bob's column: %s", got)
 	}
@@ -413,7 +413,7 @@ func TestDeleteTwice(t *testing.T) {
 	menu.Get().Show(true)
 	defer func() { ui.SetHome(nil, nil, nil); menu.Get().Show(false) }()
 	it := deleteItem(nil)
-	if it.Text != "−" || !it.Danger || !it.Bottom || it.Confirm != lang.T(lang.HomeDeleteForever) {
+	if it.Text != menu.Trash || !it.Danger || !it.Bottom || it.Confirm != lang.T(lang.HomeDeleteForever) {
 		t.Fatalf("the delete: %+v", it)
 	}
 	pressKeys(t, keys.Down, '\r')

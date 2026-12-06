@@ -35,12 +35,11 @@ type MenuPicture struct {
 	Light   []byte // the glow added to each pixel (red, green, blue): over a glint too
 }
 
-// Paddings and timings, as the window's: three cells each side of the
-// items (statusPadCols), the cursor's blink (the chat's), text on a plate
-// lighter than this luma black.
+// Paddings and timings: a cell seen each side of the items, the cursor's blink
+// (the chat's), text on a plate lighter than this luma black.
 const (
 	camW, camH = 352, 288 // our video's shape over a column (the camera's, as the window's)
-	padCols    = 3
+	padCols    = 2        // a cell seen between the frame's line and the text (the line takes one)
 	cursorTime = 530 * time.Millisecond
 	lightPlate = 135000
 )
@@ -89,6 +88,11 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 		marqueeOn, marqueeFrom = k, now // another item chosen: it runs from its start
 	}
 
+	// A column of choices (ticks, switches): its items from the left.
+	choices := false
+	for _, it := range col.Items {
+		choices = choices || it.Tick || it.Mark != ""
+	}
 	// What each item reads, and the column's width.
 	lines := make([]line, n)
 	width := 0
@@ -109,6 +113,9 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 		if it.Icon != "" {
 			l.icon = iconCells
 		}
+		if model.OpensFurther(it) {
+			l.arrow = arrowCells
+		}
 		if it.Avatar != nil && !(i == cur && it.Field != nil) {
 			l.avatar = avatarCells
 			if !l.marked {
@@ -116,7 +123,10 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 			}
 		}
 		lines[i] = l
-		w := f.width(l.text) + l.avatar + l.icon
+		w := f.width(l.text) + l.avatar + l.icon + l.arrow
+		if choices && model.Chosen(it) && !l.marked {
+			w += 2 // where a tick would be
+		}
 		if it.Field != nil {
 			w = max(w, f.width(text)+1)
 		}
@@ -236,15 +246,15 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 		if l.gone {
 			continue // blinking: gone this moment
 		}
-		if room := rect.Cols - 2*padCols - l.avatar - l.icon; f.width(l.text) > room {
+		if room := rect.Cols - 2*padCols - l.avatar - l.icon - l.arrow; f.width(l.text) > room {
 			var again time.Duration
 			l.text, again = fit(f, l.text, room, chosen, it.Field != nil, now)
 			if again > 0 && (pic.Again == 0 || again < pic.Again) {
 				pic.Again = again
 			}
 		}
-		x := left + (rect.Cols-f.width(l.text))/2*cw
-		if l.icon > 0 { // the text from the left, its icon at the right
+		x := left + (rect.Cols-f.width(l.text))*cw/2 // in the middle to the pixel (a wide character among narrow ones: 🗑 over < and x)
+		if l.icon > 0 {                              // the text from the left, its icon at the right
 			x = left + padCols*cw
 			ic := fg
 			if !chosen {
@@ -252,9 +262,27 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 			}
 			iconOn(img, inner, f, it.Icon, left+(rect.Cols-padCols)*cw, y, cw, ic)
 		}
+		end := left + (rect.Cols-padCols)*cw // the row's right: an arrow, then a picture before it
+		if l.arrow > 0 {                     // the text from the left (the mark first), the > at the right
+			x = left + padCols*cw
+			ac := fg
+			if !chosen {
+				ac = runeColour(it, l, 1, fg, green, red)
+			}
+			if g := f.glyph('>'); g != nil && g.mask != nil {
+				glyphOn(img, inner, g, end-cw, y, ac)
+			}
+			end -= l.arrow * cw
+		}
+		if choices && model.Chosen(it) && l.avatar == 0 { // a choice: from the left, the names in line under the ticks
+			x = left + padCols*cw
+			if !l.marked {
+				x += 2 * cw
+			}
+		}
 		if l.avatar > 0 { // across the row: the mark and the name from the left, the picture at the right
 			x = left + (padCols+l.avatar-avatarCells)*cw
-			avatarOn(img, inner, f, it.Avatar, left+(rect.Cols-padCols)*cw, y, cw, ch, fg, brick)
+			avatarOn(img, inner, f, it.Avatar, end, y, cw, ch, fg, brick)
 		}
 		for k, r := range []rune(l.text) {
 			c := fg
@@ -293,6 +321,14 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 	panes = append(panes, hud.Pane{Rect: rect, Seed: seed, Colour: rgba(frame), Divider: divider, Content: true})
 	frameImg, light := hud.RenderLight(hud.Scene{Panes: panes}, gr, w, h, hud.WindowGlow)
 	over(img, frameImg)
+	// A block set apart from those before it: a dashed line between them,
+	// across the inside, the frame's colour.
+	for j, i := range shown {
+		if j == 0 || i == sep || !col.Items[i].Apart {
+			continue
+		}
+		dashOn(img, inner, left+cw/2, left+rect.Cols*cw-cw/2, rowY(j), max(1, scale), cw, rgba(frame))
+	}
 	glow.blur()
 	pic.Light = make([]byte, w*h*3)
 	for y := 0; y < h; y++ {
@@ -324,8 +360,9 @@ type line struct {
 	gone   bool
 	marked bool
 	// avatar: the cells a person's picture takes at the row's right (0:
-	// none); the text then begins at its left. icon: a call's icon's.
-	avatar, icon int
+	// none); the text then begins at its left. icon: a call's icon's;
+	// arrow: the > of one that opens further (as < goes back).
+	avatar, icon, arrow int
 }
 
 // plateOf is the chosen item's plate: its mark's colour where it has one
@@ -641,3 +678,26 @@ func fit(f *face, text string, room int, chosen, field bool, now time.Time) (str
 
 // hereGrey is this device's ● (it is not called).
 var hereGrey = [3]int{128, 128, 128}
+
+// arrowCells is the > after the text of an item that opens a column: a
+// blank cell and the arrow.
+const arrowCells = 2
+
+// dashOn draws a dashed line along y from x0 to x1, th thick, in c: dashes
+// a cell long, half a cell apart, centred on the line between rows.
+func dashOn(img *image.RGBA, mask *image.Alpha, x0, x1, y, th, cw int, c color.RGBA) {
+	step := cw + cw/2
+	for x := x0; x < x1; x += step {
+		for dx := 0; dx < cw && x+dx < x1; dx++ {
+			for dy := -th / 2; dy < th-th/2; dy++ {
+				px, py := x+dx, y+dy
+				if !(image.Point{px, py}.In(img.Bounds())) {
+					continue
+				}
+				if k := mask.Pix[py*mask.Stride+px]; k != 0 {
+					blend(img, px, py, c, k)
+				}
+			}
+		}
+	}
+}

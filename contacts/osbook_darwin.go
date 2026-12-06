@@ -4,8 +4,9 @@ package contacts
 
 /*
 #cgo CFLAGS: -x objective-c -fobjc-arc
-#cgo LDFLAGS: -framework Contacts -framework Foundation
+#cgo LDFLAGS: -framework Contacts -framework Foundation -framework ImageIO -framework CoreGraphics
 #import <Contacts/Contacts.h>
+#import <ImageIO/ImageIO.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -54,6 +55,23 @@ static void *sayContactsPhoto(const char *cid, int *n) {
 			keysToFetch:@[CNContactThumbnailImageDataKey] error:nil];
 		NSData *d = c.thumbnailImageData;
 		if (d.length == 0) return NULL;
+		// As JPEG, whatever the system keeps it as (HEIC on a phone): Go
+		// reads JPEG.
+		CGImageSourceRef src = CGImageSourceCreateWithData((__bridge CFDataRef)d, NULL);
+		if (src == NULL) return NULL;
+		CGImageRef img = CGImageSourceCreateImageAtIndex(src, 0, NULL);
+		CFRelease(src);
+		if (img == NULL) return NULL;
+		NSMutableData *jpeg = [NSMutableData data];
+		CGImageDestinationRef dst = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)jpeg, CFSTR("public.jpeg"), 1, NULL);
+		if (dst != NULL) {
+			CGImageDestinationAddImage(dst, img, NULL);
+			CGImageDestinationFinalize(dst);
+			CFRelease(dst);
+		}
+		CGImageRelease(img);
+		if (jpeg.length == 0) return NULL;
+		d = jpeg;
 		void *p = malloc(d.length);
 		memcpy(p, d.bytes, d.length);
 		*n = (int)d.length;

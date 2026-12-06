@@ -51,8 +51,10 @@ type Item struct {
 	// Apart: a block of its own begins with it (a device's fields in a
 	// form): a screen may set it off from those before.
 	Apart bool
-	// Icon: what an app may draw it as ("phone": a call, "ghost": one
-	// in ghost mode): a round button.
+	// Short: its name where there is little room (a tab's), "": Text.
+	Short string
+	// Icon: its icon at the right ("phone": a call, "ghost": one in ghost
+	// mode, an app may draw them as round buttons; "copy": it copies).
 	Icon string
 	// Avatar: a person's picture at the row's right (a contact).
 	Avatar *Avatar
@@ -244,3 +246,7 @@ func Photo(a *Avatar, w, h int) image.Image {
 	}
 	return (*f)(a.UID, w, h)
 }
+
+// Trash is the delete's text under the line (red; its first press reads
+// "Delete forever", the second deletes): the font's own trash can.
+const Trash = "🗑"

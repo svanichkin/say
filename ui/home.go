@@ -878,9 +878,9 @@ func homeClick(col, row int) {
 // of their own: two cells each side, no rows.
 func homePadCols() int {
 	if pixelMode {
-		return statusPadCols
+		return 2 // a cell seen between the frame's line and the text (the line takes one)
 	}
-	return 2
+	return 1 // a terminal: a cell each side, as the classic menu's
 }
 
 func homePadRows() int { return 0 }
@@ -966,8 +966,11 @@ func renderHomeScreen(cols, rows int) string {
 		if homeAvatarOn(it) {
 			x = homeAvatarText(it, left)
 		}
-		if homeIconWidth(it) > 0 {
+		if homeIconWidth(it) > 0 || homeArrowOn(it) {
 			x = left
+		}
+		if cx, ok := homeChoiceX(it, left); ok && homeChoices(cur.items) && !homeAvatarOn(it) {
+			x = cx // a column of choices: the names in line under the marks
 		}
 		if i == cur.cur {
 			drawBlock(left-homePadCols(), left+width-1+homePadCols(), block)
@@ -977,6 +980,9 @@ func renderHomeScreen(cols, rows int) string {
 		}
 		homePut(&out, row, x, cols, text, style)
 		putTick(&out, it, text, row, x, cols, style, i == cur.cur)
+		if it.Apart && i > 0 && i != navFrom(cur.items) { // a block set apart: a dashed line above it
+			writeHomeDash(&out, row, left-homePadCols(), width+2*homePadCols(), tint)
+		}
 		if homeAvatarOn(it) {
 			c := tint
 			if framed() {
@@ -990,6 +996,13 @@ func renderHomeScreen(cols, rows int) string {
 				ic = homeFg(BrickColour(tint))
 			}
 			writeHomeIcon(&out, it, row, left+width-2, cols, ic)
+		}
+		if homeArrowOn(it) {
+			ic := style
+			if i != cur.cur && framed() {
+				ic = homeFg(BrickColour(tint))
+			}
+			homePut(&out, row, left+width-1, cols, ">", ic)
 		}
 		home.clicks = append(home.clicks, homeClickArea{row, max(1, x) + home.shift, x + displayWidth(text) - 1 + home.shift, level, i})
 	}
@@ -1028,6 +1041,15 @@ func renderHomeScreen(cols, rows int) string {
 					writeHomeIcon(&out, it, row, right-1, cols, style)
 				}
 			}
+			if homeArrowOn(it) {
+				x = right - w + 1
+				if right >= 1 {
+					homePut(&out, row, right, cols, ">", style)
+				}
+			}
+			if cx, ok := homeChoiceX(it, right-w+1); ok && homeChoices(col.items) {
+				x = cx // a column of choices: the names in line under the marks
+			}
 			if homeAvatarOn(it) {
 				x = homeAvatarText(it, right-w+1)
 				if right-2 >= 1 {
@@ -1059,8 +1081,11 @@ func renderHomeScreen(cols, rows int) string {
 			if homeAvatarOn(it) {
 				x = homeAvatarText(it, bl)
 			}
-			if homeIconWidth(it) > 0 {
+			if homeIconWidth(it) > 0 || homeArrowOn(it) {
 				x = bl
+			}
+			if cx, ok := homeChoiceX(it, bl); ok && homeChoices(next.items) && !homeAvatarOn(it) {
+				x = cx
 			}
 			if row < top || row > bottom || x > cols {
 				continue
@@ -1078,6 +1103,9 @@ func renderHomeScreen(cols, rows int) string {
 			}
 			if homeIconWidth(it) > 0 && bl+w-1 <= cols {
 				writeHomeIcon(&out, it, row, bl+w-2, cols, style)
+			}
+			if homeArrowOn(it) && bl+w-1 <= cols {
+				homePut(&out, row, bl+w-1, cols, ">", style)
 			}
 			home.clicks = append(home.clicks, homeClickArea{row, x + home.shift, x + displayWidth(text) - 1 + home.shift, level + 1, i})
 		}
@@ -1233,6 +1261,8 @@ func homeTextPlain(it HomeItem) string {
 		return it.Field.Placeholder
 	case it.Field != nil:
 		return it.Field.Value + it.Field.Suffix
+	case it.Text == menu.Trash && !pixelMode:
+		return "−" // a terminal: its own font would draw the trash can as a picture
 	}
 	return it.Text
 }
@@ -1289,7 +1319,11 @@ func homePlate(it HomeItem, tint [3]int) [3]int {
 func homeColumnWidth(items []HomeItem) int {
 	w := 0
 	for _, it := range items {
-		w = max(w, displayWidth(homeText(it))+homeAvatarWidth(it)+homeIconWidth(it))
+		extra := 0
+		if _, ok := homeChoiceX(it, 0); ok && homeMark(it) == "" && !homeAvatarOn(it) && homeChoices(items) {
+			extra = 2 // where a tick would be
+		}
+		w = max(w, displayWidth(homeText(it))+homeAvatarWidth(it)+homeIconWidth(it)+homeArrowWidth(it)+extra)
 	}
 	for _, it := range items {
 		if it.Field != nil { // a field's cursor, chosen

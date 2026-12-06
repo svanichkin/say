@@ -154,7 +154,7 @@ func (a *trayApp) iconItem() []menu.Item {
 		return nil
 	}
 	return []menu.Item{
-		{Key: "skin", Text: lang.T(lang.HomeSkin), Open: func() []menu.Item {
+		{Key: "skin", Text: lang.T(lang.HomeSkin) + " " + lang.T(skinName[a.traySkin()]), Open: func() []menu.Item {
 			s := a.traySkin()
 			return []menu.Item{
 				{Key: skin.Classic, Text: lang.T(lang.HomeSkinClassic), Tick: s == skin.Classic, Start: s == skin.Classic, Do: func() { a.setSkin(skin.Classic) }},
@@ -164,3 +164,6 @@ func (a *trayApp) iconItem() []menu.Item {
 		}},
 	}
 }
+
+// skinName names the tray's looks (after Интерфейс).
+var skinName = map[string]lang.Key{skin.Classic: lang.HomeSkinClassic, skin.System: lang.HomeSkinSystem}

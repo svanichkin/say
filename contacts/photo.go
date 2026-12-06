@@ -8,6 +8,7 @@ import (
 	_ "image/gif" // the pictures cards have
 	_ "image/jpeg"
 	_ "image/png"
+	"log"
 	"strconv"
 	"strings"
 	"sync"
@@ -96,6 +97,7 @@ func (s *Store) Photo(uid string, w, h int) image.Image {
 		data = p.c.photoData()
 	}
 	img = cut(data, w, h)
+	log.Printf("[debug] photo of %s (%s): %d bytes, decoded %v", uid, p.photoTag, len(data), img != nil) // DEBUG-TEMP: phone's pictures
 	photos.Lock()
 	if photos.kept == nil || len(photos.kept) >= 512 {
 		photos.kept = map[string]image.Image{}

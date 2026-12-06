@@ -75,6 +75,7 @@ type Screen struct {
 	captions   map[[2]int]string  // by the pane's row and column
 	brackets   map[[2]int]Bracket // by the caption's row and column
 	avatars    map[[2]int]Avatar  // people's pictures on the home screen's rows
+	dashes     map[[2]int]Dash    // dashed lines between a menu's blocks
 	version    uint64             // grows with every change
 	changed    chan struct{}
 
@@ -296,6 +297,7 @@ func (s *Screen) csi(final byte) (acks int) {
 			s.panes = s.panes[:0]
 			clear(s.brackets)
 			clear(s.avatars)
+			clear(s.dashes)
 		case 0:
 			s.clear(s.col, s.row, s.cols, s.row+1)
 			s.clear(0, s.row+1, s.cols, s.rows)
@@ -344,6 +346,10 @@ func (s *Screen) oscDone() {
 	}
 	if strings.HasPrefix(string(s.osc), "5582;") {
 		s.avatarMark()
+		return
+	}
+	if strings.HasPrefix(string(s.osc), "5583;") {
+		s.dashMark()
 		return
 	}
 	f := strings.Split(string(s.osc), ";")

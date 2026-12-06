@@ -69,12 +69,14 @@ type Item struct {
 	Danger     bool    `json:"danger,omitempty"`
 	Confirm    string  `json:"confirm,omitempty"`
 	Off        bool    `json:"off,omitempty"`
-	Back       bool    `json:"back,omitempty"`  // "<": the column before (a native list has its own)
-	Close      bool    `json:"close,omitempty"` // "x": back to the first column
-	Need       string  `json:"need,omitempty"`  // a group of which one is to be filled
+	Back       bool    `json:"back,omitempty"`    // "<": the column before (a native list has its own)
+	Close      bool    `json:"close,omitempty"`   // "x": back to the first column
+	CloseTo    string  `json:"closeTo,omitempty"` // "x": back to the column with this item instead (where a long way down began)
+	Need       string  `json:"need,omitempty"`    // a group of which one is to be filled
 	Filled     bool    `json:"filled,omitempty"`
 	Apart      bool    `json:"apart,omitempty"` // a block of its own begins with it (set off from those before)
 	Icon       string  `json:"icon,omitempty"`  // "phone" (a call), "ghost" (one in ghost mode): an app may draw it as a round button
+	Short      string  `json:"short,omitempty"` // its name where there is little room (a tab's)
 	Field      *Field  `json:"field,omitempty"`
 	Avatar     *Avatar `json:"avatar,omitempty"` // a person's picture, at the row's right
 }
@@ -391,8 +393,8 @@ func itemOf(it menu.Item) Item {
 	out := Item{Key: it.ID(), Text: it.Text, Start: it.Start, Bottom: it.Bottom, Tick: it.Tick,
 		Online: it.Online, Offline: it.Offline, Here: it.Here, Mark: it.Mark, Opens: it.Open != nil, Leaf: it.Leaf,
 		Does: it.Do != nil, Camera: it.Camera, Hovers: it.Hover != nil, Flash: it.Flash,
-		Danger: it.Danger, Confirm: it.Confirm, Off: it.Off, Back: it.Back, Close: it.Close,
-		Need: it.Need, Filled: it.Filled, Apart: it.Apart, Icon: it.Icon}
+		Danger: it.Danger, Confirm: it.Confirm, Off: it.Off, Back: it.Back, Close: it.Close, CloseTo: it.CloseTo,
+		Need: it.Need, Filled: it.Filled, Apart: it.Apart, Icon: it.Icon, Short: it.Short}
 	if it.Mark != "" {
 		out.MarkColour = it.MarkColour[:]
 	}
@@ -488,4 +490,16 @@ func ListenMenu(ev MenuEvents) {
 	menuMu.Lock()
 	defer menuMu.Unlock()
 	listenLocked(ev)
+}
+
+// CallAddress calls an address typed in the app's own field (its call
+// buttons), in ghost mode or not; not an address: an error.
+func CallAddress(addr string, ghostMode bool) error {
+	menuMu.Lock()
+	app := menuApp
+	menuMu.Unlock()
+	if app == nil {
+		return errors.New("the menu is not started")
+	}
+	return app.CallAddress(addr, ghostMode)
 }

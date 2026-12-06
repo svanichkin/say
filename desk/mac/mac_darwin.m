@@ -498,9 +498,22 @@ static NSFont *deskFont(void) { return [NSFont menuFontOfSize:0]; }
 		if (d[@"ak"] != nil || d[@"in"] != nil) { // at the row's right
 			deskAvatarAt(d, r, NSMaxX(r) - 6 - deskAvatarW);
 		}
+		if ([d[@"ar"] boolValue]) { // it opens further: a chevron at the right
+			NSImage *sym = [[NSImage imageWithSystemSymbolName:@"chevron.right" accessibilityDescription:nil]
+				imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithPointSize:11 weight:NSFontWeightSemibold]];
+			NSColor *cc = chosen ? text : [NSColor secondaryLabelColor];
+			NSImage *tinted = [NSImage imageWithSize:sym.size flipped:NO drawingHandler:^BOOL(NSRect rect) {
+				[sym drawInRect:rect];
+				[cc set];
+				NSRectFillUsingOperation(rect, NSCompositingOperationSourceAtop);
+				return YES;
+			}];
+			NSRect ir = NSMakeRect(NSMaxX(r) - 8 - sym.size.width, NSMidY(r) - sym.size.height / 2, sym.size.width, sym.size.height);
+			[tinted drawInRect:ir fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
+		}
 		NSString *ic = d[@"ic"];
 		if (ic.length > 0) { // a call's icon at the row's right, the text's colour
-			NSString *name = [ic isEqualToString:@"ghost"] ? @"eye.trianglebadge.exclamationmark.fill" : @"phone.fill";
+			NSString *name = [ic isEqualToString:@"ghost"] ? @"eye.trianglebadge.exclamationmark.fill" : [ic isEqualToString:@"copy"] ? @"doc.on.doc" : [ic isEqualToString:@"trash"] ? @"trash" : @"phone.fill";
 			NSImage *sym = [[NSImage imageWithSystemSymbolName:name accessibilityDescription:nil]
 				imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithPointSize:13 weight:NSFontWeightRegular]];
 			NSImage *tinted = [NSImage imageWithSize:sym.size flipped:NO drawingHandler:^BOOL(NSRect rect) {
@@ -509,7 +522,8 @@ static NSFont *deskFont(void) { return [NSFont menuFontOfSize:0]; }
 				NSRectFillUsingOperation(rect, NSCompositingOperationSourceAtop);
 				return YES;
 			}];
-			NSRect ir = NSMakeRect(NSMaxX(r) - 8 - sym.size.width, NSMidY(r) - sym.size.height / 2, sym.size.width, sym.size.height);
+			CGFloat ix = [d[@"ctr"] boolValue] ? NSMidX(r) - sym.size.width / 2 : NSMaxX(r) - 8 - sym.size.width; // the delete's in the middle
+			NSRect ir = NSMakeRect(ix, NSMidY(r) - sym.size.height / 2, sym.size.width, sym.size.height);
 			[tinted drawInRect:ir fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
 		}
 		if ([d[@"ctr"] boolValue]) { // +, −, <, x: in the middle
@@ -658,7 +672,7 @@ static NSSize deskListSize(NSArray *rows, CGFloat pad) {
 		if (d[@"ak"] != nil || d[@"in"] != nil) {
 			tw += deskAvatarW + 6;
 		}
-		if ([(NSString *)d[@"ic"] length] > 0) {
+		if ([(NSString *)d[@"ic"] length] > 0 || [d[@"ar"] boolValue]) {
 			tw += 24;
 		}
 		w = MAX(w, ceil(tw) + deskMarkW + 2 * deskPadH + 16);

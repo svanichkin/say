@@ -28,7 +28,7 @@ import (
 // ghostMenu is the ghost mode's settings.
 func (a *App) ghostMenu() []menu.Item {
 	return []menu.Item{
-		{Key: "voices", Text: lang.T(lang.GhostVoice), Open: a.ghostVoicesMenu, Leave: ghostPreview.stop},
+		{Key: "voices", Text: lang.T(lang.GhostVoice) + chosenVoice(), Open: a.ghostVoicesMenu, Leave: ghostPreview.stop},
 		{Key: "look", Text: lang.T(lang.GhostLook), Open: a.ghostLookMenu, Camera: true}, // our camera over it (ghost_look.go)
 		back(), closeItem(),
 	}
@@ -90,12 +90,12 @@ func ghostVoiceName(v ghost.Voice) string {
 // and + to add one.
 func (a *App) ghostVoicesMenu() []menu.Item {
 	chosen := ghost.Chosen()
-	items := []menu.Item{{Key: "sample", Text: lang.T(lang.GhostSample), Open: a.ghostSampleMenu, Leave: ghostPreview.stop}}
-	for _, v := range ghost.Voices() {
+	items := []menu.Item{{Key: "sample", Text: lang.T(lang.GhostSample) + " " + lang.T(ghostSampleName[ghost.Sample()]), Open: a.ghostSampleMenu, Leave: ghostPreview.stop}}
+	for i, v := range ghost.Voices() {
 		id := v.ID
 		var token atomic.Int64 // Hover and Unhover may run on different goroutines
 		items = append(items, menu.Item{
-			Key: "v:" + id, Text: ghostVoiceName(v), Tick: id == chosen, Start: id == chosen,
+			Key: "v:" + id, Text: ghostVoiceName(v), Tick: id == chosen, Start: id == chosen, Apart: i == 0, // set off from Образец
 			Open:    func() []menu.Item { return a.ghostKnobsMenu(id) },
 			Enter:   func() { ghostEnterVoice(id) },
 			Leave:   ghostLeaveVoice,
@@ -177,7 +177,7 @@ func (a *App) ghostKnobsMenu(id string) []menu.Item {
 		ghostPreview.set(vals.Params())
 	}
 	items = append(items,
-		menu.Item{Key: "random", Text: lang.T(lang.GhostRandom), Do: func() { set(ghost.Random()) }},
+		menu.Item{Key: "random", Text: lang.T(lang.GhostRandom), Apart: true, Do: func() { set(ghost.Random()) }},
 		menu.Item{Key: "reset", Text: lang.T(lang.GhostReset), Do: func() {
 			ghostEditing.Lock()
 			from := ghostEditing.from
@@ -194,7 +194,7 @@ func (a *App) ghostKnobsMenu(id string) []menu.Item {
 		}})
 	}
 	if !v.Builtin() {
-		items = append(items, menu.Item{Key: "del", Text: "−", Bottom: true, Danger: true, Confirm: lang.T(lang.HomeDeleteForever), Do: func() {
+		items = append(items, menu.Item{Key: "del", Text: menu.Trash, Bottom: true, Danger: true, Confirm: lang.T(lang.HomeDeleteForever), Do: func() {
 			ghost.Delete(id)
 			ghostPreview.stop()
 			menu.Get().BackTo("v:" + ghost.Chosen())
@@ -256,7 +256,7 @@ func (a *App) ghostSampleMenu() []menu.Item {
 	if len(ghost.OwnSample()) > 0 {
 		add(ghost.SampleOwn, lang.GhostSampleOwn)
 	}
-	items = append(items, menu.Item{Key: "record", Text: lang.T(lang.GhostRecord), Do: ghostRecord})
+	items = append(items, menu.Item{Key: "record", Text: lang.T(lang.GhostRecord), Apart: true, Do: ghostRecord})
 	return append(items, back(), closeItem())
 }
 
@@ -427,4 +427,22 @@ func ghostFormat(k ghost.Knob, v float64) string {
 		}
 	}
 	return k.Format(v)
+}
+
+// ghostSampleName names the samples (shown after Образец голоса).
+var ghostSampleName = map[string]lang.Key{
+	ghost.SampleFemale: lang.GhostSampleFemale,
+	ghost.SampleMale:   lang.GhostSampleMale,
+	ghost.SampleOwn:    lang.GhostSampleOwn,
+}
+
+// chosenVoice is the voice chosen, after Голос (" " and its name; "" none).
+func chosenVoice() string {
+	id := ghost.Chosen()
+	for _, v := range ghost.Voices() {
+		if v.ID == id {
+			return " " + ghostVoiceName(v)
+		}
+	}
+	return ""
 }

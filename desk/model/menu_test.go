@@ -94,12 +94,12 @@ func TestMenuForm(t *testing.T) {
 	m.Enter()
 	at(t, m, "del") // − under Bob's devices
 	m.Enter()
-	if text, _ := m.Shown(len(m.Columns())-1, top(m).Items[top(m).Cur]); text == "−" {
+	if text, _ := m.Shown(len(m.Columns())-1, top(m).Items[top(m).Cur]); text == "🗑" {
 		t.Fatal("− pressed once does not read its Confirm")
 	}
 	m.Up() // moving off takes the first press back
 	at(t, m, "del")
-	if text, _ := m.Shown(len(m.Columns())-1, top(m).Items[top(m).Cur]); text != "−" {
+	if text, _ := m.Shown(len(m.Columns())-1, top(m).Items[top(m).Cur]); text != "🗑" {
 		t.Fatalf("after moving off it reads %q", text)
 	}
 	m.Back()
@@ -113,5 +113,34 @@ func TestMenuForm(t *testing.T) {
 	js, _ := api.Menu(`["contacts","+"]`)
 	if !strings.Contains(js, `"value":"Rob"`) {
 		t.Fatalf("the name typed: %s", js)
+	}
+}
+
+// The contacts folder's path: entered, the folders are shown down to ours
+// at once (the first press); x in them goes back to the path, not to the
+// first column.
+func TestFolderPathDescends(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "people", "contacts")
+	os.MkdirAll(dir, 0o755)
+	core.LoadPrefs("", false, false)
+	api.UseMenu(home.New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777))
+	m := NewMenu(nil)
+	at(t, m, "settings")
+	m.Enter()
+	at(t, m, "contacts")
+	m.Enter()
+	if !strings.Contains(keysOf(top(m)), "dir") {
+		t.Skip("no folder's path here (the system's book in use)")
+	}
+	at(t, m, "dir")
+	m.Enter()
+	n := len(m.Columns())
+	if n < 6 { // first, settings, contacts, the root, and the folders down to ours
+		t.Fatalf("entered the path: %d columns", n)
+	}
+	at(t, m, "x")
+	m.Enter()
+	if !strings.Contains(keysOf(top(m)), "dir") {
+		t.Fatalf("x went to %s, not back to the path", keysOf(top(m)))
 	}
 }
