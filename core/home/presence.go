@@ -2,8 +2,11 @@ package home
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
+	"os"
+	"sort"
 	"sync"
 	"time"
 
@@ -32,9 +35,12 @@ const (
 	presenceStartEvery = 5 * time.Second
 	// The relay is asked once about each device (whether it is a phone it
 	// wakes); after no answer, again phonesRetry later (it lets an address
-	// ask once in 10 s, and the ask costs work).
-	phonesRetry   = time.Minute
+	// ask once in 10 s, and the ask costs work; at Say's start the mesh may
+	// have no route to it yet, and a call then must know).
+	phonesRetry   = 15 * time.Second
 	phonesTimeout = 20 * time.Second
+	// wakeAsk bounds asking the relay as a call to an unknown device begins.
+	wakeAsk = 8 * time.Second
 )
 
 // watchPresence asks round after round until ctx ends (probe: whether Say
@@ -115,23 +121,11 @@ func (a *App) AskPresence(probe func(host string, port int) bool) {
 	}
 	wg.Wait()
 	ph := <-phones
+	changed := a.notePhones(ph)
 	a.mu.Lock()
-	changed := len(online) != len(a.online)
+	changed = changed || len(online) != len(a.online)
 	for h := range online {
 		changed = changed || !a.online[h]
-	}
-	for h, phone := range ph {
-		if a.phonesKnown == nil {
-			a.phonesKnown = map[string]bool{}
-		}
-		a.phonesKnown[h] = true
-		if phone {
-			if a.phones == nil {
-				a.phones = map[string]bool{}
-			}
-			changed = changed || !a.phones[h]
-			a.phones[h] = true
-		}
 	}
 	a.online = online
 	a.asked = seen
@@ -213,12 +207,88 @@ func (a *App) deviceOffline(host string) bool {
 	return a.asked[host] && !a.online[host] && !a.phones[host]
 }
 
-// toWake reports whether the device is a phone asleep: woken by the relay
-// before it is called.
-func (a *App) ToWake(host string) bool {
+// ToWake reports whether the device is a phone asleep: woken by the relay
+// before it is called (and dialled while it wakes). One the relay was not
+// asked about yet (Say just started, the mesh not yet routed to the relay)
+// is asked now; with no answer, it is woken all the same: a phone not
+// woken never answers, and a computer's Say is only dialled longer.
+func (a *App) ToWake(ctx context.Context, host string) bool {
+	a.mu.Lock()
+	known, phone, online, dial := a.phonesKnown[host], a.phones[host], a.online[host], a.relayDial
+	a.mu.Unlock()
+	switch {
+	case online:
+		return false
+	case known || dial == nil:
+		return phone
+	}
+	ctx, cancel := context.WithTimeout(ctx, wakeAsk)
+	defer cancel()
+	got, err := relay.Which(ctx, dial, a.store.Snapshot().Self, []string{host})
+	switch {
+	case errors.Is(err, relay.ErrUnavailable):
+		return false
+	case err != nil:
+		log.Printf("[relay] which %s: %v; woken all the same", host, err)
+		return true
+	}
+	phone = len(got) > 0
+	a.notePhones(map[string]bool{host: phone})
+	return phone
+}
+
+// notePhones keeps what the relay answered: true for a phone it wakes. The
+// phones are kept beside the configuration (config.json:
+// config-phones.json), known at once at the next start.
+func (a *App) notePhones(ph map[string]bool) (changed bool) {
+	a.mu.Lock()
+	for h, phone := range ph {
+		if a.phonesKnown == nil {
+			a.phonesKnown = map[string]bool{}
+		}
+		a.phonesKnown[h] = true
+		if phone {
+			if a.phones == nil {
+				a.phones = map[string]bool{}
+			}
+			changed = changed || !a.phones[h]
+			a.phones[h] = true
+		}
+	}
+	path := a.phonesPath
+	var hosts []string
+	for h := range a.phones {
+		hosts = append(hosts, h)
+	}
+	a.mu.Unlock()
+	if changed && path != "" {
+		sort.Strings(hosts)
+		data, _ := json.Marshal(hosts)
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			log.Printf("[relay] the phones not kept: %v", err)
+		}
+	}
+	return changed
+}
+
+// loadPhones reads the phones kept (notePhones).
+func (a *App) loadPhones(path string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.phones[host] && !a.online[host]
+	a.phonesPath = path
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	var hosts []string
+	if err := json.Unmarshal(data, &hosts); err != nil {
+		log.Printf("[relay] %s: %v", path, err)
+		return
+	}
+	a.phones, a.phonesKnown = map[string]bool{}, map[string]bool{}
+	for _, h := range hosts {
+		a.phones[h], a.phonesKnown[h] = true, true
+	}
 }
 
 // personOffline reports whether none of the person's devices (but this

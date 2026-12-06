@@ -475,13 +475,14 @@ func run() (err error) {
 	homeSide.SetDial(func(ctx context.Context, d contacts.Device) error {
 		// A phone asleep: the relay wakes it, and it is dialled until it
 		// is up.
-		woken := homeSide.ToWake(d.Host)
-		if woken {
-			go calls.Wake(ctx, homeSide.Store().Snapshot().Self, d.Host)
-		}
 		ring := &ringer{}
 		ring.start() // from the first moment of «Вызов» to the answer, or the end
 		defer ring.end()
+		showDial(core.DialEvent{Step: core.DialCalling, Target: core.PeerAddr(d.Host, d.Port), Attempt: 1})
+		woken := homeSide.ToWake(ctx, d.Host)
+		if woken {
+			go calls.Wake(ctx, homeSide.Store().Snapshot().Self, d.Host)
+		}
 		return calls.Dial(ctx, d, woken, func(e core.DialEvent) {
 			if e.Step == core.DialConnected {
 				ring.end() // answered: the call's sound
