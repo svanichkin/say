@@ -115,6 +115,7 @@ func UnregisterPush() error {
 
 // Stop brings the node down.
 func Stop() {
+	stopMenu()
 	stopCalls()
 	mu.Lock()
 	defer mu.Unlock()

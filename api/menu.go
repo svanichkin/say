@@ -1,0 +1,344 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"sync"
+
+	"github.com/svanichkin/say/contacts"
+	"github.com/svanichkin/say/core/home"
+	"github.com/svanichkin/say/core/menu"
+	"github.com/svanichkin/say/network/tcp"
+)
+
+// Say's menu for the app (core/home, its model core/menu): the contacts,
+// an address to call, our addresses, the settings, ghost mode. The app
+// draws it as it likes (native lists); an item is found by its path, the
+// keys from the first column down, a JSON array of strings ("[]": the
+// first column). The menu is built again from the first column at each
+// call (an item opening its column changes nothing), so a path stays good
+// while its items are there.
+
+// MenuEvents is what the app hears of the menu.
+type MenuEvents interface {
+	// Changed: the menu is not what it was (the contacts, who of them is
+	// online, a switch turned): what is shown is to be asked again.
+	Changed()
+	// Navigate: show the column at path (a JSON array of keys): a form's
+	// new part, made and entered at once, or back where a way down began.
+	Navigate(path string)
+	// Flash: text in place of the item key for a moment (copied, a reason
+	// it could not be done).
+	Flash(key, text string)
+	// Blink: the item key did not do what was asked (what was typed in it
+	// is not an address).
+	Blink(key string)
+	// Show: the menu (true) or the call's status (false: a call dialled).
+	Show(on bool)
+}
+
+// Item is how an item goes to the app (Menu): its key and text, what
+// stands before it (a ✓ ticked, a green or red dot, a mark of its own in
+// its colour), what it does (opens a column, does something, is a field),
+// and how (danger: it deletes, confirm: what to ask first; off: not now).
+type Item struct {
+	Key        string `json:"key"`
+	Text       string `json:"text,omitempty"`
+	Start      bool   `json:"start,omitempty"`  // chosen when its column opens
+	Bottom     bool   `json:"bottom,omitempty"` // under the line, with < and x (+)
+	Tick       bool   `json:"tick,omitempty"`
+	Online     bool   `json:"online,omitempty"`
+	Offline    bool   `json:"offline,omitempty"`
+	Mark       string `json:"mark,omitempty"`
+	MarkColour []int  `json:"markColour,omitempty"`
+	Opens      bool   `json:"opens,omitempty"`  // Menu(its path) is its column
+	Leaf       bool   `json:"leaf,omitempty"`   // opened: only entered (MenuEnter), nothing to show
+	Does       bool   `json:"does,omitempty"`   // MenuDo does something
+	Camera     bool   `json:"camera,omitempty"` // its column shows our camera (ghost mode's look)
+	Hovers     bool   `json:"hovers,omitempty"` // MenuHover: heard as it is chosen (a voice)
+	Flash      string `json:"flash,omitempty"`  // shown for a moment after MenuDo
+	Danger     bool   `json:"danger,omitempty"`
+	Confirm    string `json:"confirm,omitempty"`
+	Off        bool   `json:"off,omitempty"`
+	Back       bool   `json:"back,omitempty"`  // "<": the column before (a native list has its own)
+	Close      bool   `json:"close,omitempty"` // "x": back to the first column
+	Need       string `json:"need,omitempty"`  // a group of which one is to be filled
+	Filled     bool   `json:"filled,omitempty"`
+	Field      *Field `json:"field,omitempty"`
+}
+
+// Field is an item's editable value (MenuSet).
+type Field struct {
+	Value       string `json:"value"`
+	Placeholder string `json:"placeholder,omitempty"`
+	Suffix      string `json:"suffix,omitempty"`
+	Submit      bool   `json:"submit,omitempty"` // MenuSet does it with the value, and the field is empty again
+	Need        string `json:"need,omitempty"`
+}
+
+var (
+	menuMu    sync.Mutex
+	menuApp   *home.App
+	menuShown []string // the path last asked (Menu): where Navigate's are from
+	menuStop  context.CancelFunc
+)
+
+// StartMenu makes the menu, the node started (Start): the contacts in
+// dir/Contacts (a folder of vCards), who of them is online asked now and
+// then, the cards given in calls. Once; later calls change ev.
+func StartMenu(dir string, ev MenuEvents) error {
+	t, err := transport()
+	if err != nil {
+		return err
+	}
+	a, err := openMenu(dir, t.LocalAddr(), ev)
+	if err != nil || a == nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	menuMu.Lock()
+	menuStop = cancel
+	menuMu.Unlock()
+	a.SetRelayDial(t.DialTCP)
+	tcp.SetCards(a.Store().MyCard, func(host string, card []byte) { a.Store().Received(host, card) })
+	go a.WatchPresence(ctx, func(host string, port int) bool {
+		return tcp.Probe(host, port, t.DialTCP, home.PresenceTimeout)
+	})
+	return nil
+}
+
+// openMenu makes the menu (nil: it was made; ev given to it).
+func openMenu(dir, self string, ev MenuEvents) (*home.App, error) {
+	menuMu.Lock()
+	defer menuMu.Unlock()
+	menu.Set(appMenu{ev})
+	if menuApp != nil {
+		return nil, nil
+	}
+	if dir == "" {
+		return nil, errors.New("say: no folder for the menu")
+	}
+	a := home.New(filepath.Join(dir, "config.json"), filepath.Join(dir, "Contacts"), self, contacts.DefaultPort)
+	if self != "" {
+		a.SetSelf(self)
+	}
+	menuApp = a
+	return a, nil
+}
+
+// stopMenu stops asking who is online (Stop).
+func stopMenu() {
+	menuMu.Lock()
+	defer menuMu.Unlock()
+	if menuStop != nil {
+		menuStop()
+		menuStop = nil
+	}
+}
+
+// Menu is the column at path (JSON: an array of Item).
+func Menu(path string) (string, error) {
+	keys, err := parsePath(path)
+	if err != nil {
+		return "", err
+	}
+	col, err := column(keys)
+	if err != nil {
+		return "", err
+	}
+	menuMu.Lock()
+	menuShown = keys
+	menuMu.Unlock()
+	out := make([]Item, 0, len(col))
+	for _, it := range col {
+		out = append(out, itemOf(it))
+	}
+	b, err := json.Marshal(out)
+	return string(b), err
+}
+
+// MenuEnter is the item at path opened by the user (its Enter: the
+// system's contacts asked for, a folder chosen).
+func MenuEnter(path string) error {
+	it, err := itemAt(path)
+	if err == nil && it.Enter != nil {
+		it.Enter()
+	}
+	return err
+}
+
+// MenuDo does the item at path (Enter on it in Say's menu).
+func MenuDo(path string) error {
+	it, err := itemAt(path)
+	if err != nil {
+		return err
+	}
+	if it.Do == nil {
+		return fmt.Errorf("say: %s does nothing", path)
+	}
+	it.Do()
+	return nil
+}
+
+// MenuSet gives the field at path what was typed.
+func MenuSet(path, value string) error {
+	it, err := itemAt(path)
+	if err != nil {
+		return err
+	}
+	switch f := it.Field; {
+	case f == nil:
+		return fmt.Errorf("say: %s is no field", path)
+	case f.Submit != nil:
+		f.Submit(value)
+	case f.Set != nil:
+		f.Set(value)
+	}
+	return nil
+}
+
+// MenuHover and MenuUnhover: the item at path chosen and left (a voice
+// heard while it is chosen).
+func MenuHover(path string) error {
+	return withItem(path, func(it menu.Item) func() { return it.Hover })
+}
+func MenuUnhover(path string) error {
+	return withItem(path, func(it menu.Item) func() { return it.Unhover })
+}
+
+// MenuLeave: the column the item at path opened is closed.
+func MenuLeave(path string) error {
+	return withItem(path, func(it menu.Item) func() { return it.Leave })
+}
+
+func withItem(path string, f func(menu.Item) func()) error {
+	it, err := itemAt(path)
+	if err == nil {
+		if g := f(it); g != nil {
+			g()
+		}
+	}
+	return err
+}
+
+func parsePath(path string) ([]string, error) {
+	var keys []string
+	if path == "" {
+		return nil, nil
+	}
+	if err := json.Unmarshal([]byte(path), &keys); err != nil {
+		return nil, fmt.Errorf("say: menu path %q: %w", path, err)
+	}
+	return keys, nil
+}
+
+// column is the column at keys, built from the first one down.
+func column(keys []string) ([]menu.Item, error) {
+	menuMu.Lock()
+	a := menuApp
+	menuMu.Unlock()
+	if a == nil {
+		return nil, errors.New("say: no menu (StartMenu)")
+	}
+	col := a.Root()
+	for i, k := range keys {
+		it, ok := find(col, k)
+		if !ok || it.Open == nil {
+			return nil, fmt.Errorf("say: no column at %q", keys[:i+1])
+		}
+		col = it.Open()
+	}
+	return col, nil
+}
+
+// itemAt is the item at path (its column's, by the last key).
+func itemAt(path string) (menu.Item, error) {
+	keys, err := parsePath(path)
+	if err != nil {
+		return menu.Item{}, err
+	}
+	if len(keys) == 0 {
+		return menu.Item{}, errors.New("say: no item at the menu's top")
+	}
+	col, err := column(keys[:len(keys)-1])
+	if err != nil {
+		return menu.Item{}, err
+	}
+	it, ok := find(col, keys[len(keys)-1])
+	if !ok {
+		return menu.Item{}, fmt.Errorf("say: no item at %s", path)
+	}
+	return it, nil
+}
+
+func find(col []menu.Item, key string) (menu.Item, bool) {
+	for _, it := range col {
+		if it.ID() == key {
+			return it, true
+		}
+	}
+	return menu.Item{}, false
+}
+
+func itemOf(it menu.Item) Item {
+	out := Item{Key: it.ID(), Text: it.Text, Start: it.Start, Bottom: it.Bottom, Tick: it.Tick,
+		Online: it.Online, Offline: it.Offline, Mark: it.Mark, Opens: it.Open != nil, Leaf: it.Leaf,
+		Does: it.Do != nil, Camera: it.Camera, Hovers: it.Hover != nil, Flash: it.Flash,
+		Danger: it.Danger, Confirm: it.Confirm, Off: it.Off, Back: it.Back, Close: it.Close,
+		Need: it.Need, Filled: it.Filled}
+	if it.Mark != "" {
+		out.MarkColour = it.MarkColour[:]
+	}
+	if f := it.Field; f != nil {
+		out.Field = &Field{Value: f.Value, Placeholder: f.Placeholder, Suffix: f.Suffix, Submit: f.Submit != nil, Need: f.Need}
+	}
+	return out
+}
+
+// appMenu is the app as the menu's screen (core/menu): its commands as
+// MenuEvents, a column to show as its path.
+type appMenu struct{ ev MenuEvents }
+
+func (m appMenu) Show(on bool)           { m.ev.Show(on) }
+func (m appMenu) Refresh()               { m.ev.Changed() }
+func (m appMenu) Flash(key, text string) { m.ev.Flash(key, text) }
+func (m appMenu) Blink(key string)       { m.ev.Blink(key) }
+func (m appMenu) DialCancel(func())      {} // the app hangs up with HangUp
+
+// OpenKey: the item key of the column shown, opened.
+func (m appMenu) OpenKey(key string) { m.navigate(append(shown(), key)) }
+
+// Descend: the items keys, from the column shown, opened one by one.
+func (m appMenu) Descend(keys []string) { m.navigate(append(shown(), keys...)) }
+
+// BackTo: the nearest column, from the one shown up, with the item key.
+func (m appMenu) BackTo(key string) {
+	at := shown()
+	for i := len(at); i >= 0; i-- {
+		if col, err := column(at[:i]); err == nil {
+			if _, ok := find(col, key); ok {
+				m.navigate(at[:i])
+				return
+			}
+		}
+	}
+	m.navigate(nil)
+}
+
+func (m appMenu) navigate(keys []string) {
+	if keys == nil {
+		keys = []string{}
+	}
+	b, _ := json.Marshal(keys)
+	m.ev.Changed()
+	m.ev.Navigate(string(b))
+}
+
+func shown() []string {
+	menuMu.Lock()
+	defer menuMu.Unlock()
+	return append([]string(nil), menuShown...)
+}
