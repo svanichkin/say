@@ -29,11 +29,11 @@ make build-windows/amd64 CC=x86_64-w64-mingw32-gcc CXX=x86_64-w64-mingw32-g++
 bash scripts/check.sh      # gofmt, vet, the tests, the Windows, Plan 9 and Linux builds
 ```
 
-Without make: `CGO_ENABLED=1 go build -tags purego .` or `go install -tags
-purego github.com/svanichkin/say@latest` (on Windows, set `CGO_ENABLED=1`
+Without make: `CGO_ENABLED=1 go build -tags nobignum .` or `go install -tags
+nobignum github.com/svanichkin/say@latest` (on Windows, set `CGO_ENABLED=1`
 first).
 
-Say builds with `-tags purego` (make and check.sh pass it). `go install`
+Say builds with `-tags nobignum` (make and check.sh pass it). `go install`
 without it builds a Say that does not wake phones. `make build` seals Say's
 part of the push keys (`../keys/parts/say.kv`, or `SAY_KV` in CI) into the
 binary; a build without it does not wake phones either.

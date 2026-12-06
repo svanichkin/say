@@ -8,8 +8,8 @@
 // Its first step: the node up, its address, and the push token registered
 // with the relay, so a call wakes the phone.
 //
-//	gomobile bind -tags purego -target ios ./api
-//	gomobile bind -tags purego -target android ./api
+//	gomobile bind -tags nobignum -target ios ./api
+//	gomobile bind -tags nobignum -target android ./api
 package api
 
 import (

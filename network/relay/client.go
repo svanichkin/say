@@ -1,4 +1,4 @@
-//go:build purego
+//go:build nobignum
 
 package relay
 

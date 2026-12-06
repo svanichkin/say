@@ -10,9 +10,9 @@ permissions:
   contents: write
   packages: write
 
-# Say builds with purego: the relay's cryptography (keyvault) needs it.
+# Say builds with nobignum: the relay's cryptography (keyvault) needs it.
 env:
-  GOFLAGS: -tags=purego
+  GOFLAGS: -tags=nobignum
 
 jobs:
   build_check:
@@ -286,7 +286,7 @@ jobs:
           prepare: pkg install -y go git
           run: |
             git config --global --add safe.directory '*' # the checkout is the runner's, not this machine's user's
-            export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1 GOFLAGS=-tags=purego
+            export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1 GOFLAGS=-tags=nobignum
             go build -v -trimpath -ldflags "-s -w -X main.version=$REF" -o say .
             tar czvf say-$OS-amd64.tar.gz say
 
@@ -302,7 +302,7 @@ jobs:
           prepare: pkg_add go git
           run: |
             git config --global --add safe.directory '*' # the checkout is the runner's, not this machine's user's
-            export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1 GOFLAGS=-tags=purego
+            export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1 GOFLAGS=-tags=nobignum
             go build -v -trimpath -ldflags "-s -w -X main.version=$REF" -o say .
             tar czvf say-$OS-amd64.tar.gz say
 
@@ -318,7 +318,7 @@ jobs:
           prepare: /usr/sbin/pkg_add pkgin; pkgin -y install go git
           run: |
             git config --global --add safe.directory '*' # the checkout is the runner's, not this machine's user's
-            export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1 GOFLAGS=-tags=purego
+            export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1 GOFLAGS=-tags=nobignum
             go build -v -trimpath -ldflags "-s -w -X main.version=$REF" -o say .
             tar czvf say-$OS-amd64.tar.gz say
 

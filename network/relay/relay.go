@@ -5,7 +5,7 @@
 // while a wake is answered it may ask Say to sign one with Say's part of
 // the push keys (keyvault), sealed into official builds.
 //
-// The talking needs keyvault's cryptography, built only with -tags purego
+// The talking needs keyvault's cryptography, built only with -tags nobignum
 // (client.go); without it Which and Wake say ErrUnavailable (stub.go).
 package relay
 
@@ -30,7 +30,7 @@ const (
 // DialFunc dials host:port over Yggdrasil.
 type DialFunc func(host string, port int) (net.Conn, error)
 
-// ErrUnavailable: this build cannot talk to the relay (no -tags purego).
+// ErrUnavailable: this build cannot talk to the relay (no -tags nobignum).
 var ErrUnavailable = errors.New("relay: not in this build")
 
 // where is the relay's host and port.

@@ -13,9 +13,9 @@
 set -u
 cd "$(dirname "$0")/.."
 export PATH=/opt/homebrew/bin:$PATH
-# Say builds with purego (the relay's cryptography, keyvault, needs it);
+# Say builds with nobignum (the relay's cryptography, keyvault, needs it);
 # network/relay is checked without it too (its stub: go install's build).
-export GOFLAGS=-tags=purego
+export GOFLAGS=-tags=nobignum
 pkgs=("$@")
 if [ ${#pkgs[@]} -eq 0 ]; then
 	pkgs=(. ./contacts ./ui ./lang ./conf ./network/tcp ./keys ./gui ./hud ./device ./mediactrl ./tones ./network/relay)
@@ -44,7 +44,7 @@ if [ -n "$vetout" ]; then
 	failed=1
 fi
 step "tests" go test -count=1 -skip 'TestSelfMenu' "${pkgs[@]}"
-step "no purego" env GOFLAGS= go vet ./network/relay
+step "no nobignum" env GOFLAGS= go vet ./network/relay
 if [ -z "${SKIP_CROSS:-}" ]; then
 	step "windows" env GOOS=windows GOARCH=amd64 CGO_ENABLED=1 CC=x86_64-w64-mingw32-gcc CXX=x86_64-w64-mingw32-g++ go build -o /dev/null .
 	step "plan9" env GOOS=plan9 GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null .

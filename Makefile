@@ -5,10 +5,10 @@ BIN_DIR := bin
 GO := go
 
 VERSION ?= $(shell git describe --tags --dirty --always 2>/dev/null)
-# GOTAGS=debug makes a debug build (see README, "Debug build"). purego is
+# GOTAGS=debug makes a debug build (see README, "Debug build"). nobignum is
 # always there: the relay's cryptography (keyvault) builds only with it.
 GOTAGS ?=
-BUILD_FLAGS := -tags "purego $(GOTAGS)"
+BUILD_FLAGS := -tags "nobignum $(GOTAGS)"
 # Say's part of the push keys, sealed into the build when this file is
 # there (cmd/sealpart; in CI the SAY_KV secret): without it Say wakes
 # phones but signs no provider token.
