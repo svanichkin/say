@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/svanichkin/say/contacts"
+	"github.com/svanichkin/say/core"
 	"github.com/svanichkin/say/core/home"
 	"github.com/svanichkin/say/core/menu"
 	"github.com/svanichkin/say/network/tcp"
@@ -38,6 +39,9 @@ type MenuEvents interface {
 	Blink(key string)
 	// Show: the menu (true) or the call's status (false: a call dialled).
 	Show(on bool)
+	// Status: where a call made from the menu is (lines of words: dialling
+	// whom, it rings there, connected, the line busy, the reason it failed).
+	Status(text string)
 }
 
 // Item is how an item goes to the app (Menu): its key and text, what
@@ -84,6 +88,7 @@ var (
 	menuApp   *home.App
 	menuShown []string // the path last asked (Menu): where Navigate's are from
 	menuStop  context.CancelFunc
+	dialStop  func() // cancels a call being dialled (HangUp)
 )
 
 // StartMenu makes the menu, the node started (Start): the contacts in
@@ -103,6 +108,23 @@ func StartMenu(dir string, ev MenuEvents) error {
 	menuStop = cancel
 	menuMu.Unlock()
 	a.SetRelayDial(t.DialTCP)
+	// A call from the menu: a phone asleep woken by the relay first, as
+	// Say's (core.Calls; taking calls, Listen, made them).
+	a.SetDial(func(ctx context.Context, d contacts.Device) error {
+		callMu.Lock()
+		c := calls
+		callMu.Unlock()
+		if c == nil {
+			return errors.New("say: not taking calls (Listen)")
+		}
+		status := func(e core.DialEvent) { ev.Status(core.DialText(e)) }
+		status(core.DialEvent{Step: core.DialCalling, Target: core.PeerAddr(d.Host, d.Port), Attempt: 1})
+		woken := a.ToWake(ctx, d.Host)
+		if woken {
+			go c.Wake(ctx, a.Store().Snapshot().Self, d.Host)
+		}
+		return c.Dial(ctx, d, woken, status)
+	})
 	tcp.SetCards(a.Store().MyCard, func(host string, card []byte) { a.Store().Received(host, card) })
 	go a.WatchPresence(ctx, func(host string, port int) bool {
 		return tcp.Probe(host, port, t.DialTCP, home.PresenceTimeout)
@@ -306,7 +328,23 @@ func (m appMenu) Show(on bool)           { m.ev.Show(on) }
 func (m appMenu) Refresh()               { m.ev.Changed() }
 func (m appMenu) Flash(key, text string) { m.ev.Flash(key, text) }
 func (m appMenu) Blink(key string)       { m.ev.Blink(key) }
-func (m appMenu) DialCancel(func())      {} // the app hangs up with HangUp
+
+// DialCancel keeps what cancels a call being dialled: HangUp does it.
+func (m appMenu) DialCancel(f func()) {
+	menuMu.Lock()
+	dialStop = f
+	menuMu.Unlock()
+}
+
+// cancelDial cancels a call being dialled from the menu (HangUp).
+func cancelDial() {
+	menuMu.Lock()
+	f := dialStop
+	menuMu.Unlock()
+	if f != nil {
+		f()
+	}
+}
 
 // OpenKey: the item key of the column shown, opened.
 func (m appMenu) OpenKey(key string) { m.navigate(append(shown(), key)) }

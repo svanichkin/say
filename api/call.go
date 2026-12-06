@@ -114,8 +114,10 @@ func Answer(yes bool) {
 	}
 }
 
-// HangUp ends the call (or its ringing); an early answer is forgotten.
+// HangUp ends the call (or its ringing, or a call being dialled from the
+// menu); an early answer is forgotten.
 func HangUp() {
+	cancelDial()
 	callMu.Lock()
 	a := answer
 	early = nil

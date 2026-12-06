@@ -14,6 +14,7 @@ func (e *menuEvents) Navigate(path string) { e.navigated = append(e.navigated, p
 func (*menuEvents) Flash(key, text string) {}
 func (*menuEvents) Blink(key string)       {}
 func (*menuEvents) Show(on bool)           {}
+func (*menuEvents) Status(text string)     {}
 
 func items(t *testing.T, path string) map[string]Item {
 	t.Helper()

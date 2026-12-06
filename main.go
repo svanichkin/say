@@ -696,31 +696,4 @@ func (t *tryRing) on(step core.DialStep) {
 func (t *tryRing) end() { t.on(core.DialLost) }
 
 // showDial shows where a call made is (the status of «Вызов»).
-func showDial(e core.DialEvent) {
-	t := e.Target
-	secs := int(e.Retry.Seconds())
-	switch e.Step {
-	case core.DialCalling:
-		if e.Attempt <= 1 {
-			ui.SetStatusMessage(lang.T(lang.Dialing) + "\n" + t + "\n" + lang.T(lang.Punching))
-		} else {
-			ui.SetStatusMessage(lang.T(lang.Redial) + "\n" + t + "\n" + lang.T(lang.Attempt, e.Attempt))
-		}
-	case core.DialRingingThere:
-		ui.SetStatusMessage(lang.T(lang.Dialing) + "\n" + t + "\n" + lang.T(lang.RingingThere))
-	case core.DialConnected:
-		ui.SetStatusMessage(lang.T(lang.Uplink) + "\n" + t + "\n" + lang.T(lang.Handshake))
-	case core.DialLost:
-		ui.SetStatusMessage(lang.T(lang.SignalLost) + "\n" + t + "\n" + lang.T(lang.Rerouting))
-	case core.DialBusy:
-		ui.SetStatusMessage(lang.T(lang.LineBusy) + "\n" + t + "\n" + lang.T(lang.BusyRetry, secs))
-	case core.DialFailed:
-		if e.Retry > 0 {
-			ui.SetStatusMessage(lang.T(lang.NoCarrier) + "\n" + t + "\n" + e.Err.Error() + "\n" + lang.T(lang.Retry, secs))
-		} else {
-			ui.SetStatusMessage(lang.T(lang.NoCarrier) + "\n" + t + "\n" + e.Err.Error())
-		}
-	case core.DialIncompatible:
-		ui.SetStatusMessage(e.Err.Error())
-	}
-}
+func showDial(e core.DialEvent) { ui.SetStatusMessage(core.DialText(e)) }
