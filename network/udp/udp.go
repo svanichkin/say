@@ -115,6 +115,19 @@ func SetJitterLead(ms int) {
 // (a phone's app draws them: package api).
 var frameSink atomic.Pointer[func(*codec.TextFrame)]
 
+// selfSink, when set, takes our camera's frames as they are sent (a
+// phone's app shows them as its self view).
+var selfSink atomic.Pointer[func(codec.Frame)]
+
+// SetSelfSink sets (nil: takes away) where our camera's frames go.
+func SetSelfSink(f func(codec.Frame)) {
+	if f == nil {
+		selfSink.Store(nil)
+		return
+	}
+	selfSink.Store(&f)
+}
+
 // SetFrameSink sets (nil: takes away) where the peer's pictures go.
 func SetFrameSink(f func(*codec.TextFrame)) {
 	if f == nil {
@@ -720,6 +733,9 @@ func startVideoSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 					Height: frame.Height,
 				}
 
+				if sink := selfSink.Load(); sink != nil {
+					(*sink)(rawFrame)
+				}
 				selfCols, selfRows, selfOK := ui.SelfSlot()
 				peerCols, peerRows, peerOK := ui.PeerSlot()
 				if !peerOK && selfOK && time.Since(sendingStarted) >= peerSizeWait {

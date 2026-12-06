@@ -15,10 +15,14 @@ package api
 import (
 	"context"
 	"errors"
+	"log"
+	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/svanichkin/say/conf"
 	"github.com/svanichkin/say/network"
 	"github.com/svanichkin/say/network/relay"
 )
@@ -123,4 +127,27 @@ func transport() (network.Transport, error) {
 		return nil, errors.New("say: not started")
 	}
 	return tr, nil
+}
+
+// Logger takes the core's log, line by line (the app's console).
+type Logger interface {
+	Log(line string)
+}
+
+type logWriter struct{ l Logger }
+
+func (w logWriter) Write(p []byte) (int, error) {
+	w.l.Log(strings.TrimRight(string(p), "\n"))
+	return len(p), nil
+}
+
+// SetLogger sends the core's log to l (nil: the default, stderr).
+func SetLogger(l Logger) {
+	if l == nil {
+		log.SetOutput(os.Stderr)
+		return
+	}
+	log.SetOutput(logWriter{l})
+	log.SetFlags(log.Lmicroseconds)
+	conf.Verbose = true // the calls' details too, while the phone's app is young
 }

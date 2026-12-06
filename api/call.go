@@ -77,6 +77,7 @@ func Listen(ev Events) error {
 	// one it shows ours at comes back (OnPeer).
 	size := tcp.TermSize{Cols: videoCols, Rows: videoRows}
 	sizes := &tcp.TermSizeSync{
+		Local:   make(chan tcp.TermSize), // never changes; without it nothing is told
 		Initial: &size,
 		Current: func() (tcp.TermSize, bool) { return size, true },
 		OnPeer:  ui.SetPeerTermSize,

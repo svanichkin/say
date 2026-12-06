@@ -8,19 +8,21 @@ import (
 	"github.com/svanichkin/say/network/udp"
 )
 
-// Video is where the peer's picture goes (the app's view): each frame as
+// Video is where the call's pictures go (the app's view): each frame as
 // width x height RGBA pixels, 4 bytes a pixel, rows top to bottom. The
-// slice is the app's to keep.
+// slice is the app's to keep. Frame: the peer's; Self: our camera's.
 type Video interface {
 	Frame(width, height int, rgba []byte)
+	Self(width, height int, rgba []byte)
 }
 
-// The size we ask the peer to send its video at, in Say's cells (a cell is
-// some 4x8 pixels of the smooth coder): 480x360 pixels, enough for a phone
-// and light on the network.
+// The size we ask the peer's video at, in Say's cells (4x8 pixels each):
+// only its shape counts, as the smooth coder sends the middle of the
+// camera's picture in that shape at the camera's own size, and gocam takes
+// 352x288 (its smallest preset). 88x36 cells is that shape: nothing cut.
 const (
-	videoCols = 120
-	videoRows = 45
+	videoCols = 88
+	videoRows = 36
 )
 
 var (
@@ -50,6 +52,24 @@ func peerFrame(f *codec.TextFrame) {
 	v.Frame(p.W, p.H, rgba(p))
 }
 
+// selfFrame is udp's self sink: our camera's frame (Y Cb Cr packed) to the
+// view.
+func selfFrame(f codec.Frame) {
+	videoMu.Lock()
+	v := video
+	videoMu.Unlock()
+	n := f.Width * f.Height
+	if v == nil || n <= 0 || len(f.Data) < 3*n {
+		return
+	}
+	out := make([]byte, 4*n)
+	for i := 0; i < n; i++ {
+		r, g, b := color.YCbCrToRGB(f.Data[3*i], f.Data[3*i+1], f.Data[3*i+2])
+		out[4*i], out[4*i+1], out[4*i+2], out[4*i+3] = r, g, b, 255
+	}
+	v.Self(f.Width, f.Height, out)
+}
+
 // rgba is p (Y, Cb, Cr, 4:4:4) as RGBA, as Say's window turns it.
 func rgba(p *codec.Pixels) []byte {
 	n := p.W * p.H
@@ -70,4 +90,5 @@ func setupMedia() {
 	udp.SetSystemVoice(true)
 	_ = udp.SetVideoCodec("smooth", 0, 0)
 	udp.SetFrameSink(peerFrame)
+	udp.SetSelfSink(selfFrame)
 }
