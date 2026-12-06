@@ -39,6 +39,17 @@ var (
 // playTone plays the ring (device.PlayTone; the tests' plays nothing).
 var playTone = device.PlayTone
 
+// RingHook, when set, asks about a ringing call in place of the screen and
+// the ring (a phone's app: CallKit or Android's call screen ring it): who
+// and host as for the screen; answer is called once (later calls are
+// ignored); over is called when the ringing ends, answered or not.
+type RingHook func(who, host string, peerGhost bool, answer func(yes, ghost bool)) (over func())
+
+var ringHook RingHook
+
+// SetRingHook sets (nil: takes away) the hook asking about calls.
+func SetRingHook(h RingHook) { ringHook = h }
+
 // rings reports whether a call from peer rings before it is answered.
 func rings(peer PeerInfo) bool { return peer.Proto >= ringProto }
 
@@ -52,14 +63,19 @@ func rings(peer PeerInfo) bool { return peer.Proto >= ringProto }
 func awaitAnswer(conn net.Conn, br *bufio.Reader, who, host string, peerGhost bool) (yes, ghost bool) {
 	type choice struct{ yes, ghost bool }
 	answer := make(chan choice, 1)
-	ui.Ringing(who, peerGhost, peerGhost || ghostFor(host), func(yes, ghost bool) {
+	reply := func(yes, ghost bool) {
 		select {
 		case answer <- choice{yes, ghost}:
 		default:
 		}
-	})
-	defer ui.RingingOver()
-	defer playTone(tones.Ring(), tones.Rate, true)() // stopped before the call's sound starts
+	}
+	if h := ringHook; h != nil {
+		defer h(who, host, peerGhost, reply)()
+	} else {
+		ui.Ringing(who, peerGhost, peerGhost || ghostFor(host), reply)
+		defer ui.RingingOver()
+		defer playTone(tones.Ring(), tones.Rate, true)() // stopped before the call's sound starts
+	}
 	name := ourName(conf.HostnameOr("me"))
 	if peerGhost || ghostFor(host) { // it may be answered in ghost mode: nothing of us yet
 		name = ghostName

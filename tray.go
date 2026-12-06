@@ -9,7 +9,6 @@ import (
 	"sync"
 
 	"github.com/svanichkin/say/conf"
-	"github.com/svanichkin/say/contacts"
 	"github.com/svanichkin/say/device"
 	"github.com/svanichkin/say/ghost"
 	"github.com/svanichkin/say/gui"
@@ -135,12 +134,15 @@ func (a *homeApp) refreshTray() {
 	a.tray.mu.Lock()
 	quit := a.tray.quit
 	a.tray.mu.Unlock()
-	// Our address, as in the home menu's "My address": chosen, it is copied.
-	if sn.Self != "" {
-		addr := contacts.Device{Host: sn.Self, Port: sn.Port}.Shown()
-		items = append(items, gui.TrayItem{Title: lang.T(lang.HomeMyAddress), On: true, Sub: []gui.TrayItem{
-			{Title: addr, On: true, ID: add(func() { device.CopyToClipboard(addr) })},
-		}}, gui.TrayItem{})
+	// Our addresses, as in the home menu's "My addresses": this Say's and
+	// our card's other devices', each with its label; chosen, it is copied.
+	if mine := myAddresses(sn); len(mine) > 0 {
+		var sub []gui.TrayItem
+		for _, m := range mine {
+			addr := m.addr
+			sub = append(sub, gui.TrayItem{Title: m.text(), On: true, ID: add(func() { device.CopyToClipboard(addr) })})
+		}
+		items = append(items, gui.TrayItem{Title: lang.T(lang.HomeMyAddresses), On: true, Sub: sub}, gui.TrayItem{})
 	}
 	// The settings: the network's switches, ticked when on (netprefs.go).
 	var settings []gui.TrayItem

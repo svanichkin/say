@@ -107,6 +107,7 @@ func UnregisterPush() error {
 
 // Stop brings the node down.
 func Stop() {
+	stopCalls()
 	mu.Lock()
 	defer mu.Unlock()
 	if tr != nil {

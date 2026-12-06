@@ -93,8 +93,13 @@ static char *sayContactsRead(void) {
 static char *sayContactsMe(void) {
 	@autoreleasepool {
 		CNContactStore *store = [CNContactStore new];
+#if TARGET_OS_OSX
 		CNContact *me = [store unifiedMeContactWithKeysToFetch:@[CNContactIdentifierKey] error:nil];
 		return strdup(me != nil ? me.identifier.UTF8String : "");
+#else
+		(void)store; // iOS has no "My Card" for apps
+		return strdup("");
+#endif
 	}
 }
 

@@ -124,6 +124,15 @@ func (g *game) Draw(dst *ebiten.Image) {
 	if g.released {
 		g.released, g.dirty, g.drawnW = false, true, 0 // all of it again
 	}
+	// The font went while the window was hidden; shown again from the tray
+	// it may be drawn before Layout makes it again (setMetrics).
+	if g.font == nil {
+		if g.cw == 0 {
+			return
+		}
+		g.font = newFonts(float64(g.cw))
+		g.dirty = true
+	}
 	if r.white == nil {
 		r.white = ebiten.NewImage(1, 1)
 		r.white.Fill(color.White)

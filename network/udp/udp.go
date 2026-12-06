@@ -111,6 +111,19 @@ func SetJitterLead(ms int) {
 	audioQueueTargetFrames = audioBufferLeadFrames
 }
 
+// frameSink, when set, takes the peer's pictures in place of the screen
+// (a phone's app draws them: package api).
+var frameSink atomic.Pointer[func(*codec.TextFrame)]
+
+// SetFrameSink sets (nil: takes away) where the peer's pictures go.
+func SetFrameSink(f func(*codec.TextFrame)) {
+	if f == nil {
+		frameSink.Store(nil)
+		return
+	}
+	frameSink.Store(&f)
+}
+
 // Configure toggles voice/video capture for future UDP sessions.
 func Configure(enableVoice, enableVideo bool) {
 	useVoice = enableVoice
@@ -494,6 +507,10 @@ func StartSession(pc net.PacketConn, remote *net.UDPAddr, peerCodec string, peer
 
 				case tv := <-videoPeerScreenOut:
 					if tv == nil {
+						continue
+					}
+					if sink := frameSink.Load(); sink != nil {
+						(*sink)(tv)
 						continue
 					}
 					if ui.SetRemoteFrame(tv) {

@@ -5,6 +5,7 @@ package device
 /*
 #cgo LDFLAGS: -framework AudioToolbox -framework CoreAudio
 #include <AudioToolbox/AudioToolbox.h>
+#include <TargetConditionals.h>
 #include "sayring.h"
 
 // The unit's real-time thread only moves samples through a sayRing (see
@@ -105,7 +106,7 @@ static OSStatus sayVoiceOpen(sayVoiceIO *v, double rate, int *step) {
 	// the system's ducking, more while someone speaks and less in pauses
 	// (macOS 14; before, the unit's fixed ducking). Not a failure if the
 	// system lacks it.
-	if (__builtin_available(macOS 14.0, *)) {
+	if (__builtin_available(macOS 14.0, iOS 17.0, *)) {
 		AUVoiceIOOtherAudioDuckingConfiguration duck = {true, kAUVoiceIOOtherAudioDuckingLevelDefault};
 		v->advancedDucking = AudioUnitSetProperty(v->unit, kAUVoiceIOProperty_OtherAudioDuckingConfiguration,
 			kAudioUnitScope_Global, 0, &duck, sizeof(duck)) == noErr;
@@ -119,7 +120,7 @@ static OSStatus sayVoiceOpen(sayVoiceIO *v, double rate, int *step) {
 
 // sayVoiceLatency is one direction's latency as CoreAudio reports it.
 typedef struct {
-	AudioDeviceID device;
+	UInt32 device;         // an AudioDeviceID (macOS)
 	int fromUnit;          // the device was reported by the unit (else: system default)
 	Float64 rate;          // the device's nominal sample rate
 	UInt32 bufferFrames;   // IO buffer (callback) size
@@ -129,6 +130,7 @@ typedef struct {
 	Float64 unitLatency;   // seconds, the voice unit's own processing
 } sayVoiceLatency;
 
+#if TARGET_OS_OSX
 static UInt32 sayGetU32(AudioObjectID obj, AudioObjectPropertySelector sel, AudioObjectPropertyScope scope) {
 	AudioObjectPropertyAddress a = {sel, scope, kAudioObjectPropertyElementMain};
 	UInt32 v = 0, size = sizeof(v);
@@ -140,8 +142,11 @@ static UInt32 sayGetU32(AudioObjectID obj, AudioObjectPropertySelector sel, Audi
 
 // sayVoiceQuery fills out the latency of the output (input == 0) or the
 // input device of the running unit.
+#endif
+
 static void sayVoiceQuery(sayVoiceIO *v, int input, sayVoiceLatency *out) {
 	memset(out, 0, sizeof(*out));
+#if TARGET_OS_OSX
 	AudioObjectPropertyScope scope = input ? kAudioObjectPropertyScopeInput : kAudioObjectPropertyScopeOutput;
 	AudioDeviceID dev = 0;
 	UInt32 size = sizeof(dev);
@@ -170,8 +175,9 @@ static void sayVoiceQuery(sayVoiceIO *v, int input, sayVoiceLatency *out) {
 			out->streamLatency = sayGetU32(streams[0], kAudioStreamPropertyLatency, kAudioObjectPropertyScopeGlobal);
 		}
 	}
-	size = sizeof(out->unitLatency);
-	AudioUnitGetProperty(v->unit, kAudioUnitProperty_Latency, kAudioUnitScope_Global, 0, &out->unitLatency, &size);
+#endif
+	UInt32 usize = sizeof(out->unitLatency);
+	AudioUnitGetProperty(v->unit, kAudioUnitProperty_Latency, kAudioUnitScope_Global, 0, &out->unitLatency, &usize);
 }
 
 static void sayVoiceStop(sayVoiceIO *v) {

@@ -24,8 +24,10 @@ The first column has four lines:
 - **Call an address**: a field. Type or paste an address and press Enter: it
   shows under the field, opened to **Call** and **Call in ghost mode**. If it
   is not an address, the line blinks.
-- **My address**: this Say's address, `[address]:port`, with the port only
-  when it is not 7777. Enter or a click copies it.
+- **My addresses**: this Say's address, `[address]:port`, with the port only
+  when it is not 7777, then the addresses of your other devices on your card,
+  each with its label (laptop, phone). Enter or a click copies one. The tray
+  has the same list.
 - **Settings**: where the contacts come from and how names are shown, editing
   the contacts, Say's icon (in the Dock or in the tray), and ghost mode's
   voices.

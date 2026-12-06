@@ -75,7 +75,7 @@ const (
 	MenuPeerVideo
 	HomeContacts
 	HomeDial
-	HomeMyAddress
+	HomeMyAddresses
 	HomeCopied
 	HomeMe
 	HomeCallOn
@@ -227,7 +227,7 @@ var en = map[Key]string{
 	MenuPeerVideo:       "Their video",
 	HomeContacts:        "Contacts",
 	HomeDial:            "Call an address",
-	HomeMyAddress:       "My address",
+	HomeMyAddresses:     "My addresses",
 	HomeCopied:          "Copied",
 	HomeMe:              "Me",
 	HomeCallOn:          "Call %s",

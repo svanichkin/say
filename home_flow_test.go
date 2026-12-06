@@ -402,11 +402,12 @@ func TestDialTyped(t *testing.T) {
 	}
 }
 
-// My address: this Say's, the port only when it is not 7777.
+// My addresses: this Say's first, with its label from our card, the port
+// only when it is not 7777.
 func TestMyAddress(t *testing.T) {
 	a := newHomeApp(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7001)
 	col := a.myAddressMenu()
-	if col[0].Text != "[200::1]:7001" || col[0].Do == nil || !col[0].Start || col[0].Flash != lang.T(lang.HomeCopied) || len(col) != 3 {
+	if !strings.HasSuffix(col[0].Text, " — [200::1]:7001") || col[0].Do == nil || !col[0].Start || col[0].Flash != lang.T(lang.HomeCopied) || len(col) != 3 {
 		t.Fatalf("my address: %+v", col)
 	}
 }

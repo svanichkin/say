@@ -229,7 +229,7 @@ func (a *homeApp) root() []ui.HomeItem {
 		items = append(items, it)
 	}
 	return append(items,
-		ui.HomeItem{Key: "myaddr", Text: lang.T(lang.HomeMyAddress), Open: a.myAddressMenu},
+		ui.HomeItem{Key: "myaddr", Text: lang.T(lang.HomeMyAddresses), Open: a.myAddressMenu},
 		ui.HomeItem{Key: "settings", Text: lang.T(lang.HomeSettings), Open: a.settingsMenu},
 		closeItem(),
 	)
@@ -242,12 +242,43 @@ func (a *homeApp) myAddressMenu() []ui.HomeItem {
 	if sn.Self == "" {
 		return []ui.HomeItem{{Key: "addr", Text: "…"}, back(), closeItem()} // the node not up yet
 	}
-	addr := contacts.Device{Host: sn.Self, Port: sn.Port}.Shown()
-	copyIt := func() { device.CopyToClipboard(addr) }
-	return []ui.HomeItem{
-		{Key: "addr", Text: addr, Flash: lang.T(lang.HomeCopied), Do: copyIt, Start: true},
-		back(), closeItem(),
+	var items []ui.HomeItem
+	for i, m := range myAddresses(sn) {
+		addr := m.addr
+		items = append(items, ui.HomeItem{Key: "addr:" + addr, Text: m.text(), Flash: lang.T(lang.HomeCopied),
+			Do: func() { device.CopyToClipboard(addr) }, Start: i == 0})
 	}
+	return append(items, back(), closeItem())
+}
+
+// myAddr is one of our addresses: this Say's, or another device's of our card.
+type myAddr struct{ label, addr string }
+
+// text is how it is shown: its label (from the card) and the address.
+func (m myAddr) text() string {
+	if m.label == "" {
+		return m.addr
+	}
+	return m.label + " — " + m.addr
+}
+
+// myAddresses is this Say's address first, then our card's other devices.
+func myAddresses(sn *contacts.Snapshot) []myAddr {
+	if sn.Self == "" {
+		return nil
+	}
+	self := myAddr{addr: contacts.Device{Host: sn.Self, Port: sn.Port}.Shown()}
+	var others []myAddr
+	if sn.Me != nil {
+		for _, d := range sn.Me.Devices {
+			if d.Host == sn.Self {
+				self.label = d.Label
+				continue
+			}
+			others = append(others, myAddr{label: d.Label, addr: d.Shown()})
+		}
+	}
+	return append([]myAddr{self}, others...)
 }
 
 // dialTyped calls the address typed on the home screen.
