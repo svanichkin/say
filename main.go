@@ -10,7 +10,6 @@ import (
 	"github.com/svanichkin/say/lang"
 	"io"
 	"log"
-	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -423,14 +422,21 @@ func run() (err error) {
 		}
 	}
 
-	udpConn, err := transport.ListenUDP(opts.ListenPort)
+	// Calls (package core): the media port, the calls taken and made; what
+	// this screen shows of them (the status, the ring) is main's.
+	calls, err := core.NewCalls(transport, opts.ListenPort, termSync, core.MediaHooks{
+		Before: func(peerHost string) {
+			ui.SetAccentAddresses(localAddr, peerHost)
+			homeSide.noted(peerHost)
+		},
+	})
 	if err != nil {
-		return fmt.Errorf("udp listen failed: %w", err)
+		return err
 	}
-	defer udpConn.Close()
+	defer calls.Close()
 	if localAddr != "" {
 		logs.LogV("[p2p] UDP bound on %s", network.PrettyAddr(localAddr, opts.ListenPort))
-	} else if udpAddr := udpConn.LocalAddr(); udpAddr != nil {
+	} else if udpAddr := calls.LocalAddr(); udpAddr != nil {
 		logs.LogV("[p2p] UDP bound on %s", udpAddr.String())
 	}
 
@@ -451,67 +457,35 @@ func run() (err error) {
 		}
 	}
 
-	var mediaFactory tcp.MediaSessionFactory
-	if udpConn != nil {
-		mediaFactory = func(peerHost string, remote *net.UDPAddr, peer tcp.PeerInfo) (tcp.MediaSession, error) {
-			// Every call starts with the default audio buffers (-audio
-			// changes last one call). Where the peer is only matters for
-			// the log: a LAN peer means multicast found a direct link.
-			udp.ResetAudioSettings()
-			ui.SetAccentAddresses(localAddr, peerHost)
-			homeSide.noted(peerHost)
-			if transport.IsLocalPeer(peerHost) {
-				log.Printf("[p2p] peer %s is in the local network (direct link)", peerHost)
-			} else {
-				log.Printf("[p2p] peer %s is reached over the internet", peerHost)
-			}
-			// We decode the peer's voice with the codec it announced (an
-			// older peer announces none and expects ours).
-			// Ghost mode, ours in this call: our voice masked (package ghost).
-			udp.SetGhostVoice(tcp.CallGhost())
-			sess, err := udp.StartSession(udpConn, remote, peer.AudioCodec, peer.Proto, peer.MonoView)
-			if err != nil {
-				return nil, err
-			}
-			go logCallHealth(peerHost, sess.Done()) // DEBUG-TEMP
-			go showPeerPath(transport, peerHost, sess.Done())
-			// The call's ghost mode, turned in the call's menu too
-			// (ghost_call.go); the caller asks for a direct link unless
-			// either side is in ghost mode (it would show each the other's
-			// IP address); it lasts as long as the call.
-			return core.StartCallGhost(sess, transport, peerHost, remote != nil, peer.Ghost), nil
-		}
-	}
-
 	// Calls are taken and made from the home screen. One by an address on
 	// the command line redials while the line drops, until hung up; then
 	// the home screen. Its port may be taken (a server of the same
 	// machine): it calls out all the same.
-	ln, err := transport.ListenTCP(opts.ListenPort)
-	if err == nil {
-		stopServer, serr := tcp.StartSignalServerTCP(ln, homeSide.nameOf, opts.ListenPort, termSync, mediaFactory)
-		if serr != nil {
-			err = serr
-		} else {
-			defer stopServer()
-		}
-	}
-	if err != nil {
+	if err := calls.Serve(opts.ListenPort, homeSide.nameOf); err != nil {
 		if opts.DialAddr == "" {
-			return fmt.Errorf("listen failed: %w", err)
+			return err
 		}
-		log.Printf("[p2p] not taking calls: listen failed: %v", err)
+		log.Printf("[p2p] not taking calls: %v", err)
 	} else if localAddr != "" {
 		log.Printf("[hint] %s", formatSayHint(opts.Transport, localAddr, opts.ListenPort))
 	}
 	homeSide.setDial(func(ctx context.Context, d contacts.Device) error {
 		// A phone asleep: the relay wakes it, and it is dialled until it
-		// is up (relay.go).
+		// is up.
 		woken := homeSide.toWake(d.Host)
 		if woken {
-			go wakePhone(ctx, transport.DialTCP, homeSide.store.Snapshot().Self, d.Host)
+			go calls.Wake(ctx, homeSide.store.Snapshot().Self, d.Host)
 		}
-		return dialOnce(ctx, d, termSync, mediaFactory, transport.DialTCP, woken)
+		ring := &ringer{}
+		ring.start() // from the first moment of «Вызов» to the answer, or the end
+		defer ring.end()
+		return calls.Dial(ctx, d, woken, func(e core.DialEvent) {
+			if e.Step == core.DialConnected {
+				ring.end() // answered: the call's sound
+				return
+			}
+			showDial(e)
+		})
 	})
 	homeSide.setRelayDial(transport.DialTCP)
 	// Who of the contacts is online: asked now and then (presence.go).
@@ -524,7 +498,12 @@ func run() (err error) {
 			return fmt.Errorf("dial target: %w", err)
 		}
 		homeSide.place(contacts.Device{Host: host, Port: port}, func(ctx context.Context, d contacts.Device) error {
-			return autodial(ctx, d.Host, d.Port, termSync, mediaFactory, transport.DialTCP)
+			var ring tryRing
+			defer ring.end()
+			return calls.Redial(ctx, d.Host, d.Port, func(e core.DialEvent) {
+				ring.on(e.Step)
+				showDial(e)
+			})
 		})
 	}
 
@@ -593,225 +572,8 @@ func resolveLogPath(configPath, role string, logEnabled bool) (string, error) {
 }
 
 func formatSayHint(transport network.TransportKind, addr string, port int) string {
-	target := formatPeerAddr(addr, port)
+	target := core.PeerAddr(addr, port)
 	return fmt.Sprintf("say \"%s\"", target)
-}
-
-func formatPeerAddr(host string, port int) string {
-	plain := normalizeHost(host)
-	if plain == "" {
-		return "<address>"
-	}
-	if port > 0 && port != network.DefaultListenPort {
-		if strings.Contains(plain, ":") {
-			return fmt.Sprintf("[%s]:%d", plain, port)
-		}
-		return fmt.Sprintf("%s:%d", plain, port)
-	}
-	return plain
-}
-
-func normalizeHost(addr string) string {
-	host := strings.TrimSpace(addr)
-	host = strings.Trim(host, "[]")
-	return host
-}
-
-func autodial(ctx context.Context, host string, port int, termSync *tcp.TermSizeSync, mediaFactory tcp.MediaSessionFactory, dial tcp.TCPDialFunc) error {
-	const (
-		initialDelay = time.Second
-		maxDelay     = 15 * time.Second
-	)
-
-	target := formatPeerAddr(host, port)
-	delay := initialDelay
-	attempt := 1
-
-	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
-		}
-
-		if attempt == 1 {
-			ui.SetStatusMessage(lang.T(lang.Dialing) + "\n" + target + "\n" + lang.T(lang.Punching))
-		} else {
-			ui.SetStatusMessage(lang.T(lang.Redial) + "\n" + target + "\n" + lang.T(lang.Attempt, attempt))
-		}
-
-		// The dial and the handshake have their own timeouts (up to 10 s
-		// each) and take no context: run them aside so Ctrl-C does not wait
-		// for them. A connection that still comes up afterwards is hung up.
-		type dialResult struct {
-			stop   func() error
-			done   <-chan struct{}
-			hungUp func() bool
-			err    error
-		}
-		dialed := make(chan dialResult, 1)
-		ring := &ringer{}
-		go func() {
-			stop, done, hungUp, err := tcp.StartSignalClientTCP(ctx, conf.HostnameOr("me"), host, port, termSync, mediaFactory, dial, func() {
-				ui.SetStatusMessage(lang.T(lang.Dialing) + "\n" + target + "\n" + lang.T(lang.RingingThere))
-				ring.start() // it rings there
-			})
-			ring.end()
-			dialed <- dialResult{stop, done, hungUp, err}
-		}()
-		var res dialResult
-		dialStarted := time.Now() // DEBUG-TEMP
-		select {
-		case <-ctx.Done():
-			go func() {
-				if r := <-dialed; r.err == nil {
-					r.stop()
-				}
-			}()
-			return ctx.Err()
-		case res = <-dialed:
-		}
-		stopClient, connDone, err := res.stop, res.done, res.err
-		if err == nil {
-			ui.SetStatusMessage(lang.T(lang.Uplink) + "\n" + target + "\n" + lang.T(lang.Handshake))
-			log.Printf("[p2p] dial established to %s", target)
-			log.Printf("[debug] redial: attempt %d connected in %v", attempt, time.Since(dialStarted).Round(time.Millisecond)) // DEBUG-TEMP
-			established := time.Now()                                                                                          // DEBUG-TEMP
-			delay = initialDelay
-			attempt = 1
-
-			select {
-			case <-ctx.Done():
-				stopClient()
-				return ctx.Err()
-			case <-connDone:
-				stopClient()
-				if res.hungUp() { // hung up, not lost: no redial, the home screen
-					log.Printf("[p2p] %s hung up: the call is over", target)
-					return nil
-				}
-				log.Printf("[p2p] connection to %s lost", target)
-				// DEBUG-TEMP: why is in the "control stream ... ended" line just before.
-				log.Printf("[debug] redial: the call lasted %v; dialing again now", time.Since(established).Round(time.Millisecond))
-				ui.SetStatusMessage(lang.T(lang.SignalLost) + "\n" + target + "\n" + lang.T(lang.Rerouting))
-				continue
-			}
-		}
-
-		var incompatible *tcp.IncompatibleError
-		if errors.As(err, &incompatible) {
-			// Redialing cannot help until one side is updated.
-			log.Printf("[p2p] %s: %v", target, err)
-			ui.SetStatusMessage(err.Error())
-			return err
-		}
-		if errors.Is(err, tcp.ErrDeclined) || errors.Is(err, tcp.ErrNoAnswer) {
-			// Not taken: no redial.
-			log.Printf("[p2p] %s: %v", target, err)
-			return err
-		}
-		if errors.Is(err, tcp.ErrPeerBusy) {
-			log.Printf("[p2p] %s is busy with another call", target)
-			ui.SetStatusMessage(lang.T(lang.LineBusy) + "\n" + target + "\n" + lang.T(lang.BusyRetry, int(delay.Seconds())))
-		} else {
-			log.Printf("[p2p] dial failed: %v", err)
-			log.Printf("[debug] redial: attempt %d failed after %v; next in %v", attempt, time.Since(dialStarted).Round(time.Millisecond), delay) // DEBUG-TEMP
-			ui.SetStatusMessage(lang.T(lang.NoCarrier) + "\n" + target + "\n" + err.Error() + "\n" + lang.T(lang.Retry, int(delay.Seconds())))
-		}
-
-		timer := time.NewTimer(delay)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return ctx.Err()
-		case <-timer.C:
-		}
-
-		if delay < maxDelay {
-			delay *= 2
-			if delay > maxDelay {
-				delay = maxDelay
-			}
-		}
-		attempt++
-	}
-}
-
-// dialOnce makes a call from the home screen: a few tries while the line
-// cannot be reached, then the call until either side hangs up or it drops
-// (no redial: the home screen is back). ctx ends it at any time (Esc).
-func dialOnce(ctx context.Context, d contacts.Device, termSync *tcp.TermSizeSync, mediaFactory tcp.MediaSessionFactory, dial tcp.TCPDialFunc, woken bool) error {
-	tries := 3
-	if woken { // a phone waking up: tried until wakeFor has passed
-		tries = 1 << 30
-	}
-	began := time.Now()
-	target := formatPeerAddr(d.Host, d.Port)
-	ring := &ringer{}
-	ring.start() // from the first moment of «Вызов» to the answer, or the end
-	defer ring.end()
-	for attempt := 1; ; attempt++ {
-		// One call to the user: its tries are not shown (a mesh route is
-		// often found only on the second).
-		ui.SetStatusMessage(lang.T(lang.Dialing) + "\n" + target + "\n" + lang.T(lang.Punching))
-		type dialResult struct {
-			stop   func() error
-			done   <-chan struct{}
-			hungUp func() bool
-			err    error
-		}
-		dialed := make(chan dialResult, 1)
-		go func() {
-			stop, done, hungUp, err := tcp.StartSignalClientTCP(ctx, conf.HostnameOr("me"), d.Host, d.Port, termSync, mediaFactory, dial, func() {
-				ui.SetStatusMessage(lang.T(lang.Dialing) + "\n" + target + "\n" + lang.T(lang.RingingThere))
-			})
-			dialed <- dialResult{stop, done, hungUp, err}
-		}()
-		var res dialResult
-		select {
-		case <-ctx.Done():
-			go func() {
-				if r := <-dialed; r.err == nil {
-					r.stop()
-				}
-			}()
-			return ctx.Err()
-		case res = <-dialed:
-		}
-		if res.err == nil {
-			ring.end() // answered: the call's sound
-			log.Printf("[p2p] dial established to %s", target)
-			select {
-			case <-ctx.Done():
-				res.stop()
-			case <-res.done:
-				res.stop()
-			}
-			log.Printf("[p2p] the call with %s is over", target)
-			return nil
-		}
-		var incompatible *tcp.IncompatibleError
-		switch {
-		case errors.As(res.err, &incompatible):
-			ui.SetStatusMessage(res.err.Error())
-			return res.err
-		case failed(res.err): // busy, declined, unanswered: the home screen at once
-			return res.err
-		case attempt >= tries, woken && time.Since(began) >= wakeFor:
-			ui.SetStatusMessage(lang.T(lang.NoCarrier) + "\n" + target + "\n" + res.err.Error())
-			return res.err
-		}
-		log.Printf("[p2p] dial %s failed: %v", target, res.err)
-		wait := time.Duration(attempt) * time.Second
-		if woken && wait > wakeGap {
-			wait = wakeGap
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(wait):
-		}
-	}
 }
 
 // ringer plays the ring for the caller: start begins it (once), end stops
@@ -838,13 +600,6 @@ func (r *ringer) end() {
 		r.stop()
 		r.stop = nil
 	}
-}
-
-// failed reports whether a call was not taken there: the line busy, the
-// call declined or unanswered. No redial: the home screen comes back at
-// once.
-func failed(err error) bool {
-	return errors.Is(err, tcp.ErrPeerBusy) || errors.Is(err, tcp.ErrDeclined) || errors.Is(err, tcp.ErrNoAnswer)
 }
 
 func appVersion() string {
@@ -910,58 +665,58 @@ func printSupportInfo() {
 	fmt.Println(support)
 }
 
-// showPeerPath shows next to the ping which way the call goes, P2P or
-// through Yggdrasil, until the media session ends. A direct link comes and
-// goes during a call, so it is looked at every second.
-func showPeerPath(transport network.Transport, peer string, done <-chan struct{}) {
-	tick := time.NewTicker(time.Second)
-	defer tick.Stop()
-	last := ""
-	for {
-		path := callstate.PathMesh
-		if transport.IsDirectPeer(peer) {
-			path = callstate.PathDirect
+// tryRing is the ring of a call redialled: each try's own, from the ring
+// there to whatever comes next.
+type tryRing struct {
+	mu sync.Mutex
+	r  *ringer
+}
+
+func (t *tryRing) on(step core.DialStep) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	switch {
+	case step == core.DialCalling:
+		if t.r != nil {
+			t.r.end()
 		}
-		if path != last {
-			log.Printf("[p2p] the call goes %s to %s", path, peer)
-			last = path
-		}
-		callstate.UpdatePeerPath(path)
-		select {
-		case <-done:
-			callstate.UpdatePeerPath("")
-			return
-		case <-tick.C:
-		}
+		t.r = &ringer{}
+	case t.r == nil:
+	case step == core.DialRingingThere:
+		t.r.start() // it rings there
+	default:
+		t.r.end()
 	}
 }
 
-// logCallHealth logs the call's state every few seconds until the media
-// session ends, and how long it lasted. DEBUG-TEMP: remove once calls are
-// reliable.
-func logCallHealth(peer string, done <-chan struct{}) {
-	started := time.Now()
-	tick := time.NewTicker(5 * time.Second)
-	defer tick.Stop()
-	for {
-		select {
-		case <-done:
-			log.Printf("[debug] media with %s stopped after %v", peer, time.Since(started).Round(time.Second))
-			return
-		case <-tick.C:
-			txA, txV, rxA, rxV := callstate.NetRateSnapshot()
-			rxVL, rxVAt := callstate.RxVideoLossSnapshot()
-			peerVL, peerVAt := callstate.PeerVideoLossSnapshot()
-			rxAL, rxAAt := callstate.RxAudioLossSnapshot()
-			age := func(t time.Time) string {
-				if t.IsZero() {
-					return "never"
-				}
-				return time.Since(t).Round(time.Second).String() + " ago"
-			}
-			log.Printf("[debug] health %s +%v: rtt %v; tx audio %.1f video %.1f kB/s; rx audio %.1f video %.1f kB/s; rx video loss %.0f%% (%s), peer's of ours %.0f%% (%s), rx audio loss %.0f%% (%s); ygg %v",
-				peer, time.Since(started).Round(time.Second), callstate.PeerLatencySnapshot(), txA, txV, rxA, rxV,
-				rxVL*100, age(rxVAt), peerVL*100, age(peerVAt), rxAL*100, age(rxAAt), network.Connected())
+func (t *tryRing) end() { t.on(core.DialLost) }
+
+// showDial shows where a call made is (the status of «Вызов»).
+func showDial(e core.DialEvent) {
+	t := e.Target
+	secs := int(e.Retry.Seconds())
+	switch e.Step {
+	case core.DialCalling:
+		if e.Attempt <= 1 {
+			ui.SetStatusMessage(lang.T(lang.Dialing) + "\n" + t + "\n" + lang.T(lang.Punching))
+		} else {
+			ui.SetStatusMessage(lang.T(lang.Redial) + "\n" + t + "\n" + lang.T(lang.Attempt, e.Attempt))
 		}
+	case core.DialRingingThere:
+		ui.SetStatusMessage(lang.T(lang.Dialing) + "\n" + t + "\n" + lang.T(lang.RingingThere))
+	case core.DialConnected:
+		ui.SetStatusMessage(lang.T(lang.Uplink) + "\n" + t + "\n" + lang.T(lang.Handshake))
+	case core.DialLost:
+		ui.SetStatusMessage(lang.T(lang.SignalLost) + "\n" + t + "\n" + lang.T(lang.Rerouting))
+	case core.DialBusy:
+		ui.SetStatusMessage(lang.T(lang.LineBusy) + "\n" + t + "\n" + lang.T(lang.BusyRetry, secs))
+	case core.DialFailed:
+		if e.Retry > 0 {
+			ui.SetStatusMessage(lang.T(lang.NoCarrier) + "\n" + t + "\n" + e.Err.Error() + "\n" + lang.T(lang.Retry, secs))
+		} else {
+			ui.SetStatusMessage(lang.T(lang.NoCarrier) + "\n" + t + "\n" + e.Err.Error())
+		}
+	case core.DialIncompatible:
+		ui.SetStatusMessage(e.Err.Error())
 	}
 }

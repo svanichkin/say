@@ -185,10 +185,10 @@ func (a *homeApp) place(d contacts.Device, dial func(ctx context.Context, d cont
 		a.calling = nil
 		a.mu.Unlock()
 		cancel()
-		if failed(err) { // busy, declined, unanswered: the fail sound, home at once
+		if core.NotTaken(err) { // busy, declined, unanswered: the fail sound, home at once
 			device.PlayTone(tones.Fail(), tones.Rate, false)
 		}
-		if err != nil && !errors.Is(err, context.Canceled) && !failed(err) {
+		if err != nil && !errors.Is(err, context.Canceled) && !core.NotTaken(err) {
 			log.Printf("[p2p] call to %s: %v", d.Addr(), err)
 			time.Sleep(2 * time.Second) // the reason stays on the screen a moment
 		}

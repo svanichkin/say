@@ -2,14 +2,13 @@ package api
 
 import (
 	"fmt"
-	"github.com/svanichkin/say/core/callstate"
 	"log"
-	"net"
 	"sync"
 	"time"
 
 	"github.com/svanichkin/say/contacts"
 	"github.com/svanichkin/say/core"
+	"github.com/svanichkin/say/core/callstate"
 	"github.com/svanichkin/say/network/tcp"
 	"github.com/svanichkin/say/network/udp"
 )
@@ -44,8 +43,7 @@ var (
 	answer  func(yes, ghost bool) // the ringing call's, nil when none rings
 	early   *bool                 // an answer given before the call came
 	earlyAt time.Time
-	stopSrv func() error
-	udpConn net.PacketConn
+	calls   *core.Calls // taking calls (Listen), nil before
 )
 
 // Listen takes calls on Say's port (7777), telling ev of them: the node must
@@ -58,17 +56,8 @@ func Listen(ev Events) error {
 	callMu.Lock()
 	defer callMu.Unlock()
 	events = ev
-	if stopSrv != nil {
+	if calls != nil {
 		return nil
-	}
-	pc, err := t.ListenUDP(contacts.DefaultPort)
-	if err != nil {
-		return fmt.Errorf("say: udp: %w", err)
-	}
-	ln, err := t.ListenTCP(contacts.DefaultPort)
-	if err != nil {
-		pc.Close()
-		return fmt.Errorf("say: tcp: %w", err)
 	}
 	tcp.SetRingHook(ring)
 	setupMedia()
@@ -84,33 +73,29 @@ func Listen(ev Events) error {
 		Current: func() (tcp.TermSize, bool) { return size, true },
 		OnPeer:  callstate.SetPeerView,
 	}
-	media := func(peerHost string, remote *net.UDPAddr, peer tcp.PeerInfo) (tcp.MediaSession, error) {
-		udp.ResetAudioSettings()
-		udp.SetGhostVoice(false)
-		sess, err := udp.StartSession(pc, remote, peer.AudioCodec, peer.Proto, peer.MonoView)
-		if err != nil {
-			return nil, err
-		}
-		if ev := currentEvents(); ev != nil {
-			ev.CallStarted(peerHost)
-		}
-		go func() {
-			<-sess.Done()
+	// Say's calls (package core): the media, the call's links and ghost
+	// state; the app hears when the sound runs and when it ends.
+	c, err := core.NewCalls(t, contacts.DefaultPort, sizes, core.MediaHooks{
+		Started: func(peerHost string, done <-chan struct{}) {
 			if ev := currentEvents(); ev != nil {
-				ev.CallEnded(peerHost)
+				ev.CallStarted(peerHost)
 			}
-		}()
-		// The call's links and ghost state, as Say's (package core): the peer
-		// allowed a direct link, the local network and P2P on for the call.
-		return core.StartCallGhost(sess, t, peerHost, remote != nil, peer.Ghost), nil
-	}
-	stop, err := tcp.StartSignalServerTCP(ln, nil, contacts.DefaultPort, sizes, media)
+			go func() {
+				<-done
+				if ev := currentEvents(); ev != nil {
+					ev.CallEnded(peerHost)
+				}
+			}()
+		},
+	})
 	if err != nil {
-		ln.Close()
-		pc.Close()
-		return err
+		return fmt.Errorf("say: %w", err)
 	}
-	stopSrv, udpConn = stop, pc
+	if err := c.Serve(contacts.DefaultPort, nil); err != nil {
+		c.Close()
+		return fmt.Errorf("say: %w", err)
+	}
+	calls = c
 	return nil
 }
 
@@ -184,12 +169,8 @@ func stopCalls() {
 	callMu.Lock()
 	defer callMu.Unlock()
 	tcp.SetRingHook(nil)
-	if stopSrv != nil {
-		_ = stopSrv()
-		stopSrv = nil
-	}
-	if udpConn != nil {
-		udpConn.Close()
-		udpConn = nil
+	if calls != nil {
+		calls.Close()
+		calls = nil
 	}
 }
