@@ -1131,7 +1131,7 @@ func renderHomeScreen(cols, rows int) string {
 	middle := [2]int{left, left + width - 1}
 	// Each frame in its chosen line's block's colour: the middle one's the
 	// chosen item's (it changes with it), the side ones' grey.
-	drawFrame(cur.items, cur.cur, left, left+width-1, homeFg(tint), tint, homeFrameSeed(homePath(level)))
+	drawFrame(cur.items, cur.cur, left, left+width-1, homeFg(tint), tint, api.MenuSeed(homePath(level)))
 
 	// The columns it was opened from, to the left: each its block homeGap()
 	// blank from the next, its items centred in it, running off the left
@@ -1191,7 +1191,7 @@ func renderHomeScreen(cols, rows int) string {
 			homePut(&out, row, x, cols, text, style)
 			home.clicks = append(home.clicks, homeClickArea{row, max(1, x) + home.shift, min(edge, x+hud.TextWidth(text)-1) + home.shift, l, i})
 		}
-		drawFrame(col.items, col.cur, right-w+1, right, homeFaint(), homeFaintColour, homeFrameSeed(homePath(l)))
+		drawFrame(col.items, col.cur, right-w+1, right, homeFaint(), homeFaintColour, api.MenuSeed(homePath(l)))
 		before = append([][2]int{{right - w + 1, right}}, before...)
 		right -= w + homeGap()
 	}
@@ -1205,7 +1205,7 @@ func renderHomeScreen(cols, rows int) string {
 		}
 		w := homeColumnWidth(next.items)
 		bl := left + width + homeGap()
-		drawFrame(next.items, next.cur, bl, bl+w-1, homeFaint(), homeFaintColour, homeFrameSeed(homePath(level+1)))
+		drawFrame(next.items, next.cur, bl, bl+w-1, homeFaint(), homeFaintColour, api.MenuSeed(homePath(level+1)))
 		for i, it := range next.items {
 			row := mid + homeSlot(next.items, i) - homeSlot(next.items, next.cur)
 			if it.Picture {
@@ -1285,9 +1285,6 @@ func homeMark(it HomeItem) string {
 
 // homeMarkColour is the marks' green (the call's menu's).
 var homeMarkColour = menu.Green
-
-// OnOff is an item's mark for a switch (menu.OnOff).
-func OnOff(on bool) (mark string, colour [3]int) { return menu.OnOff(on) }
 
 // homeMenuFrame frames a menu's column (the home screen's, a call view's):
 // its items' rows, the chosen one (cur) on row mid, and its block's cells

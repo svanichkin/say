@@ -4,6 +4,7 @@ package gui
 
 import (
 	"fmt"
+	"github.com/svanichkin/say/hud"
 	"image/color"
 	"log"
 	"math"
@@ -18,7 +19,7 @@ import (
 
 // Drawing the window, back to front:
 //
-//  1. the video panes, cut to HUD frames (paneFrame) with a neon outline in
+//  1. the video panes, cut to HUD frames (hud.Frame) with a neon outline in
 //     their owner's accent colour and the caption in a tab;
 //  2. the cells' backgrounds (transparent over video) and shapes;
 //  3. the text, digits in bold;
@@ -34,7 +35,7 @@ import (
 type renderer struct {
 	frames [3]cachedPaneFrame // geometry changes only with layout, seed or caption
 	// menuFrames are the home screen's columns' frames, by their layout.
-	menuFrames map[frameLayoutKey]paneFrame
+	menuFrames map[frameLayoutKey]hud.Frame
 	bgImg      *ebiten.Image // a pixel per cell: the backgrounds
 	bgPix      []byte
 	shapes     map[uint32]*ebiten.Image
@@ -484,7 +485,7 @@ func paneIndex(p Pane) int {
 }
 
 // outlineLength is the length round a closed outline.
-func outlineLength(ol []pt) float64 {
+func outlineLength(ol []hud.Pt) float64 {
 	total := 0.0
 	for i := range ol {
 		total += math.Hypot(ol[(i+1)%len(ol)][0]-ol[i][0], ol[(i+1)%len(ol)][1]-ol[i][1])
@@ -495,14 +496,14 @@ func outlineLength(ol []pt) float64 {
 // brickShape is a brick on the outline, at of its length round, lying
 // along it; u is the cell's width, kl and kt scale its length and its
 // thickness about its centre.
-func brickShape(ol []pt, at, u, kl, kt float64) []pt {
+func brickShape(ol []hud.Pt, at, u, kl, kt float64) []hud.Pt {
 	x, y, dx, dy, ok := alongOutline(ol, at)
 	if !ok {
 		return nil
 	}
 	// A glint: short, a little thicker than the outline (u/7).
 	half, thick := u*0.7*kl, max(1.2, u*0.11)*kt // half its length, half its thickness
-	return []pt{
+	return []hud.Pt{
 		{x - dx*half - dy*thick, y - dy*half + dx*thick},
 		{x + dx*half - dy*thick, y + dy*half + dx*thick},
 		{x + dx*half + dy*thick, y + dy*half - dx*thick},
@@ -512,24 +513,24 @@ func brickShape(ol []pt, at, u, kl, kt float64) []pt {
 
 // brickHalo is an ellipse round a brick, rx along the outline and ry
 // across it: the glow's source, round so that the blurred halo is too.
-func brickHalo(ol []pt, at, rx, ry float64) []pt {
+func brickHalo(ol []hud.Pt, at, rx, ry float64) []hud.Pt {
 	x, y, dx, dy, ok := alongOutline(ol, at)
 	if !ok {
 		return nil
 	}
 	const n = 20
-	ps := make([]pt, n)
+	ps := make([]hud.Pt, n)
 	for i := range ps {
 		a := 2 * math.Pi * float64(i) / n
 		c, s := math.Cos(a)*rx, math.Sin(a)*ry
-		ps[i] = pt{x + dx*c - dy*s, y + dy*c + dx*s}
+		ps[i] = hud.Pt{x + dx*c - dy*s, y + dy*c + dx*s}
 	}
 	return ps
 }
 
 // alongOutline finds the point at of the way round a closed outline and the
 // direction of the outline there.
-func alongOutline(ol []pt, at float64) (x, y, dx, dy float64, ok bool) {
+func alongOutline(ol []hud.Pt, at float64) (x, y, dx, dy float64, ok bool) {
 	d := at * outlineLength(ol)
 	for i := range ol {
 		a, b := ol[i], ol[(i+1)%len(ol)]

@@ -90,7 +90,7 @@ func TestShots(t *testing.T) {
 	} else {
 		ui.SetColorMode("truecolor") // a terminal of today's: the frames in lines
 	}
-	ui.ShotSetup()
+	api.SteadyFrames()
 	if err := os.MkdirAll(*shotsDir, 0o755); err != nil {
 		t.Fatal(err)
 	}

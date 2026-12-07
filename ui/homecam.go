@@ -2,6 +2,7 @@ package ui
 
 import (
 	"github.com/svanichkin/say/api"
+	"github.com/svanichkin/say/lang"
 	"strings"
 	"sync"
 	"time"
@@ -121,5 +122,5 @@ func writeHomeCam(out *strings.Builder, first, centre, cols, rows, screenCols in
 	if frame != nil && !pixelMode && (frame.Cols != cols || frame.Rows != rows) {
 		frame = nil // made for a size gone
 	}
-	writeChatPane(out, frame, at, localFrameType, noSignalLabel()+" CAM", time.Now(), top, left, slotSize{cols: cols, rows: rows})
+	writeChatPane(out, frame, at, localFrameType, lang.T(lang.NoSignal)+" CAM", time.Now(), top, left, slotSize{cols: cols, rows: rows})
 }

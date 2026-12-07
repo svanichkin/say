@@ -1121,7 +1121,7 @@ func renderChatScreen(cols, rows int) string {
 	if selfMenuOpen() {
 		writeSelfMenu(&out, canvasTop, videoLeft, vs.selfSlot)
 	} else {
-		localIdle = writeChatPane(&out, local, localAt, localFrameType, noSignalLabel()+" CAM", now, canvasTop, videoLeft, vs.selfSlot)
+		localIdle = writeChatPane(&out, local, localAt, localFrameType, lang.T(lang.NoSignal)+" CAM", now, canvasTop, videoLeft, vs.selfSlot)
 	}
 	remoteIdle := false
 	switch {
@@ -1130,9 +1130,9 @@ func renderChatScreen(cols, rows int) string {
 	case !api.CallSwitchOn(api.CallVideo):
 		// Not shown: as a signal lost, the noise, then the test card, its
 		// label the usual (V MUTE under the pane).
-		remoteIdle = writeChatPane(&out, nil, time.Time{}, remoteFrameType, noSignalLabel()+" NET", now, canvasTop, peerLeft, vs.peerSlot)
+		remoteIdle = writeChatPane(&out, nil, time.Time{}, remoteFrameType, lang.T(lang.NoSignal)+" NET", now, canvasTop, peerLeft, vs.peerSlot)
 	default:
-		remoteIdle = writeChatPane(&out, remote, remoteAt, remoteFrameType, noSignalLabel()+" NET", now, canvasTop, peerLeft, vs.peerSlot)
+		remoteIdle = writeChatPane(&out, remote, remoteAt, remoteFrameType, lang.T(lang.NoSignal)+" NET", now, canvasTop, peerLeft, vs.peerSlot)
 	}
 	hudVideoMask = nil
 	// Animate the noise while a pane has no signal.
@@ -1341,12 +1341,6 @@ func writeVideoCaption(out *strings.Builder, row, left, width int, caption strin
 	out.WriteString("\x1b[0m")
 	return [2]int{left + leftPad, left + leftPad + hud.TextWidth(caption)}
 }
-
-// writeChatPane fills a video slot: the frame when available (centered and
-// clipped to the slot), otherwise a blank pane with a placeholder label.
-// noSignalLabel marks a pane without live video, as in v0.1.3; the pane name
-// (CAM or NET) follows it. The caption below keeps showing the link stats.
-func noSignalLabel() string { return lang.T(lang.NoSignal) }
 
 // writeChatPane fills a video slot with the frame (centered and clipped to
 // the slot). Without a frame yet, or when frames stopped for longer than

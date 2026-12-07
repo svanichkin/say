@@ -20,15 +20,8 @@ import (
 // The frames' geometry is package hud's, shared with the terminal, which
 // shows them as images where it can.
 
-type pt = hud.Pt
-type paneFrame = hud.Frame
-type frameStyle = hud.Style
-
-func generate(seed uint64, chat bool) frameStyle { return hud.Generate(seed, chat) }
-func styleOf(seed uint64, chat bool) frameStyle  { return hud.StyleOf(seed, chat) }
-
 // frameOf lays out pane p's frame in device pixels.
-func (g *game) frameOf(p Pane, caption string, st frameStyle) paneFrame {
+func (g *game) frameOf(p Pane, caption string, st hud.Style) hud.Frame {
 	r := hud.Rect{Row: p.Row, Col: p.Col, Cols: p.Cols, Rows: p.Rows}
 	if p.Content { // half a row of room round what is in it
 		return hud.ContentFrameOf(g.grid(), r, p.Remote, caption, st)
@@ -40,7 +33,7 @@ func (g *game) frameOf(p Pane, caption string, st frameStyle) paneFrame {
 func (g *game) grid() hud.Grid { return hud.Grid{CW: g.cw, CH: g.ch, OX: g.ox, OY: g.oy} }
 
 // non-zero rule: it may be concave).
-func polygon(poly []pt) ([]ebiten.Vertex, []uint16) {
+func polygon(poly []hud.Pt) ([]ebiten.Vertex, []uint16) {
 	var path vector.Path
 	path.MoveTo(float32(poly[0][0]), float32(poly[0][1]))
 	for _, q := range poly[1:] {
@@ -93,19 +86,19 @@ type frameLayoutKey struct {
 
 type cachedPaneFrame struct {
 	key   frameLayoutKey
-	frame paneFrame
+	frame hud.Frame
 }
 
-func (g *game) paneFrame(p Pane) paneFrame {
+func (g *game) paneFrame(p Pane) hud.Frame {
 	key := g.paneFrameKey(p)
 	if p.Menu { // the home screen's columns, several: by their layout
 		if fr, ok := g.r.menuFrames[key]; ok {
 			return fr
 		}
 		if g.r.menuFrames == nil || len(g.r.menuFrames) > 64 {
-			g.r.menuFrames = map[frameLayoutKey]paneFrame{}
+			g.r.menuFrames = map[frameLayoutKey]hud.Frame{}
 		}
-		fr := g.frameOf(p, "", styleOf(key.seed, false))
+		fr := g.frameOf(p, "", hud.StyleOf(key.seed, false))
 		g.r.menuFrames[key] = fr
 		return fr
 	}
@@ -119,7 +112,7 @@ func (g *game) paneFrame(p Pane) paneFrame {
 	cached := &g.r.frames[index]
 	if cached.frame.Inner == nil || cached.key != key {
 		cached.key = key
-		cached.frame = g.frameOf(p, p.Caption, styleOf(key.seed, p.Chat))
+		cached.frame = g.frameOf(p, p.Caption, hud.StyleOf(key.seed, p.Chat))
 	}
 	return cached.frame
 }
@@ -193,10 +186,10 @@ func (g *game) clipPanes(dst *ebiten.Image, panes []Pane) {
 			continue
 		}
 		x0, y0, x1, y1 := in[0][0], in[1][1], in[3][0], in[5][1]
-		bg.add([]pt{{x0, y0}, in[1], in[0]}, 1)
-		bg.add([]pt{{x1, y0}, in[3], in[2]}, 1)
-		bg.add([]pt{{x1, y1}, in[5], in[4]}, 1)
-		bg.add([]pt{{x0, y1}, in[7], in[6]}, 1)
+		bg.add([]hud.Pt{{x0, y0}, in[1], in[0]}, 1)
+		bg.add([]hud.Pt{{x1, y0}, in[3], in[2]}, 1)
+		bg.add([]hud.Pt{{x1, y1}, in[5], in[4]}, 1)
+		bg.add([]hud.Pt{{x0, y1}, in[7], in[6]}, 1)
 	}
 	bg.draw(dst, defaultBg, g.r.white)
 }
@@ -307,7 +300,7 @@ func (g *game) frameShapes(p Pane) {
 			glow.line(path[i-1], path[i], trace*2, glowScale)
 		}
 	}
-	shapes := append([][]pt{}, fr.Plates...)
+	shapes := append([][]hud.Pt{}, fr.Plates...)
 	shapes = append(shapes, fr.Teeth...)
 	for _, node := range fr.Nodes {
 		shapes = append(shapes, hud.Node(node, u))
@@ -384,7 +377,7 @@ type shapeBatch struct {
 	is []uint16
 }
 
-func (b *shapeBatch) add(poly []pt, scale float64) {
+func (b *shapeBatch) add(poly []hud.Pt, scale float64) {
 	if len(poly) < 3 {
 		return
 	}
@@ -394,7 +387,7 @@ func (b *shapeBatch) add(poly []pt, scale float64) {
 		area += a[0]*c[1] - c[0]*a[1]
 	}
 	var path vector.Path
-	at := func(i int) pt {
+	at := func(i int) hud.Pt {
 		if area < 0 {
 			return poly[len(poly)-1-i]
 		}
@@ -411,18 +404,18 @@ func (b *shapeBatch) add(poly []pt, scale float64) {
 }
 
 // line adds a straight stroke, width wide.
-func (b *shapeBatch) line(a, c pt, width, scale float64) {
+func (b *shapeBatch) line(a, c hud.Pt, width, scale float64) {
 	dx, dy := c[0]-a[0], c[1]-a[1]
 	n := math.Hypot(dx, dy)
 	if n == 0 {
 		return
 	}
 	nx, ny := -dy/n*width/2, dx/n*width/2
-	b.add([]pt{{a[0] + nx, a[1] + ny}, {c[0] + nx, c[1] + ny}, {c[0] - nx, c[1] - ny}, {a[0] - nx, a[1] - ny}}, scale)
+	b.add([]hud.Pt{{a[0] + nx, a[1] + ny}, {c[0] + nx, c[1] + ny}, {c[0] - nx, c[1] - ny}, {a[0] - nx, a[1] - ny}}, scale)
 }
 
 // loop adds a closed polyline.
-func (b *shapeBatch) loop(ps []pt, width, scale float64) {
+func (b *shapeBatch) loop(ps []hud.Pt, width, scale float64) {
 	for i := range ps {
 		b.line(ps[i], ps[(i+1)%len(ps)], width, scale)
 	}
@@ -431,7 +424,7 @@ func (b *shapeBatch) loop(ps []pt, width, scale float64) {
 // tinted adds a convex shape in a colour of its own (c not premultiplied).
 // A batch of tinted shapes is drawn with drawTinted: the shapes overlap and
 // blend, later over earlier.
-func (b *shapeBatch) tinted(poly []pt, scale float64, c color.RGBA) {
+func (b *shapeBatch) tinted(poly []hud.Pt, scale float64, c color.RGBA) {
 	if len(poly) < 3 {
 		return
 	}
@@ -537,7 +530,7 @@ func (g *game) frameImage(p Pane, tint color.RGBA) (img *ebiten.Image, vw, vh fl
 
 // drawCaption writes the caption on its plate, digits bold (with glow: into
 // the glow layer instead).
-func (g *game) drawCaption(dst *ebiten.Image, fr paneFrame, c color.RGBA, glow bool) {
+func (g *game) drawCaption(dst *ebiten.Image, fr hud.Frame, c color.RGBA, glow bool) {
 	m := g.font.Metrics()
 	top := fr.LabelY + (float64(g.ch)-(m.HAscent+m.HDescent))/2
 	x := fr.LabelX

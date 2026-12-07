@@ -4,6 +4,7 @@ package gui
 
 import (
 	"flag"
+	"github.com/svanichkin/say/hud"
 	"image"
 	"image/color"
 	"image/draw"
@@ -46,7 +47,7 @@ func TestFramesPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer face.Close()
-	plot := func(f paneFrame, c color.RGBA, video color.RGBA) {
+	plot := func(f hud.Frame, c color.RGBA, video color.RGBA) {
 		fillPoly(img, f.Inner, video)
 		for _, ps := range f.Rails {
 			fillPoly(img, ps, scale(c, 2, 3))
@@ -55,12 +56,12 @@ func TestFramesPreview(t *testing.T) {
 		strokeLoop(img, f.Outer, 2.3, c)
 		for _, path := range f.Traces {
 			for i := 1; i < len(path); i++ {
-				strokeLoop(img, []pt{path[i-1], path[i]}, 1.4, c)
+				strokeLoop(img, []hud.Pt{path[i-1], path[i]}, 1.4, c)
 			}
 		}
 		for _, node := range f.Nodes {
 			const d = 2.5
-			fillPoly(img, []pt{{node[0] - d, node[1]}, {node[0], node[1] - d}, {node[0] + d, node[1]}, {node[0], node[1] + d}}, c)
+			fillPoly(img, []hud.Pt{{node[0] - d, node[1]}, {node[0], node[1] - d}, {node[0] + d, node[1]}, {node[0], node[1] + d}}, c)
 		}
 		for _, ps := range f.Plates {
 			fillPoly(img, ps, c)
@@ -87,11 +88,11 @@ func TestFramesPreview(t *testing.T) {
 			if remote {
 				caption = "27fps RX↓ A312Bps V3kBps 12ms"
 			}
-			plot(g.frameOf(p, caption, styleOf(seed, false)), accents[(2*i+k)%len(accents)], color.RGBA{30, 40, 48, 255})
+			plot(g.frameOf(p, caption, hud.StyleOf(seed, false)), accents[(2*i+k)%len(accents)], color.RGBA{30, 40, 48, 255})
 		}
 	}
 	chat := Pane{Row: 2 + pairs*(paneRows+6), Col: 3, Cols: 2*paneCols + 6, Rows: 9, Chat: true}
-	plot(g.frameOf(chat, "", styleOf(777, true)), color.RGBA{255, 230, 0, 255}, color.RGBA{14, 14, 18, 255})
+	plot(g.frameOf(chat, "", hud.StyleOf(777, true)), color.RGBA{255, 230, 0, 255}, color.RGBA{14, 14, 18, 255})
 	f, err := os.Create(*previewPath)
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +107,7 @@ func scale(c color.RGBA, num, den uint8) color.RGBA {
 	return color.RGBA{c.R / den * num, c.G / den * num, c.B / den * num, 255}
 }
 
-func fillPoly(img *image.RGBA, ps []pt, c color.RGBA) {
+func fillPoly(img *image.RGBA, ps []hud.Pt, c color.RGBA) {
 	if len(ps) < 3 {
 		return
 	}
@@ -120,7 +121,7 @@ func fillPoly(img *image.RGBA, ps []pt, c color.RGBA) {
 	r.Draw(img, b, image.NewUniform(c), image.Point{})
 }
 
-func strokeLoop(img *image.RGBA, ps []pt, width float64, c color.RGBA) {
+func strokeLoop(img *image.RGBA, ps []hud.Pt, width float64, c color.RGBA) {
 	for i := range ps {
 		a, b := ps[i], ps[(i+1)%len(ps)]
 		dx, dy := b[0]-a[0], b[1]-a[1]
@@ -129,6 +130,6 @@ func strokeLoop(img *image.RGBA, ps []pt, width float64, c color.RGBA) {
 			continue
 		}
 		nx, ny := -dy/n*width/2, dx/n*width/2
-		fillPoly(img, []pt{{a[0] + nx, a[1] + ny}, {b[0] + nx, b[1] + ny}, {b[0] - nx, b[1] - ny}, {a[0] - nx, a[1] - ny}}, c)
+		fillPoly(img, []hud.Pt{{a[0] + nx, a[1] + ny}, {b[0] + nx, b[1] + ny}, {b[0] - nx, b[1] - ny}, {a[0] - nx, a[1] - ny}}, c)
 	}
 }

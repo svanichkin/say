@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/core/caption"
 	"image"
 	"time"
@@ -12,10 +11,6 @@ import (
 
 // The documentation's screenshots (shots_test.go in package main): the
 // screen as Say draws it, with pictures in place of the cameras.
-
-// ShotSetup makes the frames' shapes the same from run to run (they come
-// from the addresses and a salt drawn at each start).
-func ShotSetup() { api.SteadyFrames() }
 
 // Shot is the screen as it is now, cols x rows cells: what the window or
 // the terminal would be sent.

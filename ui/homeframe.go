@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"github.com/svanichkin/say/api"
-
 	"github.com/svanichkin/say/hud"
 )
 
@@ -142,11 +140,6 @@ func (fl frameLines) draw(h *hudCanvas, top, left, cols, rows int, c [3]int) {
 	h.set(bottom, right, fl.corner(2), c)
 	h.set(bottom, left, fl.corner(3), c)
 }
-
-// homeFrameSeed is the seed of a home screen column's frame: where it is
-// in the menu (the keys chosen on the way to it), salted for the launch as
-// the window's frames are.
-func homeFrameSeed(path []string) uint64 { return api.MenuSeed(path) }
 
 // homePath is the keys chosen in the first n columns.
 func homePath(n int) []string {

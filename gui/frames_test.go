@@ -3,6 +3,7 @@
 package gui
 
 import (
+	"github.com/svanichkin/say/hud"
 	"math"
 	"reflect"
 	"testing"
@@ -14,14 +15,14 @@ func TestFrameContoursFitSmallAndWidePanes(t *testing.T) {
 		for _, size := range [][2]int{{4, 2}, {10, 3}, {30, 15}, {90, 6}, {12, 30}} {
 			for _, remote := range []bool{false, true} {
 				p := Pane{Row: 3, Col: 3, Cols: size[0], Rows: size[1], Remote: remote}
-				f := g.frameOf(p, "29fps RX 12ms", generate(seed, false))
+				f := g.frameOf(p, "29fps RX 12ms", hud.Generate(seed, false))
 				x, y, w, h := float64(p.Col*g.cw), float64(p.Row*g.ch), float64(p.Cols*g.cw), float64(p.Rows*g.ch)
 				for _, q := range f.Inner {
 					if q[0] < x || q[0] > x+w || q[1] < y || q[1] > y+h {
 						t.Fatalf("seed %d size %v: inner contour outside pane: %v", seed, size, q)
 					}
 				}
-				for _, poly := range [][]pt{f.Inner, f.Outer} {
+				for _, poly := range [][]hud.Pt{f.Inner, f.Outer} {
 					for i, a := range poly {
 						if math.IsNaN(a[0]) || math.IsNaN(a[1]) {
 							t.Fatal("non-finite contour")
@@ -37,7 +38,7 @@ func TestFrameContoursFitSmallAndWidePanes(t *testing.T) {
 						}
 					}
 				}
-				for _, q := range append(append([]pt{}, f.Outer...), f.Nodes...) {
+				for _, q := range append(append([]hud.Pt{}, f.Outer...), f.Nodes...) {
 					if q[0] < x-2*float64(g.cw) || q[0] > x+w+2*float64(g.cw) || q[1] < y-2*float64(g.cw) || q[1] > y+h+2*float64(g.cw) {
 						t.Fatalf("seed %d: ornament leaves the gutter: %v", seed, q)
 					}
@@ -47,8 +48,8 @@ func TestFrameContoursFitSmallAndWidePanes(t *testing.T) {
 	}
 }
 
-func frameEdgesCross(a, b, c, d pt) bool {
-	cross := func(a, b, c pt) float64 { return (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0]) }
+func frameEdgesCross(a, b, c, d hud.Pt) bool {
+	cross := func(a, b, c hud.Pt) float64 { return (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0]) }
 	return cross(a, b, c)*cross(a, b, d) < -1e-8 && cross(c, d, a)*cross(c, d, b) < -1e-8
 }
 

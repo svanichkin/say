@@ -50,7 +50,7 @@ func TestGhostMenus(t *testing.T) {
 	shotsDir := os.Getenv("GHOST_SHOTS")
 	cols, rows := 100, 24
 	if shotsDir != "" {
-		ui.ShotSetup()
+		api.SteadyFrames()
 		if os.Getenv("GHOST_GUI") != "" {
 			ui.SetPixelMode()
 			cols, rows = gui.Cols, 24
