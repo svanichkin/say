@@ -331,7 +331,7 @@ func run() (err error) {
 	}
 	gui.SetVideoLight(opts.VideoLight)
 	gui.SetVideoSharp(opts.VideoSharp)
-	gui.SetVideoDelay(callstate.VideoLagSnapshot)
+	gui.SetVideoDelay(api.VideoLag)
 	if err := udp.SetNetSim(opts.NetSim); err != nil {
 		return err
 	}

@@ -101,6 +101,9 @@ type Ping struct {
 // PeerLatency is the time there and back to the peer now (0: not known).
 func PeerLatency() time.Duration { return callstate.PeerLatencySnapshot() }
 
+// VideoLag is how far the peer's video runs behind now (0: not known).
+func VideoLag() time.Duration { return callstate.VideoLagSnapshot() }
+
 // PingOf is the call's Ping now.
 func PingOf() Ping {
 	path, short := caption.Ping()
