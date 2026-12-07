@@ -13,20 +13,13 @@ import (
 	"time"
 
 	"github.com/svanichkin/say/device"
-	"github.com/svanichkin/say/fonts"
 )
 
 // Plan 9: Say in a rio window of its own (not in vt), drawn through
-// /dev/draw by the CPU, as the window elsewhere looks: the cells
-// (softRenderer, Unifont's 8x16), the video panes as pictures in their HUD
-// frames, the frames, the border and the captions (softPixels). Keys come as
+// /dev/draw by the CPU, as the window elsewhere looks (SoftWindow, Unifont's
+// 8x16). Keys come as
 // in a terminal (/dev/cons, raw); clicks from /dev/mouse; a resize
 // re-attaches the window.
-
-var (
-	p9Unifont      = fonts.Unifont // built in (package fonts)
-	p9UnifontUpper = fonts.UnifontUpper
-)
 
 const p9CellW, p9CellH = 8, 16
 
@@ -54,12 +47,6 @@ func Run(app func() error, in Input) error {
 	}
 	defer d.close()
 	_ = os.WriteFile("/dev/label", []byte("Say"), 0)
-	font, err := newSoftFont(p9CellH, p9Unifont, p9UnifontUpper)
-	if err != nil {
-		return err
-	}
-	r := newSoftRenderer(font, p9CellW, p9CellH)
-	px := newSoftPixels(in, font, p9CellW, p9CellH)
 	win, err := d.attach()
 	if err != nil {
 		return err
@@ -67,7 +54,12 @@ func Run(app func() error, in Input) error {
 	fit := func(win image.Rectangle) (int, int) {
 		return max(1, win.Dx()/p9CellW), max(1, win.Dy()/p9CellH)
 	}
-	screen := NewScreen(fit(win))
+	cols, rows := fit(win)
+	sw, err := NewSoftWindow(in, cols, rows, p9CellW, p9CellH, true)
+	if err != nil {
+		return err
+	}
+	screen := sw.Screen
 	device.SetScreen(screen, screen.Size)
 	quiet()
 
@@ -97,8 +89,7 @@ func Run(app func() error, in Input) error {
 				if screen.Resize(fit(win)) && in.Resized != nil {
 					in.Resized()
 				}
-				r.valid = false // the window was cleared: all of it again
-				px.key = ""
+				sw.Invalidate() // the window was cleared: all of it again
 				break
 			}
 			if m.buttons&1 != 0 && pressed&1 == 0 && in.Click != nil {
@@ -112,20 +103,15 @@ func Run(app func() error, in Input) error {
 			continue
 		case <-tick.C:
 		}
-		var rects []image.Rectangle
-		brackets, avatars := screen.Brackets(), screen.Avatars() // not under View: they take the screen's lock
-		screen.View(func(cols, rows int, cells []Cell, panes []Pane, _ uint64) {
-			// The pictures change without the cells: every tick.
-			base := r.draw(cols, rows, cells)
-			rects = px.update(r, panes, brackets, avatars, base)
-		})
+		rects := sw.update()
 		if len(rects) == 0 {
 			continue
 		}
-		d.buffer(r.w, r.h)
+		w, h, _ := sw.size()
+		d.buffer(w, h)
 		o := origin()
 		for _, rect := range rects {
-			if err := d.load(rect, px.rowsOf(rect)); err != nil {
+			if err := d.load(rect, sw.rowsOf(rect)); err != nil {
 				return err
 			}
 			d.drawRect(winID, bufID, rect.Add(o), rect.Min)

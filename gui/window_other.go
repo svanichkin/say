@@ -1,4 +1,4 @@
-//go:build !darwin && !windows && !plan9
+//go:build (!darwin || ios) && !windows && !plan9
 
 package gui
 
