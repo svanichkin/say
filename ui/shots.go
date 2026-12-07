@@ -53,13 +53,8 @@ func ShotVideo(self, peer image.Image, cols, rows int) {
 		remoteFrameMu.Unlock()
 	}
 	// Their rates: 30 frames a second, as a camera's.
-	fpsMu.Lock()
-	for _, k := range []string{localFrameType, remoteFrameType} {
-		c, now := ensureFpsCounter(k), time.Now()
-		c.lastTick, c.frames = now.Add(-time.Second), 29
-		c.recordFrame(now)
-	}
-	fpsMu.Unlock()
+	localFPS.Set(30)
+	remoteFPS.Set(30)
 }
 
 // shotFrame is img as a frame of cols x rows cells: cut to their shape

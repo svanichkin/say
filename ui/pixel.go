@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/say/core/callmenu"
 	"github.com/svanichkin/say/logs"
 )
 
@@ -192,9 +193,9 @@ func Interrupt() { interruptSelf() }
 // WindowClosed is the window's close button (Say goes on, hidden): the
 // call is hung up, a call being dialled cancelled.
 func WindowClosed() {
-	if hang := hangupFunc.get(); hang != nil && ChatConnected() {
+	if ChatConnected() {
 		logs.LogV("[ui] hang up (the window closed)")
-		go hang()
+		go callmenu.Hangup()
 		return
 	}
 	cancelDial()

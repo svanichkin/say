@@ -4,6 +4,7 @@ import (
 	"context"
 	"image/color"
 	"sync"
+	"time"
 
 	"github.com/svanichkin/say/codec"
 	"github.com/svanichkin/say/core/screen"
@@ -48,7 +49,8 @@ func SetVideo(v Video) {
 		videoStop = nil
 	}
 	if v != nil {
-		peer, self := WatchPeer(v.Frame), watchCallSelf(v.Self)
+		peer := WatchPeer(func(w, h int, rgba []byte) { peerFPS.Note(time.Now()); v.Frame(w, h, rgba) })
+		self := watchCallSelf(func(w, h int, rgba []byte) { selfFPS.Note(time.Now()); v.Self(w, h, rgba) })
 		videoStop = func() { peer(); self() }
 	}
 }
@@ -168,6 +170,7 @@ func (phone) SelfSlot() (int, int, bool)                        { return 0, 0, f
 func (phone) SetLocal(*codec.TextFrame) bool                    { return false }
 func (phone) SetRemote(*codec.TextFrame) bool                   { return false }
 func (phone) ClearFrames()                                      {}
+func (phone) ClearLocal()                                       {}
 func (phone) Redraw()                                           {}
 func (phone) Start(context.Context)                             {}
 func (phone) Ringing(string, bool, bool, func(yes, ghost bool)) {}
@@ -177,6 +180,10 @@ func (phone) RingingOver()                                      {}
 // off): off, the peer sees our pane lose the signal and hears us still; on,
 // the picture comes back from a keyframe.
 func SetCamera(on bool) { mediactrl.SetVideoEnabled(on) }
+
+// SetMicrophone turns our microphone on or off in a call (CallKit's mute:
+// the same switch as the call menu's Microphone).
+func SetMicrophone(on bool) { mediactrl.SetCaptureEnabled(on) }
 
 // Frames is where a watched video's frames go, for an app (WatchOwn,
 // WatchOther): width x height RGBA pixels, rows top to bottom, the app's

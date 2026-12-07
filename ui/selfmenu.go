@@ -5,9 +5,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/svanichkin/say/lang"
-	"github.com/svanichkin/say/logs"
-	"github.com/svanichkin/say/mediactrl"
+	"github.com/svanichkin/say/core/callmenu"
 )
 
 // A click on the self view opens a menu in its place: the microphone and the
@@ -35,13 +33,6 @@ var selfMenu struct {
 type menuHit struct {
 	row, left, cols int
 	do              func()
-}
-
-type menuItem struct {
-	icon, label string
-	iconColour  [3]int
-	do          func()
-	close       bool // x: hanging up, under the line as every menu's x
 }
 
 // menuOpen reports whether a menu is open (ours or the peer view's).
@@ -115,103 +106,17 @@ func selfMenuClick(col, row int) {
 	}
 }
 
-func selfMenuItems() []menuItem {
-	state := func(on bool) (string, [3]int) {
-		if on {
-			return menuOn, [3]int{40, 200, 70}
-		}
-		return menuOff, [3]int{230, 40, 40}
-	}
-	micIcon, micColour := state(mediactrl.CaptureEnabled())
-	camIcon, camColour := state(mediactrl.VideoEnabled())
-	items := []menuItem{
-		{micIcon, lang.T(lang.MenuMic), micColour, func() {
-			if mediactrl.ToggleCapture() {
-				logs.LogV("[ui] microphone on (menu)")
-			} else {
-				logs.LogV("[ui] microphone off (menu)")
-			}
-		}, false},
-		{camIcon, lang.T(lang.MenuCam), camColour, func() {
-			if mediactrl.ToggleVideo() {
-				logs.LogV("[ui] camera on (menu)")
-			} else {
-				logs.LogV("[ui] camera off (menu)")
-				ClearLocalFrame() // the self view loses the signal now
-			}
-		}, false},
-	}
-	ghostToggle.Lock()
-	ghostOn, ghostTurn := ghostToggle.on, ghostToggle.turn
-	ghostToggle.Unlock()
-	if ghostOn != nil && ghostTurn != nil { // ghost mode, turned in the call
-		icon, colour := state(ghostOn())
-		items = append(items, menuItem{icon, lang.T(lang.HomeGhost), colour, ghostTurn, false})
-	}
-	if hang := hangupFunc.get(); hang != nil {
-		items = append(items, menuItem{"", "", [3]int{}, func() {
-			logs.LogV("[ui] hang up (menu)")
-			go hang()
-		}, true})
-	}
-	return items
-}
-
-// ghostToggle is the call's ghost mode in our view's menu (SetGhostToggle).
-var ghostToggle struct {
-	sync.Mutex
-	on   func() bool
-	turn func()
-}
-
-// SetGhostToggle puts ghost mode in our view's menu during a call: on
-// reports it, turn turns it.
-func SetGhostToggle(on func() bool, turn func()) {
-	ghostToggle.Lock()
-	ghostToggle.on, ghostToggle.turn = on, turn
-	ghostToggle.Unlock()
-}
-
-// peerMenuItems are the peer view's: its sound (played or not) and its
-// video (shown or not).
-func peerMenuItems() []menuItem {
-	state := func(on bool) (string, [3]int) {
-		if on {
-			return menuOn, [3]int{40, 200, 70}
-		}
-		return menuOff, [3]int{230, 40, 40}
-	}
-	soundIcon, soundColour := state(mediactrl.PlaybackEnabled())
-	videoIcon, videoColour := state(mediactrl.PeerVideoShown())
-	return []menuItem{
-		{soundIcon, lang.T(lang.MenuPeerSound), soundColour, func() {
-			if mediactrl.TogglePlayback() {
-				logs.LogV("[ui] remote playback resumed (menu)")
-			} else {
-				logs.LogV("[ui] remote playback paused (menu)")
-			}
-		}, false},
-		{videoIcon, lang.T(lang.MenuPeerVideo), videoColour, func() {
-			if mediactrl.TogglePeerVideo() {
-				logs.LogV("[ui] remote video shown (menu)")
-			} else {
-				logs.LogV("[ui] remote video hidden (menu)")
-			}
-		}, false},
-	}
-}
-
 // writeSelfMenu draws our menu over the self pane (1-based top, left), in
 // place of its video, and keeps where its items are for clicks.
 func writeSelfMenu(out *strings.Builder, top, left int, slot slotSize) {
 	self, _ := Accents()
-	writeMenu(out, top, left, slot, selfMenuItems(), self, false)
+	writeMenu(out, top, left, slot, callmenu.Self(), self, false)
 }
 
 // writePeerMenu draws the peer view's menu over its pane.
 func writePeerMenu(out *strings.Builder, top, left int, slot slotSize) {
 	_, peer := Accents()
-	writeMenu(out, top, left, slot, peerMenuItems(), peer, true)
+	writeMenu(out, top, left, slot, callmenu.Peer(), peer, true)
 }
 
 // writeMenu draws items over a pane in place of its video, by the menus'
@@ -222,13 +127,9 @@ func writePeerMenu(out *strings.Builder, top, left int, slot slotSize) {
 // colour from side to side; each item's mark before it; hanging up (x, in
 // red, as every menu's) under a line across, joined to the frame's sides. It keeps where the items are
 // for clicks.
-func writeMenu(out *strings.Builder, top, left int, slot slotSize, items []menuItem, accent [3]int, peer bool) {
-	if slot.cols <= 0 || slot.rows <= 0 || len(items) == 0 {
+func writeMenu(out *strings.Builder, top, left int, slot slotSize, col []HomeItem, accent [3]int, peer bool) {
+	if slot.cols <= 0 || slot.rows <= 0 || len(col) == 0 {
 		return
-	}
-	col := make([]HomeItem, len(items))
-	for i, it := range items {
-		col[i] = HomeItem{Key: it.label, Text: it.label, Mark: it.icon, MarkColour: it.iconColour, Close: it.close}
 	}
 	cur := min(max(0, menuChosen()), len(col)-1)
 	right, bottom := left+slot.cols-1, top+slot.rows-1
@@ -276,7 +177,7 @@ func writeMenu(out *strings.Builder, top, left int, slot slotSize, items []menuI
 		}
 		homePut(out, row, x, right, text, style)
 		putTick(out, it, text, row, x, right, style, i == cur)
-		hits = append(hits, menuHit{row: row, left: left, cols: slot.cols, do: items[i].do})
+		hits = append(hits, menuHit{row: row, left: left, cols: slot.cols, do: it.Do})
 	}
 	out.WriteString("\x1b[0m")
 	selfMenu.Lock()

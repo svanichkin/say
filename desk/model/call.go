@@ -1,0 +1,306 @@
+package model
+
+import (
+	"encoding/json"
+	"strings"
+	"sync"
+
+	"github.com/svanichkin/say/api"
+)
+
+// Call is a call's screen: our view and the peer's, each with its caption
+// under it and its menu opened by a tap (api.CallMenu: the microphone, the
+// camera, ghost mode, hanging up; the peer's sound and video), and the
+// chat (the conversation, a line being typed). Where they stand on a
+// screen is a Layout; a call being dialled is the menu's Status.
+type Call struct {
+	mu    sync.Mutex
+	open  Pane // the view whose menu is open (None: no menu)
+	cur   int  // the item chosen in it
+	input string
+	stop  func()
+
+	// Changed: the model is not what it was (drawn again).
+	Changed func()
+}
+
+// Pane is a part of the call's screen.
+type Pane int
+
+const (
+	None Pane = iota
+	Self      // our view
+	Peer      // the peer's view
+	Chat      // the conversation
+)
+
+// NewCall is a call's screen, hearing the chat until Stop.
+func NewCall() *Call {
+	c := &Call{}
+	api.WatchChat(chatEvents{c})
+	c.stop = func() { api.WatchChat(nil) }
+	return c
+}
+
+// Stop: the screen is no more shown.
+func (c *Call) Stop() {
+	c.mu.Lock()
+	stop := c.stop
+	c.stop = nil
+	c.mu.Unlock()
+	if stop != nil {
+		stop()
+	}
+}
+
+type chatEvents struct{ c *Call }
+
+func (e chatEvents) Changed() { e.c.changed() }
+
+func (c *Call) changed() {
+	if f := c.Changed; f != nil {
+		f()
+	}
+}
+
+// Tap: a view tapped. Its menu opens, its first item chosen; a tap with a
+// menu open (not on an item) closes it.
+func (c *Call) Tap(p Pane) {
+	c.mu.Lock()
+	if c.open != None || (p != Self && p != Peer) {
+		c.open = None
+	} else {
+		c.open, c.cur = p, 0
+	}
+	c.mu.Unlock()
+	c.changed()
+}
+
+// Menu is the open menu: whose view's, its items and the one chosen
+// (None: no menu open).
+func (c *Call) Menu() (p Pane, items []api.Item, cur int) {
+	c.mu.Lock()
+	p, cur = c.open, c.cur
+	c.mu.Unlock()
+	if p == None {
+		return None, nil, 0
+	}
+	items = callMenu(p == Peer)
+	return p, items, min(cur, max(0, len(items)-1))
+}
+
+func callMenu(peer bool) []api.Item {
+	s, err := api.CallMenu(peer)
+	var items []api.Item
+	if err != nil || json.Unmarshal([]byte(s), &items) != nil {
+		return nil
+	}
+	return items
+}
+
+// Up and Down move the chosen item of the open menu.
+func (c *Call) Up()   { c.move(-1) }
+func (c *Call) Down() { c.move(1) }
+
+func (c *Call) move(d int) {
+	p, items, cur := c.Menu()
+	if p == None || len(items) == 0 {
+		return
+	}
+	c.mu.Lock()
+	c.cur = (cur + d + len(items)) % len(items)
+	c.mu.Unlock()
+	c.changed()
+}
+
+// Do does item i of the open menu (Enter, a tap on it); the menu closes,
+// as every view's menu does.
+func (c *Call) Do(i int) {
+	p, items, _ := c.Menu()
+	c.mu.Lock()
+	c.open = None
+	c.mu.Unlock()
+	if p != None && i >= 0 && i < len(items) {
+		api.CallMenuDo(items[i].Key)
+	}
+	c.changed()
+}
+
+// Close closes the open menu.
+func (c *Call) Close() {
+	c.mu.Lock()
+	c.open = None
+	c.mu.Unlock()
+	c.changed()
+}
+
+// Turn turns the switch key of a view's menu where it stands (a caption's
+// A or V, a native sheet's switch): the menu stays as it is.
+func (c *Call) Turn(key string) {
+	api.CallMenuDo(key)
+	c.changed()
+}
+
+// Caption is what stands under a view now.
+func (c *Call) Caption(peer bool) api.Caption {
+	var out api.Caption
+	if s, err := api.CallCaption(peer); err == nil {
+		json.Unmarshal([]byte(s), &out)
+	}
+	return out
+}
+
+// Ping is the peer's route and the time there and back now.
+func (c *Call) Ping() api.Ping {
+	var out api.Ping
+	if s, err := api.CallPing(); err == nil {
+		json.Unmarshal([]byte(s), &out)
+	}
+	return out
+}
+
+// Messages is the conversation now.
+func (c *Call) Messages() []api.Message {
+	var out []api.Message
+	if s, err := api.ChatMessages(); err == nil {
+		json.Unmarshal([]byte(s), &out)
+	}
+	return out
+}
+
+// Input is the line being typed; CanSend: there is a peer to send it to.
+func (c *Call) Input() (text string, canSend bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.input, api.ChatConnected()
+}
+
+// SetInput is the line as typed now (a native field's).
+func (c *Call) SetInput(s string) {
+	c.mu.Lock()
+	c.input = s
+	c.mu.Unlock()
+	c.changed()
+}
+
+// Type adds a letter to the line, Backspace takes the last away.
+func (c *Call) Type(r rune) {
+	c.mu.Lock()
+	c.input += string(r)
+	c.mu.Unlock()
+	c.changed()
+}
+
+func (c *Call) Backspace() {
+	c.mu.Lock()
+	if rs := []rune(c.input); len(rs) > 0 {
+		c.input = string(rs[:len(rs)-1])
+	}
+	c.mu.Unlock()
+	c.changed()
+}
+
+// Send sends the line, which is then empty; nothing is sent while there is
+// no peer, or nothing but spaces.
+func (c *Call) Send() {
+	c.mu.Lock()
+	text := strings.TrimSpace(c.input)
+	if text == "" || !api.ChatSend(text) {
+		c.mu.Unlock()
+		return
+	}
+	c.input = ""
+	c.mu.Unlock()
+	c.changed()
+}
+
+// Rect is a pane's place: from its top left corner, its size.
+type Rect struct{ X, Y, W, H int }
+
+// Layout is where a call's panes stand on a screen, top to bottom: our
+// view, the peer's, the chat. When all of them fit, the screen is theirs,
+// the chat's what the views leave; when they do not, the chat is as tall
+// as the screen less a view (the screen itself, when a view and the chat
+// do not fit either), and the screen scrolls a whole pane at a time:
+// Stops are where it rests (Snap).
+type Layout struct {
+	Panes  [3]Rect // Self, Peer, Chat (Pane-1)
+	Height int     // all of them
+	Stops  []int   // the scroll's resting offsets, top to bottom; one: no scroll
+}
+
+// LayoutCall lays a call's panes out on a screen w x h: each view video
+// high, the chat at least chatMin, gap between them.
+func LayoutCall(w, h, video, chatMin, gap int) Layout {
+	var l Layout
+	chat := h - 2*video - 2*gap
+	if chat < chatMin { // no room for all: one view leaves upwards
+		chat = h - video - gap
+		if chat < chatMin { // nor for a view and the chat: a pane a screen
+			chat = h
+		}
+	}
+	y := 0
+	for i, ph := range []int{video, video, chat} {
+		l.Panes[i] = Rect{0, y, w, ph}
+		y += ph + gap
+	}
+	l.Height = y - gap
+	last := max(0, l.Height-h)
+	for _, p := range l.Panes {
+		stop := min(p.Y, last)
+		if n := len(l.Stops); n == 0 || l.Stops[n-1] != stop {
+			l.Stops = append(l.Stops, stop)
+		}
+		if stop == last {
+			break
+		}
+	}
+	return l
+}
+
+// SnapShare: a drag shorter than this share of the way to the next stop
+// goes back where it began; a longer one goes on to that stop.
+const SnapShare = 0.25
+
+// Snap is where a scroll comes to rest: dragged from the offset from (a
+// stop) to to. Not far: back to from; far: the stop nearest to to past
+// from in the drag's direction.
+func (l Layout) Snap(from, to int) int {
+	if len(l.Stops) == 0 {
+		return 0
+	}
+	from = l.nearest(from)
+	next, best := -1, -1
+	for _, s := range l.Stops {
+		if (to > from && s > from) || (to < from && s < from) {
+			if next < 0 || abs(s-from) < abs(next-from) {
+				next = s
+			}
+			if best < 0 || abs(s-to) < abs(best-to) {
+				best = s
+			}
+		}
+	}
+	if next < 0 || float64(abs(to-from)) < SnapShare*float64(abs(next-from)) {
+		return from
+	}
+	return best
+}
+
+func (l Layout) nearest(at int) int {
+	best := l.Stops[0]
+	for _, s := range l.Stops {
+		if abs(s-at) < abs(best-at) {
+			best = s
+		}
+	}
+	return best
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
+}

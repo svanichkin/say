@@ -2,7 +2,7 @@
 // way, and the files' entries, updated in place while they go), the call's
 // handlers that send to the peer, and the progress of a file sent or
 // received. The network writes here; a screen draws Messages and is told
-// of changes (OnChange) and of a call's chat beginning and ending (OnCall).
+// of changes (Watch) and of a call's chat beginning and ending (OnCall).
 // No screen is imported here.
 package chat
 
@@ -43,19 +43,37 @@ type liveEntry struct {
 }
 
 var (
-	onChange atomic.Pointer[func()]
+	watchMu  sync.Mutex
+	watchers = map[*func()]struct{}{}
 	onCall   atomic.Pointer[func(bool)]
 )
 
-// OnChange tells f when the conversation changed (a screen draws it anew).
-func OnChange(f func()) { onChange.Store(&f) }
+// Watch tells f, until stop, when the conversation changed (a screen draws
+// it anew): each screen showing it watches it.
+func Watch(f func()) (stop func()) {
+	p := &f
+	watchMu.Lock()
+	watchers[p] = struct{}{}
+	watchMu.Unlock()
+	return func() {
+		watchMu.Lock()
+		delete(watchers, p)
+		watchMu.Unlock()
+	}
+}
 
 // OnCall tells f when a call's chat begins (true) or ends (false).
 func OnCall(f func(on bool)) { onCall.Store(&f) }
 
 func changed() {
-	if f := onChange.Load(); f != nil {
-		(*f)()
+	watchMu.Lock()
+	fs := make([]func(), 0, len(watchers))
+	for p := range watchers {
+		fs = append(fs, *p)
+	}
+	watchMu.Unlock()
+	for _, f := range fs {
+		f()
 	}
 }
 

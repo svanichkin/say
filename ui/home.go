@@ -1408,7 +1408,6 @@ func homeFg(c [3]int) string {
 
 var (
 	dialCancel atomicFunc // Esc while a call is dialled
-	hangupFunc atomicFunc // the self view's menu: hang up
 )
 
 type atomicFunc struct {
@@ -1431,9 +1430,6 @@ func cancelDial() {
 		go f()
 	}
 }
-
-// SetHangup is what the self view's menu item Hang up does (nil: no item).
-func SetHangup(f func()) { hangupFunc.set(f) }
 
 // ---- the menus' sounds (tones/menu.go) ----
 

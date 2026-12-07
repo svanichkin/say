@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/core"
+	"github.com/svanichkin/say/core/callmenu"
 	"github.com/svanichkin/say/core/callstate"
 	"github.com/svanichkin/say/core/home"
 	"github.com/svanichkin/say/core/menu"
@@ -340,7 +341,6 @@ func run() (err error) {
 	// The settings' switches (netprefs.go), the command line's off over them.
 	// They take effect during calls (call_links.go); at rest both are off.
 	core.LoadPrefs(core.PrefsPath(os.Args[1:]), opts.NoLAN, opts.NoDirect)
-	ui.SetGhostToggle(tcp.CallGhost, core.ToggleCallGhost) // the call's menu turns ghost mode
 	ui.SetColorFilter(opts.ColorFilter)
 	tcp.SetLocalMonoView(ui.ColorFilterActive())
 	ui.SetColorMode(opts.Colors)
@@ -379,8 +379,8 @@ func run() (err error) {
 	// A call by an address given on the command line goes there first; the
 	// home screen comes after it.
 	homeSide := &trayApp{App: home.New(opts.ConfigPath, opts.ContactsDir, "", opts.ListenPort)}
-	api.UseMenu(homeSide.App) // the menu through api: the tray's (desk), as a phone's app
-	ui.SetHangup(homeSide.Hangup)
+	api.UseMenu(homeSide.App)           // the menu through api: the tray's (desk), as a phone's app
+	callmenu.SetHangup(homeSide.Hangup) // the call views' menu (core/callmenu)
 	// The window's close button hides it (gui), and so does x on the first
 	// column: Say goes on, waiting for calls; a call coming in shows it
 	// again. Cmd+Q, Ctrl+C quit; in a terminal (and Plan 9's window) x does.

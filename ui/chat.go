@@ -24,7 +24,7 @@ var chatState struct {
 }
 
 func init() {
-	chat.OnChange(RequestRedraw)
+	chat.Watch(RequestRedraw) // for as long as Say runs
 	chat.OnCall(func(on bool) {
 		if on {
 			if f := showWindow.get(); f != nil {

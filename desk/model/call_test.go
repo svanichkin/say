@@ -1,0 +1,106 @@
+package model
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/svanichkin/say/core/callmenu"
+	"github.com/svanichkin/say/mediactrl"
+)
+
+// All three fit: the screen is theirs, the chat's what the views leave,
+// no scroll. They do not: the chat as tall as the screen less a view, a
+// stop at each pane's top (the last one where the chat's bottom is the
+// screen's).
+func TestLayoutCall(t *testing.T) {
+	l := LayoutCall(390, 844, 300, 200, 8)
+	if want := []int{0}; !reflect.DeepEqual(l.Stops, want) {
+		t.Fatalf("all fit: stops %v, want %v", l.Stops, want)
+	}
+	if c := l.Panes[Chat-1]; c.Y != 616 || c.H != 228 || l.Height != 844 {
+		t.Fatalf("all fit: chat %+v, height %d", c, l.Height)
+	}
+
+	l = LayoutCall(390, 667, 300, 200, 8)
+	if c := l.Panes[Chat-1]; c.H != 667-300-8 {
+		t.Fatalf("scrolled: chat %+v", c)
+	}
+	if want := []int{0, 308}; !reflect.DeepEqual(l.Stops, want) {
+		t.Fatalf("scrolled: stops %v, want %v", l.Stops, want)
+	}
+	if l.Height-l.Stops[len(l.Stops)-1] != 667 {
+		t.Fatalf("the last stop shows the chat to the screen's bottom: height %d", l.Height)
+	}
+
+	l = LayoutCall(700, 300, 250, 200, 8) // a phone on its side: a stop a pane
+	if want := []int{0, 258, 516}; !reflect.DeepEqual(l.Stops, want) {
+		t.Fatalf("on its side: stops %v, want %v", l.Stops, want)
+	}
+}
+
+// A short drag goes back, a long one on to the next stop; past several,
+// to the one nearest where it was let go.
+func TestSnap(t *testing.T) {
+	l := Layout{Stops: []int{0, 300, 600}}
+	for _, c := range []struct{ from, to, want int }{
+		{0, 50, 0},      // a sixth of the way: back
+		{0, 100, 300},   // a third: on
+		{300, 260, 300}, // up, not far: back
+		{300, 200, 0},   // up, far: the view above
+		{0, 560, 600},   // past one stop: the nearest
+		{600, 900, 600}, // past the last: nothing further
+		{290, 300, 300}, // let go where it began
+	} {
+		if got := l.Snap(c.from, c.to); got != c.want {
+			t.Errorf("Snap(%d, %d) = %d, want %d", c.from, c.to, got, c.want)
+		}
+	}
+	if got := (Layout{Stops: []int{0}}).Snap(0, 200); got != 0 {
+		t.Errorf("no scroll: Snap = %d", got)
+	}
+}
+
+// A tap on a view opens its menu (the core's items), another closes it;
+// Do does the item and closes the menu; Turn does it where it stands.
+func TestCallMenu(t *testing.T) {
+	defer mediactrl.SetCaptureEnabled(true)
+	defer mediactrl.SetPlaybackEnabled(true)
+	callmenu.SetHangup(func() {})
+	defer callmenu.SetHangup(nil)
+	c := &Call{}
+
+	c.Tap(Self)
+	p, items, cur := c.Menu()
+	var keys []string
+	for _, it := range items {
+		keys = append(keys, it.Key)
+	}
+	if p != Self || cur != 0 || strings.Join(keys, " ") != "mic camera ghost hangup" || !items[3].Close {
+		t.Fatalf("our view's menu: %v %v %d", p, keys, cur)
+	}
+	c.Up()
+	if _, _, cur = c.Menu(); cur != 3 {
+		t.Fatalf("up from the first: %d, want the last", cur)
+	}
+	c.Do(0) // the microphone off
+	if p, _, _ = c.Menu(); p != None || mediactrl.CaptureEnabled() {
+		t.Fatalf("Do: menu %v, microphone on %v", p, mediactrl.CaptureEnabled())
+	}
+
+	c.Tap(Peer)
+	if p, items, _ = c.Menu(); p != Peer || len(items) != 2 || items[0].Key != "sound" {
+		t.Fatalf("the peer's menu: %v %+v", p, items)
+	}
+	c.Turn(callmenu.Sound)
+	if p, items, _ = c.Menu(); p != Peer || mediactrl.PlaybackEnabled() || items[0].Mark != "x" {
+		t.Fatalf("Turn: menu %v, sound %v, mark %q", p, mediactrl.PlaybackEnabled(), items[0].Mark)
+	}
+	c.Tap(Peer)
+	if p, _, _ = c.Menu(); p != None {
+		t.Fatalf("a second tap: menu %v", p)
+	}
+	if a := c.Caption(false).A; a != "AMUTE" {
+		t.Fatalf("our caption with the microphone off: %q", a)
+	}
+}

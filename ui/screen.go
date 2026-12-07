@@ -20,6 +20,7 @@ func (sayScreen) SelfSlot() (int, int, bool)        { return SelfSlot() }
 func (sayScreen) SetLocal(f *codec.TextFrame) bool  { return SetLocalFrame(f) }
 func (sayScreen) SetRemote(f *codec.TextFrame) bool { return SetRemoteFrame(f) }
 func (sayScreen) ClearFrames()                      { ClearLocalFrame(); ClearRemoteFrame() }
+func (sayScreen) ClearLocal()                       { ClearLocalFrame() }
 func (sayScreen) Redraw()                           { RequestRedraw() }
 func (sayScreen) Start(ctx context.Context)         { EnsureRenderer(ctx) }
 func (sayScreen) RingingOver()                      { RingingOver() }

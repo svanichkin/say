@@ -8,6 +8,7 @@ import (
 
 	"github.com/svanichkin/say/contacts"
 	"github.com/svanichkin/say/core"
+	"github.com/svanichkin/say/core/callmenu"
 	"github.com/svanichkin/say/core/callstate"
 	"github.com/svanichkin/say/network/tcp"
 	"github.com/svanichkin/say/network/udp"
@@ -56,6 +57,7 @@ func Listen(ev Events) error {
 	callMu.Lock()
 	defer callMu.Unlock()
 	events = ev
+	callmenu.SetHangup(HangUp) // the call views' menu: x hangs up
 	if calls != nil {
 		return nil
 	}

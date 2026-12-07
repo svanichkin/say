@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/say/core/callmenu"
 	"github.com/svanichkin/say/core/callstate"
+	"github.com/svanichkin/say/core/caption"
 	"github.com/svanichkin/say/core/chat"
 	"github.com/svanichkin/say/device"
 	"github.com/svanichkin/say/lang"
@@ -139,11 +141,7 @@ var (
 	glyphCodepoints  = codec.GlyphCodepoints()
 	glyphIndexLookup map[int]int
 
-	fpsMu       sync.Mutex
-	fpsCounters = map[string]*fpsCounter{
-		localFrameType:  {},
-		remoteFrameType: {},
-	}
+	localFPS, remoteFPS caption.FPS // the frames shown a second, under each view
 
 	statusMu      sync.RWMutex
 	statusMessage string
@@ -200,36 +198,14 @@ func init() {
 	}
 }
 
-type fpsCounter struct {
-	lastTick time.Time
-	frames   int
-	display  string
-}
+func noteFrameArrival(frameType string) { fpsOf(frameType).Note(time.Now()) }
 
-func noteFrameArrival(frameType string) {
-	fpsMu.Lock()
-	defer fpsMu.Unlock()
-	counter := ensureFpsCounter(frameType)
-	counter.recordFrame(time.Now())
-}
-
-func currentFPSLabel(frameType string) string {
-	fpsMu.Lock()
-	defer fpsMu.Unlock()
-	counter := ensureFpsCounter(frameType)
-	if counter.display == "" {
-		counter.display = formatFancyNumber(0)
+// fpsOf is the count of the frames shown of a view (local, remote).
+func fpsOf(frameType string) *caption.FPS {
+	if frameType == remoteFrameType {
+		return &remoteFPS
 	}
-	return fmt.Sprintf("%sfps", counter.display)
-}
-
-func ensureFpsCounter(frameType string) *fpsCounter {
-	counter, ok := fpsCounters[frameType]
-	if !ok || counter == nil {
-		counter = &fpsCounter{}
-		fpsCounters[frameType] = counter
-	}
-	return counter
+	return &localFPS
 }
 
 // SetStatusMessage updates the fallback text rendered when no frames are available.
@@ -369,29 +345,6 @@ func statusClickHandlePoint(col, row int) bool {
 	}
 	RequestRedraw()
 	return true
-}
-
-func (fc *fpsCounter) recordFrame(now time.Time) {
-	if fc == nil {
-		return
-	}
-	if fc.display == "" {
-		fc.display = formatFancyNumber(0)
-	}
-	if fc.lastTick.IsZero() {
-		fc.lastTick = now
-	}
-	fc.frames++
-	elapsed := now.Sub(fc.lastTick)
-	if elapsed >= time.Second {
-		fps := int(float64(fc.frames) / elapsed.Seconds())
-		if fps < 0 {
-			fps = 0
-		}
-		fc.display = formatFancyNumber(fps)
-		fc.frames = 0
-		fc.lastTick = now
-	}
 }
 
 func setFrameFeed(ch chan *device.TerminalFrame) {
@@ -1205,15 +1158,15 @@ func renderChatScreen(cols, rows int) string {
 	// Animate the noise while a pane has no signal.
 	updateNoiseAnimation(localIdle || remoteIdle)
 
-	txAudio, txVideo, rxAudio, rxVideo := callstate.NetRateSnapshot()
-	latencyLabel := buildLatencyLabel(callstate.PeerLatencySnapshot())
-	pathLabel := callstate.PeerPathSnapshot()
+	pathLabel, latencyLabel := caption.Ping()
 	// What is switched off (mediactrl) in place of its rate: our microphone
 	// and camera, the peer's sound and video.
-	localCaption := currentFPSLabel(localFrameType) + " " + buildRateLabel("TX", '↑', txAudio, txVideo, mediactrl.CaptureEnabled(), mediactrl.VideoEnabled())
-	remoteCaption := currentFPSLabel(remoteFrameType) + " " + buildRateLabel("RX", '↓', rxAudio, rxVideo, mediactrl.PlaybackEnabled(), mediactrl.PeerVideoShown())
+	la, lv := caption.Parts(false)
+	ra, rv := caption.Parts(true)
+	localCaption := caption.Line(false, fpsOf(localFrameType).Label(), la, lv)
+	remoteCaption := caption.Line(true, fpsOf(remoteFrameType).Label(), ra, rv)
 	if latencyLabel != "" && !framed() { // the window shows it between the panes
-		remoteCaption += " " + joinLabels(pathLabel, latencyLabel)
+		remoteCaption += " " + caption.Join(pathLabel, latencyLabel)
 	}
 	selfText := writeVideoCaption(lines.at(videoCaptionRow), videoCaptionRow, videoLeft, vs.selfSlot.cols, localCaption, false)
 	peerText := writeVideoCaption(lines.at(videoCaptionRow), videoCaptionRow, peerLeft, vs.peerSlot.cols, remoteCaption, true)
@@ -1221,11 +1174,9 @@ func renderChatScreen(cols, rows int) string {
 	// video off or on (as its menu's items).
 	{
 		var hits []menuHit
-		self, peer := selfMenuItems(), peerMenuItems()
-		la, lv := rateParts(txAudio, txVideo, mediactrl.CaptureEnabled(), mediactrl.VideoEnabled())
-		ra, rv := rateParts(rxAudio, rxVideo, mediactrl.PlaybackEnabled(), mediactrl.PeerVideoShown())
-		hits = captionHits(hits, videoCaptionRow, selfText, localCaption, la, lv, self[0].do, self[1].do)
-		hits = captionHits(hits, videoCaptionRow, peerText, remoteCaption, ra, rv, peer[0].do, peer[1].do)
+		do := func(key string) func() { return func() { callmenu.Do(key) } }
+		hits = captionHits(hits, videoCaptionRow, selfText, localCaption, la, lv, do(callmenu.Mic), do(callmenu.Camera))
+		hits = captionHits(hits, videoCaptionRow, peerText, remoteCaption, ra, rv, do(callmenu.Sound), do(callmenu.Video))
 		setCaptionHits(hits)
 	}
 	if framed() {
@@ -1239,7 +1190,7 @@ func renderChatScreen(cols, rows int) string {
 		}
 		ping := latencyLabel
 		if latencyLabel != "" && pathLabel != "" {
-			if full := joinLabels(pathLabel, latencyLabel); displayWidth(full) <= vs.gap+2*spread {
+			if full := caption.Join(pathLabel, latencyLabel); displayWidth(full) <= vs.gap+2*spread {
 				ping = full
 			}
 		}
@@ -2227,67 +2178,6 @@ func max(a, b int) int {
 
 func formatFancyNumber(n int) string {
 	return strconv.Itoa(n)
-}
-
-// buildRateLabel is a side's rates, the sound's (A) and the video's (V);
-// what is switched off says MUTE in place of its rate (AMUTE, VMUTE).
-func buildRateLabel(prefix string, direction rune, audioKBps, videoKBps float64, audioOn, videoOn bool) string {
-	a, v := rateParts(audioKBps, videoKBps, audioOn, videoOn)
-	label := a + " " + v
-	if prefix != "" {
-		return fmt.Sprintf("%s%c %s", prefix, direction, label)
-	}
-	return fmt.Sprintf("%c %s", direction, label)
-}
-
-// rateParts are a caption's sound and video parts: their rates, or MUTE.
-func rateParts(audioKBps, videoKBps float64, audioOn, videoOn bool) (a, v string) {
-	a, v = "A"+formatRate(audioKBps), "V"+formatRate(videoKBps)
-	if !audioOn {
-		a = "AMUTE"
-	}
-	if !videoOn {
-		v = "VMUTE"
-	}
-	return a, v
-}
-
-// joinLabels joins the non-empty labels with a space.
-func joinLabels(labels ...string) string {
-	out := ""
-	for _, l := range labels {
-		if l == "" {
-			continue
-		}
-		if out != "" {
-			out += " "
-		}
-		out += l
-	}
-	return out
-}
-
-func buildLatencyLabel(latency time.Duration) string {
-	if latency <= 0 {
-		return ""
-	}
-	ms := int(math.Round(float64(latency) / float64(time.Millisecond)))
-	if ms <= 0 {
-		ms = 1
-	}
-	return fmt.Sprintf("%sms", formatFancyNumber(ms))
-}
-
-func formatRate(kBps float64) string {
-	if kBps <= 0 {
-		return "0Bps"
-	}
-	roundedKBps := int(math.Round(kBps))
-	if roundedKBps > 0 {
-		return formatFancyNumber(roundedKBps) + "kBps"
-	}
-	bytesPerSecond := int(math.Round(kBps * 1024))
-	return formatFancyNumber(bytesPerSecond) + "Bps"
 }
 
 func composeStatusLabel(frameCols, frameRows int, overlay frameOverlay) string {

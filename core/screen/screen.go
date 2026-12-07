@@ -30,6 +30,8 @@ type Screen interface {
 	SetRemote(f *codec.TextFrame) bool
 	// ClearFrames forgets both: the call is over.
 	ClearFrames()
+	// ClearLocal forgets ours: our camera turned off.
+	ClearLocal()
 	// Redraw asks the screen to draw again.
 	Redraw()
 	// Start readies the screen's drawing for a call's video (once is enough).
@@ -50,6 +52,7 @@ func (none) SelfSlot() (int, int, bool)                        { return 0, 0, fa
 func (none) SetLocal(*codec.TextFrame) bool                    { return false }
 func (none) SetRemote(*codec.TextFrame) bool                   { return false }
 func (none) ClearFrames()                                      {}
+func (none) ClearLocal()                                       {}
 func (none) Redraw()                                           {}
 func (none) Start(context.Context)                             {}
 func (none) Ringing(string, bool, bool, func(yes, ghost bool)) {}
