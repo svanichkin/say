@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 
 	"github.com/svanichkin/say/core/menu"
+	"github.com/svanichkin/say/core/screen"
 	"github.com/svanichkin/say/look"
 )
 
@@ -42,7 +43,8 @@ func BrickColour(c [3]int) [3]int { return look.BrickColour(c) }
 // it is unknown): the accents come from them (when the two come out the
 // same, the larger address takes the next colour: both sides apply the
 // same rule, so both see the same pair), and the frames' seeds
-// (FrameSeeds). Every screen draws from them.
+// (FrameSeeds). Every screen draws from them: the screen is asked to
+// redraw (Screen.Redraw).
 func SetAddresses(self, peer string) {
 	look.SetAddresses(self, peer)
 	// Colours tied to the addresses, but this launch's own geometry: the
@@ -52,6 +54,7 @@ func SetAddresses(self, peer string) {
 		hb = ha ^ 0x9e3779b9
 	}
 	seeds.Store(&[3]uint64{frameSeed(ha | 1<<32), frameSeed(hb | 1<<32), frameSeed((ha ^ hb) | 2<<32)})
+	screen.Get().Redraw()
 }
 
 // FrameSeeds are the seeds the call's frames are made from (hud.StyleOf):
