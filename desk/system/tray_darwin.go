@@ -67,7 +67,7 @@ type column struct {
 const videoWidth = 520
 
 func (view) Show(m *model.Menu, scale, room float64, place bool) {
-	_, _, green, red := api.MenuColours()
+	_, _, green, red, _ := api.MenuColours()
 	cs := m.Columns()
 	at := len(cs) - 1
 	c := cs[at]
@@ -91,7 +91,9 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 			r.MarkColour = "green"
 		}
 		switch {
-		case it.Close, it.Danger:
+		case it.Close:
+			r.Colour = "orange"
+		case it.Danger:
 			r.Colour = "red"
 		case it.Bottom && text == "+":
 			r.Colour = "green"

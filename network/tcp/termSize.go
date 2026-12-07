@@ -5,9 +5,11 @@ import (
 	"encoding/binary"
 	"log"
 	"net"
+	"sync"
 
 	"github.com/svanichkin/say/codec"
 	"github.com/svanichkin/say/logs"
+	"github.com/svanichkin/say/mediactrl"
 )
 
 // TermSize describes a viewport request in character cells.
@@ -18,7 +20,8 @@ type TermSize struct {
 
 // TermSizeSync wires terminal size exchange between the transport layer and
 // whichever component owns the UI. Local carries outbound sizes, Initial seeds
-// the first frame, and OnPeer receives sizes learned from the remote side.
+// the first frame, and OnPeer receives sizes learned from the remote side
+// (0x0: it shows none of our video, protocol 20).
 // Current, if set, reports the size as it is now: each connection starts with
 // it, and every Local update sends it instead of the queued value. Initial is
 // only the size at start-up, and a change made since then may already have
@@ -35,8 +38,8 @@ func (tss *TermSizeSync) notifyPeer(cols, rows int) {
 	if tss == nil || tss.OnPeer == nil {
 		return
 	}
-	if cols <= 0 || rows <= 0 {
-		return
+	if cols < 0 || rows < 0 || (cols == 0) != (rows == 0) {
+		return // 0x0: the peer shows none of our video (protocol 20)
 	}
 	tss.OnPeer(cols, rows)
 }
@@ -80,9 +83,10 @@ func termSizePixels(payload []byte) bool {
 	return len(payload) == n+1 && payload[n] == termSizePixelsFlag
 }
 
-// encodeTermSizeFrame кодирует (cols, rows) в payload для frameTermSize с магическим префиксом "TEXT".
+// encodeTermSizeFrame encodes (cols, rows) as a frameTermSize payload
+// after the "TEXT" magic; 0x0 asks for no video (protocol 20).
 func encodeTermSizeFrame(cols, rows int) ([]byte, bool) {
-	if cols <= 0 || rows <= 0 {
+	if cols < 0 || rows < 0 || (cols == 0) != (rows == 0) {
 		return nil, false
 	}
 	if cols > 0xFFFF {
@@ -131,28 +135,53 @@ func startTermSizeSender(
 		return func() {}
 	}
 
-	var last TermSize
+	// want is the size we show the peer's video at; what is asked is it,
+	// or 0x0 while the peer's video is not shown (its menu's Their video
+	// off): the peer sends none then (protocol 20).
+	var (
+		mu         sync.Mutex
+		want, last TermSize
+	)
+	ask := func() {
+		if want.Cols <= 0 || want.Rows <= 0 {
+			return // not known yet: nothing asked
+		}
+		asked := want
+		if !mediactrl.PeerVideoShown() {
+			asked = TermSize{}
+		}
+		if asked == last {
+			return
+		}
+		last = asked
+		logs.LogV("[term] asking the peer for %dx%d cells", asked.Cols, asked.Rows)
+		payload, ok := encodeTermSizeFrame(asked.Cols, asked.Rows)
+		if !ok {
+			return
+		}
+		if err := writeFrameSafe(conn, frameTermSize, payload); err != nil {
+			log.Printf("[term] failed to send size %dx%d: %v", asked.Cols, asked.Rows, err)
+		}
+	}
 	send := func(cols, rows int) {
 		if current != nil {
 			if ts, ok := current(); ok {
 				cols, rows = ts.Cols, ts.Rows
 			}
 		}
-		if (TermSize{Cols: cols, Rows: rows}) == last {
-			return
-		}
-		last = TermSize{Cols: cols, Rows: rows}
-		logs.LogV("[term] asking the peer for %dx%d cells", cols, rows)
-		payload, ok := encodeTermSizeFrame(cols, rows)
-		if !ok {
-			return
-		}
-		if err := writeFrameSafe(conn, frameTermSize, payload); err != nil {
-			log.Printf("[term] failed to send size %dx%d: %v", cols, rows, err)
-		}
+		mu.Lock()
+		defer mu.Unlock()
+		want = TermSize{Cols: cols, Rows: rows}
+		ask()
 	}
 
 	done := make(chan struct{})
+	// The peer's video shown or not: asked again at once.
+	unsubscribe := mediactrl.Subscribe(func(mediactrl.State) {
+		mu.Lock()
+		defer mu.Unlock()
+		ask()
+	})
 
 	// optional initial size
 	if initial != nil {
@@ -178,6 +207,7 @@ func startTermSizeSender(
 	}()
 
 	return func() {
+		unsubscribe()
 		close(done)
 	}
 }

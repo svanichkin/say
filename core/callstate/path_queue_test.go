@@ -36,3 +36,22 @@ func TestPathQueue(t *testing.T) {
 		t.Fatalf("after the window a 400 ms path reads as a %v queue", q)
 	}
 }
+
+// 0x0: none of our video is to be sent until a size comes again; a new
+// call forgets it.
+func TestPeerViewNone(t *testing.T) {
+	SetPeerView(40, 20)
+	SetPeerView(0, 0)
+	if _, _, ok, none := PeerView(); ok || !none {
+		t.Fatalf("after 0x0: ok %v none %v", ok, none)
+	}
+	SetPeerView(40, 20)
+	if c, r, ok, none := PeerView(); !ok || none || c != 40 || r != 20 {
+		t.Fatalf("asked again: %dx%d ok %v none %v", c, r, ok, none)
+	}
+	SetPeerView(0, 0)
+	NewPeerView()
+	if _, _, _, none := PeerView(); none {
+		t.Fatal("a new call kept none")
+	}
+}

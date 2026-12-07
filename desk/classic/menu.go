@@ -74,7 +74,7 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 	scale, wide := max(1, lay.Scale), lay.Wide
 	f := faceAt(scale)
 	cw, ch := 8*scale, 16*scale
-	frame, brick, green, red := api.MenuColours()
+	frame, brick, green, red, closeC := api.MenuColours()
 
 	cols := m.Columns()
 	top := len(cols) - 1
@@ -234,7 +234,7 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 		chosen := i == cur
 		var fg [3]int
 		if chosen {
-			plate := plateOf(it, l.text, brick, green, red)
+			plate := plateOf(it, l.text, brick, green, red, closeC)
 			paint(img, inner, pic.Items[i], func(int, int) color.RGBA { return rgba(plate) })
 			fg = [3]int{255, 255, 255}
 			if luma(plate) > lightPlate {
@@ -258,7 +258,7 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 			x = left + padCols*cw
 			ic := fg
 			if !chosen {
-				ic = runeColour(it, l, 1, fg, green, red)
+				ic = runeColour(it, l, 1, fg, green, red, closeC)
 			}
 			iconOn(img, inner, f, it.Icon, left+(rect.Cols-padCols)*cw, y, cw, ic)
 		}
@@ -267,7 +267,7 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 			x = left + padCols*cw
 			ac := fg
 			if !chosen {
-				ac = runeColour(it, l, 1, fg, green, red)
+				ac = runeColour(it, l, 1, fg, green, red, closeC)
 			}
 			if g := f.glyph('>'); g != nil && g.mask != nil {
 				glyphOn(img, inner, g, end-cw, y, ac)
@@ -287,7 +287,7 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 		for k, r := range []rune(l.text) {
 			c := fg
 			if !chosen {
-				c = runeColour(it, l, k, fg, green, red)
+				c = runeColour(it, l, k, fg, green, red, closeC)
 			}
 			g := f.glyph(r)
 			if g == nil {
@@ -366,11 +366,13 @@ type line struct {
 }
 
 // plateOf is the chosen item's plate: its mark's colour where it has one
-// (red: x, −, one offline; green: +, ✓, one online; a mark's own), else
-// its text's (brick).
-func plateOf(it api.Item, text string, brick, green, red [3]int) [3]int {
+// (orange: x; red: −, one offline; green: +, ✓, one online; a mark's
+// own), else its text's (brick).
+func plateOf(it api.Item, text string, brick, green, red, close [3]int) [3]int {
 	switch {
-	case it.Close, it.Danger, it.Offline:
+	case it.Close:
+		return close
+	case it.Danger, it.Offline:
 		return red
 	case it.Bottom && text == "+":
 		return green
@@ -382,11 +384,13 @@ func plateOf(it api.Item, text string, brick, green, red [3]int) [3]int {
 	return brick
 }
 
-// runeColour is the colour of character k of an item not chosen: x red, a
-// danger's text red, + green, its mark in its colour, the rest fg.
-func runeColour(it api.Item, l line, k int, fg, green, red [3]int) [3]int {
+// runeColour is the colour of character k of an item not chosen: x
+// orange, a danger's text red, + green, its mark in its colour, the rest fg.
+func runeColour(it api.Item, l line, k int, fg, green, red, close [3]int) [3]int {
 	switch {
-	case it.Close, it.Danger:
+	case it.Close:
+		return close
+	case it.Danger:
 		return red
 	case it.Bottom && l.text == "+":
 		return green

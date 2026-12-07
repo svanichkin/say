@@ -102,6 +102,7 @@ The protocol's history is in `network/tcp/hello.go`; the main steps:
 | 17 | A call rings before it is answered: RING, OK, DECLINED |
 | 18 | Ghost mode: `ghost=1` in HELLO and OK; no direct link, no cards |
 | 19 | Babe's new marks in the video; older peers are not talked to |
+| 20 | Their video off asks the peer for none (a 0x0 size): no video traffic until it is shown again; 19 is still talked to |
 
 ## Audio diagnostics
 

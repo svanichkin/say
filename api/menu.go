@@ -138,7 +138,9 @@ func StartMenu(dir, contactsDir string, ev MenuEvents) error {
 		if c == nil {
 			return errors.New("say: not taking calls (Listen)")
 		}
-		status := func(e core.DialEvent) { heard().Status(core.DialText(e)) }
+		status := func(e core.DialEvent) { noteDial(&e); heard().Status(core.DialText(e)) }
+		notePeer(ds[0].Host)
+		defer noteDial(nil)
 		status(core.DialEvent{Step: core.DialCalling, Target: core.PeerAddr(ds[0].Host, ds[0].Port), Attempt: 1})
 		woken := make([]bool, len(ds)) // each phone asleep woken by the relay
 		for i, d := range ds {

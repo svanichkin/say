@@ -79,6 +79,8 @@ func Listen(ev Events) error {
 	// state; the app hears when the sound runs and when it ends.
 	c, err := core.NewCalls(t, contacts.DefaultPort, sizes, core.MediaHooks{
 		Started: func(peerHost string, done <-chan struct{}) {
+			notePeer(peerHost)
+			noteDial(nil)
 			if ev := currentEvents(); ev != nil {
 				ev.CallStarted(peerHost)
 			}
@@ -133,6 +135,7 @@ func HangUp() {
 // ring is tcp's RingHook: an early answer answers at once, else the app is
 // told and Answer answers.
 func ring(who, host string, peerGhost bool, reply func(yes, ghost bool)) func() {
+	notePeer(host)
 	callMu.Lock()
 	ev := events
 	var pre *bool

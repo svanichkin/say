@@ -58,6 +58,7 @@ const (
 	NotConnected
 	WaitFile
 	Sending
+	ChatMessage
 	Receiving
 	Sent
 	Unconfirmed
@@ -73,6 +74,7 @@ const (
 	MenuCam
 	MenuPeerSound
 	MenuPeerVideo
+	CallEnd
 	HomeContacts
 	HomeDial
 	HomeMyAddresses
@@ -214,6 +216,7 @@ var en = map[Key]string{
 	NotConnected:        "Not connected",
 	WaitFile:            "Wait until the current file is sent: %s",
 	Sending:             "Sending",
+	ChatMessage:         "Message",
 	Receiving:           "Receiving",
 	Sent:                "Sent %s (%s)",
 	Unconfirmed:         "%s, but the peer did not confirm saving it",
@@ -229,6 +232,7 @@ var en = map[Key]string{
 	MenuCam:             "Camera",
 	MenuPeerSound:       "Their sound",
 	MenuPeerVideo:       "Their video",
+	CallEnd:             "End call",
 	HomeContacts:        "Contacts",
 	HomeDial:            "Call an address",
 	HomeMyAddresses:     "My addresses",

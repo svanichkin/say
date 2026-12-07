@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/svanichkin/say/core/chat"
+	"github.com/svanichkin/say/lang"
 )
 
 // The call's chat (core/chat): the conversation with the peer while the
@@ -56,3 +57,6 @@ func ChatSend(text string) bool { return chat.SendText(text) }
 
 // ChatConnected reports whether there is a peer to write to.
 func ChatConnected() bool { return chat.Connected() }
+
+// ChatPlaceholder is what the empty line to type in reads ("Message").
+func ChatPlaceholder() string { return lang.T(lang.ChatMessage) }

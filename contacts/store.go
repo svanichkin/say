@@ -385,10 +385,23 @@ func (s *Store) Noted(host string) {
 
 // NameOf is the name of whoever has a device at host ("": nobody).
 func (s *Store) NameOf(host string) string {
-	if p, _ := s.Snapshot().byHost(host); p != nil {
-		return p.Display(s.Snapshot().Display)
+	name, _, _ := s.PersonOf(host)
+	return name
+}
+
+// PersonOf is whoever has a device at host: their name as shown, their
+// card (nil: nobody; the snapshot's, not to be changed) and the device's
+// label.
+func (s *Store) PersonOf(host string) (name string, p *Person, label string) {
+	sn := s.Snapshot()
+	p, d := sn.byHost(host)
+	if p == nil {
+		return "", nil, ""
 	}
-	return ""
+	if d != nil {
+		label = d.Label
+	}
+	return p.Display(sn.Display), p, label
 }
 
 // Lookup is the device to call a person by name on: the one called last,

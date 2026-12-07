@@ -9,31 +9,53 @@ import (
 
 // The size the peer shows our video at, in cells (4x8 pixels each), as it
 // told us (the handshake's and later size frames): our video is sent at it.
+// 0x0 (protocol 20): the peer shows none of it (its Their video off), and
+// none is sent until it asks for a size again.
 var peerView struct {
 	sync.RWMutex
 	cols, rows int
+	none       bool // it asked for 0x0
 }
 
-// SetPeerView takes the size the peer asks our video at; never beyond the
-// codec's limits.
+// SetPeerView takes the size the peer asks our video at (0x0: none); never
+// beyond the codec's limits.
 func SetPeerView(cols, rows int) {
-	if cols <= 0 || rows <= 0 {
+	if cols < 0 || rows < 0 || (cols == 0) != (rows == 0) {
+		return
+	}
+	if cols == 0 {
+		peerView.Lock()
+		peerView.none = true
+		peerView.Unlock()
+		logs.LogV("[term] the peer shows none of our video: none sent")
 		return
 	}
 	cols = min(cols, codec.MaxFrameCols)
 	rows = min(rows, codec.MaxFrameRows)
 	peerView.Lock()
-	peerView.cols, peerView.rows = cols, rows
+	peerView.cols, peerView.rows, peerView.none = cols, rows, false
 	peerView.Unlock()
 	logs.LogV("[term] peer viewport request %dx%d cells (~%dx%d px)", cols, rows, cols*4, rows*8)
 }
 
-// PeerView is the size the peer asked our video at (false: not told yet).
-func PeerView() (cols, rows int, ok bool) {
+// PeerView is the size the peer asked our video at (false: not told yet);
+// none: it asked for none (nothing is to be sent).
+func PeerView() (cols, rows int, ok, none bool) {
 	peerView.RLock()
 	defer peerView.RUnlock()
-	if peerView.cols <= 0 || peerView.rows <= 0 {
-		return 0, 0, false
+	if peerView.none {
+		return 0, 0, false, true
 	}
-	return peerView.cols, peerView.rows, true
+	if peerView.cols <= 0 || peerView.rows <= 0 {
+		return 0, 0, false, false
+	}
+	return peerView.cols, peerView.rows, true, false
+}
+
+// NewPeerView: a call begins, its peer's wish not yet told (the size the
+// last one asked at is kept until then, none is not).
+func NewPeerView() {
+	peerView.Lock()
+	peerView.none = false
+	peerView.Unlock()
 }

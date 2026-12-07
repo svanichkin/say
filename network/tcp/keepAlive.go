@@ -142,6 +142,7 @@ func startTCPKeepalive(ctx context.Context, conn net.Conn, interval, timeout tim
 	}
 
 	callstate.ResetPathQueue() // a new call: its own usual round trip
+	callstate.NewPeerView()    // and the peer's wish for our video not yet told
 	ka := &tcpKeepalive{
 		lastPong: time.Now(),
 		timeout:  timeout,

@@ -162,6 +162,14 @@ func (a *App) SetDial(dial func(ctx context.Context, ds []contacts.Device) error
 // nameOf is a caller's name in the address book ("": not there).
 func (a *App) NameOf(host string) string { return a.store.NameOf(host) }
 
+// PersonAt is whoever has a device at host, as a call's screen shows
+// them: their name, the device's label and their picture ("", "", nil:
+// not in the address book).
+func (a *App) PersonAt(host string) (name, label string, av *menu.Avatar) {
+	name, p, label := a.store.PersonOf(host)
+	return name, label, avatar(p)
+}
+
 // noted records a call with host: its person comes up first next time.
 func (a *App) Noted(host string) { a.store.Noted(host) }
 

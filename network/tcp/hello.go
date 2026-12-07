@@ -68,11 +68,15 @@ import (
 //	19 the smooth video's marks are Babe's new ones (BSP1, BBL1), its old
 //	   formats gone: nothing of a peer before 19 could be shown, nor of ours
 //	   to it, so 19 is the oldest talked to
+//	20 a size request of 0x0: the one asking shows none of the other's
+//	   video (its Their video off), and none is sent until it asks for a
+//	   size again, then from keyframes (network/tcp/termSize.go); a peer of
+//	   19 ignores it and goes on sending, so 19 is still talked to
 //
 // Peers from MinProtocolVersion on are accepted: the video formats of
 // older ones are gone.
 const (
-	ProtocolVersion    = 19
+	ProtocolVersion    = 20
 	MinProtocolVersion = 19
 )
 

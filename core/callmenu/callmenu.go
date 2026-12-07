@@ -69,12 +69,29 @@ func hangup() func() {
 	return hang.f
 }
 
+// On reports whether the switch key is on (false for one not a switch).
+func On(key string) bool {
+	switch key {
+	case Mic:
+		return mediactrl.CaptureEnabled()
+	case Camera:
+		return mediactrl.VideoEnabled()
+	case Ghost:
+		return tcp.CallGhost()
+	case Sound:
+		return mediactrl.PlaybackEnabled()
+	case Video:
+		return mediactrl.PeerVideoShown()
+	}
+	return false
+}
+
 // Self is our view's menu: the microphone, the camera, the call's ghost
 // mode and hanging up (when SetHangup gave it).
 func Self() []menu.Item {
-	micMark, micColour := state(mediactrl.CaptureEnabled())
-	camMark, camColour := state(mediactrl.VideoEnabled())
-	ghostMark, ghostColour := state(tcp.CallGhost())
+	micMark, micColour := state(On(Mic))
+	camMark, camColour := state(On(Camera))
+	ghostMark, ghostColour := state(On(Ghost))
 	items := []menu.Item{
 		{Key: Mic, Text: lang.T(lang.MenuMic), Mark: micMark, MarkColour: micColour, Do: func() {
 			logs.LogV("[ui] microphone on %v (menu)", mediactrl.ToggleCapture())
@@ -89,7 +106,7 @@ func Self() []menu.Item {
 		{Key: Ghost, Text: lang.T(lang.HomeGhost), Mark: ghostMark, MarkColour: ghostColour, Do: core.ToggleCallGhost},
 	}
 	if f := hangup(); f != nil {
-		items = append(items, menu.Item{Key: HangUp, Close: true, Do: func() {
+		items = append(items, menu.Item{Key: HangUp, Text: lang.T(lang.CallEnd), Close: true, Do: func() {
 			logs.LogV("[ui] hang up (menu)")
 			go f()
 		}})
@@ -100,8 +117,8 @@ func Self() []menu.Item {
 // Peer is the peer view's menu: its sound (played or not) and its video
 // (shown or not: not shown, its view loses the signal).
 func Peer() []menu.Item {
-	soundMark, soundColour := state(mediactrl.PlaybackEnabled())
-	videoMark, videoColour := state(mediactrl.PeerVideoShown())
+	soundMark, soundColour := state(On(Sound))
+	videoMark, videoColour := state(On(Video))
 	return []menu.Item{
 		{Key: Sound, Text: lang.T(lang.MenuPeerSound), Mark: soundMark, MarkColour: soundColour, Do: func() {
 			logs.LogV("[ui] the peer's sound played %v (menu)", mediactrl.TogglePlayback())

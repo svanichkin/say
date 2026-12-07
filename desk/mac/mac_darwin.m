@@ -310,7 +310,7 @@ void deskTray(int on) {
 // ---- the system skin's column: rows AppKit draws ----
 //
 // Go gives {"rows": [{"t": text, "m": mark, "mc": its colour ("green",
-// "red"), "c": the text's colour ("red", "green"), "on": can be chosen,
+// "red"), "c": the text's colour ("red", "green", "orange": x), "on": can be chosen,
 // "f": a field ("v" its value, "ph" its placeholder; not highlighted: its
 // focus shows), "g": gone this moment (blinking), "l": a line above it,
 // "ctr": centred, "av": a person's picture (PNG, base64; "ak" names it),
@@ -425,6 +425,9 @@ static NSView *deskVideo;                // our video over the rows (ghost mode'
 static NSColor *deskColour(NSString *name, NSColor *def) {
 	if ([name isEqualToString:@"red"]) {
 		return [NSColor systemRedColor];
+	}
+	if ([name isEqualToString:@"orange"]) {
+		return [NSColor systemOrangeColor];
 	}
 	if ([name isEqualToString:@"green"]) {
 		return [NSColor systemGreenColor];

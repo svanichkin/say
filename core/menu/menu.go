@@ -100,10 +100,12 @@ func (it Item) ID() string {
 	return it.Text
 }
 
-// The marks' colours (CLAUDE.md, Интерфейс 7): green on, red off.
+// The marks' colours (CLAUDE.md, Интерфейс 7): green on, red off; orange
+// the x item's (it closes, hangs up, cancels).
 var (
-	Green = [3]int{40, 200, 70}
-	Red   = [3]int{230, 40, 40}
+	Green  = [3]int{40, 200, 70}
+	Red    = [3]int{230, 40, 40}
+	Orange = [3]int{245, 140, 30}
 )
 
 // OnOff is an item's mark for a switch: a green ✓ on, a red x off.

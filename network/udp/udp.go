@@ -604,6 +604,7 @@ func startVideoSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 			tEncodeLocal, tEncodeNet time.Duration
 			tEyes                    time.Duration // ghost mode's cover
 			cameraOff                bool          // mediactrl turned the camera off
+			peerHidden               bool          // the peer shows none of our video (asked 0x0)
 			eyes                     *ghost.Eyes   // ghost mode: the eyes covered
 			eyesShown                = true
 			sendStart                = time.Now()
@@ -723,8 +724,20 @@ func startVideoSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 					(*sink)(rawFrame)
 				}
 				selfCols, selfRows, selfOK := screen.Get().SelfSlot()
-				peerCols, peerRows, peerOK := callstate.PeerView()
-				if !peerOK && selfOK && time.Since(sendingStarted) >= peerSizeWait {
+				peerCols, peerRows, peerOK, peerNone := callstate.PeerView()
+				// The peer shows none of our video (protocol 20: it asked
+				// for 0x0): none is sent. Asked again, keyframes: it may
+				// have dropped what it held meanwhile.
+				if peerNone != peerHidden {
+					peerHidden = peerNone
+					if peerHidden {
+						log.Printf("[video] the peer shows none of our video: none sent")
+					} else {
+						layers.forceKeyframes()
+						log.Printf("[video] the peer shows our video again")
+					}
+				}
+				if !peerOK && !peerNone && selfOK && time.Since(sendingStarted) >= peerSizeWait {
 					// The peer has not said what size it shows our video at
 					// (it could not tell, or an older build failed to): send
 					// it at the size we show its video at, rather than

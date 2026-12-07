@@ -55,10 +55,12 @@ func SetVideo(v Video) {
 	}
 }
 
-// WatchPeer gives f the peer's video in a call until stop.
+// WatchPeer gives f the peer's video in a call until stop; none while it
+// is not shown (its menu's Their video off: the frames still come and are
+// decoded, shown again at once).
 func WatchPeer(f Picture) (stop func()) {
 	return screen.WatchRemote(func(tf *codec.TextFrame) {
-		if tf == nil || tf.Pixels == nil {
+		if tf == nil || tf.Pixels == nil || !mediactrl.PeerVideoShown() {
 			return
 		}
 		p := tf.Pixels

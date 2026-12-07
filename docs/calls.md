@@ -101,7 +101,8 @@ over its pane.
 - Our pane: **Microphone** and **Camera** (✓ on, `x` off), and `x` to hang
   up.
 - The peer's pane: **Their sound** and **Their video**, to stop playing or
-  showing them on our side.
+  showing them on our side. With Their video off the peer sends no video at
+  all (from protocol 20); turned on, it comes back at once.
 
 A click on a caption's A or V turns that sound or video off or on, as the
 menus do. What is off shows as AMUTE or VMUTE in its caption.

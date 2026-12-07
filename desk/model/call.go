@@ -141,6 +141,9 @@ func (c *Call) Turn(key string) {
 	c.changed()
 }
 
+// On reports whether the switch key of a view's menu is on.
+func (c *Call) On(key string) bool { return api.CallSwitchOn(key) }
+
 // Caption is what stands under a view now.
 func (c *Call) Caption(peer bool) api.Caption {
 	var out api.Caption
@@ -159,6 +162,25 @@ func (c *Call) Ping() api.Ping {
 	return out
 }
 
+// Peer is who the call is with (a zero Peer before any call).
+func (c *Call) Peer() api.Peer {
+	var out api.Peer
+	if s, err := api.CallPeer(); err == nil && s != "" {
+		json.Unmarshal([]byte(s), &out)
+	}
+	return out
+}
+
+// Dialing is where the call being dialled is (false: none is).
+func (c *Call) Dialing() (api.Dial, bool) {
+	var out api.Dial
+	s, err := api.Dialing()
+	if err != nil || s == "" || json.Unmarshal([]byte(s), &out) != nil {
+		return out, false
+	}
+	return out, true
+}
+
 // Messages is the conversation now.
 func (c *Call) Messages() []api.Message {
 	var out []api.Message
@@ -174,6 +196,9 @@ func (c *Call) Input() (text string, canSend bool) {
 	defer c.mu.Unlock()
 	return c.input, api.ChatConnected()
 }
+
+// Placeholder is what the empty line reads.
+func (c *Call) Placeholder() string { return api.ChatPlaceholder() }
 
 // SetInput is the line as typed now (a native field's).
 func (c *Call) SetInput(s string) {
