@@ -6,7 +6,6 @@ import (
 	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/codec"
 	"github.com/svanichkin/say/core/callstate"
-	"github.com/svanichkin/say/core/screen"
 	"github.com/svanichkin/say/device"
 	"github.com/svanichkin/say/hud"
 	"github.com/svanichkin/say/lang"
@@ -1351,10 +1350,10 @@ func noSignalLabel() string { return lang.T(lang.NoSignal) }
 
 // writeChatPane fills a video slot with the frame (centered and clipped to
 // the slot). Without a frame yet, or when frames stopped for longer than
-// screen.FreezeAfter, it shows animated noise and, after testCardDelay, the
+// api.FreezeAfter, it shows animated noise and, after testCardDelay, the
 // TV test card, labelled NO SIGNAL. It reports whether the pane has no signal.
 func writeChatPane(out *strings.Builder, frame *codec.TextFrame, updatedAt time.Time, frameType, label string, now time.Time, top, left int, slot slotSize) bool {
-	idle := frame == nil || (!updatedAt.IsZero() && now.Sub(updatedAt) > screen.FreezeAfter)
+	idle := frame == nil || (!updatedAt.IsZero() && now.Sub(updatedAt) > api.FreezeAfter)
 	card := false // the TV's test card, not the snow with the person's picture
 	if idle {
 		cols, rows := detailSize(slot.cols, slot.rows)

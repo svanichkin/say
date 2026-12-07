@@ -2,15 +2,15 @@ package ui
 
 import (
 	"context"
+	"github.com/svanichkin/say/api"
 
 	"github.com/svanichkin/say/codec"
 	"github.com/svanichkin/say/core/menu"
-	"github.com/svanichkin/say/core/screen"
 )
 
-// Screen is Say's window or terminal as the core's screen (core/screen):
-// main sets it (screen.Set) before calls begin.
-func Screen() screen.Screen { return sayScreen{} }
+// Screen is Say's window or terminal as the screen calls are shown on
+// (api.Screen): main sets it (api.SetScreen) before calls begin.
+func Screen() api.Screen { return sayScreen{} }
 
 type sayScreen struct{}
 

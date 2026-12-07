@@ -10,7 +10,6 @@ import (
 	"github.com/svanichkin/say/core/callstate"
 	"github.com/svanichkin/say/core/home"
 	"github.com/svanichkin/say/core/menu"
-	"github.com/svanichkin/say/core/screen"
 	"github.com/svanichkin/say/lang"
 	"io"
 	"log"
@@ -343,8 +342,8 @@ func run() (err error) {
 	ui.SetColorFilter(opts.ColorFilter)
 	tcp.SetLocalMonoView(ui.ColorFilterActive())
 	ui.SetColorMode(opts.Colors)
-	screen.Set(ui.Screen()) // calls are shown in Say's window or terminal (core/screen)
-	menu.Add(ui.Menu())     // and the menu (core/menu): the window, the first of its screens
+	api.SetScreen(ui.Screen()) // calls are shown in Say's window or terminal
+	menu.Add(ui.Menu())        // and the menu (core/menu): the window, the first of its screens
 	ui.EnsureRenderer(appCtx)
 	if logWriter != nil {
 		log.SetOutput(logs.Tap(logWriter)) // DEBUG-TEMP: Tap keeps lines for the peer
