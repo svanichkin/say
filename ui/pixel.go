@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"github.com/svanichkin/say/api"
+	"github.com/svanichkin/say/hud"
 	"github.com/svanichkin/say/look"
 	"image/color"
 	"math/rand/v2"
@@ -35,8 +36,10 @@ func PixelMode() bool { return pixelMode }
 func SetPixelMode() {
 	pixelMode = true
 	colorMode.Store(int32(ColorTrue))
-	termBorder, termSeparator = 2, 3
-	termSide, termGap = 4, 5 // the panes' frames reach some 1.5 cells out: two cells between them
+	// The window's room round the call screen (hud.WindowCall, a tablet's
+	// too): the panes' frames reach some 1.5 cells out, two cells between them.
+	termBorder, termSeparator = hud.WindowCall.Border, hud.WindowCall.Separator
+	termSide, termGap = hud.WindowCall.Side, hud.WindowCall.Gap
 	SetAccentAddresses("", "")
 }
 
@@ -303,7 +306,7 @@ func PixelFrame(id uint64) *codec.TextFrame {
 // writePixelPane marks a video pane in the output: OSC 5577 with its rect
 // (1-based cells), the id of its frame and whose it is (L ours, R the
 // peer's), and, for a menu in it, the row a line goes across the top of.
-func writePixelPane(out *strings.Builder, frame *codec.TextFrame, top, left, cols, rows int, remote bool, divider int) {
+func writePixelPane(out *strings.Builder, frame *codec.TextFrame, top, left, cols, rows int, remote, menu bool, divider int) {
 	pixelFrames.Lock()
 	if pixelFrames.frames == nil {
 		pixelFrames.frames = map[uint64]*codec.TextFrame{}
@@ -316,6 +319,9 @@ func writePixelPane(out *strings.Builder, frame *codec.TextFrame, top, left, col
 	kind := "L"
 	if remote {
 		kind = "R"
+	}
+	if menu { // a menu in it, not video: the text windows' dots behind its items
+		kind += "M"
 	}
 	if divider > 0 { // a line across, along the top of its row divider (1-based): a menu's
 		fmt.Fprintf(out, "\x1b]5577;%d;%d;%d;%d;%d;%s;%d\x07", top, left, cols, rows, id, kind, divider)

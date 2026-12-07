@@ -64,6 +64,9 @@ type Pane struct {
 	Seed    uint64
 	Colour  color.RGBA
 	Divider int // a line across it along the top of its row Divider-1 (0: none)
+	// Over: a video pane showing a menu (its kind's M), not video: the text
+	// windows' dots behind its items.
+	Over bool
 }
 
 // Screen is the model of the window's contents, written as a terminal.
@@ -356,7 +359,8 @@ func (s *Screen) oscDone() {
 	if len(f) < 6 || len(f) > 8 || f[0] != "5577" {
 		return
 	}
-	remote := len(f) >= 7 && f[6] == "R"
+	remote := len(f) >= 7 && strings.HasPrefix(f[6], "R")
+	over := len(f) >= 7 && strings.HasSuffix(f[6], "M")
 	divider := 0 // a menu in it: the line across the top of that row
 	if len(f) == 8 {
 		divider, _ = strconv.Atoi(f[7])
@@ -370,7 +374,7 @@ func (s *Screen) oscDone() {
 		}
 		v[i] = int(n)
 	}
-	p := Pane{Row: v[0] - 1, Col: v[1] - 1, Cols: v[2], Rows: v[3], Frame: uint64(v[4]), Remote: remote, Divider: divider}
+	p := Pane{Row: v[0] - 1, Col: v[1] - 1, Cols: v[2], Rows: v[3], Frame: uint64(v[4]), Remote: remote, Divider: divider, Over: over}
 	p.Caption = s.captions[[2]int{p.Row, p.Col}]
 	// A pane replaces the panes it overlaps.
 	kept := s.panes[:0]

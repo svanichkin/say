@@ -1381,7 +1381,7 @@ func writeChatPane(out *strings.Builder, frame *codec.TextFrame, updatedAt time.
 	}
 	if pixelMode {
 		// The window draws the frame itself, fitted to the pane.
-		writePixelPane(out, frame, top, left, slot.cols, slot.rows, frameType == remoteFrameType, 0)
+		writePixelPane(out, frame, top, left, slot.cols, slot.rows, frameType == remoteFrameType, false, 0)
 	} else if frame != nil && frame.Cols == slot.cols && frame.Rows == slot.rows {
 		writeTextFrameRegion(out, frame, top, left, 0, 0, frame.Cols, frame.Rows, &paneCache)
 	} else {

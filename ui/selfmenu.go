@@ -150,7 +150,7 @@ func writeMenu(out *strings.Builder, top, left int, slot slotSize, col []HomeIte
 		if sepRow > 0 {
 			divider = sepRow - top + 1
 		}
-		writePixelPane(out, nil, top, left, slot.cols, slot.rows, peer, divider)
+		writePixelPane(out, nil, top, left, slot.cols, slot.rows, peer, true, divider)
 	}
 	paneCache.invalidate(top, left, slot.cols, slot.rows)
 	blank := strings.Repeat(" ", slot.cols)

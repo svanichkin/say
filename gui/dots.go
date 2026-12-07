@@ -49,7 +49,7 @@ func dotAt(x, y, step, row, size int) bool {
 }
 
 // textPane reports whether p is a text window's (dots behind its text).
-func textPane(p Pane) bool { return p.Chat || p.Menu }
+func textPane(p Pane) bool { return p.Chat || p.Menu || p.Over }
 
 // polyBounds is the box round a polygon, in whole pixels inside it.
 func polyBounds(poly []hud.Pt) image.Rectangle {

@@ -21,7 +21,7 @@ type CallMargins struct {
 
 // WindowCall is Say's window's (a computer's, a tablet's): the views side
 // by side, the chat across under them.
-var WindowCall = CallMargins{Border: 2, Side: 4, Gap: 5, Separator: 3, Framed: true}
+var WindowCall = CallMargins{Border: 2, Side: 4, Gap: 5, Separator: 2, Framed: true}
 
 // PhoneCall is a phone's: the views one under the other, the chat under
 // them (or, no room left, under the screen: scrolled to).
