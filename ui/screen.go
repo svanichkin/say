@@ -37,3 +37,4 @@ func (homeMenu) Descend(keys []string)  { HomeDescend(keys) }
 func (homeMenu) OpenKey(key string)     { HomeOpenKey(key) }
 func (homeMenu) Blink(key string)       { HomeBlink(key) }
 func (homeMenu) DialCancel(f func())    { SetDialCancel(f) }
+func (homeMenu) Status(text string)     { SetStatusMessage(text) }

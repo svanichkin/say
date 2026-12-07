@@ -15,6 +15,7 @@ func (r rec) Descend([]string)     {}
 func (r rec) OpenKey(string)       {}
 func (r rec) Blink(string)         {}
 func (r rec) DialCancel(func())    {}
+func (r rec) Status(string)        {}
 
 // Two screens: what an action asks goes to the one used last (the first
 // added before any is used); Refresh to both; one removed hears nothing.

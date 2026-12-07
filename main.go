@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/core"
-	"github.com/svanichkin/say/core/callmenu"
 	"github.com/svanichkin/say/core/callstate"
 	"github.com/svanichkin/say/core/home"
 	"github.com/svanichkin/say/core/menu"
@@ -23,7 +22,6 @@ import (
 	"time"
 
 	"github.com/svanichkin/say/conf"
-	"github.com/svanichkin/say/contacts"
 	"github.com/svanichkin/say/dbg"
 	"github.com/svanichkin/say/device"
 	"github.com/svanichkin/say/ghost"
@@ -368,8 +366,7 @@ func run() (err error) {
 	// A call by an address given on the command line goes there first; the
 	// home screen comes after it.
 	homeSide := &trayApp{App: home.New(opts.ConfigPath, opts.ContactsDir, "", opts.ListenPort)}
-	api.UseMenu(homeSide.App)           // the menu through api: the tray's (desk), as a phone's app
-	callmenu.SetHangup(homeSide.Hangup) // the call views' menu (core/callmenu)
+	api.UseMenu(homeSide.App) // the menu through api, its calls made as a phone's: the tray's (desk), the window's
 	// The window's close button hides it (gui), and so does x on the first
 	// column: Say goes on, waiting for calls; a call coming in shows it
 	// again. Cmd+Q, Ctrl+C quit; in a terminal (and Plan 9's window) x does.
@@ -458,27 +455,6 @@ func run() (err error) {
 	} else if localAddr != "" {
 		log.Printf("[hint] %s", formatSayHint(opts.Transport, localAddr, opts.ListenPort))
 	}
-	homeSide.SetDial(func(ctx context.Context, ds []contacts.Device) error {
-		// One device, or a person's at once; a phone asleep: the relay
-		// wakes it, and it is dialled until it is up.
-		ring := &core.Ringer{}
-		ring.Start() // from the first moment of «Вызов» to the answer, or the end
-		defer ring.End()
-		showDial(core.DialEvent{Step: core.DialCalling, Target: core.PeerAddr(ds[0].Host, ds[0].Port), Attempt: 1})
-		woken := homeSide.ToWake(ctx, ds)
-		for i, d := range ds {
-			if woken[i] {
-				go calls.Wake(ctx, homeSide.Store().Snapshot().Self, d.Host)
-			}
-		}
-		return calls.DialAll(ctx, ds, woken, func(e core.DialEvent) {
-			if e.Step == core.DialConnected {
-				ring.End() // answered: the call's sound
-				return
-			}
-			showDial(e)
-		})
-	})
 	homeSide.SetRelayDial(transport.DialTCP)
 	homeSide.SetNetCheck(func(ctx context.Context) error { return transport.WaitReady(ctx, diagWait) }) // Settings → Diagnostics
 	// Who of the contacts is online: asked now and then (presence.go).
@@ -490,19 +466,14 @@ func run() (err error) {
 		if err != nil {
 			return fmt.Errorf("dial target: %w", err)
 		}
-		homeSide.Place(contacts.Device{Host: host, Port: port}, func(ctx context.Context, d contacts.Device) error {
-			var ring core.TryRing
-			defer ring.End()
-			return calls.Redial(ctx, d.Host, d.Port, func(e core.DialEvent) {
-				ring.On(e.Step)
-				showDial(e)
-			})
-		})
+		if err := api.Redial(host, port); err != nil {
+			return err
+		}
 	}
 
 	<-appCtx.Done()
 	log.Println("shutting down")
-	homeSide.Hangup()
+	api.HangUp()
 	return nil
 }
 
@@ -631,9 +602,6 @@ func printDonateInfo() {
 func printSupportInfo() {
 	fmt.Println(support)
 }
-
-// showDial shows where a call made is (the status of «Вызов»).
-func showDial(e core.DialEvent) { ui.SetStatusMessage(core.DialText(e)) }
 
 // diagWait is how long Diagnostics waits for the network.
 const diagWait = 10 * time.Second

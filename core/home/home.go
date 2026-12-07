@@ -242,16 +242,16 @@ func (a *App) callable(uid string) []contacts.Device {
 	return ds
 }
 
-// hangup ends the call on: ours (its redials too) or a caller's. The home
-// screen comes back when our dial returns.
-func (a *App) Hangup() {
+// CancelDial gives up the call being dialled (its redials too), if any;
+// the home screen comes back when the dial returns (api.HangUp).
+func (a *App) CancelDial() {
 	a.mu.Lock()
 	cancel := a.calling
 	a.mu.Unlock()
 	if cancel != nil {
+		log.Printf("[p2p] the call being dialled is given up")
 		cancel()
 	}
-	tcp.HangUp()
 }
 
 // place makes a call with dial (the menu's few tries, or the command

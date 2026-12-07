@@ -73,7 +73,6 @@ func Listen(ev Events) error {
 	if taking {
 		return nil
 	}
-	callmenu.SetHangup(HangUp) // the call views' menu: x hangs up
 	setupMedia()
 	tcp.SetLocalInfo(Version, "amrnb")
 	tcp.SetPixelVideo(true)
@@ -103,6 +102,7 @@ func ListenOn(ev Events, t network.Transport, port int, view *tcp.TermSizeSync) 
 	callMu.Lock()
 	events = ev
 	callMu.Unlock()
+	callmenu.SetHangup(HangUp) // the call views' menu: x hangs up
 	// Say's calls (package core): the media, the call's links and ghost
 	// state; the app hears when the sound runs and when it ends.
 	c, err := core.NewCalls(t, port, view, core.MediaHooks{
@@ -152,10 +152,22 @@ func Answer(yes, ghost bool) {
 	}
 }
 
+// takingCalls are the calls ListenOn made (nil: none yet).
+func takingCalls() *core.Calls {
+	callMu.Lock()
+	defer callMu.Unlock()
+	return calls
+}
+
 // HangUp ends the call (or its ringing, or a call being dialled from the
 // menu); an early answer is forgotten.
 func HangUp() {
-	cancelDial()
+	menuMu.Lock()
+	m := menuApp
+	menuMu.Unlock()
+	if m != nil {
+		m.CancelDial()
+	}
 	callMu.Lock()
 	a := answer
 	early = nil

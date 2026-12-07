@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/svanichkin/say/tones"
-	"log"
 	"path/filepath"
 	"sync"
 	"time"
@@ -116,7 +115,6 @@ var (
 	menuAdded bool       // the app is one of the menu's screens (core/menu)
 	menuShown []string   // the column the app shows on top (MenuShown): where Navigate's are from
 	menuStop  context.CancelFunc
-	dialStop  func() // cancels a call being dialled (HangUp)
 )
 
 // StartMenu makes the menu, the node started (Start): its settings in dir
@@ -138,36 +136,7 @@ func StartMenu(dir, contactsDir string, ev MenuEvents) error {
 	menuMu.Unlock()
 	a.SetRelayDial(t.DialTCP)
 	a.SetNetCheck(func(ctx context.Context) error { return t.WaitReady(ctx, 10*time.Second) }) // Settings → Diagnostics
-	// A call from the menu: a phone asleep woken by the relay first, as
-	// Say's (core.Calls; taking calls, Listen, made them).
-	a.SetDial(func(ctx context.Context, ds []contacts.Device) error {
-		callMu.Lock()
-		c := calls
-		callMu.Unlock()
-		if c == nil {
-			return errors.New("say: not taking calls (Listen)")
-		}
-		ring := &core.Ringer{}
-		ring.Start() // from the first moment of «Вызов» to the answer, or the end, as Say's window
-		defer ring.End()
-		status := func(e core.DialEvent) {
-			if e.Step == core.DialConnected {
-				ring.End() // answered: the call's sound
-			}
-			noteDial(&e)
-			heard().Status(core.DialText(e))
-		}
-		notePeer(ds[0].Host)
-		defer noteDial(nil)
-		status(core.DialEvent{Step: core.DialCalling, Target: core.PeerAddr(ds[0].Host, ds[0].Port), Attempt: 1})
-		woken := a.ToWake(ctx, ds) // each phone asleep woken by the relay
-		for i, d := range ds {
-			if woken[i] {
-				go c.Wake(ctx, a.Store().Snapshot().Self, d.Host)
-			}
-		}
-		return c.DialAll(ctx, ds, woken, status)
-	})
+	useDial(a)
 	tcp.SetCards(a.Store().MyCard, func(host string, card []byte) { a.Store().Received(host, card) })
 	go a.WatchPresence(ctx, func(host string, port int) bool {
 		return tcp.Probe(host, port, t.DialTCP, home.PresenceTimeout)
@@ -242,6 +211,68 @@ func (noEvents) Flash(string, string) {}
 func (noEvents) Blink(string)         {}
 func (noEvents) Show(bool)            {}
 func (noEvents) Status(string)        {}
+
+// useDial makes a's calls from the menu (one device, or a person's at
+// once): a phone asleep woken by the relay first, as Say's (core.Calls;
+// taking calls, ListenOn, made them).
+func useDial(a *home.App) {
+	a.SetDial(func(ctx context.Context, ds []contacts.Device) error {
+		c := takingCalls()
+		if c == nil {
+			return errors.New("say: not taking calls (Listen)")
+		}
+		ring := &core.Ringer{}
+		ring.Start() // from the first moment of «Вызов» to the answer, or the end
+		defer ring.End()
+		status := func(e core.DialEvent) {
+			if e.Step == core.DialConnected {
+				ring.End() // answered: the call's sound
+			}
+			dialStatus(e)
+		}
+		notePeer(ds[0].Host)
+		defer noteDial(nil)
+		status(core.DialEvent{Step: core.DialCalling, Target: core.PeerAddr(ds[0].Host, ds[0].Port), Attempt: 1})
+		woken := a.ToWake(ctx, ds) // each phone asleep woken by the relay
+		for i, d := range ds {
+			if woken[i] {
+				go c.Wake(ctx, a.Store().Snapshot().Self, d.Host)
+			}
+		}
+		return c.DialAll(ctx, ds, woken, status)
+	})
+}
+
+// Redial calls host by Say's command line: dialled again while the line
+// drops, until hung up (HangUp); then the menu.
+func Redial(host string, port int) error {
+	a, err := app()
+	if err != nil {
+		return err
+	}
+	a.Place(contacts.Device{Host: host, Port: port}, func(ctx context.Context, d contacts.Device) error {
+		c := takingCalls()
+		if c == nil {
+			return errors.New("say: not taking calls (ListenOn)")
+		}
+		var ring core.TryRing
+		defer ring.End()
+		defer noteDial(nil)
+		return c.Redial(ctx, d.Host, d.Port, func(e core.DialEvent) {
+			ring.On(e.Step)
+			dialStatus(e)
+		})
+	})
+	return nil
+}
+
+// dialStatus: the call being dialled is at e: the menu's screen in use
+// shows it (a phone's app, the tray's: MenuEvents.Status; Say's window:
+// its «Вызов»).
+func dialStatus(e core.DialEvent) {
+	noteDial(&e)
+	menu.Get().Status(core.DialText(e))
+}
 
 // stopMenu stops asking who is online (Stop).
 func stopMenu() {
@@ -497,24 +528,11 @@ func (appMenu) Show(on bool)           { heard().Show(on) }
 func (appMenu) Refresh()               { heard().Changed() }
 func (appMenu) Flash(key, text string) { heard().Flash(key, text) }
 func (appMenu) Blink(key string)       { heard().Blink(key) }
+func (appMenu) Status(text string)     { heard().Status(text) }
 
-// DialCancel keeps what cancels a call being dialled: HangUp does it.
-func (m appMenu) DialCancel(f func()) {
-	menuMu.Lock()
-	dialStop = f
-	menuMu.Unlock()
-}
-
-// cancelDial cancels a call being dialled from the menu (HangUp).
-func cancelDial() {
-	menuMu.Lock()
-	f := dialStop
-	menuMu.Unlock()
-	if f != nil {
-		log.Printf("[p2p] the call being dialled is given up")
-		f()
-	}
-}
+// DialCancel: the app cancels a call being dialled by HangUp (the menu's
+// own, home.App.CancelDial).
+func (appMenu) DialCancel(func()) {}
 
 // OpenKey: the item key of the column shown, opened.
 func (m appMenu) OpenKey(key string) { m.navigate(append(shown(), key)) }
