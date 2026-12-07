@@ -217,7 +217,7 @@ func (g *game) keys() {
 		return
 	}
 	if cmd && inpututil.IsKeyJustPressed(ebiten.KeyV) {
-		if s := readClipboard(); s != "" && g.in.Paste != nil {
+		if s := device.ReadClipboard(); s != "" && g.in.Paste != nil {
 			g.in.Paste(s)
 		}
 		return
@@ -348,8 +348,4 @@ func (g *game) Layout(w, h int) (int, int) {
 		g.dirty = true
 	}
 	return dw, dh
-}
-
-func readClipboard() string {
-	return device.ReadClipboard()
 }

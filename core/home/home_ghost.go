@@ -30,7 +30,7 @@ func (a *App) ghostMenu() []menu.Item {
 	return []menu.Item{
 		{Key: "voices", Text: lang.T(lang.GhostVoice) + chosenVoice(), Open: a.ghostVoicesMenu, Leave: ghostPreview.stop},
 		{Key: "look", Text: lang.T(lang.GhostLook), Open: a.ghostLookMenu, Camera: true}, // our camera over it (ghost_look.go)
-		back(), closeItem(),
+		menu.BackItem(), menu.CloseItem(),
 	}
 }
 
@@ -52,7 +52,7 @@ func (a *App) ghostLookMenu() []menu.Item {
 		menu.Item{Key: "fill", Text: lang.T(lang.GhostFill) + " " + lang.T(ghostFillName[ghost.Fill()]), Open: func() []menu.Item {
 			return ghostChoiceMenu(ghost.Fills, ghostFillName, ghost.Fill(), ghost.SetFill, func(v, was string) { ghost.Try(false, v, was) })
 		}},
-		back(), closeItem())
+		menu.BackItem(), menu.CloseItem())
 }
 
 // What ghost mode's picture hides and with what, by their keys.
@@ -69,7 +69,7 @@ func ghostChoiceMenu(keys []string, names map[string]lang.Key, at string, set fu
 		items = append(items, menu.Item{Key: "c:" + k, Text: lang.T(names[k]), Tick: k == at, Start: k == at, Do: func() { set(k) },
 			Hover: func() { try(k, "") }, Unhover: func() { try("", k) }})
 	}
-	return append(items, back(), closeItem())
+	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
 // ghostVoiceName is a voice's name in the list.
@@ -108,7 +108,7 @@ func (a *App) ghostVoicesMenu() []menu.Item {
 		ghostEnterVoice(id)
 		menu.Get().OpenKey("v:" + id)
 	}})
-	return append(items, back(), closeItem())
+	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
 func ghostParams(id string) ghost.Params {
@@ -153,7 +153,7 @@ func ghostLeaveVoice() {
 func (a *App) ghostKnobsMenu(id string) []menu.Item {
 	v, ok := ghost.Get(id)
 	if !ok {
-		return []menu.Item{back(), closeItem()}
+		return []menu.Item{menu.BackItem(), menu.CloseItem()}
 	}
 	var items []menu.Item
 	if !v.Builtin() {
@@ -200,7 +200,7 @@ func (a *App) ghostKnobsMenu(id string) []menu.Item {
 			menu.Get().BackTo("v:" + ghost.Chosen())
 		}})
 	}
-	return append(items, back(), closeItem())
+	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
 // ghostValuesMenu: a knob's values, the voice's ticked; each heard as the
@@ -208,7 +208,7 @@ func (a *App) ghostKnobsMenu(id string) []menu.Item {
 func (a *App) ghostValuesMenu(id string, k ghost.Knob) []menu.Item {
 	v, ok := ghost.Get(id)
 	if !ok {
-		return []menu.Item{back(), closeItem()}
+		return []menu.Item{menu.BackItem(), menu.CloseItem()}
 	}
 	at := k.Nearest(v.Values[k.Key])
 	var items []menu.Item
@@ -225,7 +225,7 @@ func (a *App) ghostValuesMenu(id string, k ghost.Knob) []menu.Item {
 			Do:    func() { ghost.SetValues(id, with()) },
 		})
 	}
-	return append(items, back(), closeItem())
+	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
 var ghostKnobName = map[string]lang.Key{
@@ -257,7 +257,7 @@ func (a *App) ghostSampleMenu() []menu.Item {
 		add(ghost.SampleOwn, lang.GhostSampleOwn)
 	}
 	items = append(items, menu.Item{Key: "record", Text: lang.T(lang.GhostRecord), Apart: true, Do: ghostRecord})
-	return append(items, back(), closeItem())
+	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
 // ghostRecordFor is how long our own sample is.

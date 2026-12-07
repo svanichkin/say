@@ -207,7 +207,7 @@ func rgb(c [3]int) color.RGBA {
 // the chat's, the chat bricks' that its status text has) or the side bars'
 // orange (the ping between the panes): text and shapes in them glow.
 func (r *renderer) glows(c color.RGBA) bool {
-	return c == r.accent[0] || c == r.accent[1] || c == r.chatAccent || c == r.chatBrick || c == hazardOrange
+	return c == r.accent[0] || c == r.accent[1] || c == r.chatAccent || c == r.chatBrick || c == hud.HazardOrange
 }
 
 // drawCells draws the backgrounds (transparent over video) as one image of

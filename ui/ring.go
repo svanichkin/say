@@ -2,6 +2,7 @@ package ui
 
 import (
 	"github.com/svanichkin/say/api"
+	"github.com/svanichkin/say/core/menu"
 	"sync"
 
 	"github.com/svanichkin/say/keys"
@@ -113,8 +114,8 @@ func statusActions() ([]statusAction, int) {
 			ghostText = lang.T(lang.AnswerGhostToo)
 		}
 		return []statusAction{
-			{"✓", homeMarkColour, lang.T(lang.AnswerPlain), func() { ringAnswer(true, false) }},
-			{"✓", homeMarkColour, ghostText, func() { ringAnswer(true, true) }},
+			{"✓", menu.Green, lang.T(lang.AnswerPlain), func() { ringAnswer(true, false) }},
+			{"✓", menu.Green, ghostText, func() { ringAnswer(true, true) }},
 			{"x", homeRedColour, lang.T(lang.Decline), func() { ringAnswer(false, false) }}, // x with words: red; alone, orange
 		}, sel
 	}

@@ -20,6 +20,4 @@ var (
 	KeysOf     = keysOf
 	Eventually = eventually
 	DeleteItem = deleteItem
-	Back       = back
-	CloseItem  = closeItem
 )

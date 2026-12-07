@@ -72,7 +72,7 @@ func (a *App) callModeMenu(d contacts.Device) []menu.Item {
 		a.Call(d, w)
 	}
 	ghostTo := func(on bool) { ghost.SetFor(d.Host, on) }
-	return append(wayItems(a.lastWay(d.Host), ghost.For(d.Host), true, false, call, ghostTo), back(), closeItem())
+	return append(wayItems(a.lastWay(d.Host), ghost.For(d.Host), true, false, call, ghostTo), menu.BackItem(), menu.CloseItem())
 }
 
 // chooseMode opens the way to call an address typed or pasted: it shows on

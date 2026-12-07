@@ -297,9 +297,6 @@ func (a *App) Paste(s string) {
 
 // ---- the menu ----
 
-func back() menu.Item      { return menu.BackItem() }
-func closeItem() menu.Item { return menu.CloseItem() }
-
 // root is the first column: the contacts, an address to call, ours (to
 // copy), the settings, quit. The contacts
 // are where they were chosen, else the system's book or the usual folder
@@ -320,7 +317,7 @@ func (a *App) Root() []menu.Item {
 	}
 	return append(items,
 		menu.Item{Key: "settings", Text: lang.T(lang.HomeSettings), Open: a.settingsMenu},
-		closeItem(),
+		menu.CloseItem(),
 	)
 }
 
@@ -365,7 +362,7 @@ func (a *App) contactsMenu() []menu.Item {
 	}
 	return append(items,
 		a.addPersonItem(),
-		back(), closeItem())
+		menu.BackItem(), menu.CloseItem())
 }
 
 // pendingMenu: the cards received in calls from addresses not in the book,
@@ -383,7 +380,7 @@ func (a *App) pendingMenu() []menu.Item {
 		}
 		items = append(items, menu.Item{Key: "pending:" + pd.From, Text: text, Open: func() []menu.Item { return a.pendingCardMenu(pd) }})
 	}
-	return append(items, back(), closeItem())
+	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
 // pendingCardMenu: what to do with a received card: confirm it (a new
@@ -405,7 +402,7 @@ func (a *App) pendingCardMenu(pd *contacts.Pending) []menu.Item {
 		a.store.Reject(pd)
 		menu.Get().BackTo("contacts")
 	}})
-	return append(items, back(), closeItem())
+	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
 // sortedPeople are people by their names as shown.
@@ -459,7 +456,7 @@ func (a *App) personMenu(uid string) []menu.Item {
 	sn := a.store.Snapshot()
 	p := sn.ByUID(uid)
 	if p == nil {
-		return []menu.Item{back(), closeItem()}
+		return []menu.Item{menu.BackItem(), menu.CloseItem()}
 	}
 	update := a.updater(uid)
 	name := func(key, value string, ph lang.Key, need string, set func(p *contacts.Person, v string)) menu.Item {
@@ -528,7 +525,7 @@ func (a *App) personMenu(uid string) []menu.Item {
 		}
 		menu.Get().BackTo("me") // the contacts
 	}))
-	return append(items, back(), closeItem())
+	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
 // deviceMenu: the person's device i: its label (a field), its address (a
@@ -540,7 +537,7 @@ func (a *App) deviceMenu(uid string, i int) []menu.Item {
 	sn := a.store.Snapshot()
 	p := sn.ByUID(uid)
 	if p == nil || i >= len(p.Devices) {
-		return []menu.Item{back(), closeItem()}
+		return []menu.Item{menu.BackItem(), menu.CloseItem()}
 	}
 	d := p.Devices[i]
 	here := d.Host == sn.Self
@@ -592,7 +589,7 @@ func (a *App) deviceMenu(uid string, i int) []menu.Item {
 		ways[0].Apart = true
 		items = append(append(items, ways...), deleteItem(remove))
 	}
-	return append(items, back(), closeItem())
+	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
 // deviceTitle is a device in a form's list: its label, else its address,
@@ -707,7 +704,7 @@ func (a *App) newPersonMenu() []menu.Item {
 				go menu.Refresh() // another pair, or one fewer (the menu's lock may be held here)
 			}}})
 	}
-	return append(items, back(), closeItem())
+	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
 // savePerson is leaving the new person's form: with a name and an address
@@ -756,7 +753,7 @@ func (a *App) settingsMenu() []menu.Item {
 		items = append(items, extra()...)
 	}
 	items = append(items, a.diagItem()) // last: how Say is connected
-	return append(items, back(), closeItem())
+	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
 // contactsSettingsMenu: where the contacts come from, the system's address
@@ -794,7 +791,7 @@ func (a *App) contactsSettingsMenu() []menu.Item {
 		items = append(items, a.myCardItem())
 	}
 	items = append(items, a.displayItem())
-	return append(items, back(), closeItem())
+	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
 // useOS switches to the system's address book once the system lets Say
@@ -856,7 +853,7 @@ func (a *App) displayMenu() []menu.Item {
 			a.store.SetDisplay(st.style)
 		}})
 	}
-	return append(items, back(), closeItem())
+	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
 // myCardItem is our card's line: the cards, ours ticked.
@@ -880,7 +877,7 @@ func (a *App) pickMeMenu() []menu.Item {
 		}})
 	}
 	items = append(items, menu.Item{Key: "+", Text: "+", Bottom: true, Open: a.createMeMenu, Enter: a.newDraft("me"), Leave: a.newDraft("me")})
-	return append(items, back(), closeItem())
+	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
 // createMeMenu makes our card: its names (this Say's address goes on it,
@@ -911,7 +908,7 @@ func (a *App) createMeMenu() []menu.Item {
 		a.draftField("name", "family", &dr.family, lang.HomeFamily, commit),
 		a.draftField("", "middle", &dr.middle, lang.HomeMiddle, commit),
 		a.draftField("name", "nick", &dr.nick, lang.HomeNick, commit),
-		back(), closeItem(),
+		menu.BackItem(), menu.CloseItem(),
 	}
 }
 
@@ -921,7 +918,7 @@ func (a *App) createMeMenu() []menu.Item {
 func (a *App) thisDeviceMenu() []menu.Item {
 	sn := a.store.Snapshot()
 	if sn.Me == nil {
-		return []menu.Item{a.myCardItem(), back(), closeItem()}
+		return []menu.Item{a.myCardItem(), menu.BackItem(), menu.CloseItem()}
 	}
 	current := ""
 	for _, d := range sn.Me.Devices {
@@ -939,7 +936,7 @@ func (a *App) thisDeviceMenu() []menu.Item {
 				log.Printf("[contacts] this device's label: %v", err)
 			}
 		}}},
-		back(), closeItem(),
+		menu.BackItem(), menu.CloseItem(),
 	}
 }
 
@@ -1061,7 +1058,7 @@ func (a *App) browse(dir string) []menu.Item {
 		items = append(items, it)
 	}
 	// x: back to the folder's menu, where the way down began.
-	return append(items, back(), menu.Item{Key: "x", Close: true, CloseTo: "dir"})
+	return append(items, menu.BackItem(), menu.Item{Key: "x", Close: true, CloseTo: "dir"})
 }
 
 // NetItems are the settings' switches (core's) as menu items: ✓ on, x off;
@@ -1079,7 +1076,7 @@ func NetItems() []menu.Item {
 }
 
 // netMenu is the network's switches.
-func netMenu() []menu.Item { return append(NetItems(), back(), closeItem()) }
+func netMenu() []menu.Item { return append(NetItems(), menu.BackItem(), menu.CloseItem()) }
 
 // soundsItem turns the menu's sounds.
 func soundsItem() menu.Item {

@@ -14,8 +14,6 @@ import (
 // into its inner edge as the frames have; along the top and the bottom a
 // thin orange line between them.
 
-var hazardOrange = hud.HazardOrange
-
 // drawBorder draws the border into the frame layers (w x h, the window).
 // Where its plates go follows from our frame's seed, so the window keeps
 // its look.
@@ -51,7 +49,7 @@ func (g *game) drawBorder(w, h int) {
 		striped.add(ps, 1)
 		glow.add(ps, glowScale)
 	}
-	lines.draw(r.frameLayer, hazardOrange, r.white)
+	lines.draw(r.frameLayer, hud.HazardOrange, r.white)
 	r.hazardH = hazardTexture(r.hazardH, w+2, int(b.StripedModY)+4, b.Stripe)
 	for i := range striped.vs { // the stripes from a texture as wide as the window
 		v := &striped.vs[i]
@@ -62,7 +60,7 @@ func (g *game) drawBorder(w, h int) {
 	if len(striped.is) > 0 {
 		r.frameLayer.DrawTriangles(striped.vs, striped.is, r.hazardH, &ebiten.DrawTrianglesOptions{AntiAlias: true, FillRule: ebiten.FillRuleNonZero})
 	}
-	glow.draw(r.frameGlow, hazardOrange, r.white)
+	glow.draw(r.frameGlow, hud.HazardOrange, r.white)
 }
 
 // hazardTexture returns img when it is w x h, or draws a new one: orange
@@ -81,7 +79,7 @@ func hazardTexture(img *ebiten.Image, w, h, stripe int) *ebiten.Image {
 			o := (y*w + x) * 4
 			c := hud.HazardDark
 			if hud.HazardIsOrange(x, y, stripe) {
-				c = hazardOrange
+				c = hud.HazardOrange
 			}
 			pix[o], pix[o+1], pix[o+2] = c.R, c.G, c.B
 			pix[o+3] = 255
@@ -101,8 +99,8 @@ func (g *game) drawBrackets(dst *ebiten.Image) {
 	var lit, glow shapeBatch
 	for _, b := range g.screen.brackets {
 		for _, ps := range hud.BracketShapes(g.grid(), hud.Bracket{Row: b.Row, Col: b.Col, Cols: b.Cols, Spans: b.Spans}) {
-			lit.tinted(ps, 1, hazardOrange)
-			glow.tinted(ps, glowScale, hazardOrange)
+			lit.tinted(ps, 1, hud.HazardOrange)
+			glow.tinted(ps, glowScale, hud.HazardOrange)
 		}
 	}
 	lit.drawTinted(dst, r.white)

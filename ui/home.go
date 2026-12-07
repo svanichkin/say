@@ -1283,9 +1283,6 @@ func homeMark(it HomeItem) string {
 	return ""
 }
 
-// homeMarkColour is the marks' green (the call's menu's).
-var homeMarkColour = menu.Green
-
 // homeMenuFrame frames a menu's column (the home screen's, a call view's):
 // its items' rows, the chosen one (cur) on row mid, and its block's cells
 // l..r, with the padding round them (homePadCols, homePadRows); a
@@ -1387,11 +1384,11 @@ func putTick(out *strings.Builder, it HomeItem, text string, row, x, cols int, s
 		return
 	}
 	if it.Bottom && text == "+" { // adds: green
-		put("+", homeMarkColour)
+		put("+", menu.Green)
 		return
 	}
 	if m := homeMark(it); m != "" && strings.HasPrefix(text, m+" ") {
-		c := homeMarkColour
+		c := menu.Green
 		switch {
 		case it.Mark != "":
 			c = it.MarkColour
@@ -1466,11 +1463,11 @@ func homePlate(it HomeItem, tint [3]int) [3]int {
 	case it.Danger, it.Offline:
 		return homeRedColour
 	case it.Bottom && it.Text == "+":
-		return homeMarkColour
+		return menu.Green
 	case it.Mark != "":
 		return it.MarkColour // a call view's ✓, x, →
 	case it.Tick, it.Online:
-		return homeMarkColour
+		return menu.Green
 	case framed():
 		return api.BrickColour(tint)
 	}

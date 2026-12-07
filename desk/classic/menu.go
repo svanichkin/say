@@ -130,11 +130,11 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 	// camera's shape, a blank row between (as the window's); the picture
 	// their box and the glow round it.
 	rect := hud.Rect{Cols: width + 2*padCols, Rows: n}
-	seed := frameSeed(col.Keys)
+	seed := api.MenuSeed(col.Keys)
 	st := hud.StyleOf(seed, false)
 	pw, ph, prgba, want, _ := pictureOf(m)
 	var video hud.Rect
-	vseed := frameSeed([]string{"\x00self"})
+	vseed := api.MenuSeed([]string{"\x00self"})
 	vst := hud.StyleOf(vseed, false)
 	g0 := hud.Grid{CW: cw, CH: ch}
 	boxOf := func() image.Rectangle { // the frames' box, the video over the column
@@ -515,10 +515,6 @@ func markColour(it api.Item, def [3]int) [3]int {
 	}
 	return def
 }
-
-// frameSeed is a column's frame's style: where it is in the menu (its
-// path), salted for the launch.
-func frameSeed(keys []string) uint64 { return api.MenuSeed(keys) }
 
 // frameBox is the box round all of a frame's shapes.
 func frameBox(fr hud.Frame) image.Rectangle {

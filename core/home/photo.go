@@ -22,7 +22,7 @@ import (
 func (a *App) photoMenu(uid string) []menu.Item {
 	p := a.store.Snapshot().ByUID(uid)
 	if p == nil {
-		return []menu.Item{back(), closeItem()}
+		return []menu.Item{menu.BackItem(), menu.CloseItem()}
 	}
 	items := []menu.Item{
 		{Key: "file", Field: &menu.Field{Placeholder: lang.T(lang.HomePhotoFile), Choose: "image", Submit: func(path string) {
@@ -37,7 +37,7 @@ func (a *App) photoMenu(uid string) []menu.Item {
 	if p.PhotoTag() != "" {
 		items = append(items, deleteItem(func() { a.putPhoto(uid, nil) }))
 	}
-	return append(items, back(), closeItem())
+	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
 // browsePictures is a folder's folders and pictures, for a screen without
@@ -63,7 +63,7 @@ func (a *App) browsePictures(uid, dir string) []menu.Item {
 		path := filepath.Join(dir, name)
 		items = append(items, menu.Item{Key: "pic:" + name, Text: name, Do: func() { a.putPhotoFile(uid, path, "pic:"+name) }})
 	}
-	return append(items, back(), menu.Item{Key: "x", Close: true, CloseTo: "file"})
+	return append(items, menu.BackItem(), menu.Item{Key: "x", Close: true, CloseTo: "file"})
 }
 
 // picturesDir is where the pictures' chooser opens: the user's Pictures,
@@ -119,7 +119,7 @@ func (a *App) shotMenu(uid string) []menu.Item {
 				}
 				menu.Refresh()
 			}},
-			back(), closeItem(),
+			menu.BackItem(), menu.CloseItem(),
 		}
 	}
 	mark, colour := menu.OnOff(true)
@@ -139,7 +139,7 @@ func (a *App) shotMenu(uid string) []menu.Item {
 			selfview.Release()
 			menu.Refresh()
 		}},
-		back(), closeItem(),
+		menu.BackItem(), menu.CloseItem(),
 	}
 }
 

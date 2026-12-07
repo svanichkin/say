@@ -108,5 +108,5 @@ func (a *App) diagMenu() []menu.Item {
 	if push != 0 {
 		items = append(items, line("push", lang.HomeDiagPush, push))
 	}
-	return append(items, back(), closeItem())
+	return append(items, menu.BackItem(), menu.CloseItem())
 }

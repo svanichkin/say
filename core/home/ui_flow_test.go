@@ -162,7 +162,7 @@ func TestDialTyped(t *testing.T) {
 func TestDeleteTwice(t *testing.T) {
 	deleted := 0
 	ui.SetHome(func() []menu.Item {
-		return []menu.Item{{Key: "a", Text: "A"}, home.DeleteItem(func() { deleted++ }), home.Back(), home.CloseItem()}
+		return []menu.Item{{Key: "a", Text: "A"}, home.DeleteItem(func() { deleted++ }), menu.BackItem(), menu.CloseItem()}
 	}, nil, func() {})
 	menu.Get().Show(true)
 	defer func() { ui.SetHome(nil, nil, nil); menu.Get().Show(false) }()
@@ -194,7 +194,7 @@ func TestMain(m *testing.M) {
 func TestOffItemNotDone(t *testing.T) {
 	called := false
 	plain := menu.Item{Key: "plain", Text: "Call", Off: true, Do: func() { called = true }}
-	ui.SetHome(func() []menu.Item { return []menu.Item{plain, home.Back(), home.CloseItem()} }, nil, func() {})
+	ui.SetHome(func() []menu.Item { return []menu.Item{plain, menu.BackItem(), menu.CloseItem()} }, nil, func() {})
 	menu.Get().Show(true)
 	defer func() { ui.SetHome(nil, nil, nil); menu.Get().Show(false) }()
 	pressKeys(t, '\r')

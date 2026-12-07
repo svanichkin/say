@@ -22,9 +22,6 @@ func avatarSize(ch int) (w, h int) {
 	return int(float64(h)*api.Golden + 0.5), h
 }
 
-// photoOf is an avatar's picture (a test's own).
-var photoOf = api.PhotoImage
-
 // avatarOn draws a person's picture in the row at y, its right side at
 // right (avatarSize: its corners round, a quarter of its height), inside
 // mask; without one their initials, fg on a dim box of tint.
@@ -47,7 +44,7 @@ func pictureOn(img *image.RGBA, mask *image.Alpha, a *api.Avatar, box image.Rect
 // f (cells cw x ch) on a dim box of tint.
 func portraitOn(img *image.RGBA, mask *image.Alpha, f *face, a *api.Avatar, box image.Rectangle, r float64, cw, ch int, fg, tint [3]int) {
 	x, y, aw, ah := box.Min.X, box.Min.Y, box.Dx(), box.Dy()
-	pic := photoOf(a, aw, ah)
+	pic := api.PhotoImage(a, aw, ah)
 	dim := color.RGBA{uint8(tint[0] * 3 / 10), uint8(tint[1] * 3 / 10), uint8(tint[2] * 3 / 10), 255}
 	for j := 0; j < ah; j++ {
 		for i := 0; i < aw; i++ {
