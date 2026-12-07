@@ -38,7 +38,7 @@ func items(t *testing.T, path string) map[string]Item {
 func TestMenu(t *testing.T) {
 	dir := t.TempDir()
 	core.LoadPrefs("", false, false)
-	if _, err := openMenu(dir, t.TempDir(), "200::1", &menuEvents{}); err != nil {
+	if _, err := openMenu(dir, t.TempDir(), "200::1"); err != nil {
 		t.Fatal(err)
 	}
 	root := items(t, "[]")

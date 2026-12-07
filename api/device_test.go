@@ -17,11 +17,12 @@ import (
 func TestNewPersonPairs(t *testing.T) {
 	core.LoadPrefs("", false, false)
 	UseMenu(home.New(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777))
-	ListenMenu(&menuEvents{})
+	l := ListenMenu(&menuEvents{})
+	defer l.Stop()
 	form := `["contacts","+"]`
 	MenuEnter(`["contacts"]`)
 	MenuEnter(form)
-	MenuShown(form)
+	l.Shown(form)
 	keys := func() string {
 		js, _ := Menu(form)
 		var col []Item

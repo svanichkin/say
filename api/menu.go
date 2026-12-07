@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/svanichkin/say/tones"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -109,24 +110,22 @@ type Field struct {
 }
 
 var (
-	menuMu    sync.Mutex
-	menuApp   *home.App
-	menuEv    MenuEvents // what the app hears (nil: nothing yet)
-	menuAdded bool       // the app is one of the menu's screens (core/menu)
-	menuShown []string   // the column the app shows on top (MenuShown): where Navigate's are from
-	menuStop  context.CancelFunc
+	menuMu   sync.Mutex
+	menuApp  *home.App
+	menuStop context.CancelFunc
 )
 
 // StartMenu makes the menu, the node started (Start): its settings in dir
 // (the app's own folder), the contacts in contactsDir (a folder of vCards:
 // one the user reaches, the Files app's), who of them is online asked now
-// and then, the cards given in calls. Once; later calls change ev.
-func StartMenu(dir, contactsDir string, ev MenuEvents) error {
+// and then, the cards given in calls. Once. What the app hears of it:
+// ListenMenu.
+func StartMenu(dir, contactsDir string) error {
 	t, err := transport()
 	if err != nil {
 		return err
 	}
-	a, err := openMenu(dir, contactsDir, t.LocalAddr(), ev)
+	a, err := openMenu(dir, contactsDir, t.LocalAddr())
 	if err != nil || a == nil {
 		return err
 	}
@@ -144,11 +143,10 @@ func StartMenu(dir, contactsDir string, ev MenuEvents) error {
 	return nil
 }
 
-// openMenu makes the menu (nil: it was made; ev given to it).
-func openMenu(dir, contactsDir, self string, ev MenuEvents) (*home.App, error) {
+// openMenu makes the menu (nil: it was made).
+func openMenu(dir, contactsDir, self string) (*home.App, error) {
 	menuMu.Lock()
 	defer menuMu.Unlock()
-	listenLocked(ev)
 	if menuApp != nil {
 		return nil, nil
 	}
@@ -179,38 +177,6 @@ func SetSettings(f func() []menu.Item) {
 		menuApp.SetHooks(home.Hooks{Settings: f})
 	}
 }
-
-// listenLocked makes ev what the app hears, the app one of the menu's
-// screens (once: the window's beside it, on a computer).
-func listenLocked(ev MenuEvents) {
-	menuEv = ev
-	if !menuAdded {
-		menu.Add(appMenu{})
-		menuAdded = true
-	}
-}
-
-// acting: the user acts in the app: the menu's answers go to it.
-func acting() { menu.Use(appMenu{}) }
-
-// heard is what the app hears (nothing before it listens).
-func heard() MenuEvents {
-	menuMu.Lock()
-	defer menuMu.Unlock()
-	if menuEv == nil {
-		return noEvents{}
-	}
-	return menuEv
-}
-
-type noEvents struct{}
-
-func (noEvents) Changed()             {}
-func (noEvents) Navigate(string)      {}
-func (noEvents) Flash(string, string) {}
-func (noEvents) Blink(string)         {}
-func (noEvents) Show(bool)            {}
-func (noEvents) Status(string)        {}
 
 // useDial makes a's calls from the menu (one device, or a person's at
 // once): a phone asleep woken by the relay first, as Say's (core.Calls;
@@ -312,23 +278,9 @@ func itemsOf(col []menu.Item) []Item {
 	return out
 }
 
-// MenuShown tells the menu which column the app shows on top (its path):
-// where the menu's own moves (Navigate) start from.
-func MenuShown(path string) error {
-	acting()
-	keys, err := parsePath(path)
-	if err == nil {
-		menuMu.Lock()
-		menuShown = keys
-		menuMu.Unlock()
-	}
-	return err
-}
-
 // MenuEnter is the item at path opened by the user (its Enter: the
 // system's contacts asked for, a folder chosen).
 func MenuEnter(path string) error {
-	acting()
 	it, err := itemAt(path)
 	if err == nil && it.Enter != nil {
 		it.Enter()
@@ -338,7 +290,6 @@ func MenuEnter(path string) error {
 
 // MenuDo does the item at path (Enter on it in Say's menu).
 func MenuDo(path string) error {
-	acting()
 	it, err := itemAt(path)
 	if err != nil {
 		return err
@@ -354,7 +305,6 @@ func MenuDo(path string) error {
 // MenuShare is the file the item at path shares (its Share), written for
 // the system's sharing: its path (menu.SharedFile).
 func MenuShare(path string) (string, error) {
-	acting()
 	it, err := itemAt(path)
 	if err != nil {
 		return "", err
@@ -366,7 +316,6 @@ func MenuShare(path string) (string, error) {
 // with that address, their card (""); else the address, as it is typed,
 // for the app to offer a call to (its own field).
 func OpenURL(link string) (string, error) {
-	acting()
 	a, err := app()
 	if err != nil {
 		return "", err
@@ -381,7 +330,6 @@ func OpenURL(link string) (string, error) {
 // OpenCard takes the card in the file at path (a .vcf opened in the app)
 // among the pending ones, only what a contact needs, and opens it there.
 func OpenCard(path string) error {
-	acting()
 	a, err := app()
 	if err != nil {
 		return err
@@ -402,7 +350,6 @@ func app() (*home.App, error) {
 
 // MenuSet gives the field at path what was typed.
 func MenuSet(path, value string) error {
-	acting()
 	it, err := itemAt(path)
 	if err != nil {
 		return err
@@ -415,6 +362,17 @@ func MenuSet(path, value string) error {
 	case f.Set != nil:
 		f.Set(value)
 	}
+	return nil
+}
+
+// MenuPaste is text pasted outside a field: an address, how to call it
+// asked (not an address: nothing).
+func MenuPaste(text string) error {
+	a, err := app()
+	if err != nil {
+		return err
+	}
+	a.Paste(strings.TrimSpace(text))
 	return nil
 }
 
@@ -433,7 +391,6 @@ func MenuLeave(path string) error {
 }
 
 func withItem(path string, f func(menu.Item) func()) error {
-	acting()
 	it, err := itemAt(path)
 	if err == nil {
 		if g := f(it); g != nil {
@@ -520,57 +477,97 @@ func itemOf(it menu.Item) Item {
 	return out
 }
 
-// appMenu is the app as the menu's screen (core/menu): its commands as
-// MenuEvents, a column to show as its path.
-type appMenu struct{}
+// MenuListener is a view hearing the menu (ListenMenu): a phone's native
+// lists, a model of Say's own (the tray's, the window's). Several may
+// listen at once: that the menu changed goes to every one, the menu's
+// answers to what the user did (a flash, a blink, a column opened) to the
+// one the user acts in (Use).
+type MenuListener struct{ s *listener }
 
-func (appMenu) Show(on bool)           { heard().Show(on) }
-func (appMenu) Refresh()               { heard().Changed() }
-func (appMenu) Flash(key, text string) { heard().Flash(key, text) }
-func (appMenu) Blink(key string)       { heard().Blink(key) }
-func (appMenu) Status(text string)     { heard().Status(text) }
+// listener is a MenuListener as the menu's screen (core/menu): its
+// commands as MenuEvents, a column to show as its path.
+type listener struct {
+	ev     MenuEvents
+	remove func()
+	mu     sync.Mutex
+	shown  []string // the column it shows on top (Shown): where Navigate's are from
+}
+
+// ListenMenu makes ev hear the menu (in use, while none other is, until
+// another is used: one that listens alone needs no Use); Stop ends it.
+func ListenMenu(ev MenuEvents) *MenuListener {
+	l := &listener{ev: ev}
+	l.remove = menu.Add(l)
+	return &MenuListener{l}
+}
+
+// Use: the user acts in this view (a key, a click, an item done): the
+// menu's answers come to it.
+func (m *MenuListener) Use() { menu.Use(m.s) }
+
+// Stop: the view hears the menu no more (a phone's look changed).
+func (m *MenuListener) Stop() { m.s.remove() }
+
+// Shown tells the menu which column the view shows on top (its path):
+// where the menu's own moves (Navigate) start from.
+func (m *MenuListener) Shown(path string) error {
+	keys, err := parsePath(path)
+	if err == nil {
+		m.s.setShown(keys)
+	}
+	return err
+}
+
+func (l *listener) Show(on bool)           { l.ev.Show(on) }
+func (l *listener) Refresh()               { l.ev.Changed() }
+func (l *listener) Flash(key, text string) { l.ev.Flash(key, text) }
+func (l *listener) Blink(key string)       { l.ev.Blink(key) }
+func (l *listener) Status(text string)     { l.ev.Status(text) }
 
 // DialCancel: the app cancels a call being dialled by HangUp (the menu's
 // own, home.App.CancelDial).
-func (appMenu) DialCancel(func()) {}
+func (l *listener) DialCancel(func()) {}
 
 // OpenKey: the item key of the column shown, opened.
-func (m appMenu) OpenKey(key string) { m.navigate(append(shown(), key)) }
+func (l *listener) OpenKey(key string) { l.navigate(append(l.shownNow(), key)) }
 
 // Descend: the items keys, from the column shown, opened one by one.
-func (m appMenu) Descend(keys []string) { m.navigate(append(shown(), keys...)) }
+func (l *listener) Descend(keys []string) { l.navigate(append(l.shownNow(), keys...)) }
 
 // BackTo: the nearest column, from the one shown up, with the item key.
-func (m appMenu) BackTo(key string) {
-	at := shown()
+func (l *listener) BackTo(key string) {
+	at := l.shownNow()
 	for i := len(at); i >= 0; i-- {
 		if col, err := column(at[:i]); err == nil {
 			if _, ok := find(col, key); ok {
-				m.navigate(at[:i])
+				l.navigate(at[:i])
 				return
 			}
 		}
 	}
-	m.navigate(nil)
+	l.navigate(nil)
 }
 
-func (m appMenu) navigate(keys []string) {
+func (l *listener) navigate(keys []string) {
 	if keys == nil {
 		keys = []string{}
 	}
-	menuMu.Lock()
-	menuShown = append([]string(nil), keys...) // shown from now: a next step goes on from it (BackTo, then Descend)
-	menuMu.Unlock()
+	l.setShown(keys) // shown from now: a next step goes on from it (BackTo, then Descend)
 	b, _ := json.Marshal(keys)
-	ev := heard()
-	ev.Navigate(string(b)) // first: the column shown goes before what changed in it is drawn (no new item seen a moment before)
-	ev.Changed()
+	l.ev.Navigate(string(b)) // first: the column shown goes before what changed in it is drawn (no new item seen a moment before)
+	l.ev.Changed()
 }
 
-func shown() []string {
-	menuMu.Lock()
-	defer menuMu.Unlock()
-	return append([]string(nil), menuShown...)
+func (l *listener) setShown(keys []string) {
+	l.mu.Lock()
+	l.shown = append([]string(nil), keys...)
+	l.mu.Unlock()
+}
+
+func (l *listener) shownNow() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]string(nil), l.shown...)
 }
 
 // Clipboard is the app's clipboard: what the menu copies (an address:
@@ -589,15 +586,6 @@ func SetClipboard(c Clipboard) {
 	}
 	device.SetClipboard(c.Copy)
 	device.SetFileClipboard(c.CopyFile)
-}
-
-// ListenMenu makes ev what the app hears of the menu (StartMenu does it as
-// it makes the menu; a computer's GUI, whose menu Say's program made, only
-// listens: UseMenu).
-func ListenMenu(ev MenuEvents) {
-	menuMu.Lock()
-	defer menuMu.Unlock()
-	listenLocked(ev)
 }
 
 // GhostMode is the switch of ghost mode's name, beside an app's own call

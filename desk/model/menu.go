@@ -47,9 +47,10 @@ type Menu struct {
 
 	share func(file string) // the skin's sharing (SetShare; nil: none, an item that shares is done as any)
 
-	pic     picture // our video, while a column with Camera is open
-	noClose bool    // no x on the first column
-	pointed pointed // where the pointer was last (Point)
+	lis     *api.MenuListener // how it hears the menu (Listen)
+	pic     picture           // our video, while a column with Camera is open
+	noClose bool              // no x on the first column
+	pointed pointed           // where the pointer was last (Point)
 }
 
 // pointed is the item the pointer was on, in the column on top then (its
@@ -86,7 +87,8 @@ const (
 )
 
 // NewMenu is the menu at its first column, own items at its end; it hears
-// the core's menu (api.ListenMenu): one model a program.
+// the core's menu (api.ListenMenu) beside other views (the tray's, the
+// window's: each a model of its own).
 func NewMenu(own []Own) *Menu {
 	m := &Menu{own: own, flashes: map[string]flash{}, blink: map[string]time.Time{}}
 	m.cols = []Column{m.columnAt(nil, "")}
@@ -94,9 +96,46 @@ func NewMenu(own []Own) *Menu {
 	return m
 }
 
-// Listen makes the model what hears the core's menu again (another view
-// of it listened meanwhile: a phone's native lists).
-func (m *Menu) Listen() { api.ListenMenu(events{m}) }
+// Listen makes the model hear the core's menu again (Stop: it heard no
+// more while a phone's native lists were shown).
+func (m *Menu) Listen() {
+	l := api.ListenMenu(events{m})
+	m.mu.Lock()
+	m.lis = l
+	m.mu.Unlock()
+}
+
+// Stop: the model hears the core's menu no more (a phone's native lists
+// shown instead).
+func (m *Menu) Stop() {
+	m.mu.Lock()
+	l := m.lis
+	m.lis = nil
+	m.mu.Unlock()
+	if l != nil {
+		l.Stop()
+	}
+}
+
+// use: the user acts in this model's view: the menu's answers come to it.
+func (m *Menu) use() {
+	m.mu.Lock()
+	l := m.lis
+	m.mu.Unlock()
+	if l != nil {
+		l.Use()
+	}
+}
+
+// shown tells the core which column the model shows on top (its path).
+func (m *Menu) shown(path string) {
+	m.mu.Lock()
+	l := m.lis
+	m.mu.Unlock()
+	if l != nil {
+		l.Shown(path)
+	}
+}
 
 // NoClose takes x off the first column (a phone's: nothing to close).
 func (m *Menu) NoClose() {
@@ -227,6 +266,7 @@ func (m *Menu) Up()   { m.move(-1) }
 func (m *Menu) Down() { m.move(1) }
 
 func (m *Menu) move(d int) {
+	m.use()
 	m.mu.Lock()
 	set := m.setFieldLocked()
 	top := &m.cols[len(m.cols)-1]
@@ -253,6 +293,7 @@ func (m *Menu) move(d int) {
 // Choose puts the cursor on item i of the column on top (the pointer came
 // onto it).
 func (m *Menu) Choose(i int) {
+	m.use()
 	m.mu.Lock()
 	top := &m.cols[len(m.cols)-1]
 	if i < 0 || i >= len(top.Items) || i == top.Cur {
@@ -306,6 +347,7 @@ func (m *Menu) Click(i int) {
 // Enter does the item chosen: a field typed in (or what was typed set, or
 // done), a column opened, an item done (a delete pressed twice), < and x.
 func (m *Menu) Enter() {
+	m.use()
 	m.mu.Lock()
 	it, ok := m.currentLocked()
 	if !ok {
@@ -366,7 +408,7 @@ func (m *Menu) Enter() {
 			m.soundLocked("open")
 		}
 		act = func() {
-			api.MenuShown(path) // first: a way down the core opens on entering goes from here
+			m.shown(path) // first: a way down the core opens on entering goes from here
 			api.MenuEnter(path)
 		}
 	case it.Does && it.Confirm != "" && m.armed != path:
@@ -392,6 +434,7 @@ func (m *Menu) Enter() {
 // Back leaves the column on top (Esc, ←): a form with fields to fill blinks
 // them first.
 func (m *Menu) Back() {
+	m.use()
 	m.mu.Lock()
 	if m.editing {
 		set := m.setFieldLocked()
@@ -418,6 +461,7 @@ func (m *Menu) Back() {
 // Type is a character typed: into the field chosen (typed in at once), or
 // a jump to the item that starts with it.
 func (m *Menu) Type(r rune) {
+	m.use()
 	m.mu.Lock()
 	it, ok := m.currentLocked()
 	switch {
@@ -439,6 +483,7 @@ func (m *Menu) Type(r rune) {
 // Backspace takes the last character typed back; outside a field it goes
 // back a column.
 func (m *Menu) Backspace() {
+	m.use()
 	m.mu.Lock()
 	it, ok := m.currentLocked()
 	if !ok || it.Field == nil {
@@ -459,22 +504,29 @@ func (m *Menu) Backspace() {
 	m.changed()
 }
 
-// Paste is text pasted: into the field chosen.
+// Paste is text pasted: into the field chosen, else an address to call.
 func (m *Menu) Paste(s string) {
+	m.use()
 	m.mu.Lock()
-	if it, ok := m.currentLocked(); ok && it.Field != nil {
+	it, ok := m.currentLocked()
+	field := ok && it.Field != nil
+	if field {
 		if !m.editing {
 			m.editing, m.edit = true, it.Field.Value
 		}
 		m.edit += strings.ReplaceAll(strings.TrimSpace(s), "\n", " ")
 	}
 	m.mu.Unlock()
+	if !field {
+		api.MenuPaste(s)
+	}
 	m.changed()
 }
 
 // ToFirst goes back to the first column, every column left (the window
 // shown again from the start).
 func (m *Menu) ToFirst() {
+	m.use()
 	m.mu.Lock()
 	set := m.setFieldLocked()
 	var leave []func()
@@ -497,6 +549,7 @@ func (m *Menu) ToFirst() {
 // SetField sets the field at keys to v; one that does something with its
 // value (an address called) only when done (Return).
 func (m *Menu) SetField(keys []string, v string, done bool) {
+	m.use()
 	if len(keys) == 0 {
 		return
 	}
@@ -748,7 +801,7 @@ func (m *Menu) popLocked() func() {
 	}
 	return func() {
 		api.MenuLeave(string(b))
-		api.MenuShown(string(pb))
+		m.shown(string(pb))
 	}
 }
 
