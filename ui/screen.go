@@ -23,10 +23,6 @@ func (sayScreen) ClearFrames()                      { ClearLocalFrame(); ClearRe
 func (sayScreen) ClearLocal()                       { ClearLocalFrame() }
 func (sayScreen) Redraw()                           { RequestRedraw() }
 func (sayScreen) Start(ctx context.Context)         { EnsureRenderer(ctx) }
-func (sayScreen) RingingOver()                      { RingingOver() }
-func (sayScreen) Ringing(who string, peerGhost, ghostFirst bool, answer func(yes, ghost bool)) {
-	Ringing(who, peerGhost, ghostFirst, answer)
-}
 
 // Menu is the home screen as the menu's screen (core/menu).
 func Menu() menu.Screen { return homeMenu{} }

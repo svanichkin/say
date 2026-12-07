@@ -236,20 +236,18 @@ func setupMedia() {
 // phone is the phone's app as the core's screen (core/screen): it draws
 // pixels, as Say's window does (the peer's video decoded to its pixels,
 // never to a terminal's cells); the frames go to its view as watched
-// (SetVideo); a call rings through CallKit (tcp.SetRingHook), not here.
+// (SetVideo); a call rings through CallKit (Listen's Events), not here.
 type phone struct{}
 
-func (phone) Pixels() bool                                      { return true }
-func (phone) Mono() bool                                        { return false }
-func (phone) SelfSlot() (int, int, bool)                        { return 0, 0, false }
-func (phone) SetLocal(*codec.TextFrame) bool                    { return false }
-func (phone) SetRemote(*codec.TextFrame) bool                   { return false }
-func (phone) ClearFrames()                                      {}
-func (phone) ClearLocal()                                       {}
-func (phone) Redraw()                                           {}
-func (phone) Start(context.Context)                             {}
-func (phone) Ringing(string, bool, bool, func(yes, ghost bool)) {}
-func (phone) RingingOver()                                      {}
+func (phone) Pixels() bool                    { return true }
+func (phone) Mono() bool                      { return false }
+func (phone) SelfSlot() (int, int, bool)      { return 0, 0, false }
+func (phone) SetLocal(*codec.TextFrame) bool  { return false }
+func (phone) SetRemote(*codec.TextFrame) bool { return false }
+func (phone) ClearFrames()                    {}
+func (phone) ClearLocal()                     {}
+func (phone) Redraw()                         {}
+func (phone) Start(context.Context)           {}
 
 // SetCamera turns our video on or off in a call (the phone held to the ear:
 // off): off, the peer sees our pane lose the signal and hears us still; on,

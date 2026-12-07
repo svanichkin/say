@@ -8,9 +8,6 @@ import (
 	"time"
 
 	"github.com/svanichkin/say/conf"
-	"github.com/svanichkin/say/core/screen"
-	"github.com/svanichkin/say/device"
-	"github.com/svanichkin/say/tones"
 )
 
 // A call rings before it is answered (protocol 17): to a caller of 17 on,
@@ -36,20 +33,13 @@ var (
 	ErrNoAnswer = errors.New("no answer")
 )
 
-// playTone plays the ring (device.PlayTone; the tests' plays nothing).
-var playTone = device.PlayTone
-
-// RingHook, when set, asks about a ringing call in place of the screen and
-// the ring (a phone's app: CallKit or Android's call screen ring it): who
-// and host as for the screen, peerVoice a voice call; answer is called once
-// (later calls are ignored); over is called when the ringing ends, answered
-// or not.
-type RingHook func(who, host string, peerGhost, peerVoice bool, answer func(yes, ghost bool)) (over func())
-
-var ringHook RingHook
-
-// SetRingHook sets (nil: takes away) the hook asking about calls.
-func SetRingHook(h RingHook) { ringHook = h }
+// RingHook asks the user about a ringing call (api.ListenOn's: the app's
+// events, Say's window or a phone's CallKit): who (the caller's name in our
+// contacts, else the one it gives) at host; peerGhost, the caller is in ghost mode; ghostFirst,
+// answering in it offered first; peerVoice, a voice call. answer is called
+// once (later calls are ignored); over is called when the ringing ends,
+// answered or not.
+type RingHook func(who, host string, peerGhost, ghostFirst, peerVoice bool, answer func(yes, ghost bool)) (over func())
 
 // rings reports whether a call from peer rings before it is answered.
 func rings(peer PeerInfo) bool { return peer.Proto >= ringProto }
@@ -57,11 +47,12 @@ func rings(peer PeerInfo) bool { return peer.Proto >= ringProto }
 // awaitAnswer rings a call from who (a name, an address), telling the
 // caller (RING) once it shows: the screen asks whether to answer it, until
 // the user does, the caller hangs up (its line closes: it sends nothing
-// before our answer) or ringTimeout and a little more pass. It reports whether the call was answered; br is left as it
+// before our answer) or ringTimeout and a little more pass; with no one to
+// ask (ring nil), it is declined. It reports whether the call was answered; br is left as it
 // was, for the call. ghost: answered in ghost mode (host's choice kept;
 // offered first as the one made last with host, or as the caller's when it
 // calls in ghost mode, peerGhost).
-func awaitAnswer(conn net.Conn, br *bufio.Reader, who, host string, peerGhost, peerVoice bool) (yes, ghost bool) {
+func awaitAnswer(conn net.Conn, br *bufio.Reader, ring RingHook, who, host string, peerGhost, peerVoice bool) (yes, ghost bool) {
 	type choice struct{ yes, ghost bool }
 	answer := make(chan choice, 1)
 	reply := func(yes, ghost bool) {
@@ -70,13 +61,10 @@ func awaitAnswer(conn net.Conn, br *bufio.Reader, who, host string, peerGhost, p
 		default:
 		}
 	}
-	if h := ringHook; h != nil {
-		defer h(who, host, peerGhost, peerVoice, reply)()
-	} else {
-		screen.Get().Ringing(who, peerGhost, peerGhost || ghostFor(host), reply)
-		defer screen.Get().RingingOver()
-		defer playTone(tones.Ring(), tones.Rate, true)() // stopped before the call's sound starts
+	if ring == nil {
+		return false, false
 	}
+	defer ring(who, host, peerGhost, peerGhost || ghostFor(host), peerVoice, reply)()
 	name := ourName(conf.HostnameOr("me"))
 	if peerGhost || ghostFor(host) { // it may be answered in ghost mode: nothing of us yet
 		name = ghostName

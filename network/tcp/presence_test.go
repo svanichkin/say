@@ -15,7 +15,7 @@ func TestProbe(t *testing.T) {
 	owner := &callOwner{}
 	dial := func(string, int) (net.Conn, error) {
 		local, remote := net.Pipe()
-		go serverHandleIncoming(&framedConn{Conn: remote}, owner, nil, nil, nil)
+		go serverHandleIncoming(&framedConn{Conn: remote}, owner, nil, ringTest, nil, nil)
 		return local, nil
 	}
 	if !Probe("200::1", 7777, dial, 3*time.Second) {

@@ -1,10 +1,10 @@
 package ui
 
 import (
-	"github.com/svanichkin/say/api"
-	"github.com/svanichkin/say/core/menu"
 	"sync"
 
+	"github.com/svanichkin/say/api"
+	"github.com/svanichkin/say/core/menu"
 	"github.com/svanichkin/say/keys"
 	"github.com/svanichkin/say/lang"
 )
@@ -22,15 +22,19 @@ var ringing struct {
 	sel       int // 0 accept, 1 accept in ghost mode, 2 decline
 	peerGhost bool
 	before    string // the status message it replaced
-	answer    func(yes, ghost bool)
+	answered  bool   // the choice is given (once)
 }
 
-// Ringing shows a call from who (lines: a name, an address) ringing; the
-// caller is in ghost mode (peerGhost), and answering in it is chosen first
-// (ghostFirst). answer gets the user's choice, once.
-func Ringing(who string, peerGhost, ghostFirst bool, answer func(yes, ghost bool)) {
+// answerCall gives the user's choice to the call ringing (the tests' keep
+// it).
+var answerCall = api.Answer
+
+// Ringing shows a call from who (a name) at host ringing; the caller is in
+// ghost mode (peerGhost), and answering in it is chosen first (ghostFirst).
+// The user's choice goes to api.Answer, once.
+func Ringing(who, host string, peerGhost, ghostFirst bool) {
 	ringing.Lock()
-	ringing.on, ringing.sel, ringing.answer, ringing.peerGhost = true, 0, answer, peerGhost
+	ringing.on, ringing.sel, ringing.answered, ringing.peerGhost = true, 0, false, peerGhost
 	if ghostFirst {
 		ringing.sel = 1
 	}
@@ -40,7 +44,7 @@ func Ringing(who string, peerGhost, ghostFirst bool, answer func(yes, ghost bool
 	if peerGhost {
 		heading = lang.T(lang.IncomingGhost)
 	}
-	SetStatusMessage(heading + "\n" + who)
+	SetStatusMessage(heading + "\n" + who + "\n" + host)
 	if f := showWindow.get(); f != nil {
 		f() // a hidden window comes back to ring
 	}
@@ -57,7 +61,7 @@ func SetShowWindow(f func()) { showWindow.set(f) }
 func RingingOver() {
 	ringing.Lock()
 	was, before := ringing.on, ringing.before
-	ringing.on, ringing.answer = false, nil
+	ringing.on = false
 	ringing.Unlock()
 	if was {
 		SetStatusMessage(before)
@@ -70,14 +74,15 @@ func ringingOn() bool {
 	return ringing.on
 }
 
-// ringAnswer gives the user's choice to the ringing call.
+// ringAnswer gives the user's choice to the ringing call, once: a second
+// would be an answer to the next call (api.Answer's, given early).
 func ringAnswer(yes, ghost bool) {
 	ringing.Lock()
-	answer := ringing.answer
-	ringing.answer = nil
+	give := ringing.on && !ringing.answered
+	ringing.answered = true
 	ringing.Unlock()
-	if answer != nil {
-		answer(yes, ghost)
+	if give {
+		answerCall(yes, ghost)
 	}
 }
 

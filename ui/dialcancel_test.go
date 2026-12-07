@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/keys"
 )
 
@@ -52,6 +53,13 @@ func TestDialCancelX(t *testing.T) {
 // A call ringing has ✓ and x under a line, ✓ chosen: ↓ chooses x, Enter
 // does the chosen one, Esc declines, a click does the one clicked; the
 // answer is given once, and the screen it replaced comes back.
+// answers takes the answers given to the call ringing in place of
+// api.Answer, for the test's time.
+func answers(t *testing.T, got func(yes, ghost bool)) {
+	answerCall = got
+	t.Cleanup(func() { answerCall = api.Answer })
+}
+
 func TestRinging(t *testing.T) {
 	setTermHUD(true)
 	defer setTermHUD(false)
@@ -70,7 +78,8 @@ func TestRinging(t *testing.T) {
 		{"esc", []rune{keys.Esc}, answer{false, false}},
 	} {
 		got := make(chan answer, 2)
-		Ringing("Alice\n200::1", false, false, func(yes, ghost bool) { got <- answer{yes, ghost} })
+		answers(t, func(yes, ghost bool) { got <- answer{yes, ghost} })
+		Ringing("Alice", "200::1", false, false)
 		if HomeShown() {
 			t.Fatal("home shown while ringing")
 		}
@@ -94,7 +103,8 @@ func TestRinging(t *testing.T) {
 		}
 	}
 	got := make(chan bool, 1)
-	Ringing("Bob", false, false, func(yes, _ bool) { got <- yes })
+	answers(t, func(yes, _ bool) { got <- yes })
+	Ringing("Bob", "200::2", false, false)
 	renderConnectionScreen(cols, rows, currentStatusMessage())
 	at := drawnItems()
 	statusClick(at[2].from, at[2].row)
@@ -110,7 +120,8 @@ func TestRingingGhost(t *testing.T) {
 	lang.Set("ru")
 	defer lang.Set("en")
 	got := make(chan [2]bool, 1)
-	Ringing("ghost\n200::9", true, true, func(yes, ghost bool) { got <- [2]bool{yes, ghost} })
+	answers(t, func(yes, ghost bool) { got <- [2]bool{yes, ghost} })
+	Ringing("ghost", "200::9", true, true)
 	defer RingingOver()
 	if !strings.HasPrefix(currentStatusMessage(), lang.T(lang.IncomingGhost)) {
 		t.Fatalf("heading %q", currentStatusMessage())

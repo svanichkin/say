@@ -10,19 +10,26 @@ import (
 	"github.com/svanichkin/say/core"
 	"github.com/svanichkin/say/core/callmenu"
 	"github.com/svanichkin/say/core/callstate"
+	"github.com/svanichkin/say/network"
 	"github.com/svanichkin/say/network/tcp"
 	"github.com/svanichkin/say/network/udp"
 )
 
-// Events is what the app hears of calls (its CallKit or call screen):
-// methods of an object the app gives to Listen.
+// Events is what the app hears of calls (a phone's CallKit or call screen,
+// Say's window or terminal): methods of an object the app gives to Listen
+// (or ListenOn).
 type Events interface {
-	// Ringing: a call from who (a name, or the caller's address) at host
-	// rings, video or voice only; Answer answers it.
-	Ringing(who, host string, video bool)
+	// Ringing: a call from who (its name in the address book, else the one
+	// it gives) at host rings, video or voice only; peerGhost, the caller is
+	// in ghost mode; ghostFirst, answering in it is offered first (the
+	// caller's, or the choice made last with host). Answer answers it.
+	Ringing(who, host string, video, peerGhost, ghostFirst bool)
 	// RingingOver: the ringing ended (answered, declined, or the caller
 	// hung up).
 	RingingOver()
+	// CallStarting: a call with host is about to begin (its media not yet
+	// running): the screen readies what it shows of host.
+	CallStarting(host string)
 	// CallStarted: the call's sound runs.
 	CallStarted(host string)
 	// CallEnded: the call is over, whoever ended it.
@@ -42,26 +49,31 @@ var (
 	callMu  sync.Mutex
 	events  Events
 	answer  func(yes, ghost bool) // the ringing call's, nil when none rings
-	early   *bool                 // an answer given before the call came
+	early   *choice               // an answer given before the call came
 	earlyAt time.Time
-	calls   *core.Calls // taking calls (Listen), nil before
+	calls   *core.Calls // taking calls (Listen, ListenOn), nil before
 )
 
-// Listen takes calls on Say's port (7777), telling ev of them: the node must
-// be started (Start). Once; later calls only change ev.
+// choice is an answer to a call: take it (yes), in ghost mode (ghost).
+type choice struct{ yes, ghost bool }
+
+// Listen takes calls on Say's port (7777) of a phone, telling ev of them:
+// the node must be started (Start). Once; later calls only change ev.
 func Listen(ev Events) error {
 	t, err := transport()
 	if err != nil {
 		return err
 	}
 	callMu.Lock()
-	defer callMu.Unlock()
-	events = ev
-	callmenu.SetHangup(HangUp) // the call views' menu: x hangs up
-	if calls != nil {
+	taking := calls != nil
+	if taking {
+		events = ev
+	}
+	callMu.Unlock()
+	if taking {
 		return nil
 	}
-	tcp.SetRingHook(ring)
+	callmenu.SetHangup(HangUp) // the call views' menu: x hangs up
 	setupMedia()
 	tcp.SetLocalInfo(Version, "amrnb")
 	tcp.SetPixelVideo(true)
@@ -75,9 +87,30 @@ func Listen(ev Events) error {
 		Current: func() (tcp.TermSize, bool) { return size, true },
 		OnPeer:  callstate.SetPeerView,
 	}
+	if _, err := ListenOn(ev, t, contacts.DefaultPort, sizes); err != nil {
+		stopCalls()
+		return err
+	}
+	return nil
+}
+
+// ListenOn takes calls on t's port, telling ev of them, as Listen does for
+// a phone: Say's window or terminal, its own node up (t), the size it shows
+// the peer's video at (view). It gives the calls, to make calls with too; a port
+// taken (another Say on the machine) gives them with the error, for calls
+// out only.
+func ListenOn(ev Events, t network.Transport, port int, view *tcp.TermSizeSync) (*core.Calls, error) {
+	callMu.Lock()
+	events = ev
+	callMu.Unlock()
 	// Say's calls (package core): the media, the call's links and ghost
 	// state; the app hears when the sound runs and when it ends.
-	c, err := core.NewCalls(t, contacts.DefaultPort, sizes, core.MediaHooks{
+	c, err := core.NewCalls(t, port, view, core.MediaHooks{
+		Before: func(peerHost string) {
+			if ev := currentEvents(); ev != nil {
+				ev.CallStarting(peerHost)
+			}
+		},
 		Started: func(peerHost string, done <-chan struct{}) {
 			notePeer(peerHost)
 			noteDial(nil)
@@ -93,28 +126,29 @@ func Listen(ev Events) error {
 		},
 	})
 	if err != nil {
-		return fmt.Errorf("say: %w", err)
+		return nil, fmt.Errorf("say: %w", err)
 	}
-	if err := c.Serve(contacts.DefaultPort, nameOf); err != nil {
-		c.Close()
-		return fmt.Errorf("say: %w", err)
-	}
+	callMu.Lock()
 	calls = c
-	return nil
+	callMu.Unlock()
+	if err := c.Serve(port, nameOf, ring); err != nil {
+		return c, fmt.Errorf("say: %w", err)
+	}
+	return c, nil
 }
 
-// Answer answers the ringing call (yes: take it; no: decline). Given before
-// the call came (the phone woken, CallKit answered at once), it waits for
-// the call a minute.
-func Answer(yes bool) {
+// Answer answers the ringing call (yes: take it, in ghost mode or not; no:
+// decline). Given before the call came (the phone woken, CallKit answered
+// at once), it waits for the call a minute.
+func Answer(yes, ghost bool) {
 	callMu.Lock()
 	a := answer
 	if a == nil {
-		early, earlyAt = &yes, time.Now()
+		early, earlyAt = &choice{yes, ghost}, time.Now()
 	}
 	callMu.Unlock()
 	if a != nil {
-		a(yes, false)
+		a(yes, ghost)
 	}
 }
 
@@ -146,11 +180,11 @@ func nameOf(host string) string {
 
 // ring is tcp's RingHook: an early answer answers at once, else the app is
 // told and Answer answers.
-func ring(who, host string, peerGhost, peerVoice bool, reply func(yes, ghost bool)) func() {
+func ring(who, host string, peerGhost, ghostFirst, peerVoice bool, reply func(yes, ghost bool)) func() {
 	notePeer(host)
 	callMu.Lock()
 	ev := events
-	var pre *bool
+	var pre *choice
 	if early != nil && time.Since(earlyAt) < earlyFor {
 		pre = early
 	}
@@ -160,12 +194,12 @@ func ring(who, host string, peerGhost, peerVoice bool, reply func(yes, ghost boo
 	}
 	callMu.Unlock()
 	if pre != nil {
-		log.Printf("[api] call from %s answered before it came: %v", host, *pre)
-		reply(*pre, false)
+		log.Printf("[api] call from %s answered before it came: %v", host, pre.yes)
+		reply(pre.yes, pre.ghost)
 		return func() {}
 	}
 	if ev != nil {
-		ev.Ringing(who, host, !peerVoice)
+		ev.Ringing(who, host, !peerVoice, peerGhost, ghostFirst)
 	}
 	return func() {
 		callMu.Lock()
@@ -187,7 +221,6 @@ func currentEvents() Events {
 func stopCalls() {
 	callMu.Lock()
 	defer callMu.Unlock()
-	tcp.SetRingHook(nil)
 	if calls != nil {
 		calls.Close()
 		calls = nil

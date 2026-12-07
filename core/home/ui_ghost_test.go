@@ -138,7 +138,7 @@ func TestGhostMenus(t *testing.T) {
 	}
 	if shotsDir != "" { // the incoming screen of a call in ghost mode, the call's column of two
 		menu.Get().Show(false)
-		ui.Ringing("ghost\n201:8c3a:15f2:e9b0:4d71:a6c8:3f05:92de", true, true, func(bool, bool) {})
+		ui.Ringing("ghost", "201:8c3a:15f2:e9b0:4d71:a6c8:3f05:92de", true, true)
 		shot("incoming-ghost")
 		ui.RingingOver()
 		menu.Get().Show(true)

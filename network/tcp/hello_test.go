@@ -91,7 +91,7 @@ func TestServerRejectsIncompatibleClient(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		serverHandleIncoming(remote, &callOwner{}, nil, nil, nil)
+		serverHandleIncoming(remote, &callOwner{}, nil, ringTest, nil, nil)
 	}()
 	local.Write([]byte(fmt.Sprintf("HELLO future\tproto=%d min=%d app=v9.0.0\n", ProtocolVersion+1, ProtocolVersion+1)))
 	local.SetReadDeadline(time.Now().Add(3 * time.Second))

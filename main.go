@@ -417,27 +417,6 @@ func run() (err error) {
 		}
 	}
 
-	// Calls (package core): the media port, the calls taken and made; what
-	// this screen shows of them (the status, the ring) is main's.
-	calls, err := core.NewCalls(transport, opts.ListenPort, termSync, core.MediaHooks{
-		Before: func(peerHost string) {
-			api.SetAddresses(localAddr, peerHost)
-			_, _, peerAv := homeSide.PersonAt(peerHost)
-			_, _, ourAv := homeSide.PersonAt(localAddr)
-			ui.SetPortraits(peerAv, ourAv)
-			homeSide.Noted(peerHost)
-		},
-	})
-	if err != nil {
-		return err
-	}
-	defer calls.Close()
-	if localAddr != "" {
-		logs.LogV("[p2p] UDP bound on %s", network.PrettyAddr(localAddr, opts.ListenPort))
-	} else if udpAddr := calls.LocalAddr(); udpAddr != nil {
-		logs.LogV("[p2p] UDP bound on %s", udpAddr.String())
-	}
-
 	homeSide.SetSelf(localAddr)
 	// Our card goes to whoever we talk to, and theirs comes to us, into the
 	// book (a known address's additions written, an unknown one's card
@@ -455,11 +434,23 @@ func run() (err error) {
 		}
 	}
 
-	// Calls are taken and made from the home screen. One by an address on
-	// the command line redials while the line drops, until hung up; then
-	// the home screen. Its port may be taken (a server of the same
-	// machine): it calls out all the same.
-	if err := calls.Serve(opts.ListenPort, homeSide.NameOf); err != nil {
+	// Calls (package core, through api as a phone's): the media port, the
+	// calls taken and made; a call coming in rings in this window or
+	// terminal (windowCalls). Calls are taken and made from the home screen.
+	// One by an address on the command line redials while the line drops,
+	// until hung up; then the home screen. Its port may be taken (a server
+	// of the same machine): it calls out all the same.
+	calls, err := api.ListenOn(&windowCalls{home: homeSide, self: localAddr}, transport, opts.ListenPort, termSync)
+	if calls == nil {
+		return err
+	}
+	defer calls.Close()
+	if localAddr != "" {
+		logs.LogV("[p2p] UDP bound on %s", network.PrettyAddr(localAddr, opts.ListenPort))
+	} else if udpAddr := calls.LocalAddr(); udpAddr != nil {
+		logs.LogV("[p2p] UDP bound on %s", udpAddr.String())
+	}
+	if err != nil {
 		if opts.DialAddr == "" {
 			return err
 		}

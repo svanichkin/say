@@ -19,7 +19,7 @@ func TestCardsExchanged(t *testing.T) {
 	defer SetLocalInfo("", "")
 	local, remote := net.Pipe()
 	defer local.Close()
-	go serverHandleIncoming(&framedConn{Conn: remote}, &callOwner{}, nil, nil, nil)
+	go serverHandleIncoming(&framedConn{Conn: remote}, &callOwner{}, nil, ringTest, nil, nil)
 	fmt.Fprintf(local, "HELLO peer\tproto=%d min=%d app=v2.0.0\n", ProtocolVersion, MinProtocolVersion)
 	local.SetReadDeadline(time.Now().Add(3 * time.Second))
 	br := bufio.NewReader(local)

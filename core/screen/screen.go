@@ -1,8 +1,9 @@
 // Package screen is what the core asks of whatever shows a call (Say's
 // window or terminal, a phone's app): how it draws video, the size of our
-// own pane, the frames to show, and an incoming call to put to the user.
+// own pane, the frames to show. An incoming call is not the screen's: it
+// rings through api.Listen's events.
 // The screen sets itself (Set) before calls begin; with none, calls go on
-// unseen (frames dropped, a call not answered). No screen is imported here.
+// unseen (frames dropped). No screen is imported here.
 package screen
 
 import (
@@ -42,27 +43,20 @@ type Screen interface {
 	Redraw()
 	// Start readies the screen's drawing for a call's video (once is enough).
 	Start(ctx context.Context)
-	// Ringing puts an incoming call from who to the user: peerGhost, the
-	// caller is in ghost mode; ghostFirst, ghost mode offered first. answer
-	// gives the user's choice; RingingOver ends the ringing.
-	Ringing(who string, peerGhost, ghostFirst bool, answer func(yes, ghost bool))
-	RingingOver()
 }
 
 // none is no screen: nothing shown.
 type none struct{}
 
-func (none) Pixels() bool                                      { return false }
-func (none) Mono() bool                                        { return false }
-func (none) SelfSlot() (int, int, bool)                        { return 0, 0, false }
-func (none) SetLocal(*codec.TextFrame) bool                    { return false }
-func (none) SetRemote(*codec.TextFrame) bool                   { return false }
-func (none) ClearFrames()                                      {}
-func (none) ClearLocal()                                       {}
-func (none) Redraw()                                           {}
-func (none) Start(context.Context)                             {}
-func (none) Ringing(string, bool, bool, func(yes, ghost bool)) {}
-func (none) RingingOver()                                      {}
+func (none) Pixels() bool                    { return false }
+func (none) Mono() bool                      { return false }
+func (none) SelfSlot() (int, int, bool)      { return 0, 0, false }
+func (none) SetLocal(*codec.TextFrame) bool  { return false }
+func (none) SetRemote(*codec.TextFrame) bool { return false }
+func (none) ClearFrames()                    {}
+func (none) ClearLocal()                     {}
+func (none) Redraw()                         {}
+func (none) Start(context.Context)           {}
 
 var current atomic.Pointer[Screen]
 

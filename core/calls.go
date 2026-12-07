@@ -90,14 +90,14 @@ func NewCalls(t network.Transport, port int, view *tcp.TermSizeSync, hooks Media
 func (c *Calls) LocalAddr() net.Addr { return c.pc.LocalAddr() }
 
 // Serve takes calls on port; nameOf names a caller by its address (nil:
-// none, the address shown). A call rings on the screen (core/screen) or
-// through tcp's ring hook.
-func (c *Calls) Serve(port int, nameOf func(host string) string) error {
+// none, the name it gives); ring asks the user about a call ringing (nil:
+// calls are declined).
+func (c *Calls) Serve(port int, nameOf func(host string) string, ring tcp.RingHook) error {
 	ln, err := c.t.ListenTCP(port)
 	if err != nil {
 		return fmt.Errorf("listen failed: %w", err)
 	}
-	stop, err := tcp.StartSignalServerTCP(ln, nameOf, port, c.view, c.media)
+	stop, err := tcp.StartSignalServerTCP(ln, nameOf, ring, port, c.view, c.media)
 	if err != nil {
 		ln.Close()
 		return err

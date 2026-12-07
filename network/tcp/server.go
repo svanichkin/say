@@ -19,8 +19,9 @@ import (
 // For each new connection it performs a simple text handshake and then hands the
 // connection off to handleIncoming in its own goroutine. The returned function
 // shuts down the listener and stops accepting new connections.
-// nameOf names a caller by its address ("": the name it gives).
-func StartSignalServerTCP(ln net.Listener, nameOf func(host string) string, listenPort int, termSync *TermSizeSync, mediaFactory MediaSessionFactory) (func() error, error) {
+// nameOf names a caller by its address ("": the name it gives); ring asks
+// the user about a call ringing (nil: calls are declined).
+func StartSignalServerTCP(ln net.Listener, nameOf func(host string) string, ring RingHook, listenPort int, termSync *TermSizeSync, mediaFactory MediaSessionFactory) (func() error, error) {
 	stop := make(chan struct{})
 	owner := calls
 	go func() {
@@ -47,7 +48,7 @@ func StartSignalServerTCP(ln net.Listener, nameOf func(host string) string, list
 			} else {
 				logs.LogV("[p2p] accepted; waiting first packet to learn peer")
 			}
-			go serverHandleIncoming(conn, owner, nameOf, termSync, mediaFactory)
+			go serverHandleIncoming(conn, owner, nameOf, ring, termSync, mediaFactory)
 		}
 	}()
 
@@ -62,7 +63,7 @@ func StartSignalServerTCP(ln net.Listener, nameOf func(host string) string, list
 // serverHandleIncoming processes a single accepted P2P control connection.
 // It performs the HELLO/OK handshake, starts optional video and UDP voice sessions,
 // wires up keepalive and terminal size exchange, and then enters the frame receive loop.
-func serverHandleIncoming(conn net.Conn, owner *callOwner, nameOf func(host string) string, termSync *TermSizeSync, mediaFactory MediaSessionFactory) {
+func serverHandleIncoming(conn net.Conn, owner *callOwner, nameOf func(host string) string, ring RingHook, termSync *TermSizeSync, mediaFactory MediaSessionFactory) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -133,7 +134,7 @@ func serverHandleIncoming(conn net.Conn, owner *callOwner, nameOf func(host stri
 
 	// A caller of 17 on waits while the call rings (ring.go).
 	if rings(peer) {
-		yes, ghost := awaitAnswer(conn, br, friendLabel+"\n"+strings.Trim(hostOnly, "[]"), strings.Trim(hostOnly, "[]"), peer.Ghost, peer.Voice)
+		yes, ghost := awaitAnswer(conn, br, ring, friendLabel, strings.Trim(hostOnly, "[]"), peer.Ghost, peer.Voice)
 		if ghost {
 			SetCallGhost(true) // our OK says so; the call's voice and links follow it
 			defer SetCallGhost(false)

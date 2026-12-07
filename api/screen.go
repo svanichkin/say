@@ -4,8 +4,8 @@ import "github.com/svanichkin/say/core/screen"
 
 // Screen is a screen calls are shown on (Say's window, a terminal): the
 // frames of both views as the call's video gives them (in a terminal's
-// cells, or pixels), the ringing of a call coming in. A phone's app has its
-// own (SetVideo, CallKit's ringing); a Go app sets its own (SetScreen).
+// cells, or pixels); a call coming in rings through Listen's Events. A
+// phone's app has its own (SetVideo); a Go app sets its own (SetScreen).
 type Screen = screen.Screen
 
 // FreezeAfter: a view no new frame came to for so long has lost its

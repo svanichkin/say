@@ -11,15 +11,13 @@ import (
 	"time"
 )
 
-func init() { playTone = func([]int16, int, bool) func() { return func() {} } } // silent tests
-
 // ringServer listens on localhost as Say does; it returns the address.
 func ringServer(t *testing.T) string {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	stop, err := StartSignalServerTCP(ln, nil, 0, nil, nil)
+	stop, err := StartSignalServerTCP(ln, nil, ringTest, 0, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
