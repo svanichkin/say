@@ -54,7 +54,6 @@ func SetRemoteFrame(frame *codec.TextFrame) bool {
 	remoteFrame.version++
 	remoteFrame.updatedAt = time.Now()
 	remoteFrameMu.Unlock()
-	remoteFPS.Note(time.Now())
 	return true
 }
 

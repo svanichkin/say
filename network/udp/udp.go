@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/svanichkin/say/core/callstate"
+	"github.com/svanichkin/say/core/caption"
 	"github.com/svanichkin/say/core/chat"
 	"github.com/svanichkin/say/core/screen"
 	"github.com/svanichkin/say/lang"
@@ -505,7 +506,8 @@ func StartSession(pc net.PacketConn, remote *net.UDPAddr, peerCodec string, peer
 					if tv == nil {
 						continue
 					}
-					screen.TellRemote(tv) // those watching the peer apart (api.WatchPeer)
+					caption.NoteReceived() // the figure under the peer's view, every screen's
+					screen.TellRemote(tv)  // those watching the peer apart (api.WatchPeer)
 					if sc := screen.Get(); sc.SetRemote(tv) {
 						sc.Redraw()
 					}

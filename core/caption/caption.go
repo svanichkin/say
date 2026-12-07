@@ -58,6 +58,22 @@ func Sent() string { return strconv.Itoa(callstate.TxVideoFPS()) + "fps" }
 
 func SentSpaced() string { return strconv.Itoa(callstate.TxVideoFPS()) + " fps" }
 
+// received counts the peer's frames as the call's video gives them to the
+// screens: every screen shows the same figure under the peer's view.
+var received FPS
+
+// NoteReceived counts a frame of the peer's given to the screens.
+func NoteReceived() { received.Note(time.Now()) }
+
+// Received is the peer view's frames a second: "25fps"; ReceivedSpaced as
+// a figure apart, "25 fps".
+func Received() string { return received.Label() }
+
+func ReceivedSpaced() string { return received.Spaced() }
+
+// SetReceived makes it n (a picture made for a shot).
+func SetReceived(n int) { received.Set(n) }
+
 func (c *FPS) count() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()

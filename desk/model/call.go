@@ -145,22 +145,10 @@ func (c *Call) Turn(key string) {
 func (c *Call) On(key string) bool { return api.CallSwitchOn(key) }
 
 // Caption is what stands under a view now.
-func (c *Call) Caption(peer bool) api.Caption {
-	var out api.Caption
-	if s, err := api.CallCaption(peer); err == nil {
-		json.Unmarshal([]byte(s), &out)
-	}
-	return out
-}
+func (c *Call) Caption(peer bool) api.Caption { return api.CaptionOf(peer) }
 
 // Ping is the peer's route and the time there and back now.
-func (c *Call) Ping() api.Ping {
-	var out api.Ping
-	if s, err := api.CallPing(); err == nil {
-		json.Unmarshal([]byte(s), &out)
-	}
-	return out
-}
+func (c *Call) Ping() api.Ping { return api.PingOf() }
 
 // Peer is who the call is with (a zero Peer before any call).
 func (c *Call) Peer() api.Peer {

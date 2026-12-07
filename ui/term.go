@@ -6,7 +6,6 @@ import (
 	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/codec"
 	"github.com/svanichkin/say/core/callstate"
-	"github.com/svanichkin/say/core/caption"
 	"github.com/svanichkin/say/core/chat"
 	"github.com/svanichkin/say/core/screen"
 	"github.com/svanichkin/say/device"
@@ -140,8 +139,6 @@ var (
 
 	glyphCodepoints  = codec.GlyphCodepoints()
 	glyphIndexLookup map[int]int
-
-	remoteFPS caption.FPS // the peer's frames shown a second, under its view (ours: those sent, caption.Sent)
 
 	statusMu      sync.RWMutex
 	statusMessage string
@@ -1143,15 +1140,15 @@ func renderChatScreen(cols, rows int) string {
 	// Animate the noise while a pane has no signal.
 	updateNoiseAnimation(localIdle || remoteIdle)
 
-	pathLabel, latencyLabel := caption.Ping()
-	// What is switched off (mediactrl) in place of its rate: our microphone
-	// and camera, the peer's sound and video.
-	la, lv := caption.Parts(false)
-	ra, rv := caption.Parts(true)
-	localCaption := caption.Line(false, caption.Sent(), la, lv)
-	remoteCaption := caption.Line(true, remoteFPS.Label(), ra, rv)
-	if latencyLabel != "" && !framed() { // the window shows it between the panes
-		remoteCaption += " " + caption.Join(pathLabel, latencyLabel)
+	// The captions and the ping as api gives every screen: what is switched
+	// off in place of its rate (our microphone and camera, the peer's sound
+	// and video), the frames a second the core counted.
+	ping := api.PingOf()
+	selfCap, peerCap := api.CaptionOf(false), api.CaptionOf(true)
+	la, lv, ra, rv := selfCap.A, selfCap.V, peerCap.A, peerCap.V
+	localCaption, remoteCaption := selfCap.Line, peerCap.Line
+	if ping.Line != "" && !framed() { // the window shows it between the panes
+		remoteCaption += " " + ping.Line
 	}
 	selfText := writeVideoCaption(lines.at(videoCaptionRow), videoCaptionRow, videoLeft, vs.selfSlot.cols, localCaption, false)
 	peerText := writeVideoCaption(lines.at(videoCaptionRow), videoCaptionRow, peerLeft, vs.peerSlot.cols, remoteCaption, true)
@@ -1173,14 +1170,12 @@ func renderChatScreen(cols, rows int) string {
 		if selfText[1] == 0 || peerText[0] == 0 {
 			spread = 0
 		}
-		ping := latencyLabel
-		if latencyLabel != "" && pathLabel != "" {
-			if full := caption.Join(pathLabel, latencyLabel); hud.TextWidth(full) <= vs.gap+2*spread {
-				ping = full
-			}
+		shown := ping.Short
+		if ping.Path != "" && hud.TextWidth(ping.Line) <= vs.gap+2*spread {
+			shown = ping.Line
 		}
-		extra := min(spread, max(0, (hud.TextWidth(ping)-vs.gap+1)/2))
-		pingText := writeGapPing(lines.at(videoCaptionRow), videoCaptionRow, sepCol-extra, vs.gap+2*extra, ping)
+		extra := min(spread, max(0, (hud.TextWidth(shown)-vs.gap+1)/2))
+		pingText := writeGapPing(lines.at(videoCaptionRow), videoCaptionRow, sepCol-extra, vs.gap+2*extra, shown)
 		// The bracketed line spans the panes in the window; in a terminal the
 		// frames' lines (the panes' above it, the chat's below), its ends
 		// under them.

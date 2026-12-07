@@ -68,33 +68,49 @@ type Caption struct {
 	Video string `json:"video,omitempty"`
 }
 
-// The frames a second the app's view of the peer shows (SetVideo's).
-var peerFPS caption.FPS
-
-// CallCaption is our view's caption (peer false) or the peer view's, now
-// (JSON: a Caption); the frames a second are, ours, those sent to the
-// peer, the peer's, those the app was given.
-func CallCaption(peer bool) (string, error) {
+// CaptionOf is our view's caption (peer false) or the peer view's, now:
+// the frames a second are, ours, those sent to the peer, the peer's, those
+// the call's video gave the screens (the core's count, every screen's).
+func CaptionOf(peer bool) Caption {
 	label, spaced := caption.Sent(), caption.SentSpaced()
 	if peer {
-		label, spaced = peerFPS.Label(), peerFPS.Spaced()
+		label, spaced = caption.Received(), caption.ReceivedSpaced()
 	}
 	a, v := caption.Parts(peer)
 	audio, video := caption.Rates(peer)
-	b, err := json.Marshal(Caption{Line: caption.Line(peer, label, a, v), A: a, V: v, FPS: spaced, Audio: audio, Video: video})
+	return Caption{Line: caption.Line(peer, label, a, v), A: a, V: v, FPS: spaced, Audio: audio, Video: video}
+}
+
+// CallCaption is CaptionOf as JSON (an app's).
+func CallCaption(peer bool) (string, error) {
+	b, err := json.Marshal(CaptionOf(peer))
 	return string(b), err
 }
 
 // Ping is the peer's route and the time there and back, between the
-// views ("" each when not known): "P2P", "42 ms".
+// views ("" each when not known): Path "P2P", Latency as a figure apart
+// "42 ms"; as a caption reads it, Line the route and the time "P2P 42ms",
+// Short the time alone "42ms" (where the route does not fit).
 type Ping struct {
 	Path    string `json:"path,omitempty"`
 	Latency string `json:"latency,omitempty"`
+	Line    string `json:"line,omitempty"`
+	Short   string `json:"short,omitempty"`
 }
 
-// CallPing is the call's Ping now (JSON).
+// PingOf is the call's Ping now.
+func PingOf() Ping {
+	path, short := caption.Ping()
+	p := Ping{Path: path, Latency: caption.LatencySpaced(callstate.PeerLatencySnapshot()), Short: short}
+	if short != "" {
+		p.Line = caption.Join(path, short)
+	}
+	return p
+}
+
+// CallPing is PingOf as JSON (an app's).
 func CallPing() (string, error) {
-	b, err := json.Marshal(Ping{Path: callstate.PeerPathSnapshot(), Latency: caption.LatencySpaced(callstate.PeerLatencySnapshot())})
+	b, err := json.Marshal(PingOf())
 	return string(b), err
 }
 

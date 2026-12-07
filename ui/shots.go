@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/core/caption"
 	"image"
 	"time"
 
@@ -55,7 +56,7 @@ func ShotVideo(self, peer image.Image, cols, rows int) {
 	}
 	// Their rates: 30 frames a second, as a camera's.
 	callstate.UpdateTxVideoFPS(30)
-	remoteFPS.Set(30)
+	caption.SetReceived(30)
 }
 
 // shotFrame is img as a frame of cols x rows cells: cut to their shape

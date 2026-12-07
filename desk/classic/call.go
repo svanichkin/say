@@ -126,10 +126,7 @@ func DrawCall(c *model.Call, w, h, scale int, pair bool, now time.Time) CallPict
 	}
 	// The route and the ping between the views, the hazard's orange.
 	ping := c.Ping()
-	line := ping.Latency
-	if ping.Path != "" {
-		line = ping.Path + "  " + ping.Latency
-	}
+	line := ping.Line // as the window's: the route and the time
 	captions = append(captions, caption{line, gr.OX + (pingAt.Col*2+pingAt.Cols)*cw/2 - f.width(line)*cw/2, gr.OY + pingAt.Row*ch, [3]int{int(hud.HazardOrange.R), int(hud.HazardOrange.G), int(hud.HazardOrange.B)}})
 
 	if chat.Rows >= 3 {

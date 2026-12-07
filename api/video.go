@@ -69,7 +69,7 @@ func SetVideo(v Video) {
 	}
 	if v != nil {
 		var seen [2]freshness // the peer's, ours
-		peer := WatchPeer(func(w, h int, rgba []byte) { peerFPS.Note(time.Now()); seen[0].note(); v.Frame(w, h, rgba) })
+		peer := WatchPeer(func(w, h int, rgba []byte) { seen[0].note(); v.Frame(w, h, rgba) })
 		self := watchCallSelf(func(w, h int, rgba []byte) { seen[1].note(); v.Self(w, h, rgba) })
 		done := make(chan struct{})
 		go func() {
