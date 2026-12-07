@@ -32,7 +32,7 @@ func TestScreenPaneMark(t *testing.T) {
 	_, _ = s.Write([]byte("\x1b[2;2Hold text"))
 	_, _ = s.Write([]byte("\x1b]5577;2;2;10;3;42\x07\x1b[4;3Hcap"))
 	s.View(func(cols, _ int, cells []Cell, panes []Pane, _ uint64) {
-		if len(panes) != 1 || panes[0] != (Pane{Row: 1, Col: 1, Cols: 10, Rows: 3, Frame: 42}) {
+		if len(panes) != 1 || !panes[0].same(Pane{Row: 1, Col: 1, Cols: 10, Rows: 3, Frame: 42}) {
 			t.Fatalf("panes %+v", panes)
 		}
 		if cells[cols+2].Text != "" || !cells[cols+2].Video {

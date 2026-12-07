@@ -75,6 +75,17 @@ func Divider(gr Grid, p Rect, row int, inner []Pt) (a, b Pt, ok bool) {
 	return Pt{lo, y}, Pt{hi, y}, true
 }
 
+// Dashes cuts a divider from a to b (Divider) into dashes: a cell (u)
+// long, half a cell apart, from half a cell in at each end. A block set
+// apart from the one above it is marked so, as a divider marks + < x.
+func Dashes(a, b Pt, u float64) [][2]Pt {
+	var out [][2]Pt
+	for x := a[0] + u/2; x < b[0]-u/2; x += 1.5 * u {
+		out = append(out, [2]Pt{{x, a[1]}, {math.Min(x+u, b[0]-u/2), a[1]}})
+	}
+	return out
+}
+
 // Loop is a closed polyline through ps, width wide.
 func Loop(ps []Pt, width float64) [][]Pt {
 	out := make([][]Pt, 0, len(ps))

@@ -61,6 +61,25 @@ func (r *softRenderer) draw(cols, rows int, cells []Cell) []image.Rectangle {
 			changed[i+1] = true // what the old one covered goes too
 		}
 	}
+	// A character wider than its cell (🗑 in one) half over each neighbour:
+	// they go with it, it with them.
+	over := make([]bool, len(changed))
+	for i := range changed {
+		over[i] = r.overhangs(cells[i]) || (r.valid && r.overhangs(r.prev[i]))
+	}
+	for i := range changed {
+		if !over[i] {
+			continue
+		}
+		lo, hi := max(i-1, i/cols*cols), min(i+1, i/cols*cols+cols-1)
+		if changed[i] {
+			for j := lo; j <= hi; j++ {
+				changed[j] = true
+			}
+		} else if changed[lo] || changed[hi] {
+			changed[i] = true
+		}
+	}
 	var dirty []image.Rectangle
 	for row := 0; row < rows; row++ {
 		lo, hi := -1, -1
@@ -130,6 +149,11 @@ func (r *softRenderer) cell(col, row int, c Cell) {
 	if c.Wide {
 		width *= 2
 	}
+	lo, hi := x0, x0+width
+	if g.adv > width { // wider than its cell: in its middle, half over each neighbour
+		x0 += (width - g.adv) / 2
+		lo, hi = x0, x0+g.adv
+	}
 	b := g.mask.Bounds()
 	for y := 0; y < b.Dy(); y++ {
 		py := y0 + g.at.Y + y
@@ -138,7 +162,7 @@ func (r *softRenderer) cell(col, row int, c Cell) {
 		}
 		for x := 0; x < b.Dx(); x++ {
 			px := x0 + g.at.X + x
-			if px < x0 || px >= x0+width || px >= r.w {
+			if px < lo || px >= hi || px < 0 || px >= r.w {
 				continue
 			}
 			a := int(g.mask.Pix[y*g.mask.Stride+x])
@@ -151,6 +175,19 @@ func (r *softRenderer) cell(col, row int, c Cell) {
 			r.pix[o+2] = blend(r.pix[o+2], c.Fg.R, a)
 		}
 	}
+}
+
+// overhangs reports whether c's character is wider than its cells.
+func (r *softRenderer) overhangs(c Cell) bool {
+	if c.Shape || c.Text == "" || r.font == nil {
+		return false
+	}
+	width := r.cw
+	if c.Wide {
+		width *= 2
+	}
+	g := r.font.glyph(c.Text)
+	return g != nil && g.adv > width
 }
 
 func blend(dst, src uint8, a int) uint8 {

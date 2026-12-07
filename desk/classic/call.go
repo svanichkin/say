@@ -54,6 +54,7 @@ func DrawCall(c *model.Call, w, h, scale int, pair bool, now time.Time) CallPict
 	}
 
 	gr := hud.Grid{CW: cw, CH: ch, OX: (w - cols*cw) / 2, OY: (h - rows*ch) / 2}
+	selfSeed, peerSeed, chatSeed := api.FrameSeeds() // as the window's frames
 	pic.Stops = []int{0}
 	tall := h
 	// Where everything is: the window's layout (hud.CallLayout), a
@@ -68,7 +69,7 @@ func DrawCall(c *model.Call, w, h, scale int, pair bool, now time.Time) CallPict
 	views := [2]hud.Rect{at(places.Self), at(places.Peer)}
 	chat, pingAt := at(places.Chat), at(places.Ping)
 	if chat.Row >= rows && chat.Rows >= 3 { // the chat under the screen: scrolled to
-		seed := frameSeed([]string{"\x00chat"})
+		seed := chatSeed
 		fr := hud.ContentFrameOf(gr, chat, false, "", hud.StyleOf(seed, true))
 		// Keep the complete frame and its glow; the scrollable tail is
 		// the chat card's height, with only its drawing margin after it.
@@ -93,9 +94,9 @@ func DrawCall(c *model.Call, w, h, scale int, pair bool, now time.Time) CallPict
 	var captions []caption // written over the frames
 	for i, r := range views {
 		peerView := i == 1
-		seed, accent := frameSeed([]string{"\x00self"}), self
+		seed, accent := selfSeed, self
 		if peerView {
-			seed, accent = frameSeed([]string{"\x00peer"}), peer
+			seed, accent = peerSeed, peer
 		}
 		fr := hud.FrameOf(gr, r, peerView, "", hud.StyleOf(seed, false))
 		box := image.Rect(gr.OX+r.Col*cw, gr.OY+r.Row*ch, gr.OX+(r.Col+r.Cols)*cw, gr.OY+(r.Row+r.Rows)*ch)
@@ -130,7 +131,7 @@ func DrawCall(c *model.Call, w, h, scale int, pair bool, now time.Time) CallPict
 	captions = append(captions, caption{line, gr.OX + (pingAt.Col*2+pingAt.Cols)*cw/2 - f.width(line)*cw/2, gr.OY + pingAt.Row*ch, [3]int{int(hud.HazardOrange.R), int(hud.HazardOrange.G), int(hud.HazardOrange.B)}})
 
 	if chat.Rows >= 3 {
-		seed := frameSeed([]string{"\x00chat"})
+		seed := chatSeed
 		fr := hud.ContentFrameOf(gr, chat, false, "", hud.StyleOf(seed, true))
 		inner := polyMask(fr.Inner, w, tall)
 		dotsOn(img, inner, cw, bg)
@@ -179,7 +180,7 @@ func drawDial(d api.Dial, f *face, w, h, cw, ch int, chatC, closeC [3]int, now t
 	n := len(lines) + 1 // and the x
 	frame := hud.Rect{Cols: min(max(minCols, block+2*padCols), cols-2), Rows: min(n+2*padRows, rows-2)}
 	frame.Col, frame.Row = (cols-frame.Cols)/2, max(1, (rows-frame.Rows)/2)
-	seed := frameSeed([]string{"\x00chat"})
+	_, _, seed := api.FrameSeeds() // the chat's, as the window's status screen
 	fr := hud.ContentFrameOf(gr, frame, false, "", hud.StyleOf(seed, true))
 	inner := polyMask(fr.Inner, w, h)
 	dotsOn(img, inner, cw, bg)

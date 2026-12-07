@@ -3,7 +3,6 @@ package api
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/svanichkin/say/look"
 	"sync"
 
 	"github.com/svanichkin/say/core"
@@ -143,7 +142,7 @@ func notePeer(host string) {
 	talk.Lock()
 	talk.host = host
 	talk.Unlock()
-	look.SetAddresses(Address(), host) // the frames' colours by the two addresses, as Say's window's
+	SetAddresses(Address(), host) // the frames' colours and seeds by the two addresses, as Say's window's
 }
 
 // noteDial: the call being dialled is at e (nil: dialled no more).

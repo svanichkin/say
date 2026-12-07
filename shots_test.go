@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"flag"
+	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/core/callstate"
 	"github.com/svanichkin/say/core/chat"
 	"github.com/svanichkin/say/core/home"
@@ -118,7 +119,7 @@ func TestShots(t *testing.T) {
 	a.SetHooks(home.Hooks{Settings: a.iconItem})                             // Say's icon in the settings
 	a.SetDial(func(context.Context, []contacts.Device) error { return nil }) // nothing is called
 	a.AskPresence(func(host string, _ int) bool { return host == shotPeer || host == shotMaria })
-	ui.SetAccentAddresses(shotSelf, "")
+	api.SetAddresses(shotSelf, "")
 
 	in := gui.Input{
 		Frame: ui.PixelFrame, Photo: ui.PixelPhoto, FrameRGB: ui.FrameRGB, FrameRGBRow: ui.FrameRGBRow, FrameY: ui.FrameY,
@@ -150,6 +151,11 @@ func TestShots(t *testing.T) {
 	shot("home", low)
 	pressKeys(t, '\r')
 	shot("contacts", low)
+	if img, err := gui.Shot(ui.Shot(150, 40), 150, 40, 16, 32, in, *shotsGUI); err == nil { // PROBE-TEMP
+		f, _ := os.Create(filepath.Join(*shotsDir, "probe-wide.png"))
+		png.Encode(f, img)
+		f.Close()
+	}
 	pressKeys(t, keys.Down, '\r')
 	shot("contact", low)
 	pressKeys(t, keys.Up, keys.Up, keys.Up, keys.Up, keys.Up, keys.Up) // up to the picture
@@ -193,7 +199,7 @@ func TestShots(t *testing.T) {
 	shot("incoming", low)
 	ui.RingingOver()
 
-	ui.SetAccentAddresses(shotSelf, shotPeer)
+	api.SetAddresses(shotSelf, shotPeer)
 	chat.SetActions(func(string) {}, func(string) {})
 	ui.Shot(cols, rows) // the panes laid out: their sizes
 	ui.ShotVideo(self, peer, cols, rows)

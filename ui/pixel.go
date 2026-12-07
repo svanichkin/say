@@ -6,7 +6,7 @@ import (
 	"github.com/svanichkin/say/hud"
 	"github.com/svanichkin/say/look"
 	"image/color"
-	"math/rand/v2"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -40,48 +40,10 @@ func SetPixelMode() {
 	// too): the panes' frames reach some 1.5 cells out, two cells between them.
 	termBorder, termSeparator = hud.WindowCall.Border, hud.WindowCall.Separator
 	termSide, termGap = hud.WindowCall.Side, hud.WindowCall.Gap
-	SetAccentAddresses("", "")
 }
 
-// SetAccentAddresses sets the accent colours from our address and the
-// peer's ("" while it is unknown). When the two come out the same, the
-// larger address takes the next colour: both sides apply the same rule, so
-// both see the same pair.
-func SetAccentAddresses(self, peer string) {
-	look.SetAddresses(self, peer)
-
-	// Keep colours tied to addresses, but give this launch its own geometry.
-	// The salt is sampled once: redraws and reconnects cannot reshuffle it.
-	ha, hb := uint64(look.AddressHash(self)), uint64(look.AddressHash(peer))
-	if peer == "" {
-		hb = ha ^ 0x9e3779b9
-	}
-	seeds.Store(&[3]uint64{
-		frameSeed(ha | 1<<32), frameSeed(hb | 1<<32), frameSeed((ha ^ hb) | 2<<32),
-	})
-	RequestRedraw()
-}
-
-var seeds atomic.Pointer[[3]uint64]
-
-var frameLaunchSalt = rand.Uint64()
-
-func frameSeed(identity uint64) uint64 {
-	x := identity + frameLaunchSalt
-	x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9
-	x = (x ^ (x >> 27)) * 0x94d049bb133111eb
-	return x ^ (x >> 31)
-}
-
-// FrameSeeds returns the seeds the window generates the frames from: ours,
-// the peer's and the chat's.
-func FrameSeeds() (self, peer, chat uint64) {
-	s := seeds.Load()
-	if s == nil {
-		return 1, 2, 3
-	}
-	return s[0], s[1], s[2]
-}
+// FrameSeeds are the call's frames' seeds (api: every screen's).
+func FrameSeeds() (self, peer, chat uint64) { return api.FrameSeeds() }
 
 // writePixelChat marks the chat (the conversation and the input line, or
 // the status) for the window to frame: OSC 5579 with its content's rect,
@@ -99,8 +61,17 @@ func writePixelChat(out *strings.Builder, top, left, cols, rows, divider int) {
 // then cols, rows; the top may be above the screen), the frame's seed, its
 // colour, and the row (1-based in the rect, 0 none) a line goes across
 // the top of: + and < and x below it.
-func writePixelMenu(out *strings.Builder, top, left, cols, rows int, seed uint64, c [3]int, divider int) {
-	fmt.Fprintf(out, "\x1b]5581;%d;%d;%d;%d;%d;%d;%d;%d;%d\x07", top, left, cols, rows, seed, c[0], c[1], c[2], divider)
+func writePixelMenu(out *strings.Builder, top, left, cols, rows int, seed uint64, c [3]int, divider int, dashes []int) {
+	fmt.Fprintf(out, "\x1b]5581;%d;%d;%d;%d;%d;%d;%d;%d;%d;%s\x07", top, left, cols, rows, seed, c[0], c[1], c[2], divider, dashList(dashes))
+}
+
+// dashList is a mark's dashed lines' rows: "3,7" (none: "").
+func dashList(rows []int) string {
+	s := make([]string, len(rows))
+	for i, r := range rows {
+		s[i] = strconv.Itoa(r)
+	}
+	return strings.Join(s, ",")
 }
 
 // writeChatFrame frames the chat's rect (1-based cells): marked for the
@@ -306,7 +277,7 @@ func PixelFrame(id uint64) *codec.TextFrame {
 // writePixelPane marks a video pane in the output: OSC 5577 with its rect
 // (1-based cells), the id of its frame and whose it is (L ours, R the
 // peer's), and, for a menu in it, the row a line goes across the top of.
-func writePixelPane(out *strings.Builder, frame *codec.TextFrame, top, left, cols, rows int, remote, menu bool, divider int) {
+func writePixelPane(out *strings.Builder, frame *codec.TextFrame, top, left, cols, rows int, remote, menu bool, divider int, dashes []int) {
 	pixelFrames.Lock()
 	if pixelFrames.frames == nil {
 		pixelFrames.frames = map[uint64]*codec.TextFrame{}
@@ -323,8 +294,8 @@ func writePixelPane(out *strings.Builder, frame *codec.TextFrame, top, left, col
 	if menu { // a menu in it, not video: the text windows' dots behind its items
 		kind += "M"
 	}
-	if divider > 0 { // a line across, along the top of its row divider (1-based): a menu's
-		fmt.Fprintf(out, "\x1b]5577;%d;%d;%d;%d;%d;%s;%d\x07", top, left, cols, rows, id, kind, divider)
+	if divider > 0 || len(dashes) > 0 { // lines across, along the tops of rows (1-based): a menu's, + < x's and dashed over a block set apart
+		fmt.Fprintf(out, "\x1b]5577;%d;%d;%d;%d;%d;%s;%d;%s\x07", top, left, cols, rows, id, kind, divider, dashList(dashes))
 		return
 	}
 	fmt.Fprintf(out, "\x1b]5577;%d;%d;%d;%d;%d;%s\x07", top, left, cols, rows, id, kind)

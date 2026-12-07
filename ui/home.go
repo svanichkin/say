@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/svanichkin/say/hud"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -821,6 +822,20 @@ func chooser() func(kind string, done func(path string)) {
 	return nil
 }
 
+// homeDashRows are the rows (counted as a frame's Divider: the first item's
+// is from) a dashed line goes across the top of in the window: each block
+// set apart from those above it, but the one under the line above + < x.
+func homeDashRows(items []HomeItem, from int) []int {
+	var rows []int
+	sep := navFrom(items)
+	for i, it := range items {
+		if it.Apart && i > 0 && i != sep {
+			rows = append(rows, from+homeSlot(items, i))
+		}
+	}
+	return rows
+}
+
 // onlyNav reports whether items are only < and x.
 // navFrom is where a column's last items, + and < and x, begin, a line
 // drawn above them; -1 when the column has none, or nothing else.
@@ -1089,9 +1104,6 @@ func renderHomeScreen(cols, rows int) string {
 		}
 		homePut(&out, row, x, cols, text, style)
 		putTick(&out, it, text, row, x, cols, style, i == cur.cur)
-		if it.Apart && i > 0 && i != navFrom(cur.items) { // a block set apart: a dashed line above it
-			writeHomeDash(&out, row, left-homePadCols(), width+2*homePadCols(), tint)
-		}
 		if homeAvatarOn(it) {
 			c := tint
 			if framed() {
@@ -1300,7 +1312,7 @@ func homeMenuFrame(out *strings.Builder, items []HomeItem, cur, l, r, mid, top, 
 		if sep := navFrom(items); sep >= 0 {
 			divider = homePadRows() + homeSlot(items, sep) + 1
 		}
-		writePixelMenu(out, first, l+home.shift, w, last-first+1, seed, colour, divider)
+		writePixelMenu(out, first, l+home.shift, w, last-first+1, seed, colour, divider, homeDashRows(items, homePadRows()+1))
 		return
 	}
 	if first-1 >= top {
@@ -1487,6 +1499,13 @@ func homeColumnWidth(items []HomeItem) int {
 	}
 	if home.editing {
 		w = max(w, hud.TextWidth(home.edit)+1) // its cursor
+	}
+	// A sign alone under the line (+ ⧉ 🗑 < x, a cell each) in the middle
+	// cell: the column as many cells as leave one there.
+	if w%2 == 0 && slices.ContainsFunc(items, func(it HomeItem) bool {
+		return (it.Bottom || it.Back || it.Close) && hud.TextWidth(homeText(it))%2 == 1
+	}) {
+		w++
 	}
 	return homePictureWidth(items, w)
 }

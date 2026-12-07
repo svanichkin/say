@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/core/caption"
 	"image"
 	"time"
@@ -14,7 +15,7 @@ import (
 
 // ShotSetup makes the frames' shapes the same from run to run (they come
 // from the addresses and a salt drawn at each start).
-func ShotSetup() { frameLaunchSalt = 1 }
+func ShotSetup() { api.SteadyFrames() }
 
 // Shot is the screen as it is now, cols x rows cells: what the window or
 // the terminal would be sent.

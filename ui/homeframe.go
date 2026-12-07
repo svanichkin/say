@@ -1,7 +1,7 @@
 package ui
 
 import (
-	"hash/fnv"
+	"github.com/svanichkin/say/api"
 
 	"github.com/svanichkin/say/hud"
 )
@@ -146,14 +146,7 @@ func (fl frameLines) draw(h *hudCanvas, top, left, cols, rows int, c [3]int) {
 // homeFrameSeed is the seed of a home screen column's frame: where it is
 // in the menu (the keys chosen on the way to it), salted for the launch as
 // the window's frames are.
-func homeFrameSeed(path []string) uint64 {
-	h := fnv.New64a()
-	for _, k := range path {
-		h.Write([]byte(k))
-		h.Write([]byte{0})
-	}
-	return frameSeed(h.Sum64() ^ 3<<32)
-}
+func homeFrameSeed(path []string) uint64 { return api.MenuSeed(path) }
 
 // homePath is the keys chosen in the first n columns.
 func homePath(n int) []string {

@@ -3,6 +3,7 @@
 package gui
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"math"
@@ -87,6 +88,7 @@ type frameLayoutKey struct {
 	remote, chat, menu   bool
 	content              bool
 	divider              int
+	dashes               string // the dashed lines' rows
 }
 
 type cachedPaneFrame struct {
@@ -289,6 +291,14 @@ func (g *game) frameShapes(p Pane) {
 			dimGlow.line(a, b, inner*2, glowScale)
 		}
 	}
+	for _, row := range p.Dashes { // a block set apart: the same line, dashed
+		if a, b, ok := hud.Divider(g.grid(), hud.Rect{Row: p.Row, Col: p.Col, Cols: p.Cols, Rows: p.Rows}, row-1, fr.Inner); ok {
+			for _, d := range hud.Dashes(a, b, u) {
+				dim.line(d[0], d[1], inner, 1)
+				dimGlow.line(d[0], d[1], inner*2, glowScale)
+			}
+		}
+	}
 	bright.loop(fr.Outer, outer, 1)
 	glow.loop(fr.Outer, outer*2, glowScale)
 	for _, path := range fr.Traces {
@@ -459,7 +469,7 @@ func (b *shapeBatch) draw(img *ebiten.Image, c color.RGBA, white *ebiten.Image) 
 
 // paneFrameKey is what a pane's frame geometry follows from.
 func (g *game) paneFrameKey(p Pane) frameLayoutKey {
-	return frameLayoutKey{p.Row, p.Col, p.Cols, p.Rows, g.cw, g.ch, g.ox, g.oy, p.Caption, g.paneSeed(p), p.Remote, p.Chat, p.Menu, p.Content, p.Divider}
+	return frameLayoutKey{p.Row, p.Col, p.Cols, p.Rows, g.cw, g.ch, g.ox, g.oy, p.Caption, g.paneSeed(p), p.Remote, p.Chat, p.Menu, p.Content, p.Divider, fmt.Sprint(p.Dashes)}
 }
 
 // drawCaptions writes the captions on their plates: with glow, in their

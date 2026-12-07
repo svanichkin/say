@@ -23,6 +23,7 @@ type Pane struct {
 	Seed         uint64 // the frame's style (see StyleOf)
 	Caption      string // the caption's plate is drawn for it (its text is not)
 	Divider      int    // a line across it along the top of row Divider-1 of its rect (0: none)
+	Dashes       []int  // dashed lines across it, as Divider's (Dashes), along the tops of these rows (1-based as Divider): a block set apart
 	Content      bool   // its rect is content's (a menu, the status, the chat): ContentFrameOf
 }
 
@@ -228,6 +229,14 @@ func (r *raster) frame(gr Grid, p Pane) {
 		if a, b, ok := Divider(gr, p.Rect, p.Divider-1, fr.Inner); ok {
 			dim = append(dim, Line(a, b, inner))
 			dimGlow = append(dimGlow, Line(a, b, inner*2))
+		}
+	}
+	for _, row := range p.Dashes {
+		if a, b, ok := Divider(gr, p.Rect, row-1, fr.Inner); ok {
+			for _, d := range Dashes(a, b, u) {
+				dim = append(dim, Line(d[0], d[1], inner))
+				dimGlow = append(dimGlow, Line(d[0], d[1], inner*2))
+			}
 		}
 	}
 	bright = append(bright, Loop(fr.Outer, outer)...)

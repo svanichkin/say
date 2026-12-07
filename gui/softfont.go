@@ -25,6 +25,7 @@ type softFont struct {
 type softGlyph struct {
 	mask *image.Alpha
 	at   image.Point
+	adv  int // its advance, pixels: a wide one's two cells
 }
 
 // newSoftFont parses the zstd-compressed fonts (Unifont first) for cells
@@ -69,7 +70,8 @@ func (f *softFont) glyph(s string) *softGlyph {
 	r := []rune(s)
 	if len(r) > 0 {
 		for _, face := range f.faces {
-			if _, ok := face.GlyphAdvance(r[0]); !ok {
+			adv, ok := face.GlyphAdvance(r[0])
+			if !ok {
 				continue
 			}
 			dr, mask, mp, _, ok := face.Glyph(fixed.P(0, f.ascent), r[0])
@@ -83,7 +85,7 @@ func (f *softFont) glyph(s string) *softGlyph {
 					a.Pix[y*a.Stride+x] = uint8(al >> 8)
 				}
 			}
-			g = &softGlyph{mask: a, at: dr.Min}
+			g = &softGlyph{mask: a, at: dr.Min, adv: adv.Round()}
 			break
 		}
 	}

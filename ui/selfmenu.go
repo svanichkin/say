@@ -150,7 +150,7 @@ func writeMenu(out *strings.Builder, top, left int, slot slotSize, col []HomeIte
 		if sepRow > 0 {
 			divider = sepRow - top + 1
 		}
-		writePixelPane(out, nil, top, left, slot.cols, slot.rows, peer, true, divider)
+		writePixelPane(out, nil, top, left, slot.cols, slot.rows, peer, true, divider, homeDashRows(col, first-top+1))
 	}
 	paneCache.invalidate(top, left, slot.cols, slot.rows)
 	blank := strings.Repeat(" ", slot.cols)
@@ -174,9 +174,6 @@ func writeMenu(out *strings.Builder, top, left int, slot slotSize, col []HomeIte
 		row := first + homeSlot(col, i)
 		if row > bottom {
 			break
-		}
-		if it.Apart && i > 0 && i != navFrom(col) { // a block set apart: a dashed line above it (the window's; a terminal's is homeLines')
-			writeHomeDash(out, row, left, slot.cols, accent)
 		}
 		text, style := homeLine(it, i == cur, true, accent)
 		text = hud.TextTruncate(text, max(1, slot.cols-2*homePadCols()))

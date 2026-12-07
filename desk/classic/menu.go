@@ -5,11 +5,9 @@
 package classic
 
 import (
-	"hash/fnv"
 	"image"
 	"image/color"
 	"math"
-	"math/rand/v2"
 	"strings"
 	"time"
 
@@ -48,10 +46,7 @@ const (
 )
 
 var (
-	normal = [3]int{215, 215, 215}
-	// launchSalt shuffles the frames' styles for each launch, as the
-	// window's.
-	launchSalt = rand.Uint64()
+	normal     = [3]int{215, 215, 215}
 	cursorFrom = time.Now()
 )
 
@@ -270,23 +265,20 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 
 	// The frame over it all, its glow and the text's added as light: over
 	// the transparent round it they fade away.
-	divider := 0
+	// The line above + < x, and a dashed one over each block set apart
+	// from those before it: the frame's (hud), as the window's.
+	divider, dashes := 0, []int(nil)
 	for j, i := range shown {
-		if i == sep && sep > 0 {
+		switch {
+		case i == sep && sep > 0:
 			divider = at[j] + 1
+		case j > 0 && col.Items[i].Apart:
+			dashes = append(dashes, at[j]+1)
 		}
 	}
-	panes = append(panes, hud.Pane{Rect: rect, Seed: seed, Colour: rgba(frame), Divider: divider, Content: true})
+	panes = append(panes, hud.Pane{Rect: rect, Seed: seed, Colour: rgba(frame), Divider: divider, Dashes: dashes, Content: true})
 	frameImg, light := hud.RenderLight(hud.Scene{Panes: panes}, gr, w, h, hud.WindowGlow)
 	over(img, frameImg)
-	// A block set apart from those before it: a dashed line between them,
-	// across the inside, the frame's colour.
-	for j, i := range shown {
-		if j == 0 || i == sep || !col.Items[i].Apart {
-			continue
-		}
-		dashOn(img, inner, left+cw/2, left+rect.Cols*cw-cw/2, rowY(j), max(1, scale), cw, rgba(frame))
-	}
 	pic.Light = lightUp(img, light, glow)
 	pic.Image, pic.Outline, pic.Cell, pic.Glint = img, fr.Outer, float64(cw), brick
 	return pic
@@ -526,17 +518,7 @@ func markColour(it api.Item, def [3]int) [3]int {
 
 // frameSeed is a column's frame's style: where it is in the menu (its
 // path), salted for the launch.
-func frameSeed(keys []string) uint64 {
-	h := fnv.New64a()
-	for _, k := range keys {
-		h.Write([]byte(k))
-		h.Write([]byte{0})
-	}
-	x := h.Sum64() ^ 3<<32 + launchSalt
-	x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9
-	x = (x ^ (x >> 27)) * 0x94d049bb133111eb
-	return x ^ (x >> 31)
-}
+func frameSeed(keys []string) uint64 { return api.MenuSeed(keys) }
 
 // frameBox is the box round all of a frame's shapes.
 func frameBox(fr hud.Frame) image.Rectangle {
@@ -808,22 +790,3 @@ var hereGrey = [3]int{128, 128, 128}
 // arrowCells is the > after the text of an item that opens a column: a
 // blank cell and the arrow.
 const arrowCells = 2
-
-// dashOn draws a dashed line along y from x0 to x1, th thick, in c: dashes
-// a cell long, half a cell apart, centred on the line between rows.
-func dashOn(img *image.RGBA, mask *image.Alpha, x0, x1, y, th, cw int, c color.RGBA) {
-	step := cw + cw/2
-	for x := x0; x < x1; x += step {
-		for dx := 0; dx < cw && x+dx < x1; dx++ {
-			for dy := -th / 2; dy < th-th/2; dy++ {
-				px, py := x+dx, y+dy
-				if !(image.Point{px, py}.In(img.Bounds())) {
-					continue
-				}
-				if k := mask.Pix[py*mask.Stride+px]; k != 0 {
-					blend(img, px, py, c, k)
-				}
-			}
-		}
-	}
-}

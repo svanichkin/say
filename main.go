@@ -392,7 +392,8 @@ func run() (err error) {
 		return err
 	}
 	if addr := strings.TrimSpace(transport.LocalAddr()); addr != "" {
-		ui.SetAccentAddresses(addr, "")
+		api.SetAddresses(addr, "")
+		ui.RequestRedraw()
 		homeSide.SetSelf(addr)
 		ui.HomeRefresh()
 	}
@@ -405,7 +406,8 @@ func run() (err error) {
 		return err
 	}
 	localAddr := strings.TrimSpace(transport.LocalAddr())
-	ui.SetAccentAddresses(localAddr, "") // the window's colour for us
+	api.SetAddresses(localAddr, "")
+	ui.RequestRedraw() // the window's colour for us
 	if localAddr != "" {
 		logs.LogV("[p2p] online %s", network.PrettyAddr(localAddr, opts.ListenPort))
 	} else {
@@ -422,7 +424,8 @@ func run() (err error) {
 	// this screen shows of them (the status, the ring) is main's.
 	calls, err := core.NewCalls(transport, opts.ListenPort, termSync, core.MediaHooks{
 		Before: func(peerHost string) {
-			ui.SetAccentAddresses(localAddr, peerHost)
+			api.SetAddresses(localAddr, peerHost)
+			ui.RequestRedraw()
 			_, _, peerAv := homeSide.PersonAt(peerHost)
 			_, _, ourAv := homeSide.PersonAt(localAddr)
 			ui.SetPortraits(peerAv, ourAv)

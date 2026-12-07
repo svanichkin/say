@@ -67,6 +67,28 @@ type Pane struct {
 	// Over: a video pane showing a menu (its kind's M), not video: the text
 	// windows' dots behind its items.
 	Over bool
+	// Dashes: dashed lines across it, as Divider's, along the tops of these
+	// rows (1-based as Divider): a menu's blocks set apart.
+	Dashes []int
+}
+
+// same reports whether p and q are the same pane, marked again.
+func (p Pane) same(q Pane) bool {
+	return p.Row == q.Row && p.Col == q.Col && p.Cols == q.Cols && p.Rows == q.Rows && p.Frame == q.Frame &&
+		p.Remote == q.Remote && p.Caption == q.Caption && p.Chat == q.Chat && p.Menu == q.Menu &&
+		p.Content == q.Content && p.Seed == q.Seed && p.Colour == q.Colour && p.Divider == q.Divider &&
+		p.Over == q.Over && slices.Equal(p.Dashes, q.Dashes)
+}
+
+// dashRows reads a mark's dashed lines' rows: "3,7" (none: "").
+func dashRows(f string) []int {
+	var out []int
+	for _, s := range strings.Split(f, ",") {
+		if n, err := strconv.Atoi(s); err == nil && n > 0 {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // Screen is the model of the window's contents, written as a terminal.
@@ -78,7 +100,6 @@ type Screen struct {
 	captions   map[[2]int]string  // by the pane's row and column
 	brackets   map[[2]int]Bracket // by the caption's row and column
 	avatars    map[[2]int]Avatar  // people's pictures on the home screen's rows
-	dashes     map[[2]int]Dash    // dashed lines between a menu's blocks
 	version    uint64             // grows with every change
 	changed    chan struct{}
 
@@ -300,7 +321,6 @@ func (s *Screen) csi(final byte) (acks int) {
 			s.panes = s.panes[:0]
 			clear(s.brackets)
 			clear(s.avatars)
-			clear(s.dashes)
 		case 0:
 			s.clear(s.col, s.row, s.cols, s.row+1)
 			s.clear(0, s.row+1, s.cols, s.rows)
@@ -351,18 +371,18 @@ func (s *Screen) oscDone() {
 		s.avatarMark()
 		return
 	}
-	if strings.HasPrefix(string(s.osc), "5583;") {
-		s.dashMark()
+	f := strings.Split(string(s.osc), ";")
+	if len(f) < 6 || len(f) > 9 || f[0] != "5577" {
 		return
 	}
-	f := strings.Split(string(s.osc), ";")
-	if len(f) < 6 || len(f) > 8 || f[0] != "5577" {
-		return
+	var dashes []int // a menu's blocks set apart: f[8]
+	if len(f) == 9 {
+		dashes = dashRows(f[8])
 	}
 	remote := len(f) >= 7 && strings.HasPrefix(f[6], "R")
 	over := len(f) >= 7 && strings.HasSuffix(f[6], "M")
 	divider := 0 // a menu in it: the line across the top of that row
-	if len(f) == 8 {
+	if len(f) >= 8 {
 		divider, _ = strconv.Atoi(f[7])
 	}
 	f = f[:6]
@@ -374,7 +394,7 @@ func (s *Screen) oscDone() {
 		}
 		v[i] = int(n)
 	}
-	p := Pane{Row: v[0] - 1, Col: v[1] - 1, Cols: v[2], Rows: v[3], Frame: uint64(v[4]), Remote: remote, Divider: divider, Over: over}
+	p := Pane{Row: v[0] - 1, Col: v[1] - 1, Cols: v[2], Rows: v[3], Frame: uint64(v[4]), Remote: remote, Divider: divider, Over: over, Dashes: dashes}
 	p.Caption = s.captions[[2]int{p.Row, p.Col}]
 	// A pane replaces the panes it overlaps.
 	kept := s.panes[:0]
@@ -417,7 +437,7 @@ func (s *Screen) chatMark() {
 	p := Pane{Row: v[0] - 1, Col: v[1] - 1, Cols: v[2], Rows: v[3], Chat: true, Content: len(f) >= 6 && f[5] == "c", Divider: divider}
 	for i, q := range s.panes {
 		if q.Chat {
-			if q == p {
+			if q.same(p) {
 				return
 			}
 			s.panes[i] = p
@@ -435,8 +455,12 @@ func (s *Screen) chatMark() {
 // stay as they are.
 func (s *Screen) menuMark() {
 	f := strings.Split(string(s.osc), ";")
-	if len(f) != 10 {
+	if len(f) != 10 && len(f) != 11 {
 		return
+	}
+	var dashes []int // its blocks set apart: f[10]
+	if len(f) == 11 {
+		dashes = dashRows(f[10])
 	}
 	divider, err := strconv.Atoi(f[9])
 	if err != nil {
@@ -462,9 +486,9 @@ func (s *Screen) menuMark() {
 		}
 		c[i] = uint8(n)
 	}
-	p := Pane{Row: v[0] - 1, Col: v[1] - 1, Cols: v[2], Rows: v[3], Menu: true, Content: true, Seed: seed, Colour: color.RGBA{c[0], c[1], c[2], 255}, Divider: divider}
+	p := Pane{Row: v[0] - 1, Col: v[1] - 1, Cols: v[2], Rows: v[3], Menu: true, Content: true, Seed: seed, Colour: color.RGBA{c[0], c[1], c[2], 255}, Divider: divider, Dashes: dashes}
 	for _, q := range s.panes {
-		if q == p {
+		if q.same(p) {
 			return
 		}
 	}

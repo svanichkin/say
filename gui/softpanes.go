@@ -102,7 +102,7 @@ func (s *softPixels) update(base *softRenderer, panes []Pane, brackets []Bracket
 			Rect: hud.Rect{Row: p.Row, Col: p.Col, Cols: p.Cols, Rows: p.Rows}, Remote: p.Remote, Chat: p.Chat,
 			Colour: color.RGBA{uint8(c[0]), uint8(c[1]), uint8(c[2]), 255}, Seed: seed,
 			Caption: strings.Repeat("0", utf8.RuneCountInString(p.Caption)), // the plate follows the length
-			Divider: p.Divider, Content: p.Content,
+			Divider: p.Divider, Dashes: p.Dashes, Content: p.Content,
 		})
 	}
 	for _, b := range brackets {

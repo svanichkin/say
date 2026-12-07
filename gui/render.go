@@ -13,7 +13,6 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
-	"github.com/hajimehoshi/ebiten/v2/vector"
 	"github.com/svanichkin/say/codec"
 )
 
@@ -194,7 +193,6 @@ func (g *game) Draw(dst *ebiten.Image) {
 		g.drawFrames(dst, panes)
 		g.drawBricks(dst, panes)
 		g.drawBrackets(dst)
-		g.drawDashes(dst)
 		g.drawCaptions(dst, panes, true)
 		g.glowOver(dst)
 		g.drawCaptions(dst, panes, false)
@@ -289,7 +287,15 @@ func (g *game) drawText(dst *ebiten.Image, cols int, cells []Cell) {
 			continue
 		}
 		op := &text.DrawOptions{}
-		op.GeoM.Translate(float64(g.ox+(i%cols)*g.cw), float64(g.oy+(i/cols)*g.ch)+top)
+		x := float64(g.ox + (i%cols)*g.cw)
+		width := float64(g.cw)
+		if c.Wide {
+			width *= 2
+		}
+		if adv := text.Advance(c.Text, g.font.Face()); adv > width+0.5 { // wider than its cell (🗑 in one): in its middle
+			x += (width - adv) / 2
+		}
+		op.GeoM.Translate(x, float64(g.oy+(i/cols)*g.ch)+top)
 		op.ColorScale.ScaleWithColor(c.Fg)
 		bold := 0.0
 		if len(c.Text) == 1 && c.Text[0] >= '0' && c.Text[0] <= '9' {
@@ -668,14 +674,5 @@ func (g *game) drawAvatars(dst *ebiten.Image, panes []Pane) {
 			vs[i].ColorR, vs[i].ColorG, vs[i].ColorB, vs[i].ColorA = 1, 1, 1, 1
 		}
 		dst.DrawTriangles(vs, is, im, &ebiten.DrawTrianglesOptions{FillRule: ebiten.FillRuleNonZero, Address: ebiten.AddressClampToZero})
-	}
-}
-
-// drawDashes draws the dashed lines. The screen's lock is held.
-func (g *game) drawDashes(dst *ebiten.Image) {
-	for _, d := range g.screen.dashes {
-		for _, r := range dashRects(d, g.cw, g.ch, g.ox, g.oy) {
-			vector.DrawFilledRect(dst, float32(r.Min.X), float32(r.Min.Y), float32(r.Dx()), float32(r.Dy()), d.Colour, false)
-		}
 	}
 }

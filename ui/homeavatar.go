@@ -264,16 +264,6 @@ func homeArrowWidth(it HomeItem) int {
 	return 0
 }
 
-// writeHomeDash marks a dashed line along the top of row across cols cells
-// from col (the window draws it between the rows; a terminal's is its
-// frame's, homeLines): a block of the menu set apart from those above it.
-func writeHomeDash(out *strings.Builder, row, col, cells int, c [3]int) {
-	if !pixelMode {
-		return
-	}
-	fmt.Fprintf(out, "\x1b]5583;%d;%d;%d;%d;%d;%d\x07", row, col+home.shift, cells, c[0], c[1], c[2])
-}
-
 // homeChoices reports whether a column is one of choices (an item ticked
 // or switched): its items from the left, the names in line under the
 // marks (homeChoiceX).
