@@ -189,11 +189,11 @@ func (g *game) Draw(dst *ebiten.Image) {
 		dst.DrawImage(g.r.static, nil)
 		op := &ebiten.DrawImageOptions{}
 		g.r.glow.DrawImage(g.r.staticGlow, op)
+		g.drawAvatars(dst, panes) // before the corners are cut
 		g.clipPanes(dst, panes)
 		g.drawFrames(dst, panes)
 		g.drawBricks(dst, panes)
 		g.drawBrackets(dst)
-		g.drawAvatars(dst)
 		g.drawDashes(dst)
 		g.drawCaptions(dst, panes, true)
 		g.glowOver(dst)
@@ -635,7 +635,7 @@ func (g *game) glowOver(dst *ebiten.Image) {
 
 // drawAvatars draws the people's pictures on the home screen's rows (each
 // made once for its key, size and colour). The screen's lock is held.
-func (g *game) drawAvatars(dst *ebiten.Image) {
+func (g *game) drawAvatars(dst *ebiten.Image, panes []Pane) {
 	r := &g.r
 	if len(g.screen.avatars) == 0 {
 		return
@@ -654,9 +654,20 @@ func (g *game) drawAvatars(dst *ebiten.Image) {
 			im = ebiten.NewImageFromImage(avatarPicture(g.in, a, b.Dx(), b.Dy(), g.ch))
 			r.avatars[key] = im
 		}
-		op := &ebiten.DrawImageOptions{}
-		op.GeoM.Translate(float64(b.Min.X), float64(b.Min.Y))
-		dst.DrawImage(im, op)
+		p, ok := paneOf(a, panes)
+		if !ok {
+			op := &ebiten.DrawImageOptions{}
+			op.GeoM.Translate(float64(b.Min.X), float64(b.Min.Y))
+			dst.DrawImage(im, op)
+			continue
+		}
+		// Cut to its column's frame's inner line, as the video is.
+		vs, is := polygon(g.paneFrame(p).Inner)
+		for i := range vs {
+			vs[i].SrcX, vs[i].SrcY = vs[i].DstX-float32(b.Min.X), vs[i].DstY-float32(b.Min.Y)
+			vs[i].ColorR, vs[i].ColorG, vs[i].ColorB, vs[i].ColorA = 1, 1, 1, 1
+		}
+		dst.DrawTriangles(vs, is, im, &ebiten.DrawTrianglesOptions{FillRule: ebiten.FillRuleNonZero, Address: ebiten.AddressClampToZero})
 	}
 }
 

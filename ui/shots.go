@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/say/core/callstate"
 )
 
 // The documentation's screenshots (shots_test.go in package main): the
@@ -53,7 +54,7 @@ func ShotVideo(self, peer image.Image, cols, rows int) {
 		remoteFrameMu.Unlock()
 	}
 	// Their rates: 30 frames a second, as a camera's.
-	localFPS.Set(30)
+	callstate.UpdateTxVideoFPS(30)
 	remoteFPS.Set(30)
 }
 

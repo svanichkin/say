@@ -8,9 +8,15 @@ package screen
 import (
 	"context"
 	"sync/atomic"
+	"time"
 
 	"github.com/svanichkin/say/codec"
 )
+
+// FreezeAfter: a view no new frame came to for so long has lost its
+// picture (the camera off, the video lost): a screen shows its no signal,
+// not the last frame frozen.
+const FreezeAfter = 1200 * time.Millisecond
 
 // Screen shows a call.
 type Screen interface {

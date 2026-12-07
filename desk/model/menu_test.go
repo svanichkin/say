@@ -144,3 +144,21 @@ func TestFolderPathDescends(t *testing.T) {
 		t.Fatalf("x went to %s, not back to the path", keysOf(top(m)))
 	}
 }
+
+// A column opened under the pointer keeps its Start item chosen until the
+// pointer goes onto another item.
+func TestPointKeepsStart(t *testing.T) {
+	m := &Menu{cols: []Column{{Keys: []string{"a"}, Items: []api.Item{{Key: "x"}, {Key: "y"}, {Key: "z"}}, Cur: 0}}}
+	m.Point(1) // the pointer as the column came: on y
+	if m.cols[0].Cur != 0 {
+		t.Fatalf("chosen %d as the column came, want 0", m.cols[0].Cur)
+	}
+	m.Point(1)
+	if m.cols[0].Cur != 0 {
+		t.Fatalf("chosen %d on the same item, want 0", m.cols[0].Cur)
+	}
+	m.Point(2)
+	if m.cols[0].Cur != 2 {
+		t.Fatalf("chosen %d, want 2", m.cols[0].Cur)
+	}
+}

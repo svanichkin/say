@@ -9,7 +9,12 @@ func Available() bool { return false }
 
 func iconOn(bool, []byte) {}
 
+// ChooseFile: none here, the path typed (model.Menu's ChooseFile).
+var ChooseFile func(kind string, done func(path string))
+
 func trayOf(string, *Desk) skin.Tray { return none{} }
+
+func shareOf(string) func(file string) { return nil }
 
 type none struct{}
 
@@ -17,3 +22,9 @@ func (none) Start()   {}
 func (none) Stop()    {}
 func (none) Changed() {}
 func (none) Close()   {}
+
+// OnOpen: no links or files opened in Say here.
+func OnOpen(func(s string, file bool)) {}
+
+// Show: no panel here.
+func (d *Desk) Show() {}

@@ -40,7 +40,6 @@ func SetLocalFrame(frame *codec.TextFrame) bool {
 	localFrame.version++
 	localFrame.updatedAt = time.Now()
 	localFrameMu.Unlock()
-	noteFrameArrival(localFrameType)
 	return true
 }
 
@@ -55,7 +54,7 @@ func SetRemoteFrame(frame *codec.TextFrame) bool {
 	remoteFrame.version++
 	remoteFrame.updatedAt = time.Now()
 	remoteFrameMu.Unlock()
-	noteFrameArrival(remoteFrameType)
+	remoteFPS.Note(time.Now())
 	return true
 }
 

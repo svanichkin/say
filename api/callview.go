@@ -3,10 +3,12 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/svanichkin/say/look"
 	"sync"
 
 	"github.com/svanichkin/say/core"
 	"github.com/svanichkin/say/core/callmenu"
+	"github.com/svanichkin/say/core/callstate"
 	"github.com/svanichkin/say/core/caption"
 	"github.com/svanichkin/say/core/menu"
 )
@@ -36,11 +38,7 @@ func callMenu(peer bool) []menu.Item {
 // array of Item, each switch's mark ✓ or x in its colour; x: hanging up).
 func CallMenu(peer bool) (string, error) {
 	col := callMenu(peer)
-	out := make([]Item, 0, len(col))
-	for _, it := range col {
-		out = append(out, itemOf(it))
-	}
-	b, err := json.Marshal(out)
+	b, err := json.Marshal(itemsOf(col))
 	return string(b), err
 }
 
@@ -58,30 +56,37 @@ func CallMenuDo(key string) error {
 
 // Caption is what stands under a view in a call (core/caption): Line all
 // of it ("30fps TX↑ A2kBps V12kBps"), A and V its sound's and video's
-// parts (their rates, or AMUTE, VMUTE: switched off).
+// parts (their rates, or AMUTE, VMUTE: switched off); and the same as
+// figures apart, shown by the view's switches: FPS "30 fps", Audio and
+// Video "2 kBps" ("": switched off).
 type Caption struct {
-	Line string `json:"line"`
-	A    string `json:"a"`
-	V    string `json:"v"`
+	Line  string `json:"line"`
+	A     string `json:"a"`
+	V     string `json:"v"`
+	FPS   string `json:"fps"`
+	Audio string `json:"audio,omitempty"`
+	Video string `json:"video,omitempty"`
 }
 
-// The frames a second the app's view shows (SetVideo's): ours, the peer's.
-var selfFPS, peerFPS caption.FPS
+// The frames a second the app's view of the peer shows (SetVideo's).
+var peerFPS caption.FPS
 
 // CallCaption is our view's caption (peer false) or the peer view's, now
-// (JSON: a Caption); the frames a second are those the app was given.
+// (JSON: a Caption); the frames a second are, ours, those sent to the
+// peer, the peer's, those the app was given.
 func CallCaption(peer bool) (string, error) {
-	fps := &selfFPS
+	label, spaced := caption.Sent(), caption.SentSpaced()
 	if peer {
-		fps = &peerFPS
+		label, spaced = peerFPS.Label(), peerFPS.Spaced()
 	}
 	a, v := caption.Parts(peer)
-	b, err := json.Marshal(Caption{Line: caption.Line(peer, fps.Label(), a, v), A: a, V: v})
+	audio, video := caption.Rates(peer)
+	b, err := json.Marshal(Caption{Line: caption.Line(peer, label, a, v), A: a, V: v, FPS: spaced, Audio: audio, Video: video})
 	return string(b), err
 }
 
 // Ping is the peer's route and the time there and back, between the
-// captions ("" each when not known).
+// views ("" each when not known): "P2P", "42 ms".
 type Ping struct {
 	Path    string `json:"path,omitempty"`
 	Latency string `json:"latency,omitempty"`
@@ -89,8 +94,7 @@ type Ping struct {
 
 // CallPing is the call's Ping now (JSON).
 func CallPing() (string, error) {
-	path, latency := caption.Ping()
-	b, err := json.Marshal(Ping{Path: path, Latency: latency})
+	b, err := json.Marshal(Ping{Path: callstate.PeerPathSnapshot(), Latency: caption.LatencySpaced(callstate.PeerLatencySnapshot())})
 	return string(b), err
 }
 
@@ -123,6 +127,7 @@ func notePeer(host string) {
 	talk.Lock()
 	talk.host = host
 	talk.Unlock()
+	look.SetAddresses(Address(), host) // the frames' colours by the two addresses, as Say's window's
 }
 
 // noteDial: the call being dialled is at e (nil: dialled no more).

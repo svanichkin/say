@@ -8,18 +8,23 @@ package mac
 
 /*
 #cgo CFLAGS: -fobjc-arc
-#cgo LDFLAGS: -framework Cocoa -framework QuartzCore
+#cgo LDFLAGS: -framework Cocoa -framework QuartzCore -framework UniformTypeIdentifiers
 #include <stdlib.h>
 void deskSetIcon(const void *png, int n);
 void deskTray(int on);
 void deskPanelShow(const void *pix, int w, int h, double scale, int place);
 void deskPanelHide(void);
 void deskListShow(const char *json, const void *pix, int pw, int ph, int place);
+void deskChooseFile(const char *kind);
+void deskShare(const char *path);
+void deskOpenPanel(void);
+extern int deskSharing;
 */
 import "C"
 
 import (
 	"image"
+	"log"
 	"sync"
 	"unsafe"
 )
@@ -127,6 +132,87 @@ func ShowList(js string, pic *image.RGBA, place bool) {
 	C.deskListShow(cs, p, C.int(w), C.int(h), cbool(place))
 }
 
+var chosen struct {
+	sync.Mutex
+	done func(path string)
+}
+
+// ChooseFile shows the system's chooser of files of a kind ("image": a
+// picture, given as JPEG, PNG or GIF: another kind, HEIC, made a JPEG of
+// its own) and gives the path chosen to done (not called: none chosen).
+func ChooseFile(kind string, done func(path string)) {
+	chosen.Lock()
+	chosen.done = done
+	chosen.Unlock()
+	ck := C.CString(kind)
+	defer C.free(unsafe.Pointer(ck))
+	C.deskChooseFile(ck)
+}
+
+// Share offers the file at path to the system's sharing from the tray's
+// panel (AirDrop, Messages, Mail); the panel stays open meanwhile.
+func Share(path string) {
+	cp := C.CString(path)
+	defer C.free(unsafe.Pointer(cp))
+	C.deskShare(cp)
+}
+
+// opened is what a say: link or a card's file opened in Say goes to
+// (OnOpen); those that come before it is given wait.
+var opened struct {
+	sync.Mutex
+	f      func(s string, file bool)
+	waited []openedItem
+}
+
+type openedItem struct {
+	s    string
+	file bool
+}
+
+// OnOpen gives f the say: links (file false) and the cards' files (true,
+// their paths) the system opens in Say, those that came before too.
+func OnOpen(f func(s string, file bool)) {
+	opened.Lock()
+	opened.f = f
+	waited := opened.waited
+	opened.waited = nil
+	opened.Unlock()
+	for _, o := range waited {
+		go f(o.s, o.file)
+	}
+}
+
+//export deskOpened
+func deskOpened(s *C.char, file C.int) {
+	o := openedItem{C.GoString(s), file != 0}
+	opened.Lock()
+	f := opened.f
+	if f == nil {
+		opened.waited = append(opened.waited, o)
+	}
+	opened.Unlock()
+	if f != nil {
+		go f(o.s, o.file)
+	}
+}
+
+// OpenPanel opens the tray's panel, as a click on its icon does.
+func OpenPanel() { C.deskOpenPanel() }
+
+//export deskChosen
+func deskChosen(path *C.char) {
+	p := C.GoString(path)
+	chosen.Lock()
+	done := chosen.done
+	chosen.done = nil
+	chosen.Unlock()
+	log.Printf("[desk] the file chosen: %q", p) // DEBUG-TEMP: a card's picture on the Mac
+	if p != "" && done != nil {
+		go done(p) // not the tray's queue: Say's window chooses too, with no tray
+	}
+}
+
 func cbool(b bool) C.int {
 	if b {
 		return 1
@@ -176,6 +262,12 @@ func deskPaste(text *C.char) {
 
 //export deskOutside
 func deskOutside() {
+	chosen.Lock()
+	choosing := chosen.done != nil
+	chosen.Unlock()
+	if choosing || C.deskSharing != 0 { // the chooser's or the sharing's own window: the panel stays
+		return
+	}
 	later(func() {
 		if h := current(); h.Outside != nil {
 			h.Outside()

@@ -1,4 +1,4 @@
-package ui
+package hud
 
 import "testing"
 
@@ -13,16 +13,16 @@ func TestTruncateFits(t *testing.T) {
 	}
 	for _, s := range texts {
 		for limit := 0; limit <= 60; limit++ {
-			got := truncateWidth(s, limit)
-			if w := displayWidth(got); w > limit {
-				t.Fatalf("truncateWidth(%q, %d) = %q, %d cells", s, limit, got, w)
+			got := TextTruncate(s, limit)
+			if w := TextWidth(got); w > limit {
+				t.Fatalf("TextTruncate(%q, %d) = %q, %d cells", s, limit, got, w)
 			}
-			if w := displayWidth(tailWidth(s, limit)); w > limit {
-				t.Fatalf("tailWidth(%q, %d): %d cells", s, limit, w)
+			if w := TextWidth(TextTail(s, limit)); w > limit {
+				t.Fatalf("TextTail(%q, %d): %d cells", s, limit, w)
 			}
-			for _, line := range wrapWidth(s, limit) {
-				if w := displayWidth(line); limit > 2 && w > limit {
-					t.Fatalf("wrapWidth(%q, %d): line %q is %d cells", s, limit, line, w)
+			for _, line := range TextWrap(s, limit) {
+				if w := TextWidth(line); limit > 2 && w > limit {
+					t.Fatalf("TextWrap(%q, %d): line %q is %d cells", s, limit, line, w)
 				}
 			}
 		}

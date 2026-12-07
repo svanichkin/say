@@ -39,9 +39,12 @@ type MenuPicture struct {
 // (the chat's), text on a plate lighter than this luma black.
 const (
 	camW, camH = 352, 288 // our video's shape over a column (the camera's, as the window's)
-	padCols    = 2        // a cell seen between the frame's line and the text (the line takes one)
-	cursorTime = 530 * time.Millisecond
-	lightPlate = 135000
+	// pictureCells is the widest a person's picture (an item of its own)
+	// is, in cells: a phone's column on its side is wide.
+	pictureCells = 18
+	padCols      = 2 // a cell seen between the frame's line and the text (the line takes one)
+	cursorTime   = 530 * time.Millisecond
+	lightPlate   = 135000
 )
 
 var (
@@ -54,12 +57,14 @@ var (
 
 // Layout is how a column is laid out: Scale device pixels a Unifont
 // pixel; Wide, the picture's width (0: as its items; else the frame that
-// wide, the items centred, longer ones cut); Tall, the most it may take
+// wide, the items centred, longer ones cut); Most, as its items (Wide 0),
+// at most that wide (0: any; longer ones cut then), as Say's window's on a
+// tablet's screen; Tall, the most it may take
 // down (0: any): the items above the line scrolled in it then, the chosen
 // one seen, where to kept in Scroll (nil: from the top every time).
 type Layout struct {
-	Scale, Wide, Tall int
-	Scroll            *Scroll
+	Scale, Wide, Most, Tall int
+	Scroll                  *Scroll
 }
 
 // Scroll is where a column too tall is scrolled: its first item shown.
@@ -96,30 +101,21 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 	// What each item reads, and the column's width.
 	lines := make([]line, n)
 	width := 0
+	_, _, editing := m.Editing()
 	for i, it := range col.Items {
 		text, gone := m.Shown(top, it)
-		mark := model.Mark(it)
-		l := line{text: text, gone: gone}
-		if i == cur && it.Field != nil {
+		if it.Picture { // its picture alone, as wide as the column: drawn, not read
+			lines[i] = line{gone: gone, picture: true}
+			continue
+		}
+		typing := i == cur && it.Field != nil
+		l := lineOf(it, text, gone, typing)
+		if typing && (editing || it.Field.Choose == "") { // a file to choose: chosen, not typed (unless typing begins)
 			l.text = m.Typed(it)
 			if (now.Sub(cursorFrom)/cursorTime)%2 == 0 {
 				l.text += "█"
 			} else {
 				l.text += " "
-			}
-		} else if mark != "" && !it.Back && !it.Close {
-			l.text, l.marked = mark+" "+text, true
-		}
-		if it.Icon != "" {
-			l.icon = iconCells
-		}
-		if model.OpensFurther(it) {
-			l.arrow = arrowCells
-		}
-		if it.Avatar != nil && !(i == cur && it.Field != nil) {
-			l.avatar = avatarCells
-			if !l.marked {
-				l.avatar += 2 // the names in line: where a mark and its space would be
 			}
 		}
 		lines[i] = l
@@ -156,9 +152,31 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 	}
 	box := boxOf()
 	reach := (3*hud.GlowRadius + 2) * 2
-	if extra := box.Dx() + 2*reach - rect.Cols*cw; wide > 0 {
+	extra := box.Dx() + 2*reach - rect.Cols*cw
+	if wide == 0 && lay.Most > 0 && rect.Cols*cw+extra > lay.Most {
+		wide = lay.Most // as its items, but no wider than the screen
+	}
+	if wide > 0 {
 		rect.Cols = max(2*padCols+4, (wide-extra)/cw) // as wide as asked: longer items cut (fit)
 		box = boxOf()
+	}
+	// The rows each item takes: one; a picture, its circle (as wide as the
+	// inside less the sides' padding, at most pictureCells: a phone on its
+	// side has a wide column) and half a row above and below.
+	side := min(rect.Cols-2*padCols, pictureCells) * cw
+	spans := make([]int, n)
+	for i := range spans {
+		spans[i] = 1
+		if lines[i].picture {
+			spans[i] = (side+ch-1)/ch + 1
+		}
+	}
+	rowsOf := func(is []int) int {
+		r := 0
+		for _, i := range is {
+			r += spans[i]
+		}
+		return r
 	}
 	// The items shown: all, or, too tall for its room, those above the
 	// line from Scroll's on (the chosen one among them) and those under it.
@@ -170,27 +188,34 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 	if sep < 0 {
 		sep = n
 	}
-	if extra := box.Dy() + 2*reach - n*ch; lay.Tall > 0 && (lay.Tall-extra)/ch < n {
-		k := max(1, min(sep, (lay.Tall-extra)/ch-(n-sep)))
+	rect.Rows = rowsOf(shown)
+	box = boxOf()
+	if extra := box.Dy() + 2*reach - rect.Rows*ch; lay.Tall > 0 && (lay.Tall-extra)/ch < rect.Rows {
+		room := (lay.Tall-extra)/ch - rowsOf(shown[sep:])
 		key, first := strings.Join(col.Keys, "\x00"), 0
 		if lay.Scroll != nil && lay.Scroll.key == key {
 			first = lay.Scroll.Top
 		}
+		fits := func(from, to int) bool { return from >= to || rowsOf(shown[from:to+1]) <= room } // items from..to
 		if cur < sep {
-			first = max(min(first, cur), cur-k+1)
+			first = min(first, cur)
+			for first < cur && !fits(first, cur) {
+				first++
+			}
 		}
-		first = max(0, min(first, sep-k))
+		for first > 0 && fits(first-1, sep-1) { // no room left empty under the last
+			first--
+		}
+		first = max(0, min(first, sep-1))
 		if lay.Scroll != nil {
 			lay.Scroll.Top, lay.Scroll.key = first, key
 		}
-		shown = shown[:0]
-		for i := first; i < first+k; i++ {
-			shown = append(shown, i)
+		var kept []int
+		for i := first; i < sep && (i == first || fits(first, i)); i++ {
+			kept = append(kept, i)
 		}
-		for i := sep; i < n; i++ {
-			shown = append(shown, i)
-		}
-		rect.Rows = len(shown)
+		shown = append(kept, shown[sep:]...)
+		rect.Rows = rowsOf(shown)
 		box = boxOf()
 	}
 	gr := hud.Grid{CW: cw, CH: ch, OX: reach - box.Min.X, OY: reach - box.Min.Y}
@@ -222,90 +247,23 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 		panes = append(panes, hud.Pane{Rect: video, Seed: vseed, Colour: rgba(api.SelfColour())})
 	}
 
-	glow := newGlowLayer(w, h)
-	rowY := func(i int) int { return gr.OY + (rect.Row+i)*ch }
+	glow := newGlowLayer(w, h, scale)
+	at := make([]int, len(shown)+1) // the row each shown item begins at
+	for j, i := range shown {
+		at[j+1] = at[j] + spans[i]
+	}
+	rowY := func(j int) int { return gr.OY + (rect.Row+at[j])*ch }
 	left := gr.OX
 	pic := MenuPicture{Items: make([]image.Rectangle, n)}
 	for j, i := range shown {
 		it := col.Items[i]
 		y := rowY(j)
-		pic.Items[i] = image.Rect(left, y, left+rect.Cols*cw, y+ch)
-		l := lines[i]
-		chosen := i == cur
-		var fg [3]int
-		if chosen {
-			plate := plateOf(it, l.text, brick, green, red, closeC)
-			paint(img, inner, pic.Items[i], func(int, int) color.RGBA { return rgba(plate) })
-			fg = [3]int{255, 255, 255}
-			if luma(plate) > lightPlate {
-				fg = [3]int{}
-			}
-		} else {
-			fg = brick
+		pic.Items[i] = image.Rect(left, y, left+rect.Cols*cw, y+spans[i]*ch)
+		again := drawItem(img, inner, glow, f, it, lines[i], pic.Items[i], rect.Cols, i == cur, choices && model.Chosen(it), itemColours{frame, brick, green, red, closeC}, side, now)
+		if again > 0 && (pic.Again == 0 || again < pic.Again) {
+			pic.Again = again
 		}
-		if l.gone {
-			continue // blinking: gone this moment
-		}
-		if room := rect.Cols - 2*padCols - l.avatar - l.icon - l.arrow; f.width(l.text) > room {
-			var again time.Duration
-			l.text, again = fit(f, l.text, room, chosen, it.Field != nil, now)
-			if again > 0 && (pic.Again == 0 || again < pic.Again) {
-				pic.Again = again
-			}
-		}
-		x := left + (rect.Cols-f.width(l.text))*cw/2 // in the middle to the pixel (a wide character among narrow ones: 🗑 over < and x)
-		if l.icon > 0 {                              // the text from the left, its icon at the right
-			x = left + padCols*cw
-			ic := fg
-			if !chosen {
-				ic = runeColour(it, l, 1, fg, green, red, closeC)
-			}
-			iconOn(img, inner, f, it.Icon, left+(rect.Cols-padCols)*cw, y, cw, ic)
-		}
-		end := left + (rect.Cols-padCols)*cw // the row's right: an arrow, then a picture before it
-		if l.arrow > 0 {                     // the text from the left (the mark first), the > at the right
-			x = left + padCols*cw
-			ac := fg
-			if !chosen {
-				ac = runeColour(it, l, 1, fg, green, red, closeC)
-			}
-			if g := f.glyph('>'); g != nil && g.mask != nil {
-				glyphOn(img, inner, g, end-cw, y, ac)
-			}
-			end -= l.arrow * cw
-		}
-		if choices && model.Chosen(it) && l.avatar == 0 { // a choice: from the left, the names in line under the ticks
-			x = left + padCols*cw
-			if !l.marked {
-				x += 2 * cw
-			}
-		}
-		if l.avatar > 0 { // across the row: the mark and the name from the left, the picture at the right
-			x = left + (padCols+l.avatar-avatarCells)*cw
-			avatarOn(img, inner, f, it.Avatar, end, y, cw, ch, fg, brick)
-		}
-		for k, r := range []rune(l.text) {
-			c := fg
-			if !chosen {
-				c = runeColour(it, l, k, fg, green, red, closeC)
-			}
-			g := f.glyph(r)
-			if g == nil {
-				x += cw
-				continue
-			}
-			if g.mask != nil {
-				glyphOn(img, inner, g, x, y, c)
-				if r >= '0' && r <= '9' { // digits bold, as the window's
-					glyphOn(img, inner, g, x+scale, y, c)
-				}
-				if c == brick || c == frame {
-					glow.glyph(g, x, y, c)
-				}
-			}
-			x += g.cells * cw
-		}
-		if chosen && it.Field != nil {
+		if i == cur && it.Field != nil {
 			pic.Again = cursorTime - now.Sub(cursorFrom)%cursorTime
 		}
 	}
@@ -315,7 +273,7 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 	divider := 0
 	for j, i := range shown {
 		if i == sep && sep > 0 {
-			divider = j + 1
+			divider = at[j] + 1
 		}
 	}
 	panes = append(panes, hud.Pane{Rect: rect, Seed: seed, Colour: rgba(frame), Divider: divider, Content: true})
@@ -329,8 +287,19 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 		}
 		dashOn(img, inner, left+cw/2, left+rect.Cols*cw-cw/2, rowY(j), max(1, scale), cw, rgba(frame))
 	}
+	pic.Light = lightUp(img, light, glow)
+	pic.Image, pic.Outline, pic.Cell, pic.Glint = img, fr.Outer, float64(cw), brick
+	return pic
+}
+
+// lightUp adds to img (w x h) the frames' glow (light, RGB) and the
+// text's (glow, blurred here) as light: over the transparent round them
+// they fade away. It returns the light added (the glints' bricks are lit
+// by it).
+func lightUp(img *image.RGBA, light []byte, glow *glowLayer) []byte {
 	glow.blur()
-	pic.Light = make([]byte, w*h*3)
+	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	out := make([]byte, w*h*3)
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
 			o := y*w + x
@@ -339,7 +308,7 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 			peak := p[3]
 			for c := 0; c < 3; c++ {
 				l := min(255, int(light[o*3+c])+int(add[c]*hud.WindowGlow*255+0.5))
-				pic.Light[o*3+c] = byte(l)
+				out[o*3+c] = byte(l)
 				v := min(255, int(p[c])+l)
 				p[c] = byte(v)
 				peak = max(peak, byte(v))
@@ -347,8 +316,128 @@ func DrawMenu(m *model.Menu, lay Layout, now time.Time) MenuPicture {
 			p[3] = peak
 		}
 	}
-	pic.Image, pic.Outline, pic.Cell, pic.Glint = img, fr.Outer, float64(cw), brick
-	return pic
+	return out
+}
+
+// lineOf is how an item reads in a column (text: shown; gone: blinking;
+// typing: a field being typed in, its text the caller's): its mark before
+// it, the room its icon, its > and its picture take at the right.
+func lineOf(it api.Item, text string, gone, typing bool) line {
+	if it.Picture { // its picture alone, as wide as the column: drawn, not read
+		return line{gone: gone, picture: true}
+	}
+	l := line{text: text, gone: gone}
+	if mark := model.Mark(it); !typing && mark != "" && !it.Back && !it.Close {
+		l.text, l.marked = mark+" "+text, true
+	}
+	if it.Icon != "" {
+		l.icon = iconCells
+	}
+	if model.OpensFurther(it) {
+		l.arrow = arrowCells
+	}
+	if it.Avatar != nil && !typing {
+		l.avatar = avatarCells
+		if !l.marked {
+			l.avatar += 2 // the names in line: where a mark and its space would be
+		}
+	}
+	return l
+}
+
+// itemColours are a column's: its frame's, the items' (brick), the marks'
+// green and red, the lone x's.
+type itemColours struct{ frame, brick, green, red, close [3]int }
+
+// drawItem draws item it, read as l, in row (its cells, cols across) of a
+// column, as every menu of Say's look draws an item: chosen, on a plate
+// from side to side, its text the plate's; else its colours (marks, x,
+// online dots); in the middle, or from the left in a column of choices;
+// its icon, its > and its picture at the right; a sign alone under the
+// line in the middle of its drawing; a text too long running through.
+// side is a person's picture's (an item of its own). It returns how soon
+// to draw again (a long text running; 0: not).
+func drawItem(img *image.RGBA, inner *image.Alpha, glow *glowLayer, f *face, it api.Item, l line, row image.Rectangle, cols int, chosen, choice bool, c itemColours, side int, now time.Time) time.Duration {
+	cw := row.Dx() / max(1, cols)
+	scale := cw / 8
+	left, y := row.Min.X, row.Min.Y
+	var fg [3]int
+	if chosen {
+		plate := plateOf(it, l.text, c.brick, c.green, c.red, c.close)
+		paint(img, inner, row, func(int, int) color.RGBA { return rgba(plate) })
+		fg = onPlate(plate)
+	} else {
+		fg = c.brick
+	}
+	if l.gone {
+		return 0 // blinking: gone this moment
+	}
+	if l.picture { // the circle in the middle of its rows
+		mid := image.Pt((row.Min.X+row.Max.X)/2, (row.Min.Y+row.Max.Y)/2)
+		pictureOn(img, inner, it.Avatar, image.Rect(mid.X-side/2, mid.Y-side/2, mid.X-side/2+side, mid.Y-side/2+side), scale, fg, c.brick)
+		return 0
+	}
+	var again time.Duration
+	lead, room, fromLeft := l.place(cols, choice)
+	if f.width(l.text) > room {
+		l.text, again = fit(f, l.text, room, chosen, it.Field != nil, now)
+	}
+	x := left + (cols-f.width(l.text))*cw/2 // in the middle to the pixel (a wide character among narrow ones: 🗑 over < and x)
+	if it.Bottom || it.Back || it.Close {   // a sign alone under the line: its drawing in the middle, not its cells (each sits in them its own way)
+		if lo, hi, ok := f.ink(l.text); ok {
+			x = left + cols*cw/2 - (lo+hi+1)/2
+		}
+	}
+	if fromLeft {
+		x = left + (padCols+lead)*cw
+	}
+	if l.icon > 0 { // its icon at the right
+		ic := fg
+		if !chosen {
+			ic = runeColour(it, l, 1, fg, c.green, c.red, c.close)
+		}
+		if l.text == "" && l.avatar == 0 && l.arrow == 0 {
+			iconInMiddle(img, inner, f, it.Icon, left, y, cols, cw, ic)
+		} else {
+			iconOn(img, inner, f, it.Icon, left+(cols-padCols)*cw, y, cw, ic)
+		}
+	}
+	end := left + (cols-padCols)*cw // the row's right: an arrow, then a picture before it
+	if l.arrow > 0 {                // the > at the right
+		ac := fg
+		if !chosen {
+			ac = runeColour(it, l, 1, fg, c.green, c.red, c.close)
+		}
+		if g := f.glyph('>'); g != nil && g.mask != nil {
+			glyphOn(img, inner, g, end-cw, y, ac)
+		}
+		end -= l.arrow * cw
+	}
+	if l.avatar > 0 { // the picture at the right, before the arrow
+		avatarOn(img, inner, f, it.Avatar, end, y, cw, row.Dy(), fg, c.brick)
+	}
+	for k, r := range []rune(l.text) {
+		col := fg
+		if !chosen {
+			col = runeColour(it, l, k, fg, c.green, c.red, c.close)
+		}
+		g := f.glyph(r)
+		if g == nil {
+			x += cw
+			continue
+		}
+		if g.mask != nil {
+			glyphOn(img, inner, g, x, y, col)
+			if r >= '0' && r <= '9' { // digits bold, as the window's
+				glyphOn(img, inner, g, x+scale, y, col)
+			}
+			if col == c.brick || col == c.frame {
+				glow.glyph(g, x, y, col)
+			}
+		}
+		x += g.cells * cw
+	}
+	return again
 }
 
 // pictureOf is our video over the column (m.Picture; a test's own frame).
@@ -356,13 +445,33 @@ var pictureOf = func(m *model.Menu) (w, h int, rgba []byte, want, ok bool) { ret
 
 // line is what an item reads: gone, blinking; marked, its mark leads it.
 type line struct {
-	text   string
-	gone   bool
-	marked bool
+	text    string
+	gone    bool
+	marked  bool
+	picture bool // a person's picture alone (api.Item's Picture)
 	// avatar: the cells a person's picture takes at the row's right (0:
 	// none); the text then begins at its left. icon: a call's icon's;
 	// arrow: the > of one that opens further (as < goes back).
 	avatar, icon, arrow int
+}
+
+// place is where a row's text goes in a column cols wide (choice: an item
+// of a column of choices): from the left (fromLeft; else in the middle),
+// lead cells after the side's padding, in room cells; what stands at the
+// right (the icon, the >, the picture) and the side's padding are not its.
+// From the left: the mark first, then the text; a choice not ticked, the
+// text in line under the ticked ones' (where a tick and its space would
+// be); a person's, the names in line, the picture at the right.
+func (l line) place(cols int, choice bool) (lead, room int, fromLeft bool) {
+	right := l.icon + l.arrow
+	switch {
+	case l.avatar > 0:
+		lead, right = l.avatar-avatarCells, right+avatarCells
+	case choice && !l.marked:
+		lead = 2
+	}
+	fromLeft = l.icon > 0 || l.arrow > 0 || l.avatar > 0 || choice
+	return lead, cols - 2*padCols - lead - right, fromLeft
 }
 
 // plateOf is the chosen item's plate: its mark's colour where it has one
@@ -452,6 +561,15 @@ func frameBox(fr hud.Frame) image.Rectangle {
 
 func rgba(c [3]int) color.RGBA { return color.RGBA{uint8(c[0]), uint8(c[1]), uint8(c[2]), 255} }
 
+// onPlate is the text's colour on a chosen line's plate: white, or black
+// on a light one.
+func onPlate(plate [3]int) [3]int {
+	if luma(plate) > lightPlate {
+		return [3]int{}
+	}
+	return [3]int{255, 255, 255}
+}
+
 func luma(c [3]int) int { return 299*c[0] + 587*c[1] + 114*c[2] }
 
 // polyMask is poly's coverage on a w x h picture.
@@ -527,16 +645,19 @@ func over(dst, src *image.RGBA) {
 	}
 }
 
-// glowLayer is the text's glow, as the window's: drawn at half the size,
-// a character at half strength (its brightest pixel of four), blurred
-// as the frames' glow (hud.BlurGlow).
+// glowLayer is the text's glow, as the window's: drawn a font pixel a
+// layer pixel (the window's: half the size, its font pixel two), a
+// character at half strength (its brightest pixel), blurred as the frames'
+// glow (hud.BlurGlow): the halo as wide against the letters as the
+// window's, whatever the font's size.
 type glowLayer struct {
-	w, h, gw, gh int
-	ch           [3][]float32
+	w, h, gw, gh, f int
+	ch              [3][]float32
 }
 
-func newGlowLayer(w, h int) *glowLayer {
-	g := &glowLayer{w: w, h: h, gw: (w + 1) / 2, gh: (h + 1) / 2}
+func newGlowLayer(w, h, scale int) *glowLayer {
+	f := max(2, scale)
+	g := &glowLayer{w: w, h: h, gw: (w + f - 1) / f, gh: (h + f - 1) / f, f: f}
 	for c := range g.ch {
 		g.ch[c] = make([]float32, g.gw*g.gh)
 	}
@@ -554,7 +675,7 @@ func (g *glowLayer) glyph(gl *glyph, x, y int, c [3]int) {
 			if a == 0 || px < 0 || py < 0 || px >= g.w || py >= g.h {
 				continue
 			}
-			o := (py/2)*g.gw + px/2
+			o := (py/g.f)*g.gw + px/g.f
 			for k := range 3 {
 				if v := textGlow * float32(a) / 255 * float32(c[k]) / 255; v > g.ch[k][o] {
 					g.ch[k][o] = v
@@ -570,9 +691,10 @@ func (g *glowLayer) blur() {
 	}
 }
 
-// at is the glow at pixel x, y (bilinear from the half-size layer).
+// at is the glow at pixel x, y (bilinear from the smaller layer).
 func (g *glowLayer) at(x, y int) [3]float32 {
-	fx, fy := float32(x)/2-0.25, float32(y)/2-0.25
+	k := float32(g.f)
+	fx, fy := (float32(x)+0.5)/k-0.5, (float32(y)+0.5)/k-0.5
 	x0, y0 := int(max(fx, 0)), int(max(fy, 0))
 	tx, ty := max(fx, 0)-float32(x0), max(fy, 0)-float32(y0)
 	x1, y1 := min(x0+1, g.gw-1), min(y0+1, g.gh-1)

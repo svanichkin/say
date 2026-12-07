@@ -171,6 +171,9 @@ func (c *Call) Peer() api.Peer {
 	return out
 }
 
+// HangUp ends the call, or cancels the one being dialled.
+func (c *Call) HangUp() { api.HangUp() }
+
 // Dialing is where the call being dialled is (false: none is).
 func (c *Call) Dialing() (api.Dial, bool) {
 	var out api.Dial
@@ -239,41 +242,71 @@ func (c *Call) Send() {
 	c.changed()
 }
 
+// SendFile sends the file at path (absolute), its progress and its end in
+// the chat; false: no peer, or a file is being sent.
+func (c *Call) SendFile(path string) bool {
+	ok := api.ChatSendFile(path)
+	c.changed()
+	return ok
+}
+
 // Rect is a pane's place: from its top left corner, its size.
 type Rect struct{ X, Y, W, H int }
 
-// Layout is where a call's panes stand on a screen, top to bottom: our
-// view, the peer's, the chat. When all of them fit, the screen is theirs,
-// the chat's what the views leave; when they do not, the chat is as tall
-// as the screen less a view (the screen itself, when a view and the chat
-// do not fit either), and the screen scrolls a whole pane at a time:
-// Stops are where it rests (Snap).
+// Layout is where a call's panes stand on a screen, one after another: our
+// view, the peer's, the chat; top to bottom on a screen held upright,
+// left to right on one wider than tall (Across). When all of them fit,
+// the screen is theirs, the chat's what the views leave; when they do not,
+// the chat is as long as the screen less a view (the screen itself, when
+// a view and the chat do not fit either), and the screen scrolls a whole
+// pane at a time, along the way they stand: Stops are where it rests
+// (Snap).
 type Layout struct {
 	Panes  [3]Rect // Self, Peer, Chat (Pane-1)
-	Height int     // all of them
-	Stops  []int   // the scroll's resting offsets, top to bottom; one: no scroll
+	Across bool    // the panes stand left to right, the screen scrolls sideways
+	Length int     // all of them, along the way they stand
+	Stops  []int   // the scroll's resting offsets; one: no scroll
 }
 
-// LayoutCall lays a call's panes out on a screen w x h: each view video
-// high, the chat at least chatMin, gap between them.
-func LayoutCall(w, h, video, chatMin, gap int) Layout {
-	var l Layout
-	chat := h - 2*video - 2*gap
-	if chat < chatMin { // no room for all: one view leaves upwards
-		chat = h - video - gap
-		if chat < chatMin { // nor for a view and the chat: a pane a screen
-			chat = h
+// LayoutCall lays a call's panes out on a screen w x h: each view square
+// (as a window's views are, at most), the chat at least chatMin long, gap
+// between them. pair: a tablet's, as Say's window: the views side by side
+// on top, the chat across both under them, one screen.
+func LayoutCall(w, h, chatMin, gap int, pair bool) Layout {
+	if pair {
+		video := min((w-gap)/2, h-gap-chatMin)
+		left := (w - 2*video - gap) / 2
+		return Layout{
+			Panes:  [3]Rect{{left, 0, video, video}, {left + video + gap, 0, video, video}, {left, video + gap, 2*video + gap, h - video - gap}},
+			Length: h,
+			Stops:  []int{0},
 		}
 	}
-	y := 0
-	for i, ph := range []int{video, video, chat} {
-		l.Panes[i] = Rect{0, y, w, ph}
-		y += ph + gap
+	l := Layout{Across: w > h}
+	long, cross := h, w
+	if l.Across {
+		long, cross = w, h
 	}
-	l.Height = y - gap
-	last := max(0, l.Height-h)
-	for _, p := range l.Panes {
-		stop := min(p.Y, last)
+	video := cross
+	chat := long - 2*video - 2*gap
+	if chat < chatMin { // no room for all: one view leaves
+		chat = long - video - gap
+		if chat < chatMin { // nor for a view and the chat: a pane a screen
+			chat = long
+		}
+	}
+	at := 0
+	for i, n := range []int{video, video, chat} {
+		l.Panes[i] = Rect{0, at, cross, n}
+		if l.Across {
+			l.Panes[i] = Rect{at, 0, n, cross}
+		}
+		at += n + gap
+	}
+	l.Length = at - gap
+	last := max(0, l.Length-long)
+	for _, at := range []int{0, video + gap, 2 * (video + gap)} {
+		stop := min(at, last)
 		if n := len(l.Stops); n == 0 || l.Stops[n-1] != stop {
 			l.Stops = append(l.Stops, stop)
 		}

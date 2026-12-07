@@ -6,7 +6,11 @@
 package menu
 
 import (
+	"errors"
 	"image"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 )
@@ -53,16 +57,25 @@ type Item struct {
 	Apart bool
 	// Short: its name where there is little room (a tab's), "": Text.
 	Short string
-	// Icon: its icon at the right ("phone": a call, "ghost": one in ghost
-	// mode, an app may draw them as round buttons; "copy": it copies).
+	// Icon: its icon at the right ("phone": a voice call, "video": a video
+	// call, "ghost": one in ghost mode, an app may draw them as round
+	// buttons; "copy": it copies, menu.Clipboard's sign).
 	Icon string
 	// Avatar: a person's picture at the row's right (a contact).
 	Avatar *Avatar
+	// Picture: the item is its Avatar alone, round, as wide as the column
+	// (a person's card's first: their picture), the plate behind it as any
+	// item's; Text is what it is named where it is not drawn.
+	Picture bool
 	// Danger: it deletes; red as x. Confirm: what it reads after a first
 	// press, which does nothing more; a second press does it. Moving off
 	// it, or the menu, takes the first press back.
 	Danger  bool
 	Confirm string
+	// Share: the item hands a file to the system's sharing (AirDrop,
+	// Messages, Mail): its name and contents (SharedFile writes it). A
+	// screen without one does the item's Do instead.
+	Share func() (name string, data []byte)
 	// Off: it cannot be done now (a device not online, this one): Enter
 	// makes it blink instead.
 	Off   bool
@@ -90,6 +103,11 @@ type Field struct {
 	// Live: what is typed is set as it is typed (a native field's every
 	// change; an emptied one only as it is left), not only on Enter.
 	Live bool
+	// Choose: the value is a file's path, of a kind ("image": a picture):
+	// a screen with a chooser of its own shows it as the item is entered
+	// and submits the path chosen; one without opens the item (its Open:
+	// the folders and the files to choose from) as a line of Placeholder.
+	Choose string
 }
 
 // ID is the item's key: Key, or its Text without one.
@@ -252,3 +270,50 @@ func Photo(a *Avatar, w, h int) image.Image {
 // Trash is the delete's text under the line (red; its first press reads
 // "Delete forever", the second deletes): the font's own trash can.
 const Trash = "🗑"
+
+// Clipboard is the text under the line of what copies (our card: a
+// screen without sharing copies its file; the system's looks show their
+// share icon instead): two squares, the copy icon's in every look.
+const Clipboard = "⧉"
+
+// DoSound is the sound of an item done (Enter on it) in its column:
+// deleting (−, its second press), adding (+), a switch (its ✓ turned off,
+// its x on), copied (Flash), a new tick among ticked items, else a
+// field-like "set" (tones' MenuSounds).
+func DoSound(it Item, col []Item) string {
+	switch {
+	case it.Danger:
+		return "delete"
+	case it.Bottom && it.Text == "+":
+		return "add"
+	case it.Mark == "✓":
+		return "off"
+	case it.Mark == "x" && !it.Close:
+		return "on"
+	case it.Flash != "":
+		return "copied"
+	}
+	for _, o := range col {
+		if o.Tick {
+			return "tick"
+		}
+	}
+	return "set"
+}
+
+// SharedFile writes the file an item shares (its Share) for the system's
+// sharing or the clipboard: its path, in a folder of Say's own in the
+// system's temporary one, made again every time.
+func SharedFile(it Item) (string, error) {
+	if it.Share == nil {
+		return "", errors.New("menu: the item shares nothing")
+	}
+	name, data := it.Share()
+	dir := filepath.Join(os.TempDir(), "say-share")
+	os.RemoveAll(dir) // what was shared before
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	file := filepath.Join(dir, strings.NewReplacer("/", "-", "\\", "-", ":", "-").Replace(name))
+	return file, os.WriteFile(file, data, 0o600)
+}

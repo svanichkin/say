@@ -65,10 +65,20 @@ takes it off any other.
   If another program rewrites the file and loses the mark, Say puts it back on
   the one card with this device's address.
 - **In the address book**, it is the card Contacts has as yours, unless you
-  choose another in **My card**.
+  choose another in **My card**. Where the system has no card as yours (a
+  phone), the first line reads **Choose my contact** until you pick one: it
+  opens the cards at once, and `+` makes a new one in the address book.
 - **With a folder and no card of yours**, Say makes one when it first starts:
   the computer's name as its nickname, this device on it. Rename it like any
   card.
+
+Your card's dot is green or red by your other devices; with this device
+alone on it, grey. Enter on this device's address copies it. **Share** (⧉,
+the system's share button where there is one) gives your card away as a
+`.vcf` with your names, nickname, picture and Say addresses only, nothing
+else of the card; where nothing can share, the file is copied. A `say:` link
+(`say:[200:abcd::1]:7001`) or a `.vcf` opened with Say shows that address or
+card, ready to call.
 
 ## Adding, editing and deleting
 

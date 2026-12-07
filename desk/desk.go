@@ -55,6 +55,7 @@ func Start(o Options) *Desk {
 			}
 		}
 		d.menu.Close = d.closeTray
+		d.menu.ChooseFile = ChooseFile
 		d.menu.Show = func(on bool) {
 			if on {
 				return
@@ -68,12 +69,17 @@ func Start(o Options) *Desk {
 	})
 	d := the
 	d.mu.Lock()
-	if d.tray == nil {
+	started := d.tray == nil
+	if started {
 		d.skin = skin.Of(o.Skin)
 		d.tray = trayOf(d.skin, d)
 		d.tray.Start()
 	}
+	name := d.skin
 	d.mu.Unlock()
+	if started {
+		d.menu.SetShare(shareOf(name)) // not under the lock: the model tells the tray
+	}
 	iconOn(true, o.Icon)
 	return d
 }
@@ -104,6 +110,7 @@ func (d *Desk) SetSkin(name string) {
 	t := d.tray
 	d.mu.Unlock()
 	old.Stop()
+	d.menu.SetShare(shareOf(name))
 	t.Start()
 }
 

@@ -33,6 +33,7 @@ type netRates struct {
 	txVideo float64
 	rxAudio float64
 	rxVideo float64
+	txFPS   int // the video's frames sent a second
 }
 
 var (
@@ -52,6 +53,21 @@ func UpdateTxVideoRate(kBps float64) {
 	netRateMu.Lock()
 	currentRates.txVideo = kBps
 	netRateMu.Unlock()
+}
+
+// UpdateTxVideoFPS: n of our video's frames went to the peer in the last
+// second (none: it is shown none, the camera is off).
+func UpdateTxVideoFPS(n int) {
+	netRateMu.Lock()
+	currentRates.txFPS = n
+	netRateMu.Unlock()
+}
+
+// TxVideoFPS is the frames a second of our video sent to the peer.
+func TxVideoFPS() int {
+	netRateMu.RLock()
+	defer netRateMu.RUnlock()
+	return currentRates.txFPS
 }
 
 func UpdateRxAudioRate(kBps float64) {

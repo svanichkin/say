@@ -115,12 +115,17 @@ Type a message and press Enter: yours appear on the left, the peer's on the
 right. Typing goes to the chat even while a menu is open, and closes it.
 
 To send a file, type, paste or drag its path (dropping a file into a terminal
-pastes a `file://` address) and press Enter. Both sides see its progress in
+pastes a `file://` address) and press Enter; in the window, drop the file on
+it, or click the paperclip (📎) before the line to choose one. On a phone the
+paperclip offers a photo or video, or a file. Both sides see its progress in
 the chat (how much of how much, the percentage, the speed), then the result
 with the size, the average speed and the time. You can keep chatting; a
 second file waits for the first. The receiver saves it to `~/Downloads` and
 confirms; the sender sees **Sent** only after that, or the receiver's error.
 Files go as fast as the path allows while keeping voice and video smooth.
+
+Nothing of the chat is kept: it is cleared when a call starts and when it
+ends, on every device.
 
 ## Cards
 

@@ -19,3 +19,13 @@ func SelfColour() [3]int {
 	self, _ := look.Accents()
 	return self
 }
+
+// PeerColour is the peer's accent: the frame of their video.
+func PeerColour() [3]int {
+	_, peer := look.Accents()
+	return peer
+}
+
+// BrickColour is the colour a menu's items are drawn in, in a frame of c
+// (the colour furthest from it).
+func BrickColour(c [3]int) [3]int { return look.BrickColour(c) }

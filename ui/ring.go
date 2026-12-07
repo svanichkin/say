@@ -114,7 +114,7 @@ func statusActions() ([]statusAction, int) {
 		return []statusAction{
 			{"✓", homeMarkColour, lang.T(lang.AnswerPlain), func() { ringAnswer(true, false) }},
 			{"✓", homeMarkColour, ghostText, func() { ringAnswer(true, true) }},
-			{"x", homeCloseColour, lang.T(lang.Decline), func() { ringAnswer(false, false) }},
+			{"x", homeRedColour, lang.T(lang.Decline), func() { ringAnswer(false, false) }}, // x with words: red; alone, orange
 		}, sel
 	}
 	if dialCancel.get() != nil {

@@ -39,7 +39,7 @@ type App struct {
 	calling context.CancelFunc
 	typed   *contacts.Device // an address typed or pasted, its call's mode being chosen (home_call.go)
 
-	browsed map[string][]string // the folder chooser's folders, read once while it is open
+	browsed map[string]dirList // the folder and file choosers' folders, read once while open
 
 	online map[string]bool // the devices whose Say answered last time, by host (presence.go)
 	asked  map[string]bool // the devices asked last time
@@ -176,27 +176,38 @@ func (a *App) Noted(host string) { a.store.Noted(host) }
 // lookup is the address of a person (by name) for `say <name>`.
 func (a *App) Lookup(name string) (contacts.Device, bool) { return a.store.Lookup(name) }
 
-// call dials a device from the menu, in ghost mode or not (the choice
-// kept for its address): the status screen while it rings, the call, then
-// the home screen again.
-func (a *App) Call(d contacts.Device, ghostMode bool) {
-	ghost.SetFor(d.Host, ghostMode)
+// call dials a device from the menu, the way w (kept for its address), in
+// ghost mode if its switch is on for it: the status screen while it rings,
+// the call, then the home screen again.
+func (a *App) Call(d contacts.Device, w Way) {
+	a.store.SetVoiceCall(d.Host, w == Voice)
 	a.mu.Lock()
 	dial := a.dial
 	a.mu.Unlock()
 	if dial != nil { // nil: the node not up yet
+		inGhost := ghost.For(d.Host)
 		a.Place(d, func(ctx context.Context, d contacts.Device) error {
-			tcp.SetCallGhost(ghostMode) // our HELLO says so; the voice and links follow it
-			defer tcp.SetCallGhost(false)
+			defer dialWay(w, inGhost)()
 			return dial(ctx, []contacts.Device{d})
 		})
 	}
 }
 
-// CallPerson calls the person's devices at once, in ghost mode or not (the
-// choice kept for each address): not this device, nor one not there; the
-// first to answer is the call.
-func (a *App) CallPerson(uid string, ghostMode bool) {
+// dialWay makes our next HELLO say how the call is made (ghost mode: the
+// voice and links follow it; a voice call: the cameras off), until done.
+func dialWay(w Way, inGhost bool) (done func()) {
+	tcp.SetCallGhost(inGhost)
+	tcp.SetCallVoice(w == Voice)
+	return func() {
+		tcp.SetCallGhost(false)
+		tcp.SetCallVoice(false)
+	}
+}
+
+// CallPerson calls the person's devices at once, the way w (kept for each
+// address), in ghost mode if its switch is on for them (personGhost): not
+// this device, nor one not there; the first to answer is the call.
+func (a *App) CallPerson(uid string, w Way) {
 	ds := a.callable(uid)
 	a.mu.Lock()
 	dial := a.dial
@@ -205,11 +216,11 @@ func (a *App) CallPerson(uid string, ghostMode bool) {
 		return
 	}
 	for _, d := range ds {
-		ghost.SetFor(d.Host, ghostMode)
+		a.store.SetVoiceCall(d.Host, w == Voice)
 	}
+	inGhost := a.personGhost(uid)
 	a.Place(ds[0], func(ctx context.Context, _ contacts.Device) error {
-		tcp.SetCallGhost(ghostMode)
-		defer tcp.SetCallGhost(false)
+		defer dialWay(w, inGhost)()
 		return dial(ctx, ds)
 	})
 }
@@ -302,62 +313,15 @@ func (a *App) Root() []menu.Item {
 			}
 		}},
 		// An address typed and Enter: how to call it (not an address: it blinks).
-		{Key: "dial", Short: lang.T(lang.HomeAddress), Field: &menu.Field{Placeholder: lang.T(lang.HomeDial), Submit: a.dialTyped}},
+		{Key: "dial", Short: lang.T(lang.HomeDialTab), Field: &menu.Field{Placeholder: lang.T(lang.HomeDial), Submit: a.dialTyped}},
 	}
 	if it, ok := a.typedItem(); ok {
 		items = append(items, it)
 	}
 	return append(items,
-		menu.Item{Key: "myaddr", Text: lang.T(lang.HomeMyAddresses), Open: a.myAddressMenu},
 		menu.Item{Key: "settings", Text: lang.T(lang.HomeSettings), Open: a.settingsMenu},
 		closeItem(),
 	)
-}
-
-// myAddressMenu is this Say's address (as it is given to others: the port
-// only when it is not 7777): Enter on it copies it.
-func (a *App) myAddressMenu() []menu.Item {
-	sn := a.store.Snapshot()
-	if sn.Self == "" {
-		return []menu.Item{{Key: "addr", Text: "…"}, back(), closeItem()} // the node not up yet
-	}
-	var items []menu.Item
-	for i, m := range myAddresses(sn) {
-		addr := m.addr
-		items = append(items, menu.Item{Key: "addr:" + addr, Text: m.text(), Icon: "copy", Flash: lang.T(lang.HomeCopied),
-			Do: func() { device.CopyToClipboard(addr) }, Start: i == 0})
-	}
-	return append(items, back(), closeItem())
-}
-
-// myAddr is one of our addresses: this Say's, or another device's of our card.
-type myAddr struct{ label, addr string }
-
-// text is how it is shown: its label (from the card) and the address.
-func (m myAddr) text() string {
-	if m.label == "" {
-		return m.addr
-	}
-	return m.label + " — " + m.addr
-}
-
-// myAddresses is this Say's address first, then our card's other devices.
-func myAddresses(sn *contacts.Snapshot) []myAddr {
-	if sn.Self == "" {
-		return nil
-	}
-	self := myAddr{addr: contacts.Device{Host: sn.Self, Port: sn.Port}.Shown()}
-	var others []myAddr
-	if sn.Me != nil {
-		for _, d := range sn.Me.Devices {
-			if d.Host == sn.Self {
-				self.label = d.Label
-				continue
-			}
-			others = append(others, myAddr{label: d.Label, addr: d.Shown()})
-		}
-	}
-	return append([]myAddr{self}, others...)
 }
 
 // dialTyped calls the address typed on the home screen.
@@ -371,24 +335,29 @@ func (a *App) dialTyped(v string) {
 }
 
 // CallAddress calls an address typed in an app's own field (its call
-// buttons beside it), in ghost mode or not; not an address: an error.
-func (a *App) CallAddress(s string, ghostMode bool) error {
+// buttons beside it), the way w, in ghost mode or not (kept for it); not an
+// address: an error.
+func (a *App) CallAddress(s string, w Way, inGhost bool) error {
 	host, port, err := contacts.ParseAddr(strings.TrimSpace(s))
 	if err != nil {
 		return err
 	}
-	a.Call(contacts.Device{Host: host, Port: port}, ghostMode)
+	ghost.SetFor(host, inGhost)
+	a.Call(contacts.Device{Host: host, Port: port}, w)
 	return nil
 }
 
-// contactsMenu: our card first, the people, add one.
+// contactsMenu: our card first, set apart from the people, add one.
 func (a *App) contactsMenu() []menu.Item {
 	sn := a.store.Snapshot()
-	items := []menu.Item{{Key: "me", Text: myName(sn), Online: a.personOnline(sn.Me, sn.Self), Offline: a.personOffline(sn.Me, sn.Self), Open: a.myMenu, Avatar: avatar(sn.Me)}}
-	for _, p := range sortedPeople(sn, sn.People) {
+	online, offline := a.personOnline(sn.Me, sn.Self), a.personOffline(sn.Me, sn.Self)
+	// Our card: green or red by our other devices; this device alone on it, its grey ●.
+	items := []menu.Item{{Key: "me", Text: myName(sn), Online: online, Offline: offline, Here: sn.Me != nil && !online && !offline, Open: a.myMenu, Avatar: avatar(sn.Me)}}
+	for i, p := range sortedPeople(sn, sn.People) {
 		p := p
 		it := menu.Item{Key: "p:" + p.UID + p.Name(), Text: p.Display(sn.Display), Online: a.personOnline(p, sn.Self), Offline: a.personOffline(p, sn.Self), Open: func() []menu.Item { return a.personMenu(p.UID) }, Avatar: avatar(p)}
 		it.Start = p.UID != "" && p.UID == sn.Last
+		it.Apart = i == 0 // our card above, set apart
 		items = append(items, it)
 	}
 	if n := len(sn.Pending); n > 0 {
@@ -448,8 +417,8 @@ func sortedPeople(sn *contacts.Snapshot, ps []*contacts.Person) []*contacts.Pers
 	return out
 }
 
-// myName is our card's name as shown; "…" while the book is read; "me"
-// while there is no card of ours.
+// myName is our card's name as shown; "…" while the book is read;
+// "Choose my contact" while there is no card of ours (myMenu: the cards).
 func myName(sn *contacts.Snapshot) string {
 	switch {
 	case !sn.Ready:
@@ -457,7 +426,7 @@ func myName(sn *contacts.Snapshot) string {
 	case sn.Me != nil:
 		return sn.Me.Display(sn.Display)
 	}
-	return lang.T(lang.HomeMe)
+	return lang.T(lang.HomeChooseMe)
 }
 
 // labelText is a device's label, as its card has it; its address without.
@@ -469,11 +438,11 @@ func labelText(d contacts.Device) string {
 }
 
 // myMenu: our card, as anyone's (calls to our other devices);
-// without one, choosing or making it.
+// without one, the cards to choose ours from (pickMeMenu) at once.
 func (a *App) myMenu() []menu.Item {
 	sn := a.store.Snapshot()
 	if sn.Me == nil {
-		return []menu.Item{a.myCardItem(), back(), closeItem()}
+		return a.pickMeMenu()
 	}
 	return a.personMenu(sn.Me.UID)
 }
@@ -499,6 +468,7 @@ func (a *App) personMenu(uid string) []menu.Item {
 		}}}
 	}
 	items := []menu.Item{
+		{Key: "photo", Text: lang.T(lang.HomePhoto), Avatar: avatar(p), Picture: true, Open: func() []menu.Item { return a.photoMenu(uid) }},
 		name("given", p.Given, lang.HomeGiven, "name", func(p *contacts.Person, v string) { p.Given = v }),
 		name("family", p.Family, lang.HomeFamily, "name", func(p *contacts.Person, v string) { p.Family = v }),
 		name("middle", p.Middle, lang.HomeMiddle, "", func(p *contacts.Person, v string) { p.Middle = v }),
@@ -506,17 +476,22 @@ func (a *App) personMenu(uid string) []menu.Item {
 	}
 	if len(p.Devices) > 0 { // a call to all their devices at once (on our own card: to our others, not this one)
 		off := len(a.callable(uid)) == 0
-		last := false
+		last := Video
 		for _, d := range p.Devices {
 			if d.Host == sn.LastHost[uid] {
-				last = ghost.For(d.Host)
+				last = a.lastWay(d.Host)
 			}
 		}
-		items = append(items,
-			// Chosen as the card opens: the call made last (plain at first);
-			// none to call, the device called last.
-			menu.Item{Key: "plain", Text: lang.T(lang.CallPlain), Icon: "phone", Apart: true, Off: off, Start: !off && !last, Do: func() { a.CallPerson(uid, false) }},
-			menu.Item{Key: "ghost", Text: lang.T(lang.CallGhost), Icon: "ghost", Off: off, Start: !off && last, Do: func() { a.CallPerson(uid, true) }})
+		// Chosen as the card opens: the way of the call made last (a video
+		// call at first); none to call, the device called last.
+		ghostTo := func(on bool) {
+			for _, d := range p.Devices {
+				ghost.SetFor(d.Host, on)
+			}
+		}
+		ways := wayItems(last, a.personGhost(uid), !off, off, func(w Way) { a.CallPerson(uid, w) }, ghostTo)
+		ways[0].Apart = true
+		items = append(items, ways...)
 	}
 	for i, d := range p.Devices {
 		i := i
@@ -526,6 +501,24 @@ func (a *App) personMenu(uid string) []menu.Item {
 			Here:    d.Host == sn.Self}                            // this device: a grey ●
 		it.Start = d.Host == sn.LastHost[uid]
 		items = append(items, it)
+	}
+	if sn.Me != nil && uid == sn.Me.UID { // our card given away: the names, the nickname, the picture, the Say addresses, nothing else
+		share := menu.Item{Key: "share", Text: menu.Clipboard, Bottom: true, Flash: lang.T(lang.HomeCopied),
+			Share: func() (string, []byte) {
+				name := p.Name()
+				if name == "" {
+					name = "Say"
+				}
+				return name + ".vcf", a.store.ShareCard()
+			}}
+		// A screen without the system's sharing: the card's file copied
+		// (pasted, it is the .vcf).
+		share.Do = func() {
+			if file, err := menu.SharedFile(share); err == nil {
+				device.CopyFileToClipboard(file)
+			}
+		}
+		items = append(items, share)
 	}
 	// − : the person out of Say (our own card too: made again at the next
 	// start).
@@ -553,7 +546,7 @@ func (a *App) deviceMenu(uid string, i int) []menu.Item {
 	here := d.Host == sn.Self
 	update := a.updater(uid)
 	host := d.Host
-	device := func(f func(d *contacts.Device)) {
+	setDevice := func(f func(d *contacts.Device)) {
 		update(func(p *contacts.Person) {
 			for k := range p.Devices {
 				if p.Devices[k].Host == host {
@@ -577,10 +570,11 @@ func (a *App) deviceMenu(uid string, i int) []menu.Item {
 		menu.Get().BackTo("given")
 	}
 	items := []menu.Item{{Key: "label", Field: &menu.Field{Value: d.Label, Placeholder: lang.T(lang.HomeLabel), Set: func(v string) {
-		device(func(d *contacts.Device) { d.Label = v })
+		setDevice(func(d *contacts.Device) { d.Label = v })
 	}}}}
-	if here {
-		items = append(items, menu.Item{Key: "addr", Text: d.Shown()})
+	if here { // this Say's address, as it is given to others: Enter copies it
+		addr := d.Shown()
+		items = append(items, menu.Item{Key: "addr", Text: addr, Icon: "copy", Flash: lang.T(lang.HomeCopied), Do: func() { device.CopyToClipboard(addr) }})
 	} else {
 		items = append(items, menu.Item{Key: "addr", Field: &menu.Field{Value: d.Shown(), Placeholder: lang.T(lang.HomeAddress), Set: func(v string) {
 			if v == "" { // erased: the device goes
@@ -588,18 +582,15 @@ func (a *App) deviceMenu(uid string, i int) []menu.Item {
 				return
 			}
 			if h, port, err := contacts.ParseAddr(v); err == nil { // [address]:port, the port where not 7777
-				device(func(d *contacts.Device) { d.Host, d.Port = h, port })
+				setDevice(func(d *contacts.Device) { d.Host, d.Port = h, port })
 			}
 		}}})
 	}
 	if !here { // this device is not called: no calls, no −
-		calls := a.callModeMenu(d)
-		off := a.deviceOffline(d.Host) // one not there: not called
-		for k := range calls[:2] {
-			calls[k].Off, calls[k].Apart = off, k == 0
-			calls[k].Start = calls[k].Start && !off // chosen as it opens (a grey one not: its label)
-		}
-		items = append(append(items, calls[:2]...), deleteItem(remove))
+		off := a.deviceOffline(d.Host) // one not there: not called, its label chosen as it opens
+		ways := wayItems(a.lastWay(d.Host), ghost.For(d.Host), !off, off, func(w Way) { a.Call(d, w) }, func(on bool) { ghost.SetFor(d.Host, on) })
+		ways[0].Apart = true
+		items = append(append(items, ways...), deleteItem(remove))
 	}
 	return append(items, back(), closeItem())
 }
@@ -799,7 +790,10 @@ func (a *App) contactsSettingsMenu() []menu.Item {
 			menu.Get().Descend(pathKeys(filepath.Dir(dir)))
 		}})
 	}
-	items = append(items, a.myCardItem(), a.displayItem())
+	if !sn.SystemMe { // the system knows ours (macOS's My Card): nothing to choose
+		items = append(items, a.myCardItem())
+	}
+	items = append(items, a.displayItem())
 	return append(items, back(), closeItem())
 }
 
@@ -871,8 +865,8 @@ func (a *App) myCardItem() menu.Item {
 }
 
 // pickMeMenu is every card, ours ticked; choosing one makes it ours (in a
-// folder its file is marked "me"; this Say's address goes on it). In a
-// folder, + makes a new one.
+// folder its file is marked "me"; this Say's address goes on it); + makes
+// a new one (a folder's file, or a card in the system's book).
 func (a *App) pickMeMenu() []menu.Item {
 	sn := a.store.Snapshot()
 	var items []menu.Item
@@ -885,9 +879,7 @@ func (a *App) pickMeMenu() []menu.Item {
 			}
 		}})
 	}
-	if sn.Source != "os" {
-		items = append(items, menu.Item{Key: "+", Text: "+", Bottom: true, Open: a.createMeMenu, Enter: a.newDraft("me"), Leave: a.newDraft("me")})
-	}
+	items = append(items, menu.Item{Key: "+", Text: "+", Bottom: true, Open: a.createMeMenu, Enter: a.newDraft("me"), Leave: a.newDraft("me")})
 	return append(items, back(), closeItem())
 }
 
@@ -967,12 +959,20 @@ func tilde(p string) string {
 // open.
 func (a *App) newBrowse() {
 	a.mu.Lock()
-	a.browsed = map[string][]string{}
+	a.browsed = map[string]dirList{}
 	a.mu.Unlock()
 }
 
-// folders is a folder's folders (links to folders too), by name.
-func (a *App) folders(dir string) []string {
+// dirList is a folder's folders (links to folders too) and its pictures,
+// by name.
+type dirList struct{ folders, pictures []string }
+
+// folders is a folder's folders.
+func (a *App) folders(dir string) []string { return a.listDir(dir).folders }
+
+// listDir is a folder's folders and pictures, read once while a chooser is
+// open.
+func (a *App) listDir(dir string) dirList {
 	a.mu.Lock()
 	if list, ok := a.browsed[dir]; ok {
 		a.mu.Unlock()
@@ -980,10 +980,13 @@ func (a *App) folders(dir string) []string {
 	}
 	a.mu.Unlock()
 	entries, _ := os.ReadDir(dir)
-	var list []string
+	var list dirList
 	for _, e := range entries {
 		if !e.IsDir() {
 			if e.Type()&os.ModeSymlink == 0 {
+				if isPicture(e.Name()) {
+					list.pictures = append(list.pictures, e.Name())
+				}
 				continue
 			}
 			// A link to a folder is a folder (/var, /tmp on macOS).
@@ -991,12 +994,16 @@ func (a *App) folders(dir string) []string {
 				continue
 			}
 		}
-		list = append(list, e.Name())
+		list.folders = append(list.folders, e.Name())
 	}
-	sort.Slice(list, func(i, j int) bool { return strings.ToLower(list[i]) < strings.ToLower(list[j]) })
+	byName := func(l []string) {
+		sort.Slice(l, func(i, j int) bool { return strings.ToLower(l[i]) < strings.ToLower(l[j]) })
+	}
+	byName(list.folders)
+	byName(list.pictures)
 	a.mu.Lock()
 	if a.browsed == nil {
-		a.browsed = map[string][]string{}
+		a.browsed = map[string]dirList{}
 	}
 	a.browsed[dir] = list
 	a.mu.Unlock()

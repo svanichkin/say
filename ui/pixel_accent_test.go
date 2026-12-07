@@ -2,6 +2,7 @@ package ui
 
 import (
 	"github.com/svanichkin/say/core/chat"
+	"github.com/svanichkin/say/hud"
 	"regexp"
 	"strconv"
 	"strings"
@@ -157,7 +158,7 @@ func TestStatusTextFitsItsFrame(t *testing.T) {
 	for _, m := range regexp.MustCompile("\x1b\\[[0-9;]*m([^\x1b]*)").FindAllStringSubmatch(out, -1) {
 		if strings.Contains(m[1], "Re-dialing") {
 			found = true
-			if w := displayWidth(m[1]); w > room {
+			if w := hud.TextWidth(m[1]); w > room {
 				t.Fatalf("status text %d wide, the frame holds %d", w, room)
 			}
 		}
@@ -181,7 +182,7 @@ func stripEscapes(s string) string {
 }
 
 func TestWrapWidth(t *testing.T) {
-	got := wrapWidth("Re-dialing 201:6612:cb1f:d8f4:4cf:7a2e:91bb:1c0d (attempt 3)…", 20)
+	got := hud.TextWrap("Re-dialing 201:6612:cb1f:d8f4:4cf:7a2e:91bb:1c0d (attempt 3)…", 20)
 	want := []string{"Re-dialing", "201:6612:cb1f:d8f4:4", "cf:7a2e:91bb:1c0d", "(attempt 3)…"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("wrapWidth = %q, want %q", got, want)

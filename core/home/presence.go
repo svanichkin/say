@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -203,34 +205,55 @@ func (a *App) deviceOffline(host string) bool {
 	return a.asked[host] && !a.online[host] && !a.phones[host]
 }
 
-// ToWake reports whether the device is a phone asleep: woken by the relay
-// before it is called (and dialled while it wakes). One the relay was not
-// asked about yet (Say just started, the mesh not yet routed to the relay)
-// is asked now; with no answer, it is woken all the same: a phone not
-// woken never answers, and a computer's Say is only dialled longer.
-func (a *App) ToWake(ctx context.Context, host string) bool {
+// ToWake reports which of the devices are phones asleep: woken by the
+// relay before they are called (and dialled while they wake). The ones the
+// relay was not asked about yet (Say just started, the mesh not yet routed
+// to the relay) are asked now, at once; with no answer, they are woken all
+// the same: a phone not woken never answers, and a computer's Say is only
+// dialled longer.
+func (a *App) ToWake(ctx context.Context, ds []contacts.Device) []bool {
+	wake := make([]bool, len(ds))
+	var ask []string
 	a.mu.Lock()
-	known, phone, online, dial := a.phonesKnown[host], a.phones[host], a.online[host], a.relayDial
+	dial := a.relayDial
+	for i, d := range ds {
+		h := d.Host
+		switch {
+		case a.online[h]:
+		case a.phonesKnown[h] || dial == nil:
+			wake[i] = a.phones[h]
+		default:
+			ask = append(ask, h)
+		}
+	}
 	a.mu.Unlock()
-	switch {
-	case online:
-		return false
-	case known || dial == nil:
-		return phone
+	if len(ask) == 0 {
+		return wake
 	}
 	ctx, cancel := context.WithTimeout(ctx, wakeAsk)
 	defer cancel()
-	got, err := relay.Which(ctx, dial, a.store.Snapshot().Self, []string{host})
-	switch {
-	case errors.Is(err, relay.ErrUnavailable):
-		return false
-	case err != nil:
-		log.Printf("[relay] which %s: %v; woken all the same", host, err)
-		return true
+	got, err := relay.Which(ctx, dial, a.store.Snapshot().Self, ask)
+	if errors.Is(err, relay.ErrUnavailable) {
+		return wake
 	}
-	phone = len(got) > 0
-	a.notePhones(map[string]bool{host: phone})
-	return phone
+	phones := map[string]bool{}
+	if err != nil {
+		log.Printf("[relay] which %s: %v; woken all the same", strings.Join(ask, ", "), err)
+	} else {
+		for _, h := range ask {
+			phones[h] = false
+		}
+		for _, h := range got {
+			phones[h] = true
+		}
+		a.notePhones(phones)
+	}
+	for i, d := range ds {
+		if slices.Contains(ask, d.Host) {
+			wake[i] = err != nil || phones[d.Host]
+		}
+	}
+	return wake
 }
 
 // notePhones keeps what the relay answered: true for a phone it wakes.

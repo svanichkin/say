@@ -142,3 +142,43 @@ func TestDrawMenu(t *testing.T) {
 		t.Fatalf("the items %v not under the video", r)
 	}
 }
+
+// A person's card opens on their picture: an item rows tall, its circle as
+// wide as the inside (less the padding), the plate behind it when chosen.
+func TestDrawPicture(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "bob.vcf"), []byte("BEGIN:VCARD\nVERSION:3.0\nUID:BOB\nN:Smith;Bob;;;\nFN:Bob Smith\nitem1.URL:say:[201::1]\nitem1.X-ABLabel:home\nEND:VCARD\n"), 0o644)
+	core.LoadPrefs("", false, false)
+	api.UseMenu(home.New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777))
+	m := model.NewMenu(nil)
+	open := func(prefix string) {
+		t.Helper()
+		cs := m.Columns()
+		for i, it := range cs[len(cs)-1].Items {
+			if len(it.Key) >= len(prefix) && it.Key[:len(prefix)] == prefix {
+				m.Choose(i)
+				m.Enter()
+				return
+			}
+		}
+		t.Fatalf("no %q in %+v", prefix, cs[len(cs)-1].Items)
+	}
+	open("contacts")
+	open("p:BOB")
+	cs := m.Columns()
+	col := cs[len(cs)-1]
+	if col.Items[0].Key != "photo" || !col.Items[0].Picture {
+		t.Fatalf("the card's first item: %+v", col.Items[0])
+	}
+	m.Choose(0)
+	p := DrawMenu(m, Layout{Scale: 2}, time.Now())
+	pic, name := p.Items[0], p.Items[1]
+	if pic.Dy() < 4*name.Dy() || pic.Dx() != name.Dx() {
+		t.Fatalf("the picture's item %v beside a name's %v", pic, name)
+	}
+	if out := os.Getenv("DESK_PNG"); out != "" {
+		f, _ := os.Create(filepath.Join(out, "picture.png"))
+		png.Encode(f, p.Image)
+		f.Close()
+	}
+}

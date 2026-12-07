@@ -467,12 +467,25 @@ func sendFile(conn net.Conn, path string, pacer *adaptiveFilePacer) {
 	}
 }
 
+var downloads atomic.Pointer[string]
+
+// SetDownloads is the folder files received in a call's chat are saved in
+// ("": the user's Downloads; a phone's app names one the user reaches).
+func SetDownloads(dir string) { downloads.Store(&dir) }
+
+// downloadsDir is where a file received is saved (SetDownloads), made.
 func downloadsDir() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
+	var dir string
+	if p := downloads.Load(); p != nil {
+		dir = *p
 	}
-	dir := filepath.Join(home, "Downloads")
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		dir = filepath.Join(home, "Downloads")
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}

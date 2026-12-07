@@ -4,7 +4,11 @@
 package lang
 
 import (
+	"embed"
+	"encoding/json"
 	"fmt"
+	"io/fs"
+	"path"
 	"slices"
 	"sort"
 	"strings"
@@ -13,322 +17,211 @@ import (
 	locale "github.com/jeandeaual/go-locale"
 )
 
-// Key names a text.
-type Key int
+// Key names a text: its name in the texts' files (texts/<code>.json, one
+// a language, English the default; the same files every project of Say
+// takes its texts from).
+type Key string
 
 const (
-	BootServer Key = iota
-	BootClient
-	Failure
-	JackIn
-	YggMesh
-	NodeOnline
-	HandOver
-	Dialing
-	Punching
-	Redial
-	Attempt
-	Uplink
-	Handshake
-	SignalLost
-	Rerouting
-	LineBusy
-	IncomingCall
-	RingingThere
-	BusyRetry
-	NoCarrier
-	Retry
-	Standby
-	AwaitSignal
-	LinkActive
-	TooSmall
-	Mismatch
-	PeerRuns
-	YouRun
-	PatchBoth
-	OlderVersion
-	ThisVersion
-	NoSignal
-	Copy
-	Copied
-	LegacyPeer
-	UnknownCodec
-	Codecs
-	MsgFailed
-	NotConnected
-	WaitFile
-	Sending
-	ChatMessage
-	Receiving
-	Sent
-	Unconfirmed
-	Received
-	RxFailed
-	RxInterrupted
-	TxFailed
-	NotRegular
-	PeerSaid
-	AwaitConfirm
-	Stopped
-	MenuMic
-	MenuCam
-	MenuPeerSound
-	MenuPeerVideo
-	CallEnd
-	HomeContacts
-	HomeDial
-	HomeMyAddresses
-	HomeCopied
-	HomeMe
-	HomeCallOn
-	HomePending
-	HomeConfirm
-	HomeAddTo
-	HomeDelete
-	HomeDeleteForever
-	HomeSettings
-	HomeFolder
-	HomeGiven
-	HomeFamily
-	HomeMiddle
-	HomeLabel
-	HomeAddress
-	HomeOSBook
-	HomeMyCard
-	HomeLaptop
-	HomeComputer
-	HomePhone
-	HomeNetwork
-	HomeThisDevice
-	HomeNick
-	HomeDisplay
-	HomeSkin
-	HomeSkinClassic
-	HomeSkinSystem
-	HomeGhost
-	GhostVoice
-	GhostNameGhost
-	GhostNameRobot
-	GhostVoiceN
-	GhostSample
-	GhostSampleFemale
-	GhostSampleMale
-	GhostSampleOwn
-	GhostRecord
-	GhostSpeak
-	GhostRecorded
-	GhostNoMic
-	GhostRandom
-	GhostReset
-	GhostDefault
-	GhostPitch
-	GhostFormant
-	GhostVary
-	GhostDepth
-	GhostMetal
-	GhostSoft
-	GhostWhisper
-	GhostGlitch
-	GhostSource
-	GhostSaw
-	GhostSquare
-	GhostPulse
-	GhostNoise
-	GhostSteps
-	GhostRadio
-	GhostEcho
-	GhostTremolo
-	GhostOff
-	GhostLook
-	GhostCover
-	GhostCoverEyes
-	GhostCoverFace
-	GhostTilt
-	GhostFill
-	GhostFillBlack
-	GhostFillAccent
-	GhostFillMosaic
-	HomeLAN
-	HomeP2P
-	HomeMenuSounds
-	HomeDiag
-	HomeDiagNet
-	HomeDiagRelay
-	HomeDiagPush
-	CallPlain
-	CallGhost
-	AnswerPlain
-	AnswerGhost
-	AnswerGhostToo
-	Decline
-	IncomingGhost
-	TrayOpen
-	TrayQuit
-	HomeShowGivenFamily
-	HomeShowFamilyGiven
-	HomeShowShort
-	HomeNoAccess
-
-	numKeys
+	BootServer          Key = "BootServer"
+	BootClient          Key = "BootClient"
+	Failure             Key = "Failure"
+	JackIn              Key = "JackIn"
+	YggMesh             Key = "YggMesh"
+	NodeOnline          Key = "NodeOnline"
+	HandOver            Key = "HandOver"
+	Dialing             Key = "Dialing"
+	Punching            Key = "Punching"
+	Redial              Key = "Redial"
+	Attempt             Key = "Attempt"
+	Uplink              Key = "Uplink"
+	Handshake           Key = "Handshake"
+	SignalLost          Key = "SignalLost"
+	Rerouting           Key = "Rerouting"
+	LineBusy            Key = "LineBusy"
+	IncomingCall        Key = "IncomingCall"
+	RingingThere        Key = "RingingThere"
+	BusyRetry           Key = "BusyRetry"
+	NoCarrier           Key = "NoCarrier"
+	Retry               Key = "Retry"
+	Standby             Key = "Standby"
+	AwaitSignal         Key = "AwaitSignal"
+	LinkActive          Key = "LinkActive"
+	TooSmall            Key = "TooSmall"
+	Mismatch            Key = "Mismatch"
+	PeerRuns            Key = "PeerRuns"
+	YouRun              Key = "YouRun"
+	PatchBoth           Key = "PatchBoth"
+	OlderVersion        Key = "OlderVersion"
+	ThisVersion         Key = "ThisVersion"
+	NoSignal            Key = "NoSignal"
+	Copy                Key = "Copy"
+	Copied              Key = "Copied"
+	LegacyPeer          Key = "LegacyPeer"
+	UnknownCodec        Key = "UnknownCodec"
+	Codecs              Key = "Codecs"
+	MsgFailed           Key = "MsgFailed"
+	NotConnected        Key = "NotConnected"
+	WaitFile            Key = "WaitFile"
+	Sending             Key = "Sending"
+	ChatMessage         Key = "ChatMessage"
+	ChatAttachPhoto     Key = "ChatAttachPhoto"
+	ChatAttachFile      Key = "ChatAttachFile"
+	Receiving           Key = "Receiving"
+	Sent                Key = "Sent"
+	Unconfirmed         Key = "Unconfirmed"
+	Received            Key = "Received"
+	RxFailed            Key = "RxFailed"
+	RxInterrupted       Key = "RxInterrupted"
+	TxFailed            Key = "TxFailed"
+	NotRegular          Key = "NotRegular"
+	PeerSaid            Key = "PeerSaid"
+	AwaitConfirm        Key = "AwaitConfirm"
+	Stopped             Key = "Stopped"
+	MenuMic             Key = "MenuMic"
+	MenuCam             Key = "MenuCam"
+	MenuPeerSound       Key = "MenuPeerSound"
+	MenuPeerVideo       Key = "MenuPeerVideo"
+	CallEnd             Key = "CallEnd"
+	HomeContacts        Key = "HomeContacts"
+	HomeDial            Key = "HomeDial"
+	HomeCopied          Key = "HomeCopied"
+	HomeCallOn          Key = "HomeCallOn"
+	HomePending         Key = "HomePending"
+	HomeConfirm         Key = "HomeConfirm"
+	HomeAddTo           Key = "HomeAddTo"
+	HomeDelete          Key = "HomeDelete"
+	HomeDeleteForever   Key = "HomeDeleteForever"
+	HomeSettings        Key = "HomeSettings"
+	HomeFolder          Key = "HomeFolder"
+	HomeGiven           Key = "HomeGiven"
+	HomeFamily          Key = "HomeFamily"
+	HomeMiddle          Key = "HomeMiddle"
+	HomeLabel           Key = "HomeLabel"
+	HomeAddress         Key = "HomeAddress"
+	HomeDialTab         Key = "HomeDialTab"
+	HomeOSBook          Key = "HomeOSBook"
+	HomeMyCard          Key = "HomeMyCard"
+	HomeChooseMe        Key = "HomeChooseMe"
+	HomeLaptop          Key = "HomeLaptop"
+	HomeComputer        Key = "HomeComputer"
+	HomePhone           Key = "HomePhone"
+	HomeNetwork         Key = "HomeNetwork"
+	HomeThisDevice      Key = "HomeThisDevice"
+	HomeNick            Key = "HomeNick"
+	HomePhoto           Key = "HomePhoto"
+	HomePhotoFile       Key = "HomePhotoFile"
+	HomePhotoCamera     Key = "HomePhotoCamera"
+	HomePhotoNoCamera   Key = "HomePhotoNoCamera"
+	HomePhotoShoot      Key = "HomePhotoShoot"
+	HomePhotoSave       Key = "HomePhotoSave"
+	HomePhotoRetake     Key = "HomePhotoRetake"
+	HomeDisplay         Key = "HomeDisplay"
+	HomeSkin            Key = "HomeSkin"
+	HomeSkinClassic     Key = "HomeSkinClassic"
+	HomeSkinSystem      Key = "HomeSkinSystem"
+	HomeGhost           Key = "HomeGhost"
+	GhostVoice          Key = "GhostVoice"
+	GhostNameGhost      Key = "GhostNameGhost"
+	GhostNameRobot      Key = "GhostNameRobot"
+	GhostVoiceN         Key = "GhostVoiceN"
+	GhostSample         Key = "GhostSample"
+	GhostSampleFemale   Key = "GhostSampleFemale"
+	GhostSampleMale     Key = "GhostSampleMale"
+	GhostSampleOwn      Key = "GhostSampleOwn"
+	GhostRecord         Key = "GhostRecord"
+	GhostSpeak          Key = "GhostSpeak"
+	GhostRecorded       Key = "GhostRecorded"
+	GhostNoMic          Key = "GhostNoMic"
+	GhostRandom         Key = "GhostRandom"
+	GhostReset          Key = "GhostReset"
+	GhostDefault        Key = "GhostDefault"
+	GhostPitch          Key = "GhostPitch"
+	GhostFormant        Key = "GhostFormant"
+	GhostVary           Key = "GhostVary"
+	GhostDepth          Key = "GhostDepth"
+	GhostMetal          Key = "GhostMetal"
+	GhostSoft           Key = "GhostSoft"
+	GhostWhisper        Key = "GhostWhisper"
+	GhostGlitch         Key = "GhostGlitch"
+	GhostSource         Key = "GhostSource"
+	GhostSaw            Key = "GhostSaw"
+	GhostSquare         Key = "GhostSquare"
+	GhostPulse          Key = "GhostPulse"
+	GhostNoise          Key = "GhostNoise"
+	GhostSteps          Key = "GhostSteps"
+	GhostRadio          Key = "GhostRadio"
+	GhostEcho           Key = "GhostEcho"
+	GhostTremolo        Key = "GhostTremolo"
+	GhostOff            Key = "GhostOff"
+	GhostLook           Key = "GhostLook"
+	GhostCover          Key = "GhostCover"
+	GhostCoverEyes      Key = "GhostCoverEyes"
+	GhostCoverFace      Key = "GhostCoverFace"
+	GhostTilt           Key = "GhostTilt"
+	GhostFill           Key = "GhostFill"
+	GhostFillBlack      Key = "GhostFillBlack"
+	GhostFillAccent     Key = "GhostFillAccent"
+	GhostFillMosaic     Key = "GhostFillMosaic"
+	HomeLAN             Key = "HomeLAN"
+	HomeP2P             Key = "HomeP2P"
+	HomeMenuSounds      Key = "HomeMenuSounds"
+	HomeDiag            Key = "HomeDiag"
+	HomeDiagNet         Key = "HomeDiagNet"
+	HomeDiagRelay       Key = "HomeDiagRelay"
+	HomeDiagPush        Key = "HomeDiagPush"
+	CallPlain           Key = "CallPlain"
+	CallVideo           Key = "CallVideo"
+	AnswerPlain         Key = "AnswerPlain"
+	AnswerGhost         Key = "AnswerGhost"
+	AnswerGhostToo      Key = "AnswerGhostToo"
+	Decline             Key = "Decline"
+	IncomingGhost       Key = "IncomingGhost"
+	TrayOpen            Key = "TrayOpen"
+	TrayQuit            Key = "TrayQuit"
+	HomeShowGivenFamily Key = "HomeShowGivenFamily"
+	HomeShowFamilyGiven Key = "HomeShowFamilyGiven"
+	HomeShowShort       Key = "HomeShowShort"
+	HomeNoAccess        Key = "HomeNoAccess"
+	PermCamera          Key = "PermCamera"
+	PermMicrophone      Key = "PermMicrophone"
+	PermContacts        Key = "PermContacts"
+	PermLocalNetwork    Key = "PermLocalNetwork"
 )
 
-// The status screens take a heading (in capitals, where the script has
-// them) on the first line and the details below it.
-var en = map[Key]string{
-	BootServer:          "BOOTING\nServer node",
-	BootClient:          "BOOTING\nClient node",
-	Failure:             "SYSTEM FAILURE",
-	JackIn:              "JACKING IN",
-	YggMesh:             "Yggdrasil mesh",
-	NodeOnline:          "NODE ONLINE",
-	HandOver:            "Hand this line to whoever calls in",
-	Dialing:             "DIALING",
-	Punching:            "Punching through the mesh",
-	Redial:              "REDIAL",
-	Attempt:             "Attempt #%d",
-	Uplink:              "UPLINK ESTABLISHED",
-	Handshake:           "Handshake complete",
-	SignalLost:          "SIGNAL LOST",
-	Rerouting:           "Rerouting",
-	LineBusy:            "LINE BUSY",
-	IncomingCall:        "INCOMING CALL",
-	RingingThere:        "Ringing, waiting for an answer",
-	BusyRetry:           "On another call · retry in %d s",
-	NoCarrier:           "NO CARRIER",
-	Retry:               "Retry in %d s",
-	Standby:             "STANDBY",
-	AwaitSignal:         "Awaiting signal",
-	LinkActive:          "LINK ACTIVE",
-	TooSmall:            "Viewport too small to render the feed",
-	Mismatch:            "PROTOCOL MISMATCH",
-	PeerRuns:            "Peer runs Say %s (protocol %d)",
-	YouRun:              "You run Say %s (protocol %d)",
-	PatchBoth:           "Patch both sides to the same version",
-	OlderVersion:        "an older version",
-	ThisVersion:         "this version",
-	NoSignal:            "NO SIGNAL",
-	Copy:                "Copy",
-	Copied:              "Copied",
-	LegacyPeer:          "The peer runs an older Say version. Voice works only if both sides use the same -audio-codec; update both sides to the same version.",
-	UnknownCodec:        "The peer sends voice as %s, which this Say version cannot decode. Update both sides to the same version.",
-	Codecs:              "Voice: you send %s, the peer sends %s.",
-	MsgFailed:           "Message send failed: %s",
-	NotConnected:        "Not connected",
-	WaitFile:            "Wait until the current file is sent: %s",
-	Sending:             "Sending",
-	ChatMessage:         "Message",
-	Receiving:           "Receiving",
-	Sent:                "Sent %s (%s)",
-	Unconfirmed:         "%s, but the peer did not confirm saving it",
-	Received:            "Received %s (%s), saved to Downloads",
-	RxFailed:            "File receive failed: %s: %s",
-	RxInterrupted:       "File receive interrupted: %s",
-	TxFailed:            "File send failed: %s: %s",
-	NotRegular:          "only regular files can be sent",
-	PeerSaid:            "peer: %s",
-	AwaitConfirm:        "Awaiting confirmation: %s",
-	Stopped:             "Say stopped: %v\n\nDetails, if it crashed: %s",
-	MenuMic:             "Microphone",
-	MenuCam:             "Camera",
-	MenuPeerSound:       "Their sound",
-	MenuPeerVideo:       "Their video",
-	CallEnd:             "End call",
-	HomeContacts:        "Contacts",
-	HomeDial:            "Call an address",
-	HomeMyAddresses:     "My addresses",
-	HomeCopied:          "Copied",
-	HomeMe:              "Me",
-	HomeCallOn:          "Call %s",
-	HomePending:         "Unconfirmed",
-	HomeConfirm:         "Confirm",
-	HomeAddTo:           "Add to %s",
-	HomeDelete:          "Delete",
-	HomeDeleteForever:   "Delete forever",
-	HomeSettings:        "Settings",
-	HomeFolder:          "Contacts folder",
-	HomeGiven:           "First name",
-	HomeFamily:          "Last name",
-	HomeMiddle:          "Middle name",
-	HomeLabel:           "Device label",
-	HomeAddress:         "Address",
-	HomeOSBook:          "OS address book",
-	HomeMyCard:          "My card",
-	HomeLaptop:          "Laptop",
-	HomeComputer:        "Computer",
-	HomePhone:           "Phone",
-	HomeNetwork:         "Network",
-	HomeThisDevice:      "This device",
-	HomeNick:            "Nickname",
-	HomeDisplay:         "Show contacts as",
-	HomeSkin:            "Interface",
-	HomeSkinClassic:     "Classic",
-	HomeSkinSystem:      "System",
-	HomeGhost:           "Ghost mode",
-	GhostVoice:          "Voice",
-	GhostNameGhost:      "Ghost",
-	GhostNameRobot:      "Robot",
-	GhostVoiceN:         "Voice %d",
-	GhostSample:         "Voice sample",
-	GhostSampleFemale:   "Female voice",
-	GhostSampleMale:     "Male voice",
-	GhostSampleOwn:      "My voice",
-	GhostRecord:         "Record",
-	GhostSpeak:          "Speak…",
-	GhostRecorded:       "Recorded",
-	GhostNoMic:          "No microphone",
-	GhostRandom:         "Random",
-	GhostReset:          "Reset",
-	GhostDefault:        "Default",
-	GhostPitch:          "Pitch",
-	GhostFormant:        "Timbre",
-	GhostVary:           "Variability",
-	GhostDepth:          "Depth",
-	GhostMetal:          "Metal",
-	GhostSoft:           "Softness",
-	GhostWhisper:        "Whisper",
-	GhostGlitch:         "Glitch",
-	GhostSource:         "Source",
-	GhostSaw:            "Saw",
-	GhostSquare:         "Square",
-	GhostPulse:          "Pulses",
-	GhostNoise:          "Noise",
-	GhostSteps:          "Steps",
-	GhostRadio:          "Radio",
-	GhostEcho:           "Echo",
-	GhostTremolo:        "Tremolo",
-	GhostOff:            "Off",
-	GhostLook:           "Appearance",
-	GhostCover:          "Hide",
-	GhostCoverEyes:      "Eyes",
-	GhostCoverFace:      "Face",
-	GhostTilt:           "Turn with the eyes",
-	GhostFill:           "Fill",
-	GhostFillBlack:      "Black",
-	GhostFillAccent:     "Accent colour",
-	GhostFillMosaic:     "Mosaic",
-	HomeLAN:             "Local network",
-	HomeP2P:             "P2P",
-	HomeMenuSounds:      "Menu sounds",
-	HomeDiag:            "Diagnostics",
-	HomeDiagNet:         "Network",
-	HomeDiagRelay:       "Relay",
-	HomeDiagPush:        "Registered with the relay",
-	CallPlain:           "Call",
-	CallGhost:           "Call in ghost mode",
-	AnswerPlain:         "Accept the call",
-	AnswerGhost:         "Accept the call in ghost mode",
-	AnswerGhostToo:      "Accept the call in ghost mode too",
-	Decline:             "Decline the call",
-	IncomingGhost:       "INCOMING CALL IN GHOST MODE",
-	TrayOpen:            "Open Say",
-	TrayQuit:            "Quit",
-	HomeShowGivenFamily: "First last",
-	HomeShowFamilyGiven: "Last first",
-	HomeShowShort:       "Initials and last name",
-	HomeNoAccess:        "No access: System Settings → Privacy → Contacts",
-}
+// The texts, by language code (texts/<code>.json). The status screens
+// take a heading (in capitals, where the script has them) on the first
+// line and the details below it. A language written right to left is not
+// among them: the terminal's grid lays text out left to right.
+//
+//go:embed texts/*.json
+var files embed.FS
 
-func init() { tables["en"] = en }
+var tables = load()
+
+// en is English: the default, and what fills any gap.
+var en = tables["en"]
+
+// load reads the texts' files.
+func load() map[string]map[Key]string {
+	out := map[string]map[Key]string{}
+	names, err := fs.Glob(files, "texts/*.json")
+	if err != nil {
+		panic(err)
+	}
+	for _, name := range names {
+		data, err := files.ReadFile(name)
+		if err != nil {
+			panic(err)
+		}
+		t := map[Key]string{}
+		if err := json.Unmarshal(data, &t); err != nil {
+			panic(fmt.Sprintf("lang: %s: %v", name, err))
+		}
+		out[strings.TrimSuffix(path.Base(name), ".json")] = t
+	}
+	return out
+}
 
 var current atomic.Pointer[string]
 

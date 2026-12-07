@@ -20,7 +20,6 @@ import (
 	"runtime"
 	"runtime/debug"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
@@ -353,17 +352,8 @@ func run() (err error) {
 		log.SetOutput(logs.Tap(io.Discard))
 	}
 	ui.SetStatusMessage(initialStatus)
-	device.WarmTones(tones.Rate) // a call's ring starts at once
-	menuSounds := map[string][]int16{}
-	for _, s := range tones.MenuSounds {
-		menuSounds[s.Name] = s.Make()
-	}
-	menuSound := func(name string) { // the menus' sounds, over whatever plays
-		if pcm := menuSounds[name]; pcm != nil && core.MenuSounds() {
-			device.PlayEffect(pcm, tones.Rate)
-		}
-	}
-	ui.SetMenuSound(menuSound)
+	device.WarmTones(tones.Rate)   // a call's ring starts at once
+	ui.SetMenuSound(api.MenuSound) // the menus' sounds, over whatever plays
 	defer func() {
 		if err != nil {
 			ui.ShowHome(false) // the reason, not the menu
@@ -392,7 +382,7 @@ func run() (err error) {
 		}
 	}
 	ui.SetHome(homeSide.Root, homeSide.Paste, quit)
-	homeSide.initTray(trayPath(os.Args[1:]), appCancel, menuSound) // Say's icon in the Dock or the tray (tray.go)
+	homeSide.initTray(trayPath(os.Args[1:]), appCancel, api.MenuSound) // Say's icon in the Dock or the tray (tray.go)
 	if opts.Mode != conf.ModeClient {
 		ui.ShowHome(true)
 	}
@@ -433,6 +423,9 @@ func run() (err error) {
 	calls, err := core.NewCalls(transport, opts.ListenPort, termSync, core.MediaHooks{
 		Before: func(peerHost string) {
 			ui.SetAccentAddresses(localAddr, peerHost)
+			_, _, peerAv := homeSide.PersonAt(peerHost)
+			_, _, ourAv := homeSide.PersonAt(localAddr)
+			ui.SetPortraits(peerAv, ourAv)
 			homeSide.Noted(peerHost)
 		},
 	})
@@ -478,19 +471,19 @@ func run() (err error) {
 	homeSide.SetDial(func(ctx context.Context, ds []contacts.Device) error {
 		// One device, or a person's at once; a phone asleep: the relay
 		// wakes it, and it is dialled until it is up.
-		ring := &ringer{}
-		ring.start() // from the first moment of «Вызов» to the answer, or the end
-		defer ring.end()
+		ring := &core.Ringer{}
+		ring.Start() // from the first moment of «Вызов» to the answer, or the end
+		defer ring.End()
 		showDial(core.DialEvent{Step: core.DialCalling, Target: core.PeerAddr(ds[0].Host, ds[0].Port), Attempt: 1})
-		woken := make([]bool, len(ds))
+		woken := homeSide.ToWake(ctx, ds)
 		for i, d := range ds {
-			if woken[i] = homeSide.ToWake(ctx, d.Host); woken[i] {
+			if woken[i] {
 				go calls.Wake(ctx, homeSide.Store().Snapshot().Self, d.Host)
 			}
 		}
 		return calls.DialAll(ctx, ds, woken, func(e core.DialEvent) {
 			if e.Step == core.DialConnected {
-				ring.end() // answered: the call's sound
+				ring.End() // answered: the call's sound
 				return
 			}
 			showDial(e)
@@ -508,10 +501,10 @@ func run() (err error) {
 			return fmt.Errorf("dial target: %w", err)
 		}
 		homeSide.Place(contacts.Device{Host: host, Port: port}, func(ctx context.Context, d contacts.Device) error {
-			var ring tryRing
-			defer ring.end()
+			var ring core.TryRing
+			defer ring.End()
 			return calls.Redial(ctx, d.Host, d.Port, func(e core.DialEvent) {
-				ring.on(e.Step)
+				ring.On(e.Step)
 				showDial(e)
 			})
 		})
@@ -586,32 +579,6 @@ func formatSayHint(transport network.TransportKind, addr string, port int) strin
 	return fmt.Sprintf("say \"%s\"", target)
 }
 
-// ringer plays the ring for the caller: start begins it (once), end stops
-// it for good; either may come from another goroutine, end before start.
-type ringer struct {
-	mu   sync.Mutex
-	stop func()
-	done bool
-}
-
-func (r *ringer) start() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if !r.done && r.stop == nil {
-		r.stop = device.PlayTone(tones.Ring(), tones.Rate, true)
-	}
-}
-
-func (r *ringer) end() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.done = true
-	if r.stop != nil {
-		r.stop()
-		r.stop = nil
-	}
-}
-
 func appVersion() string {
 	v := strings.TrimSpace(version)
 	if v == "" {
@@ -674,32 +641,6 @@ func printDonateInfo() {
 func printSupportInfo() {
 	fmt.Println(support)
 }
-
-// tryRing is the ring of a call redialled: each try's own, from the ring
-// there to whatever comes next.
-type tryRing struct {
-	mu sync.Mutex
-	r  *ringer
-}
-
-func (t *tryRing) on(step core.DialStep) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	switch {
-	case step == core.DialCalling:
-		if t.r != nil {
-			t.r.end()
-		}
-		t.r = &ringer{}
-	case t.r == nil:
-	case step == core.DialRingingThere:
-		t.r.start() // it rings there
-	default:
-		t.r.end()
-	}
-}
-
-func (t *tryRing) end() { t.on(core.DialLost) }
 
 // showDial shows where a call made is (the status of «Вызов»).
 func showDial(e core.DialEvent) { ui.SetStatusMessage(core.DialText(e)) }

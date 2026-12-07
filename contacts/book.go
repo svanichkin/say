@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -59,8 +60,9 @@ type Person struct {
 	file string // the file the card is in
 	c    *card
 
-	photoTag string // the card's picture as it is ("": none): PhotoTag
-	osPhoto  bool   // the picture is the system book's (readOSPhoto)
+	photoTag string  // the card's picture as it is ("": none): PhotoTag
+	osPhoto  bool    // the picture is the system book's (readOSPhoto)
+	newPhoto *[]byte // a picture to write (SetPhoto; empty: none), nil: as it is
 }
 
 // Name is the person's name as shown: FN, else what N gives.
@@ -371,8 +373,14 @@ func deviceOf(p prop) (Device, bool) {
 // bare IPv6 address; the port is DefaultPort when it names none.
 func ParseAddr(s string) (host string, port int, err error) {
 	s = strings.TrimSpace(s)
-	if strings.HasPrefix(strings.ToLower(s), "say://") {
+	switch low := strings.ToLower(s); { // a link: say://… or, as cards keep them, say:…
+	case strings.HasPrefix(low, "say://"):
 		s = s[len("say://"):]
+	case strings.HasPrefix(low, "say:"):
+		s = s[len("say:"):]
+	}
+	if u, err := url.PathUnescape(s); err == nil { // a link's %5B…%5D
+		s = u
 	}
 	s = strings.TrimSuffix(s, "/")
 	port = DefaultPort
@@ -439,6 +447,10 @@ func (b *Book) Save(p *Person) error {
 	c.set("UID", p.UID)
 	writeNames(c, p)
 	writeDevices(c, p)
+	if p.newPhoto != nil {
+		writePhoto(c, *p.newPhoto)
+		p.photoTag, p.newPhoto = c.photoTag(), nil
+	}
 
 	if p.file == "" {
 		if err := os.MkdirAll(b.Dir, 0o755); err != nil {

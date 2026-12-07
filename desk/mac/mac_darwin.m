@@ -8,6 +8,7 @@
 // deskOutside).
 
 #import <Cocoa/Cocoa.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <QuartzCore/QuartzCore.h>
 #include "_cgo_export.h"
 
@@ -314,9 +315,18 @@ void deskTray(int on) {
 // "f": a field ("v" its value, "ph" its placeholder; not highlighted: its
 // focus shows), "g": gone this moment (blinking), "l": a line above it,
 // "ctr": centred, "av": a person's picture (PNG, base64; "ak" names it),
-// "in": their initials without one}, ...], "cur": the chosen row}.
+// "in": their initials without one, "pic": the row is that picture alone,
+// a circle as wide as the column}, ...], "cur": the chosen row}.
 
 static const CGFloat deskRowH = 22, deskLineH = 11, deskPadV = 5, deskPadH = 5, deskMarkW = 22, deskAvatarH = 18, deskAvatarW = 29; // the avatar: by the golden ratio
+static const CGFloat deskPicPad = 12; // round a picture row's circle, each side
+
+// deskRowHeight is row d's height in a column width wide: a picture's, its
+// circle (the row's width less deskPicPad each side) and deskPicPad above
+// and below.
+static CGFloat deskRowHeight(NSDictionary *d, CGFloat width) {
+	return [d[@"pic"] boolValue] ? MAX(deskRowH, width - 2 * deskPadH) : deskRowH;
+}
 
 // deskPhoto is a row's picture, made once for its key.
 static NSImage *deskPhoto(NSDictionary *d) {
@@ -339,9 +349,16 @@ static NSImage *deskPhoto(NSDictionary *d) {
 
 // deskAvatarAt draws a row's person at x in r, its corners round: their
 // picture, or their initials on grey.
+static void deskPortrait(NSDictionary *d, NSRect a, CGFloat radius, CGFloat size);
+
 static void deskAvatarAt(NSDictionary *d, NSRect r, CGFloat x) {
-	NSRect a = NSMakeRect(x, NSMidY(r) - deskAvatarH / 2, deskAvatarW, deskAvatarH);
-	NSBezierPath *circle = [NSBezierPath bezierPathWithRoundedRect:a xRadius:deskAvatarH / 4 yRadius:deskAvatarH / 4];
+	deskPortrait(d, NSMakeRect(x, NSMidY(r) - deskAvatarH / 2, deskAvatarW, deskAvatarH), deskAvatarH / 4, 11);
+}
+
+// deskPortrait draws a person in a, its corners radius round: their
+// picture, or their initials (size points) on grey.
+static void deskPortrait(NSDictionary *d, NSRect a, CGFloat radius, CGFloat size) {
+	NSBezierPath *circle = [NSBezierPath bezierPathWithRoundedRect:a xRadius:radius yRadius:radius];
 	NSImage *img = deskPhoto(d);
 	[NSGraphicsContext saveGraphicsState];
 	[circle addClip];
@@ -351,7 +368,7 @@ static void deskAvatarAt(NSDictionary *d, NSRect r, CGFloat x) {
 		[[NSColor systemGrayColor] setFill];
 		[circle fill];
 		NSString *in = d[@"in"];
-		NSDictionary *at = @{NSFontAttributeName: [NSFont systemFontOfSize:11 weight:NSFontWeightSemibold],
+		NSDictionary *at = @{NSFontAttributeName: [NSFont systemFontOfSize:size weight:NSFontWeightSemibold],
 			NSForegroundColorAttributeName: [NSColor whiteColor]};
 		NSSize s = [in sizeWithAttributes:at];
 		[in drawAtPoint:NSMakePoint(NSMidX(a) - s.width / 2, NSMidY(a) - s.height / 2) withAttributes:at];
@@ -452,10 +469,11 @@ static NSFont *deskFont(void) { return [NSFont menuFontOfSize:0]; }
 		if ([self.rows[k][@"l"] boolValue]) {
 			y += deskLineH;
 		}
+		CGFloat h = deskRowHeight(self.rows[k], self.bounds.size.width);
 		if (k == i) {
-			return NSMakeRect(deskPadH, y, self.bounds.size.width - 2 * deskPadH, deskRowH);
+			return NSMakeRect(deskPadH, y, self.bounds.size.width - 2 * deskPadH, h);
 		}
-		y += deskRowH;
+		y += h;
 	}
 	return NSZeroRect;
 }
@@ -485,6 +503,11 @@ static NSFont *deskFont(void) { return [NSFont menuFontOfSize:0]; }
 		}
 		if ([d[@"g"] boolValue] || [d[@"f"] boolValue]) {
 			continue; // blinking: gone; a field: its own view
+		}
+		if ([d[@"pic"] boolValue]) { // the picture alone, a circle in the middle
+			CGFloat side = r.size.width - 2 * deskPicPad;
+			deskPortrait(d, NSMakeRect(NSMidX(r) - side / 2, NSMidY(r) - side / 2, side, side), side / 2, round(side * 0.35));
+			continue;
 		}
 		NSColor *text = on ? [NSColor labelColor] : [NSColor tertiaryLabelColor];
 		text = deskColour(d[@"c"], text);
@@ -517,7 +540,7 @@ static NSFont *deskFont(void) { return [NSFont menuFontOfSize:0]; }
 		}
 		NSString *ic = d[@"ic"];
 		if (ic.length > 0) { // a call's icon at the row's right, the text's colour
-			NSString *name = [ic isEqualToString:@"ghost"] ? @"eye.trianglebadge.exclamationmark.fill" : [ic isEqualToString:@"copy"] ? @"doc.on.doc" : [ic isEqualToString:@"trash"] ? @"trash" : @"phone.fill";
+			NSString *name = [ic isEqualToString:@"ghost"] ? @"eye.trianglebadge.exclamationmark.fill" : [ic isEqualToString:@"video"] ? @"video.fill" : [ic isEqualToString:@"copy"] ? @"doc.on.doc" : [ic isEqualToString:@"trash"] ? @"trash" : [ic isEqualToString:@"share"] ? @"square.and.arrow.up" : @"phone.fill";
 			NSImage *sym = [[NSImage imageWithSystemSymbolName:name accessibilityDescription:nil]
 				imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithPointSize:13 weight:NSFontWeightRegular]];
 			NSImage *tinted = [NSImage imageWithSize:sym.size flipped:NO drawingHandler:^BOOL(NSRect rect) {
@@ -664,10 +687,11 @@ static NSFont *deskFont(void) { return [NSFont menuFontOfSize:0]; }
 @end
 
 // deskListHeight is the height rows take (padTop and padBottom round
-// them), and its width the widest text, a field's room.
-static NSSize deskListSize(NSArray *rows, CGFloat pad) {
+// them), and its width the widest text, a field's room (wide at least:
+// a picture's row as tall as the column is wide).
+static NSSize deskListSize(NSArray *rows, CGFloat pad, CGFloat wide) {
 	NSFont *font = deskFont();
-	CGFloat w = 180, h = pad;
+	CGFloat w = MAX(180, wide), h = pad;
 	for (NSDictionary *d in rows) {
 		CGFloat tw = [(NSString *)d[@"t"] sizeWithAttributes:@{NSFontAttributeName: font}].width;
 		if ([d[@"f"] boolValue]) {
@@ -680,7 +704,9 @@ static NSSize deskListSize(NSArray *rows, CGFloat pad) {
 			tw += 24;
 		}
 		w = MAX(w, ceil(tw) + deskMarkW + 2 * deskPadH + 16);
-		h += deskRowH + ([d[@"l"] boolValue] ? deskLineH : 0);
+	}
+	for (NSDictionary *d in rows) {
+		h += deskRowHeight(d, w) + ([d[@"l"] boolValue] ? deskLineH : 0);
 	}
 	return NSMakeSize(w, h);
 }
@@ -767,8 +793,9 @@ void deskListShow(const char *json, const void *pix, int pw, int ph, int place) 
 		}
 		NSArray *upper = [rows subarrayWithRange:NSMakeRange(0, split)];
 		NSArray *lower = [rows subarrayWithRange:NSMakeRange(split, rows.count - split)];
-		NSSize us = deskListSize(upper, deskPadV), ls = deskListSize(lower, lower.count > 0 ? deskPadV : 0);
+		NSSize us = deskListSize(upper, deskPadV, 0), ls = deskListSize(lower, lower.count > 0 ? deskPadV : 0, 0);
 		CGFloat w = MAX(us.width, ls.width);
+		us = deskListSize(upper, deskPadV, w);
 		BOOL video = [col[@"video"] boolValue];
 		CGFloat vh = video ? round((w - 2 * deskPadH) * 288 / 352) + deskPadV : 0; // our video over the rows, in the camera's shape
 		CGFloat uh = MAX(MIN(us.height, deskRoom() - ls.height - vh), deskRowH + deskPadV);
@@ -815,5 +842,121 @@ void deskListShow(const char *json, const void *pix, int pw, int ph, int place) 
 		[deskListNav layoutFields];
 		deskList.needsDisplay = YES;
 		deskListNav.needsDisplay = YES;
+	});
+}
+
+// deskChooseFile shows the system's chooser of a file of kind ("image": a
+// picture); the path chosen goes to deskChosen ("": none). A picture not
+// JPEG, PNG or GIF (HEIC) is made a JPEG in the temporary folder.
+void deskChooseFile(const char *kind) {
+	NSString *k = [NSString stringWithUTF8String:kind];
+	dispatch_async(dispatch_get_main_queue(), ^{
+		NSOpenPanel *p = [NSOpenPanel openPanel];
+		p.canChooseFiles = YES;
+		p.canChooseDirectories = NO;
+		p.allowsMultipleSelection = NO;
+		BOOL image = [k isEqualToString:@"image"];
+		if (image) p.allowedContentTypes = @[UTTypeImage];
+		// Say in the tray is not the active app: made it (macOS 14's way;
+		// the old call does nothing there), the chooser over the others.
+		if (@available(macOS 14.0, *)) {
+			[NSApp activate];
+		} else {
+			[NSApp activateIgnoringOtherApps:YES];
+		}
+		p.level = NSModalPanelWindowLevel;
+		[p beginWithCompletionHandler:^(NSModalResponse r) {
+			NSString *path = r == NSModalResponseOK ? p.URL.path : @"";
+			if (image && path.length > 0) {
+				UTType *t = nil;
+				[p.URL getResourceValue:&t forKey:NSURLContentTypeKey error:nil];
+				if (!([t conformsToType:UTTypeJPEG] || [t conformsToType:UTTypePNG] || [t conformsToType:UTTypeGIF])) {
+					NSImage *img = [[NSImage alloc] initWithContentsOfURL:p.URL];
+					CGImageRef cg = [img CGImageForProposedRect:NULL context:nil hints:nil];
+					NSData *jpeg = cg ? [[[NSBitmapImageRep alloc] initWithCGImage:cg] representationUsingType:NSBitmapImageFileTypeJPEG properties:@{NSImageCompressionFactor: @0.9}] : nil;
+					NSString *out = [NSTemporaryDirectory() stringByAppendingPathComponent:@"say-picture.jpg"];
+					path = [jpeg writeToFile:out atomically:YES] ? out : @"";
+				}
+			}
+			deskChosen((char *)path.UTF8String);
+		}];
+		[p makeKeyAndOrderFront:nil];
+		[p orderFrontRegardless];
+	});
+}
+
+// deskShare offers the file at path to the system's sharing (AirDrop,
+// Messages, Mail) from the tray's panel, at the pointer; the panel stays
+// while it is open (deskSharing).
+static NSSharingServicePicker *deskPicker;
+int deskSharing;
+
+@interface DeskShareDelegate : NSObject <NSSharingServicePickerDelegate>
+@end
+@implementation DeskShareDelegate
+- (void)sharingServicePicker:(NSSharingServicePicker *)picker didChooseSharingService:(NSSharingService *)service {
+	deskSharing = 0;
+	deskPicker = nil;
+}
+@end
+static DeskShareDelegate *deskShareDelegate;
+
+void deskShare(const char *path) {
+	NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
+	dispatch_async(dispatch_get_main_queue(), ^{
+		NSView *v = deskPanel.contentView;
+		if (v == nil) return;
+		if (deskShareDelegate == nil) deskShareDelegate = [DeskShareDelegate new];
+		deskPicker = [[NSSharingServicePicker alloc] initWithItems:@[url]];
+		deskPicker.delegate = deskShareDelegate;
+		deskSharing = 1;
+		NSPoint at = [v convertPoint:[deskPanel mouseLocationOutsideOfEventStream] fromView:nil];
+		[deskPicker showRelativeToRect:NSMakeRect(at.x, at.y, 1, 1) ofView:v preferredEdge:NSRectEdgeMinY];
+	});
+}
+
+// The system's opening of a say: link or a card's file (.vcf) in Say:
+// its Apple events, handled from before the app runs (a link or a file
+// that starts Say comes as the app starts); each goes to deskOpened.
+@interface DeskOpener : NSObject
+@end
+@implementation DeskOpener
+- (void)url:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply {
+	NSString *s = [[event paramDescriptorForKeyword:keyDirectObject] stringValue];
+	if (s.length > 0) deskOpened((char *)s.UTF8String, 0);
+}
+- (void)files:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply {
+	NSAppleEventDescriptor *list = [event paramDescriptorForKeyword:keyDirectObject];
+	for (NSInteger i = 1; i <= list.numberOfItems; i++) {
+		NSString *s = [[list descriptorAtIndex:i] stringValue];
+		NSURL *u = s.length > 0 ? [NSURL URLWithString:s] : nil;
+		if (u.isFileURL) deskOpened((char *)u.path.UTF8String, 1);
+	}
+}
+@end
+static DeskOpener *deskOpener;
+
+static void deskOpenHandlers(void) {
+	NSAppleEventManager *m = [NSAppleEventManager sharedAppleEventManager];
+	[m setEventHandler:deskOpener andSelector:@selector(url:reply:) forEventClass:kInternetEventClass andEventID:kAEGetURL];
+	[m setEventHandler:deskOpener andSelector:@selector(files:reply:) forEventClass:kCoreEventClass andEventID:kAEOpenDocuments];
+}
+
+// Set as the program starts, and again as the app finishes launching:
+// NSApplication puts its own handlers in place then, and the events that
+// launched it come after.
+__attribute__((constructor)) static void deskListenOpen(void) {
+	deskOpener = [DeskOpener new];
+	deskOpenHandlers();
+	[[NSNotificationCenter defaultCenter] addObserverForName:NSApplicationWillFinishLaunchingNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
+		deskOpenHandlers();
+	}];
+}
+
+// deskOpenPanel opens the tray's panel as a click on the icon does (open
+// already: nothing).
+void deskOpenPanel(void) {
+	dispatch_async(dispatch_get_main_queue(), ^{
+		if (deskTarget != nil && !deskPanel.isVisible) [deskTarget clicked:nil];
 	});
 }

@@ -17,27 +17,28 @@ import (
 // without one, on a dim box of Colour, in Colour.
 type Avatar struct {
 	Row, Col, Cols int
+	Rows           int // more than one: the picture alone, a circle in its cells (an item of its own)
 	Key, Initials  string
 	Colour         color.RGBA
 }
 
-// avatarMark handles OSC 5582: 1-based row and column, cells, the
+// avatarMark handles OSC 5582: 1-based row and column, cells, rows, the
 // picture's key, the colour (r, g, b), the initials.
 func (s *Screen) avatarMark() {
-	f := strings.SplitN(string(s.osc), ";", 9)
-	if len(f) != 9 {
+	f := strings.SplitN(string(s.osc), ";", 10)
+	if len(f) != 10 {
 		return
 	}
-	var v [6]int
-	for i, k := range []int{1, 2, 3, 5, 6, 7} {
+	var v [7]int
+	for i, k := range []int{1, 2, 3, 4, 6, 7, 8} {
 		n, err := strconv.Atoi(f[k])
 		if err != nil {
 			return
 		}
 		v[i] = n
 	}
-	a := Avatar{Row: v[0] - 1, Col: v[1] - 1, Cols: v[2], Key: f[4], Initials: f[8],
-		Colour: color.RGBA{uint8(v[3]), uint8(v[4]), uint8(v[5]), 255}}
+	a := Avatar{Row: v[0] - 1, Col: v[1] - 1, Cols: v[2], Rows: v[3], Key: f[5], Initials: f[9],
+		Colour: color.RGBA{uint8(v[4]), uint8(v[5]), uint8(v[6]), 255}}
 	key := [2]int{a.Row, a.Col}
 	if s.avatars == nil {
 		s.avatars = map[[2]int]Avatar{}
@@ -63,6 +64,12 @@ func (s *Screen) Avatars() []Avatar {
 // avatarBox is where an avatar's picture goes in pixels, cells cw x ch from
 // ox, oy.
 func avatarBox(a Avatar, cw, ch, ox, oy int) image.Rectangle {
+	if a.Rows > 1 { // a circle in the middle of its cells, half a row's gap above and below
+		d := min(a.Cols*cw, (a.Rows-1)*ch)
+		x := ox + a.Col*cw + (a.Cols*cw-d)/2
+		y := oy + a.Row*ch + (a.Rows*ch-d)/2
+		return image.Rect(x, y, x+d, y+d)
+	}
 	h := ch - 2*ch/16
 	w := int(float64(h)*1.618 + 0.5)
 	right := ox + (a.Col+a.Cols)*cw
@@ -76,16 +83,20 @@ var avatarFonts struct {
 }
 
 // avatarPicture is an avatar drawn w x h, premultiplied, its corners round
-// (a quarter of its height): the picture, or the initials on a dim box
-// (Unifont for cells ch tall, their ink centred).
+// (a quarter of its height; a picture of its own, Rows: a circle): the
+// picture, or the initials on a dim box (Unifont for cells ch tall, a
+// circle's a third of its height; their ink centred).
 func avatarPicture(in Input, a Avatar, w, h, ch int) *image.RGBA {
+	r := float64(h) / 4
+	if a.Rows > 1 {
+		r, ch = float64(h)/2, max(ch, h/3)
+	}
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	var pic image.Image
 	if a.Key != "" && in.Photo != nil {
 		pic = in.Photo(a.Key, w, h)
 	}
 	dim := color.RGBA{a.Colour.R * 3 / 10, a.Colour.G * 3 / 10, a.Colour.B * 3 / 10, 255}
-	r := float64(h) / 4
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
 			k := roundCover(x, y, w, h, r)
@@ -178,24 +189,18 @@ func roundCover(x, y, w, h int, r float64) float64 {
 	return float64(in) / 16
 }
 
-// overRGBA lays the premultiplied src over dst (straight, opaque) at at.
-func overRGBA(dst *image.RGBA, src *image.RGBA, at image.Point) {
-	b := src.Bounds()
-	for y := 0; y < b.Dy(); y++ {
-		for x := 0; x < b.Dx(); x++ {
-			p := image.Pt(at.X+x, at.Y+y)
-			if !p.In(dst.Bounds()) {
-				continue
-			}
-			s := src.Pix[src.PixOffset(x, y):]
-			if s[3] == 0 {
-				continue
-			}
-			d := dst.Pix[dst.PixOffset(p.X, p.Y):]
-			inv := 255 - int(s[3])
-			for c := 0; c < 3; c++ {
-				d[c] = uint8(int(s[c]) + int(d[c])*inv/255)
-			}
+// paneOf is the pane whose cells the avatar's first cell is in (false:
+// none): its frame's inner line cuts the avatar, as it cuts video.
+func paneOf(a Avatar, panes []Pane) (Pane, bool) {
+	for _, p := range panes {
+		if inPane(a, p) {
+			return p, true
 		}
 	}
+	return Pane{}, false
+}
+
+// inPane reports whether the avatar's first cell is in the pane's cells.
+func inPane(a Avatar, p Pane) bool {
+	return a.Col >= p.Col && a.Col < p.Col+p.Cols && a.Row >= p.Row && a.Row < p.Row+p.Rows
 }

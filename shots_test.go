@@ -152,6 +152,8 @@ func TestShots(t *testing.T) {
 	shot("contacts", low)
 	pressKeys(t, keys.Down, '\r')
 	shot("contact", low)
+	pressKeys(t, keys.Up, keys.Up, keys.Up, keys.Up, keys.Up, keys.Up) // up to the picture
+	shot("contact-photo", low)
 	pressKeys(t, keys.Esc, keys.Esc, keys.Down) // the address field: typed in at once
 	for _, r := range "201:8c3a:15f2" {
 		ui.KeyInput(r)
@@ -208,6 +210,12 @@ func TestShots(t *testing.T) {
 	pressKeys(t, keys.Left)
 	ui.ShotVideo(self, peer, cols, rows)
 	shot("call-menu", rows)
+	pressKeys(t, keys.Esc)
+	// A voice call: no video either way, each pane the snow with its
+	// person's picture (none in the address book here: a figure's outline).
+	ui.ClearLocalFrame()
+	ui.ClearRemoteFrame()
+	shot("call-voice", rows)
 	chat.SetActions(nil, nil)
 }
 

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"github.com/svanichkin/say/hud"
 	"strings"
 	"sync"
 
@@ -156,11 +157,16 @@ func writeMenu(out *strings.Builder, top, left int, slot slotSize, col []HomeIte
 	for r := 0; r < slot.rows; r++ {
 		fmt.Fprintf(out, "\x1b[%d;%dH\x1b[0m%s", top+r, left, blank)
 	}
-	if sepRow > 0 && !pixelMode && sepRow <= bottom {
-		homePut(out, sepRow, left, right, strings.Repeat("─", slot.cols), homeFg(accent))
-		if hudVideoMask != nil { // joined to the frame's sides (├ ┤ by their weight)
-			hudVideoMask.tee(sepRow, left-1, true, accent)
-			hudVideoMask.tee(sepRow, right+1, false, accent)
+	if !pixelMode {
+		for row, line := range homeLines(col, first, slot.cols) { // above hanging up, over a block set apart
+			if row > bottom {
+				continue
+			}
+			homePut(out, row, left, right, line, homeFg(accent))
+			if hudVideoMask != nil { // joined to the frame's sides (├ ┤ by their weight)
+				hudVideoMask.tee(row, left-1, true, accent)
+				hudVideoMask.tee(row, right+1, false, accent)
+			}
 		}
 	}
 	var hits []menuHit
@@ -169,9 +175,12 @@ func writeMenu(out *strings.Builder, top, left int, slot slotSize, col []HomeIte
 		if row > bottom {
 			break
 		}
+		if it.Apart && i > 0 && i != navFrom(col) { // a block set apart: a dashed line above it (the window's; a terminal's is homeLines')
+			writeHomeDash(out, row, left, slot.cols, accent)
+		}
 		text, style := homeLine(it, i == cur, true, accent)
-		text = truncateWidth(text, max(1, slot.cols-2*homePadCols()))
-		x := left + (slot.cols-displayWidth(text))/2
+		text = hud.TextTruncate(text, max(1, slot.cols-2*homePadCols()))
+		x := left + (slot.cols-hud.TextWidth(text))/2
 		if i == cur {
 			homePut(out, row, left, right, blank, homeChosen(homePlate(it, accent)))
 		}
@@ -222,13 +231,13 @@ func captionHits(hits []menuHit, row int, span [2]int, caption, a, v string, doA
 	if off < 0 || span[1] <= span[0] {
 		return hits
 	}
-	ac := span[0] + displayWidth(caption[:off])
-	vc := ac + displayWidth(a) + 1
-	if vc+displayWidth(v) > span[1] {
+	ac := span[0] + hud.TextWidth(caption[:off])
+	vc := ac + hud.TextWidth(a) + 1
+	if vc+hud.TextWidth(v) > span[1] {
 		return hits // cut short: not all of it shown
 	}
-	return append(hits, menuHit{row: row, left: ac, cols: displayWidth(a), do: doA},
-		menuHit{row: row, left: vc, cols: displayWidth(v), do: doV})
+	return append(hits, menuHit{row: row, left: ac, cols: hud.TextWidth(a), do: doA},
+		menuHit{row: row, left: vc, cols: hud.TextWidth(v), do: doV})
 }
 
 // captionClick does the switch under a click on a caption (false: none).

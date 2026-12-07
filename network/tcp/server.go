@@ -133,7 +133,7 @@ func serverHandleIncoming(conn net.Conn, owner *callOwner, nameOf func(host stri
 
 	// A caller of 17 on waits while the call rings (ring.go).
 	if rings(peer) {
-		yes, ghost := awaitAnswer(conn, br, friendLabel+"\n"+strings.Trim(hostOnly, "[]"), strings.Trim(hostOnly, "[]"), peer.Ghost)
+		yes, ghost := awaitAnswer(conn, br, friendLabel+"\n"+strings.Trim(hostOnly, "[]"), strings.Trim(hostOnly, "[]"), peer.Ghost, peer.Voice)
 		if ghost {
 			SetCallGhost(true) // our OK says so; the call's voice and links follow it
 			defer SetCallGhost(false)
@@ -157,6 +157,7 @@ func serverHandleIncoming(conn net.Conn, owner *callOwner, nameOf func(host stri
 	var incoming *incomingFile
 	defer abortIncoming(&incoming)
 	notePeer(peer)
+	beginCallVideo(peer)
 	sendCard(conn, peer)
 
 	// Start media session (audio/video) on incoming side, learning peer address from first packet.
@@ -178,6 +179,7 @@ func serverHandleIncoming(conn net.Conn, owner *callOwner, nameOf func(host stri
 		defer stopTermSize()
 	}
 	defer startVideoCtl(ctx, conn)()
+	defer startHearSender(ctx, conn)() // whether we play its sound
 
 	serveControlFrames(br, controlSession{
 		conn:      conn,

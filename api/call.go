@@ -18,8 +18,8 @@ import (
 // methods of an object the app gives to Listen.
 type Events interface {
 	// Ringing: a call from who (a name, or the caller's address) at host
-	// rings; Answer answers it.
-	Ringing(who, host string)
+	// rings, video or voice only; Answer answers it.
+	Ringing(who, host string, video bool)
 	// RingingOver: the ringing ended (answered, declined, or the caller
 	// hung up).
 	RingingOver()
@@ -95,7 +95,7 @@ func Listen(ev Events) error {
 	if err != nil {
 		return fmt.Errorf("say: %w", err)
 	}
-	if err := c.Serve(contacts.DefaultPort, nil); err != nil {
+	if err := c.Serve(contacts.DefaultPort, nameOf); err != nil {
 		c.Close()
 		return fmt.Errorf("say: %w", err)
 	}
@@ -132,9 +132,21 @@ func HangUp() {
 	tcp.HangUp()
 }
 
+// nameOf names a caller by its address from the address book (the menu's,
+// StartMenu; "": not there, or no menu yet: the name it gives).
+func nameOf(host string) string {
+	menuMu.Lock()
+	a := menuApp
+	menuMu.Unlock()
+	if a == nil {
+		return ""
+	}
+	return a.NameOf(host)
+}
+
 // ring is tcp's RingHook: an early answer answers at once, else the app is
 // told and Answer answers.
-func ring(who, host string, peerGhost bool, reply func(yes, ghost bool)) func() {
+func ring(who, host string, peerGhost, peerVoice bool, reply func(yes, ghost bool)) func() {
 	notePeer(host)
 	callMu.Lock()
 	ev := events
@@ -153,7 +165,7 @@ func ring(who, host string, peerGhost bool, reply func(yes, ghost bool)) func() 
 		return func() {}
 	}
 	if ev != nil {
-		ev.Ringing(who, host)
+		ev.Ringing(who, host, !peerVoice)
 	}
 	return func() {
 		callMu.Lock()

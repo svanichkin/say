@@ -10,11 +10,23 @@ package contacts
 #include <stdlib.h>
 #include <string.h>
 
+// sayContactsAllowed: the book may be read, all of it or (iOS 18's
+// limited access) the cards the user chose to share.
+static BOOL sayContactsAllowed(CNAuthorizationStatus st) {
+	if (st == CNAuthorizationStatusAuthorized) return YES;
+#if TARGET_OS_IOS
+	if (@available(iOS 18.0, *)) {
+		if (st == CNAuthorizationStatusLimited) return YES;
+	}
+#endif
+	return NO;
+}
+
 // sayContactsStatus is the access as it is, asking nothing: 0 not asked
 // yet, 1 granted, 2 denied.
 static int sayContactsStatus(void) {
 	CNAuthorizationStatus st = [CNContactStore authorizationStatusForEntityType:CNEntityTypeContacts];
-	if (st == CNAuthorizationStatusAuthorized) return 1;
+	if (sayContactsAllowed(st)) return 1;
 	if (st == CNAuthorizationStatusNotDetermined) return 0;
 	return 2;
 }
@@ -23,7 +35,7 @@ static int sayContactsStatus(void) {
 // the first time; Say waits up to two minutes): 1 granted, 0 not.
 static int sayContactsAccess(void) {
 	CNAuthorizationStatus st = [CNContactStore authorizationStatusForEntityType:CNEntityTypeContacts];
-	if (st == CNAuthorizationStatusAuthorized) return 1;
+	if (sayContactsAllowed(st)) return 1;
 	if (st != CNAuthorizationStatusNotDetermined) return 0;
 	__block BOOL ok = NO;
 	dispatch_semaphore_t sem = dispatch_semaphore_create(0);
@@ -33,7 +45,7 @@ static int sayContactsAccess(void) {
 		dispatch_semaphore_signal(sem);
 	}];
 	dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_SEC));
-	return ok ? 1 : 0;
+	return ok || sayContactsAllowed([CNContactStore authorizationStatusForEntityType:CNEntityTypeContacts]) ? 1 : 0;
 }
 
 static char *sayJSON(id obj) {
@@ -45,21 +57,26 @@ static char *sayJSON(id obj) {
 	return s;
 }
 
-// sayContactsPhoto is the card's picture, its thumbnail (n its length; NULL:
-// none), to be freed.
+// sayContactsPhoto is the card's picture (n its length; NULL: none), to
+// be freed: the picture itself (what Say wrote, at once; the thumbnail is
+// made later), else its thumbnail.
 static void *sayContactsPhoto(const char *cid, int *n) {
 	@autoreleasepool {
 		*n = 0;
 		CNContactStore *store = [CNContactStore new];
 		CNContact *c = [store unifiedContactWithIdentifier:[NSString stringWithUTF8String:cid]
-			keysToFetch:@[CNContactThumbnailImageDataKey] error:nil];
-		NSData *d = c.thumbnailImageData;
+			keysToFetch:@[CNContactImageDataKey, CNContactThumbnailImageDataKey] error:nil];
+		NSData *d = c.imageData.length > 0 ? c.imageData : c.thumbnailImageData;
 		if (d.length == 0) return NULL;
 		// As JPEG, whatever the system keeps it as (HEIC on a phone): Go
 		// reads JPEG.
 		CGImageSourceRef src = CGImageSourceCreateWithData((__bridge CFDataRef)d, NULL);
 		if (src == NULL) return NULL;
-		CGImageRef img = CGImageSourceCreateImageAtIndex(src, 0, NULL);
+		// At most 1024 pixels a side (Photo's largest; a camera's picture
+		// is far larger), turned as it is to be seen.
+		NSDictionary *opt = @{(id)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+			(id)kCGImageSourceThumbnailMaxPixelSize: @1024, (id)kCGImageSourceCreateThumbnailWithTransform: @YES};
+		CGImageRef img = CGImageSourceCreateThumbnailAtIndex(src, 0, (__bridge CFDictionaryRef)opt);
 		CFRelease(src);
 		if (img == NULL) return NULL;
 		NSMutableData *jpeg = [NSMutableData data];
@@ -172,7 +189,7 @@ static char *sayContactsWrite(const char *in) {
 		CNMutableContact *m = nil;
 		if (ident.length > 0) {
 			NSArray *keys = @[CNContactGivenNameKey, CNContactFamilyNameKey, CNContactMiddleNameKey,
-				CNContactNicknameKey, CNContactInstantMessageAddressesKey, CNContactUrlAddressesKey];
+				CNContactNicknameKey, CNContactInstantMessageAddressesKey, CNContactUrlAddressesKey, CNContactImageDataKey];
 			CNContact *c = [store unifiedContactWithIdentifier:ident keysToFetch:keys error:&err];
 			if (c == nil) return sayJSON(@{@"error": err ? err.localizedDescription : @"no such card"});
 			m = [c mutableCopy];
@@ -202,6 +219,11 @@ static char *sayContactsWrite(const char *in) {
 			}
 		}
 		m.urlAddresses = urls;
+		NSString *image = p[@"image"]; // a picture to write (base64; empty: none), absent: as it is
+		if ([image isKindOfClass:[NSString class]]) {
+			NSData *data = [[NSData alloc] initWithBase64EncodedString:image options:0];
+			m.imageData = data.length > 0 ? data : nil;
+		}
 		CNSaveRequest *req = [CNSaveRequest new];
 		if (ident.length > 0) {
 			[req updateContact:m];
@@ -319,7 +341,7 @@ func writeOS(in []byte) ([]byte, error) {
 	return []byte(C.GoString(s)), nil
 }
 
-// readOSPhoto is the system's thumbnail of the card id (nil: none).
+// readOSPhoto is the system's picture of the card id (nil: none).
 func readOSPhoto(id string) []byte {
 	if C.sayContactsStatus() != 1 { // never asks
 		return nil

@@ -30,7 +30,87 @@ var (
 	mu       sync.Mutex
 	watchers = map[*watcher]struct{}{}
 	running  bool
+
+	// A picture taken for a card (SetPlain): the camera as it is, not
+	// through ghost mode's eyes; last, its latest frame; held, the one
+	// taken (Take), shown instead until Release.
+	plain      bool
+	last, held *codec.Frame
 )
+
+// SetPlain: our picture is the camera's as it is (on: a person's picture
+// being taken; its middle square, what is kept, set off by the rest
+// darkened), or ghost mode's look again (off; a frame taken let go).
+func SetPlain(on bool) {
+	mu.Lock()
+	plain, last, held = on, nil, nil
+	mu.Unlock()
+}
+
+// Take holds the latest frame (the camera's, as it is: SetPlain) and shows
+// it instead of the camera's until Release; false: none yet.
+func Take() (codec.Frame, bool) {
+	mu.Lock()
+	defer mu.Unlock()
+	if !plain || last == nil {
+		return codec.Frame{}, false
+	}
+	held = last
+	return *held, true
+}
+
+// Taken reports whether a frame is held (Take).
+func Taken() bool {
+	mu.Lock()
+	defer mu.Unlock()
+	return held != nil
+}
+
+// Release lets the frame held go: the camera's shown again.
+func Release() {
+	mu.Lock()
+	held = nil
+	mu.Unlock()
+}
+
+// Square is the middle square of a frame w x h: what a picture taken
+// keeps (a card's picture is square).
+func Square(w, h int) (x, y, side int) {
+	side = min(w, h)
+	return (w - side) / 2, (h - side) / 2, side
+}
+
+// shown is a frame as the camera gave it with what Square leaves out
+// darkened, or the one held.
+func shown(f codec.Frame) codec.Frame {
+	mu.Lock()
+	cp := f
+	cp.Data = append([]byte(nil), f.Data...)
+	last = &cp
+	h := held
+	mu.Unlock()
+	if h != nil {
+		f = *h
+	}
+	out := codec.Frame{Data: append([]byte(nil), f.Data...), Width: f.Width, Height: f.Height}
+	x0, y0, side := Square(f.Width, f.Height)
+	for y := range f.Height {
+		for x := range f.Width {
+			if x >= x0 && x < x0+side && y >= y0 && y < y0+side {
+				continue
+			}
+			i := 3 * (y*f.Width + x)
+			out.Data[i] /= 3 // darker, its colour kept (Cb, Cr as they are)
+		}
+	}
+	return out
+}
+
+func isPlain() bool {
+	mu.Lock()
+	defer mu.Unlock()
+	return plain
+}
 
 // How often the camera's need is looked at, and how long a camera that
 // would not start is left before it is asked again.
@@ -145,6 +225,10 @@ func camera() bool {
 				return true
 			}
 			if f.Data == nil {
+				continue
+			}
+			if isPlain() {
+				tell(shown(codec.Frame{Data: f.Data, Width: f.Width, Height: f.Height}))
 				continue
 			}
 			eyes.Accent, _ = look.Accents()

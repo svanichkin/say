@@ -112,7 +112,7 @@ func (t *Tray) row(kind mac.MouseKind, i int) {
 	switch kind {
 	case mac.MouseMove:
 		if i >= 0 {
-			t.m.Choose(i)
+			t.m.Point(i)
 		}
 	case mac.MouseDown:
 		if i >= 0 {

@@ -41,9 +41,10 @@ var playTone = device.PlayTone
 
 // RingHook, when set, asks about a ringing call in place of the screen and
 // the ring (a phone's app: CallKit or Android's call screen ring it): who
-// and host as for the screen; answer is called once (later calls are
-// ignored); over is called when the ringing ends, answered or not.
-type RingHook func(who, host string, peerGhost bool, answer func(yes, ghost bool)) (over func())
+// and host as for the screen, peerVoice a voice call; answer is called once
+// (later calls are ignored); over is called when the ringing ends, answered
+// or not.
+type RingHook func(who, host string, peerGhost, peerVoice bool, answer func(yes, ghost bool)) (over func())
 
 var ringHook RingHook
 
@@ -60,7 +61,7 @@ func rings(peer PeerInfo) bool { return peer.Proto >= ringProto }
 // was, for the call. ghost: answered in ghost mode (host's choice kept;
 // offered first as the one made last with host, or as the caller's when it
 // calls in ghost mode, peerGhost).
-func awaitAnswer(conn net.Conn, br *bufio.Reader, who, host string, peerGhost bool) (yes, ghost bool) {
+func awaitAnswer(conn net.Conn, br *bufio.Reader, who, host string, peerGhost, peerVoice bool) (yes, ghost bool) {
 	type choice struct{ yes, ghost bool }
 	answer := make(chan choice, 1)
 	reply := func(yes, ghost bool) {
@@ -70,7 +71,7 @@ func awaitAnswer(conn net.Conn, br *bufio.Reader, who, host string, peerGhost bo
 		}
 	}
 	if h := ringHook; h != nil {
-		defer h(who, host, peerGhost, reply)()
+		defer h(who, host, peerGhost, peerVoice, reply)()
 	} else {
 		screen.Get().Ringing(who, peerGhost, peerGhost || ghostFor(host), reply)
 		defer screen.Get().RingingOver()

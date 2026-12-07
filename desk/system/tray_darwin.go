@@ -48,13 +48,18 @@ type row struct {
 	Photo    []byte `json:"av,omitempty"`
 	PhotoKey string `json:"ak,omitempty"`
 	Initials string `json:"in,omitempty"`
-	Icon     string `json:"ic,omitempty"` // "phone", "ghost": a call's icon at the row's right
-	Arrow    bool   `json:"ar,omitempty"` // it opens a column of its own: > at the right
+	Icon     string `json:"ic,omitempty"`  // "phone", "video", "ghost": a call's icon at the row's right
+	Arrow    bool   `json:"ar,omitempty"`  // it opens a column of its own: > at the right
+	Picture  bool   `json:"pic,omitempty"` // the row is the person's picture alone, a circle the column's width
 }
 
 // avatarPt is an avatar's height in the panel, in points (the row's, less
-// a gap above and below); its width by the golden ratio.
-const avatarPt = 18
+// a gap above and below); its width by the golden ratio. picturePt: a
+// picture row's circle at most (the column's width less its padding).
+const (
+	avatarPt  = 18
+	picturePt = 240
+)
 
 type column struct {
 	Rows  []row `json:"rows"`
@@ -102,8 +107,15 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 		if it.Bottom && it.Danger && text == it.Text { // the delete: the system's trash can (pressed once: its Confirm's text)
 			r.Text, r.Icon = "", "trash"
 		}
+		if it.Share { // our card given away: the system's share icon
+			r.Text, r.Icon = "", "share"
+		}
 		if a := it.Avatar; a != nil {
 			pw, ph := int(avatarPt*api.Golden*scale+0.5), int(avatarPt*scale+0.5)
+			if it.Picture {
+				r.Text, r.Picture = "", true
+				pw, ph = int(picturePt*scale+0.5), int(picturePt*scale+0.5)
+			}
 			key := a.UID + "/" + a.Tag + "/" + strconv.Itoa(pw) + "x" + strconv.Itoa(ph)
 			if a.Tag != "" {
 				r.Photo, r.PhotoKey = photoPNG(a, key, pw, ph), key
@@ -118,11 +130,16 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 				}
 			}
 		}
-		if it.Field != nil {
+		if it.Field != nil && it.Field.Choose != "" { // a file chosen by the system's chooser: a row, not typed in
+			r.Text = it.Field.Placeholder
+		} else if it.Field != nil {
 			r.Field, r.Value, r.Placeholder = true, it.Field.Value, it.Field.Placeholder
 			if i == c.Cur {
 				r.Value = m.Typed(it)
 			}
+		}
+		if r.Text == "" && r.Icon != "" {
+			r.Centre = true
 		}
 		out.Rows = append(out.Rows, r)
 	}

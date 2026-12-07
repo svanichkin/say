@@ -32,6 +32,7 @@ const (
 	frameBye        byte = 0x0b // the peer is hanging up: end the call now
 	frameVideoCtl   byte = 0x11 // receiver → sender: a video control message (network/udp/video_layers.go)
 	frameCard       byte = 0x12 // each side's own card, once after the handshake (card.go)
+	frameHear       byte = 0x13 // receiver → sender: its sound played (1) or not (0): none sent then (hear.go)
 )
 
 // framedConn wraps a net.Conn and serializes writes so that higher-level framed messages
@@ -75,6 +76,8 @@ func frameName(t byte) string {
 		return "videoctl"
 	case frameCard:
 		return "card"
+	case frameHear:
+		return "hear"
 	case frameTermSize:
 		return "termsize"
 	case frameLogWant, frameLog:
@@ -211,6 +214,10 @@ func serveControlFrames(br *bufio.Reader, s controlSession) {
 			handleChatFrame(s.conn, t, payload, s.incoming)
 		case frameVideoCtl:
 			callstate.NotePeerVideoCtl(payload)
+		case frameHear:
+			if len(payload) == 1 {
+				callstate.SetPeerHears(payload[0] == 1)
+			}
 		case frameCard:
 			if !cardTaken && !CallGhost() && !s.peerGhost { // one card a call, none in ghost mode
 				cardTaken = true

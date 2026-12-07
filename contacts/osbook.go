@@ -28,6 +28,8 @@ type osPerson struct {
 	IM     []osIM  `json:"im"`    // instant messaging (Say's before)
 	URL    []osURL `json:"url"`   // links: Say's say:[host]:port
 	Photo  bool    `json:"photo"` // the card has a picture (readOSPhoto)
+	// Image: a picture to write (written: empty, none; nil: as it is).
+	Image *[]byte `json:"image,omitempty"`
 }
 
 type osURL struct {
@@ -73,7 +75,7 @@ func LoadOS() (*Book, error) {
 	for _, op := range d.People {
 		p := &Person{UID: op.ID, Given: op.Given, Family: op.Family, Middle: op.Middle, Nick: op.Nick}
 		if op.Photo { // DEBUG-TEMP below: which cards have pictures
-			p.photoTag, p.osPhoto = "os", true // its changes come as the book is read again
+			p.photoTag, p.osPhoto = osPhotoTag(op.ID), true // its changes come as the book is read again
 		}
 		switch {
 		case joinName(op.Given, op.Middle, op.Family) == "":
@@ -128,7 +130,8 @@ func sayIM(im osIM) (Device, bool) {
 // labels; Say's instant messaging addresses of before removed) to the
 // system's book (a new card when it has no id yet).
 func saveOS(p *Person) error {
-	op := osPerson{ID: p.UID, Given: p.Given, Family: p.Family, Middle: p.Middle, Nick: p.Nick}
+	was := p.UID // the card as the book lists it (a unified card's id)
+	op := osPerson{ID: p.UID, Given: p.Given, Family: p.Family, Middle: p.Middle, Nick: p.Nick, Image: p.newPhoto}
 	for _, d := range p.Devices {
 		op.URL = append(op.URL, osURL{Label: d.Label, URL: d.uri()})
 	}
@@ -152,5 +155,17 @@ func saveOS(p *Person) error {
 	}
 	p.UID = res.ID
 	p.fn = joinName(p.Given, p.Middle, p.Family)
+	if p.newPhoto != nil {
+		p.osPhoto, p.newPhoto = len(*p.newPhoto) > 0, nil
+		p.photoTag = ""
+		if p.osPhoto {
+			// Tagged anew by the id the book lists it by (the one saved
+			// may be a linked card's): read again, it is drawn anew.
+			p.photoTag = newOSPhotoTag(was)
+			if p.UID != was && was != "" {
+				newOSPhotoTag(p.UID)
+			}
+		}
+	}
 	return nil
 }

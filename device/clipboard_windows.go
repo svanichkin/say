@@ -3,6 +3,8 @@
 package device
 
 import (
+	"encoding/binary"
+	"path/filepath"
 	"syscall"
 	"time"
 	"unsafe"
@@ -30,7 +32,9 @@ var (
 
 const (
 	cfUnicodeText = 13
+	cfHDrop       = 15
 	gmemMoveable  = 0x0002
+	gmemZeroInit  = 0x0040
 )
 
 // openClipboard opens the clipboard, retrying while another program holds it.
@@ -92,4 +96,44 @@ func ReadClipboard() string {
 	}
 	defer procGlobalUnlock.Call(h)
 	return windows.UTF16PtrToString((*uint16)(unsafe.Pointer(p)))
+}
+
+// copyFile puts the file on the clipboard as Explorer's copied files
+// (CF_HDROP: a DROPFILES header, the path wide, two NULs).
+func copyFile(path string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	u, err := syscall.UTF16FromString(abs)
+	if err != nil {
+		return err
+	}
+	u = append(u, 0)  // the list's end
+	const header = 20 // pFiles, pt.x, pt.y, fNC, fWide
+	size := uintptr(header + len(u)*2)
+	if err := openClipboard(); err != nil {
+		return err
+	}
+	defer procCloseClipboard.Call()
+	procEmptyClipboard.Call()
+	h, _, err := procGlobalAlloc.Call(gmemMoveable|gmemZeroInit, size)
+	if h == 0 {
+		return err
+	}
+	p, _, err := procGlobalLock.Call(h)
+	if p == 0 {
+		procGlobalFree.Call(h)
+		return err
+	}
+	b := unsafe.Slice((*byte)(unsafe.Pointer(p)), size)
+	binary.LittleEndian.PutUint32(b[0:], header) // pFiles: the paths after the header
+	binary.LittleEndian.PutUint32(b[16:], 1)     // fWide: UTF-16
+	copy(unsafe.Slice((*uint16)(unsafe.Pointer(p+header)), len(u)), u)
+	procGlobalUnlock.Call(h)
+	if r, _, err := procSetClipboardData.Call(cfHDrop, h); r == 0 {
+		procGlobalFree.Call(h)
+		return err
+	}
+	return nil
 }

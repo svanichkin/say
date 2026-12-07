@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/svanichkin/say/core/chat"
 	"github.com/svanichkin/say/lang"
+	"github.com/svanichkin/say/mediactrl"
 	"log"
 	"strconv"
 	"strings"
@@ -70,8 +71,12 @@ import (
 //	   to it, so 19 is the oldest talked to
 //	20 a size request of 0x0: the one asking shows none of the other's
 //	   video (its Their video off), and none is sent until it asks for a
-//	   size again, then from keyframes (network/tcp/termSize.go); a peer of
-//	   19 ignores it and goes on sending, so 19 is still talked to
+//	   size again, then from keyframes (network/tcp/termSize.go); frame
+//	   0x13: whether it plays the other's sound (its Their sound), none
+//	   sent while it does not (network/tcp/hear.go); a voice call: its
+//	   caller says so (video=0 in HELLO), and both sides' cameras start
+//	   off, either turned on later; a peer of 19 ignores all three, goes on
+//	   sending and starts its camera, so 19 is still talked to
 //
 // Peers from MinProtocolVersion on are accepted: the video formats of
 // older ones are gone.
@@ -100,6 +105,8 @@ type PeerInfo struct {
 	MonoView bool
 	// Ghost: the peer is in ghost mode in this call ("ghost=1").
 	Ghost bool
+	// Voice: the peer calls without video ("video=0"): a voice call.
+	Voice bool
 }
 
 var localInfo struct {
@@ -118,6 +125,28 @@ func SetCallGhost(on bool) { callGhost.Store(on) }
 
 // CallGhost reports whether this side is in ghost mode in the call.
 func CallGhost() bool { return callGhost.Load() || ghostAlways.Load() }
+
+// callVoice: the call being made is a voice call (SetCallVoice), said in
+// HELLO.
+var callVoice atomic.Bool
+
+// SetCallVoice makes the next call a voice call or a video call: set
+// before dialling.
+func SetCallVoice(on bool) { callVoice.Store(on) }
+
+// CallVoice reports whether the call being made is a voice call.
+func CallVoice() bool { return callVoice.Load() }
+
+// beginCallVideo puts our camera as the call begins: off in a voice call
+// (ours, SetCallVoice, or the peer's, video=0), on in a video call; either
+// side turns it on or off later.
+func beginCallVideo(peer PeerInfo) {
+	voice := CallVoice() || peer.Voice
+	mediactrl.SetVideoEnabled(!voice)
+	if voice {
+		log.Printf("[p2p] a voice call: our camera off")
+	}
+}
 
 // ghostName is the name a side in ghost mode gives in the handshake, in
 // place of its computer's.
@@ -217,6 +246,9 @@ func helloFields() string {
 	if CallGhost() {
 		f += " ghost=1"
 	}
+	if CallVoice() {
+		f += " video=0"
+	}
 	return f
 }
 
@@ -253,6 +285,8 @@ func parseHello(rest string) PeerInfo {
 			info.MonoView = v == "mono"
 		case "ghost":
 			info.Ghost = v == "1"
+		case "video":
+			info.Voice = v == "0"
 		}
 	}
 	return info

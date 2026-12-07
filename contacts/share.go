@@ -2,6 +2,7 @@ package contacts
 
 import (
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"os"
@@ -28,7 +29,16 @@ type Pending struct {
 // MyCard is our own card as sent in a call. Without one, a card of this
 // device alone, its nickname the computer's name: the peer has something
 // to confirm all the same.
-func (s *Store) MyCard() []byte {
+func (s *Store) MyCard() []byte { return s.myCard(false) }
+
+// ShareCard is our own card as given away (Share: AirDrop, Messages): the
+// names, the nickname, the picture and the Say addresses, nothing else of
+// the book's card (no phones, no emails).
+func (s *Store) ShareCard() []byte { return s.myCard(true) }
+
+// myCard is our card with only what a contact needs, the picture too when
+// photo.
+func (s *Store) myCard(photo bool) []byte {
 	me := s.Snapshot().Me
 	if me == nil {
 		me = &Person{Nick: hostName()}
@@ -45,6 +55,11 @@ func (s *Store) MyCard() []byte {
 	s.mu.Unlock()
 	writeNames(c, p)
 	writeDevices(c, p)
+	if photo {
+		if data := s.photoData(me); len(data) > 0 {
+			writePhoto(c, data)
+		}
+	}
 	var b strings.Builder
 	c.write(&b)
 	return []byte(b.String())
@@ -74,6 +89,11 @@ func parseShared(data []byte) (*Person, error) {
 		return nil, errors.New("no card")
 	}
 	p := personOf(cards[0], "")
+	if data := cards[0].photoData(); len(data) > 0 { // the picture, made a card's (a square JPEG): a card given in a file has it
+		if jpeg := SquarePhoto(data); jpeg != nil {
+			p.newPhoto = &jpeg
+		}
+	}
 	p.c, p.UID = nil, ""
 	p.Given, p.Family, p.Middle, p.Nick, p.fn = plain(p.Given), plain(p.Family), plain(p.Middle), plain(p.Nick), plain(p.fn)
 	for i := range p.Devices {
@@ -155,6 +175,47 @@ func (s *Store) Received(from string, data []byte) (name, label string) {
 	s.publishLocked()
 	s.mu.Unlock()
 	return name, label
+}
+
+// ReceivedFile takes a card given in a file (a .vcf opened in Say): only
+// what a contact needs is kept (the names, the nickname, the picture, the
+// Say addresses), and it waits among the pending ones, under its first Say
+// address, until it is confirmed: a file is anyone's word. It returns that
+// address; a card without one is not kept.
+func (s *Store) ReceivedFile(data []byte) (from string, err error) {
+	p, err := parseShared(data)
+	if err != nil {
+		return "", err
+	}
+	if len(p.Devices) == 0 {
+		return "", errors.New("the card has no Say address")
+	}
+	from = strings.Trim(p.Devices[0].Host, "[]")
+	c := &card{}
+	c.set("VERSION", "3.0")
+	p.c = c
+	writeNames(c, p)
+	writeDevices(c, p)
+	if p.newPhoto != nil {
+		writePhoto(c, *p.newPhoto)
+	}
+	var b strings.Builder
+	c.write(&b)
+	s.mu.Lock()
+	full := len(s.pending) >= maxPending
+	s.mu.Unlock()
+	if full {
+		return "", fmt.Errorf("%d cards wait already", maxPending)
+	}
+	if err := s.savePending(from, []byte(b.String())); err != nil {
+		return "", err
+	}
+	log.Printf("[contacts] card given in a file (%s, %s): waits to be confirmed", p.Name(), from)
+	s.mu.Lock()
+	s.pending = s.loadPending()
+	s.publishLocked()
+	s.mu.Unlock()
+	return from, nil
 }
 
 // mergeLocked adds to q what p has and q lacks: the name where q has none
@@ -272,6 +333,9 @@ func (s *Store) Confirm(pd *Pending, into string) error {
 			}
 		}
 		s.mergeLocked(q, p)
+		if p.newPhoto != nil && q.photoTag == "" && q.newPhoto == nil { // its picture, where there is none (nothing written over)
+			q.SetPhoto(*p.newPhoto)
+		}
 	})
 	if err == nil {
 		_ = os.Remove(pd.file)

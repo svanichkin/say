@@ -40,9 +40,23 @@ type Menu struct {
 	Show    func(on bool)
 	Close   func()
 	Sound   func(name string)
+	// ChooseFile shows the window's chooser of files of a kind ("image":
+	// pictures) and gives the path chosen to done (not called: none
+	// chosen). Nil: the path is typed in the field.
+	ChooseFile func(kind string, done func(path string))
+
+	share func(file string) // the skin's sharing (SetShare; nil: none, an item that shares is done as any)
 
 	pic     picture // our video, while a column with Camera is open
 	noClose bool    // no x on the first column
+	pointed pointed // where the pointer was last (Point)
+}
+
+// pointed is the item the pointer was on, in the column on top then (its
+// path).
+type pointed struct {
+	col string
+	i   int
 }
 
 // Column is a column of the menu: its path (the keys from the first
@@ -128,10 +142,8 @@ func (m *Menu) Shown(col int, it api.Item) (text string, gone bool) {
 func (m *Menu) shownLocked(key string, it api.Item) (text string, gone bool) {
 	f, flashing := m.flashes[key]
 	switch {
-	case it.Back:
-		text = "<"
-	case it.Close:
-		text = "x"
+	case Sign(it) != "":
+		text = Sign(it)
 	case it.Confirm != "" && m.armed == key:
 		text = it.Confirm
 	case flashing && time.Now().Before(f.until):
@@ -160,6 +172,18 @@ func (m *Menu) Typed(it api.Item) string {
 		return ""
 	}
 	return it.Field.Value + it.Field.Suffix
+}
+
+// Sign is what back and close read alone, in every menu: "<" and "x"
+// ("": neither, the item reads its text).
+func Sign(it api.Item) string {
+	switch {
+	case it.Back:
+		return "<"
+	case it.Close:
+		return "x"
+	}
+	return ""
 }
 
 // Mark is the mark before an item's text: its own, ✓ for a tick, ● for
@@ -249,6 +273,30 @@ func (m *Menu) Choose(i int) {
 	m.changed()
 }
 
+// SetShare is the skin's sharing of a file (AirDrop, Messages: the
+// system's; nil: none, an item that shares done as any: its Do).
+func (m *Menu) SetShare(f func(file string)) {
+	m.mu.Lock()
+	m.share = f
+	m.mu.Unlock()
+}
+
+// Point is the pointer on item i of the column on top (moved): it is
+// chosen as the pointer comes onto it. A column just opened under the
+// pointer keeps its own item chosen (Start) until the pointer leaves the
+// one it was on.
+func (m *Menu) Point(i int) {
+	m.mu.Lock()
+	top := m.cols[len(m.cols)-1]
+	at := pointed{strings.Join(top.Keys, "\x00"), i}
+	was := m.pointed
+	m.pointed = at
+	m.mu.Unlock()
+	if at.col == was.col && i != was.i {
+		m.Choose(i)
+	}
+}
+
 // Click is a click on item i of the column on top: chosen and entered.
 func (m *Menu) Click(i int) {
 	m.Choose(i)
@@ -273,6 +321,18 @@ func (m *Menu) Enter() {
 		m.editing, m.edit = false, ""
 		act = func() { api.MenuSet(path, v) }
 		m.soundLocked("set")
+	case it.Share && m.share != nil:
+		share := m.share
+		act = func() {
+			if file, err := api.MenuShare(path); err == nil {
+				share(file)
+			}
+		}
+		m.soundLocked("open")
+	case it.Field != nil && it.Field.Choose != "" && m.ChooseFile != nil && !m.editing:
+		choose, kind := m.ChooseFile, it.Field.Choose
+		act = func() { choose(kind, func(v string) { api.MenuSet(path, v) }) }
+		m.soundLocked("open")
 	case it.Field != nil && m.editing:
 		act = m.setFieldLocked()
 		if top.Cur < len(top.Items)-1 {
@@ -314,7 +374,7 @@ func (m *Menu) Enter() {
 		m.soundLocked("arm")
 	case it.Does:
 		m.armed = ""
-		m.soundLocked(doSound(it, top.Items))
+		m.soundLocked(it.Sound)
 		if it.Flash != "" {
 			m.flashes[path] = flash{it.Flash, time.Now().Add(flashTime)}
 			time.AfterFunc(flashTime+50*time.Millisecond, m.changed)
@@ -557,6 +617,16 @@ func (m *Menu) columnAt(keys []string, at string) Column {
 	if js, err := api.Menu(string(b)); err == nil {
 		json.Unmarshal([]byte(js), &items)
 	}
+	shown := items[:0:0]
+	for _, it := range items {
+		// A file to choose with no chooser here: a line of its
+		// placeholder opening the core's folders and files.
+		if it.Field != nil && it.Field.Choose != "" && it.Opens && m.ChooseFile == nil {
+			it.Text, it.Field = it.Field.Placeholder, nil
+		}
+		shown = append(shown, it)
+	}
+	items = shown
 	if len(keys) == 0 && len(m.own) > 0 {
 		at := len(items)
 		for at > 0 && (items[at-1].Close || items[at-1].Back || items[at-1].Bottom) {
@@ -902,29 +972,6 @@ type picture struct {
 	rgba []byte
 	at   time.Time
 	stop func()
-}
-
-// doSound is the sound of an item done: deleting, adding, a switch turned,
-// copied, a new tick among ticked items, else a value set.
-func doSound(it api.Item, col []api.Item) string {
-	switch {
-	case it.Danger:
-		return "delete"
-	case it.Bottom && it.Text == "+":
-		return "add"
-	case it.Mark == "✓":
-		return "off"
-	case it.Mark == "x" && !it.Close:
-		return "on"
-	case it.Flash != "":
-		return "copied"
-	}
-	for _, o := range col {
-		if o.Tick {
-			return "tick"
-		}
-	}
-	return "set"
 }
 
 // onlyNav reports whether items are only < and x.

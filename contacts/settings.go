@@ -25,6 +25,9 @@ type Settings struct {
 	// LastHost is, per person (UID), the address of their device last
 	// called or calling: the person's colour in the list.
 	LastHost map[string]string `json:"last_host,omitempty"`
+	// Voice are the addresses called last without video (a voice call):
+	// that way is chosen first next time.
+	Voice map[string]bool `json:"voice,omitempty"`
 
 	path string
 }

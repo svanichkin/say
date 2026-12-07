@@ -135,3 +135,22 @@ func TestLiveEntryFollowsHistoryTrim(t *testing.T) {
 	}
 	FinishReceive("done")
 }
+
+// Nothing of a conversation is kept: a call's chat is gone as the call
+// ends, and the next one begins empty (another peer sees none of it).
+func TestEachCallItsOwnChat(t *testing.T) {
+	SetActions(func(string) {}, func(string) {})
+	Add("to Bob", true)
+	if ms := Messages(); len(ms) != 1 || ms[0].Text != "to Bob" {
+		t.Fatalf("in the call: %+v", ms)
+	}
+	SetActions(nil, nil)
+	if ms := Messages(); len(ms) != 0 {
+		t.Fatalf("kept after the call: %+v", ms)
+	}
+	SetActions(func(string) {}, func(string) {})
+	defer SetActions(nil, nil)
+	if ms := Messages(); len(ms) != 0 {
+		t.Fatalf("the next call shows the one before: %+v", ms)
+	}
+}

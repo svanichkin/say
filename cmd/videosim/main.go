@@ -76,6 +76,7 @@ func main() {
 	hybrid := flag.Duration("hybrid", 0, "with -ack: the receiver acknowledges frames only this long after a loss it saw (as network/udp), else the sender codes against the frame before")
 	ackEvery := flag.Int("ackevery", 1, "with -ack: code against an acknowledged frame at most every this many frames (else against the frame before)")
 	reorder := flag.Duration("reorder", 0, "the receiver holds frames up to this long to take them in order of their numbers (0: as they arrive, the older dropped)")
+	shape := flag.String("shape", "full", "the picture's shape, cut from the frames' middle: full; square; circle (in the square, outside it black: what would not be sent); golden (φ:1 across); avatar (golden, its corners rounded a quarter of its height, as the contacts' pictures)")
 	withRefs := flag.Bool("refs", false, "frames with numbers and references: a lost frame asks to recover from the newest frame decoded instead of for a keyframe")
 	flag.Parse()
 	if *ack {
@@ -86,6 +87,14 @@ func main() {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
+	}
+	if *shape != "full" {
+		for i := range frames {
+			if frames[i], err = cutShape(frames[i], *shape); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+		}
 	}
 	spells := func(s string, n int) [][]float64 {
 		var out [][]float64
@@ -443,6 +452,44 @@ func mean(v []float64) float64 {
 		s += x
 	}
 	return s / float64(len(v))
+}
+
+// cutShape is f's middle (Y Cb Cr, 3 bytes a pixel) in a shape: square,
+// circle (in the square), golden (φ:1 across, as tall as fits), avatar
+// (golden, corners rounded a quarter of its height). Outside a round shape
+// black, as a round picture leaves it.
+func cutShape(f codec.Frame, shape string) (codec.Frame, error) {
+	w, h := min(f.Width, f.Height), min(f.Width, f.Height)
+	var r float64 // the corners' radius (0: square corners)
+	switch shape {
+	case "square":
+	case "circle":
+		r = float64(w) / 2
+	case "golden", "avatar":
+		h = min(f.Height, int(float64(f.Width)/1.618))
+		w = min(f.Width, int(float64(h)*1.618))
+		if shape == "avatar" {
+			r = float64(h) / 4
+		}
+	default:
+		return f, fmt.Errorf("no shape %q", shape)
+	}
+	x0, y0 := (f.Width-w)/2, (f.Height-h)/2
+	out := make([]byte, w*h*3)
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			o := (y*w + x) * 3
+			// the distance past the rounded corner's centre, if in a corner
+			cx := math.Max(0, math.Max(r-(float64(x)+0.5), float64(x)+0.5-(float64(w)-r)))
+			cy := math.Max(0, math.Max(r-(float64(y)+0.5), float64(y)+0.5-(float64(h)-r)))
+			if r > 0 && cx*cx+cy*cy > r*r {
+				out[o], out[o+1], out[o+2] = 16, 128, 128 // black
+				continue
+			}
+			copy(out[o:o+3], f.Data[((y0+y)*f.Width+x0+x)*3:])
+		}
+	}
+	return codec.Frame{Data: out, Width: w, Height: h}, nil
 }
 
 // load reads cmd/recordframes' file.

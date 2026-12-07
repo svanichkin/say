@@ -1,4 +1,4 @@
-package ui
+package hud
 
 import (
 	"strings"
@@ -15,20 +15,20 @@ func TestDisplayWidthCountsCells(t *testing.T) {
 		"é":      1, // e + combining acute
 	}
 	for s, want := range cases {
-		if got := displayWidth(s); got != want {
-			t.Errorf("displayWidth(%q) = %d, want %d", s, got, want)
+		if got := TextWidth(s); got != want {
+			t.Errorf("TextWidth(%q) = %d, want %d", s, got, want)
 		}
 	}
 }
 
 func TestWrapWidthKeepsEveryCharacter(t *testing.T) {
 	msg := "Это длинное сообщение с 你好世界 и 👨‍👩‍👧 эмодзи, которое не должно обрезаться"
-	lines := wrapWidth(msg, 12)
+	lines := TextWrap(msg, 12)
 	if len(lines) < 2 {
 		t.Fatalf("expected wrapping, got %q", lines)
 	}
 	for _, l := range lines {
-		if w := displayWidth(l); w > 12 {
+		if w := TextWidth(l); w > 12 {
 			t.Errorf("line %q is %d cells wide, limit 12", l, w)
 		}
 	}
@@ -36,10 +36,10 @@ func TestWrapWidthKeepsEveryCharacter(t *testing.T) {
 	if got := strip(strings.Join(lines, "")); got != strip(msg) {
 		t.Errorf("text changed while wrapping:\n got %q\nwant %q", got, strip(msg))
 	}
-	if got := tailWidth("abc你好", 4); got != "你好" {
-		t.Errorf("tailWidth = %q, want 你好", got)
+	if got := TextTail("abc你好", 4); got != "你好" {
+		t.Errorf("TextTail = %q, want 你好", got)
 	}
-	if got := truncateWidth("你好世界", 5); got != "你好…" {
-		t.Errorf("truncateWidth = %q, want 你好…", got)
+	if got := TextTruncate("你好世界", 5); got != "你好…" {
+		t.Errorf("TextTruncate = %q, want 你好…", got)
 	}
 }

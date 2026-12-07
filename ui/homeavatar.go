@@ -2,13 +2,16 @@ package ui
 
 import (
 	"fmt"
+	"github.com/svanichkin/say/hud"
 	"hash/crc32"
 	"image"
+	"math"
 	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/svanichkin/say/core/menu"
+	"github.com/svanichkin/say/look"
 )
 
 // A person's row on the home screen (an item with an Avatar) runs across
@@ -25,7 +28,7 @@ var homePhotos struct {
 
 // homeAvatarOn reports whether the item's row is drawn with its picture
 // (not a field typed in).
-func homeAvatarOn(it HomeItem) bool { return it.Avatar != nil && it.Field == nil }
+func homeAvatarOn(it HomeItem) bool { return it.Avatar != nil && it.Field == nil && !it.Picture }
 
 // homeAvatarWidth is the cells the picture adds to the item's text.
 func homeAvatarWidth(it HomeItem) int {
@@ -58,23 +61,132 @@ func writeHomeAvatar(out *strings.Builder, it HomeItem, row, col, cols int, styl
 		return r
 	}, a.Initials)
 	if !pixelMode {
-		if displayWidth(initials) > 3 {
-			initials = truncateWidth(initials, 3)
+		if hud.TextWidth(initials) > 3 {
+			initials = hud.TextTruncate(initials, 3)
 		}
-		homePut(out, row, col+3-displayWidth(initials), cols, initials, style)
+		homePut(out, row, col+3-hud.TextWidth(initials), cols, initials, style)
 		return
 	}
-	key := ""
-	if a.Tag != "" {
-		key = strconv.FormatUint(uint64(crc32.ChecksumIEEE([]byte(a.UID+"\x00"+a.Tag))), 36)
-		homePhotos.Lock()
-		if homePhotos.by == nil || len(homePhotos.by) > 1024 {
-			homePhotos.by = map[string]*menu.Avatar{}
-		}
-		homePhotos.by[key] = a
-		homePhotos.Unlock()
+	fmt.Fprintf(out, "\x1b]5582;%d;%d;3;1;%s;%d;%d;%d;%s\x07", row, col+home.shift, photoKey(a), c[0], c[1], c[2], initials)
+}
+
+// photoKey names the avatar's picture for the window (PixelPhoto; "":
+// none), kept to be found by it.
+func photoKey(a *menu.Avatar) string {
+	if a.Tag == "" {
+		return ""
 	}
-	fmt.Fprintf(out, "\x1b]5582;%d;%d;3;%s;%d;%d;%d;%s\x07", row, col+home.shift, key, c[0], c[1], c[2], initials)
+	key := strconv.FormatUint(uint64(crc32.ChecksumIEEE([]byte(a.UID+"\x00"+a.Tag))), 36)
+	homePhotos.Lock()
+	if homePhotos.by == nil || len(homePhotos.by) > 1024 {
+		homePhotos.by = map[string]*menu.Avatar{}
+	}
+	homePhotos.by[key] = a
+	homePhotos.Unlock()
+	return key
+}
+
+// homeSpan is the rows an item takes in a column width cells wide: one; a
+// person's picture (Picture), a circle as wide as the column (a cell half
+// as wide as tall: half as many rows) and a row's gap, half above and half
+// below in the window (a terminal: below).
+func homeSpan(it HomeItem, width int) int {
+	if !it.Picture || width < 0 {
+		return 1
+	}
+	if pixelMode {
+		return (width+1)/2 + 1
+	}
+	return homeCircleRows(width)
+}
+
+// homeCircleRows is the rows a terminal's circle width cells wide takes:
+// an odd count (its middle a row's middle, where the initials stand), two
+// pixels a row.
+func homeCircleRows(width int) int {
+	return (width+1)/2 | 1
+}
+
+// homePictureWidth is a column's width with a person's picture in a
+// terminal: the initials' parity, so that they stand in the circle's very
+// middle (a cell is a pixel across).
+func homePictureWidth(items []HomeItem, w int) int {
+	for _, it := range items {
+		if it.Picture && it.Avatar != nil && it.Avatar.Tag == "" && !pixelMode && (w-hud.TextWidth(it.Avatar.Initials))%2 != 0 {
+			return w + 1
+		}
+	}
+	return w
+}
+
+// writeHomePicture draws a person's picture (an item of its own) over
+// span rows from row, width cells from col, between top and bottom: the
+// window marks it (OSC 5582 with its rows: a circle; only when it begins
+// on the screen); a terminal draws the rows it has there in half
+// blocks, a cell two pixels tall, on plate (nil: the terminal's own
+// background); without a picture, a dim circle of c, the initials in c.
+func writeHomePicture(out *strings.Builder, it HomeItem, row, col, width, span, top, bottom, cols int, c [3]int, plate *[3]int) {
+	a := it.Avatar
+	if a == nil || row > bottom || row+span-1 < top {
+		return
+	}
+	initials := strings.Map(func(r rune) rune {
+		if r == ';' || r < ' ' || r == 0x7f {
+			return -1
+		}
+		return r
+	}, a.Initials)
+	if pixelMode {
+		// the window cuts it to its column's frame, as video is
+		fmt.Fprintf(out, "\x1b]5582;%d;%d;%d;%d;%s;%d;%d;%d;%s\x07", row, col+home.shift, width, span, photoKey(a), c[0], c[1], c[2], initials)
+		return
+	}
+	// The circle in pixels (a cell's width, half its height), its middle
+	// the middle of the initials' cells: their row's (k), across where
+	// they stand (ix), so that they sit in it straight.
+	rows := homeCircleRows(width)
+	k := rows / 2    // the middle row
+	if a.Tag != "" { // a picture: no initials over it
+		initials = ""
+	}
+	dim := [3]int{c[0] * 3 / 10, c[1] * 3 / 10, c[2] * 3 / 10}
+	back := [3]int{}
+	if plate != nil {
+		back = *plate
+	}
+	// Drawn as video is (look's cells), the rows on the screen; only the
+	// cells the circle touches: round it the plate (or the screen) stays
+	// as it is drawn, not as video's colours show it.
+	frame := look.PictureTextFrame(width, rows, menu.Photo(a, width*4, width*4), back, dim)
+	at := col + home.shift
+	r := float64(width*4) / 2 // the circle in the cells' pixels, 4 x 8 a cell
+	for y := max(0, top-row); frame != nil && y < rows && row+y <= bottom; y++ {
+		dy := math.Max(0, math.Abs(float64(rows*4)-float64(8*y+4))-4) // the band's nearest to the middle
+		if dy >= r {
+			continue
+		}
+		half := math.Sqrt(r*r - dy*dy)
+		x0 := max(int((r-half)/4), max(0, 1-at))
+		x1 := min(int(math.Ceil((r+half)/4)), width, cols-at+1)
+		if x1 > x0 {
+			writeTextFrameRegion(out, frame, row+y, at+x0, x0, y, x1-x0, 1, nil)
+		}
+	}
+	if ix := (width - hud.TextWidth(initials)) / 2; frame != nil && initials != "" && row+k <= bottom && row+k >= top {
+		// The initials in the circle's middle (the column as wide as needs:
+		// homePictureWidth), on the cells' own colour there.
+		o := 3 * (k*frame.Cols + ix)
+		r, g, b := videoDisplayRGB(frame.BgYCbCr[o], frame.BgYCbCr[o+1], frame.BgYCbCr[o+2]) // as the cells are shown
+		homePut(out, row+k, col+ix, cols, initials, homeBg([3]int{r, g, b})+homeFg(c))
+	}
+}
+
+// homeBg is a background of c.
+func homeBg(c [3]int) string {
+	if ansiColors() {
+		return "\x1b[" + string(appendANSIBg(nil, ansiPalette[nearestPlain(c[0], c[1], c[2], 16)])) + "m"
+	}
+	return fmt.Sprintf("\x1b[48;2;%d;%d;%dm", c[0], c[1], c[2])
 }
 
 // PixelPhoto is the picture an avatar's mark names, w x h (nil: none).
@@ -86,15 +198,15 @@ func PixelPhoto(key string, w, h int) image.Image {
 }
 
 // A call's row (an item with an Icon) runs across its column too: its text
-// at the left, its icon at the right, the font's own character (📞 a call,
-// 👻 one in ghost mode), two cells after a blank one.
+// at the left, its icon at the right, the font's own character (📞 a voice
+// call, 📽 a video call, 👻 one in ghost mode), two cells after a blank one.
 const homeIconCols = 3
 
-var homeIconRunes = map[string]string{"phone": "📞", "ghost": "👻", "copy": "📋"}
+var homeIconRunes = map[string]string{"phone": "📞", "video": "📽", "ghost": "👻", "copy": menu.Clipboard}
 
 // homeTermIcons are the icons in a terminal: text characters a cell wide
 // (its own font draws emoji as pictures of their own).
-var homeTermIcons = map[string]string{"phone": "✆", "ghost": "⊘", "copy": "⧉"}
+var homeTermIcons = map[string]string{"phone": "✆", "video": "▶", "ghost": "⊘", "copy": menu.Clipboard}
 
 // homeIconWidth is the cells the icon adds to the item's text.
 func homeIconWidth(it HomeItem) int {
@@ -118,6 +230,21 @@ func writeHomeIcon(out *strings.Builder, it HomeItem, row, col, cols int, style 
 	}
 }
 
+// homeIconCol is an icon's slot start in a column at left. With text the
+// icon stays at the right; alone, it is centred in the column (the terminal
+// writer adds one blank cell before the icon itself).
+func homeIconCol(it HomeItem, text string, left, width int) int {
+	if text != "" {
+		return left + width - 2
+	}
+	if !pixelMode {
+		w := hud.TextWidth(homeTermIcons[it.Icon])
+		return left + (width-w)/2 - 1
+	}
+	w := homeIconCols - 1 // the pixel font's two-cell glyph, without its label spacer
+	return left + (width-w)/2
+}
+
 // A row that opens a column of its own and has nothing at its right
 // already (a picture, a call's icon) runs across its column too: its text
 // at the left, > at the right (as < goes back), after a blank cell.
@@ -138,8 +265,8 @@ func homeArrowWidth(it HomeItem) int {
 }
 
 // writeHomeDash marks a dashed line along the top of row across cols cells
-// from col (the window draws it; a terminal has no room between rows): a
-// block of the menu set apart from those above it.
+// from col (the window draws it between the rows; a terminal's is its
+// frame's, homeLines): a block of the menu set apart from those above it.
 func writeHomeDash(out *strings.Builder, row, col, cells int, c [3]int) {
 	if !pixelMode {
 		return

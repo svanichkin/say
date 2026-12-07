@@ -51,10 +51,13 @@ type Snapshot struct {
 	LastHost map[string]string
 	Self     string
 	Port     int
-	Kind     string     // this device's label by its kind
-	All      []*Person  // every card, by name
-	People   []*Person  // with Say addresses, but ours
-	Me       *Person    // our card (nil: none)
+	Kind     string    // this device's label by its kind
+	All      []*Person // every card, by name
+	People   []*Person // with Say addresses, but ours
+	Me       *Person   // our card (nil: none)
+	// SystemMe: our card is the system's own ("My Card", macOS): not
+	// chosen in Say.
+	SystemMe bool
 	Pending  []*Pending // cards received in calls from addresses not in the book
 	// Chosen: the source was chosen by the user (else it is the default).
 	// NeedAccess: the default is the system's book, its access not asked
@@ -102,16 +105,20 @@ func (s *Store) SetSelf(addr string) {
 	s.mu.Unlock()
 }
 
-// meLocked is our card's UID: the file marked "me" (a folder); the one
-// chosen, else the system's own (the system's book).
+// meLocked is our card's UID: the file marked "me" (a folder); the
+// system's own (the system's book, where it knows it: macOS), else the one
+// chosen (an iPhone's: apps are not told).
 func (s *Store) meLocked() string {
 	if s.sourceLocked() != "os" {
 		return s.book.Me
 	}
+	if s.sysMe != "" && s.book.ByUID(s.sysMe) != nil {
+		return s.sysMe
+	}
 	if s.settings.Me != "" && s.book.ByUID(s.settings.Me) != nil {
 		return s.settings.Me
 	}
-	return s.sysMe
+	return ""
 }
 
 // ensureLocked puts this Say's address on our card when it lacks it (a
@@ -181,6 +188,7 @@ func (s *Store) publishLocked() {
 		sn.LastHost[k] = v
 	}
 	me := s.meLocked()
+	sn.SystemMe = me != "" && me == s.sysMe
 	for _, p := range sn.All {
 		switch {
 		case me != "" && p.UID == me:
@@ -381,6 +389,34 @@ func (s *Store) Noted(host string) {
 		}
 		s.publishLocked()
 	}
+}
+
+// SetVoiceCall keeps whether the call with host is a voice call (else a
+// video call): that way is chosen first next time (VoiceCall).
+func (s *Store) SetVoiceCall(host string, on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.settings.Voice[host] == on {
+		return
+	}
+	if on {
+		if s.settings.Voice == nil {
+			s.settings.Voice = map[string]bool{}
+		}
+		s.settings.Voice[host] = true
+	} else {
+		delete(s.settings.Voice, host)
+	}
+	if err := s.settings.Save(); err != nil {
+		log.Printf("[contacts] settings: %v", err)
+	}
+}
+
+// VoiceCall reports whether calls with host were last voice calls.
+func (s *Store) VoiceCall(host string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.settings.Voice[host]
 }
 
 // NameOf is the name of whoever has a device at host ("": nobody).

@@ -120,3 +120,37 @@ func (f *face) width(s string) int {
 	}
 	return n
 }
+
+// ink is where s's drawing is across, in pixels from its start (its
+// glyphs' ink, not their cells; false: nothing drawn).
+func (f *face) ink(s string) (lo, hi int, ok bool) {
+	at := 0
+	cw := 8 * f.scale
+	for _, r := range s {
+		g := f.glyph(r)
+		if g == nil {
+			at += cw
+			continue
+		}
+		if g.mask != nil {
+			b := g.mask.Bounds()
+			for x := 0; x < b.Dx(); x++ {
+				for y := 0; y < b.Dy(); y++ {
+					if g.mask.Pix[y*g.mask.Stride+x] > 0 {
+						px := at + g.at.X + x
+						if !ok || px < lo {
+							lo = px
+						}
+						if !ok || px > hi {
+							hi = px
+						}
+						ok = true
+						break
+					}
+				}
+			}
+		}
+		at += g.cells * cw
+	}
+	return lo, hi, ok
+}

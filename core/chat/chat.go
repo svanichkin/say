@@ -78,9 +78,15 @@ func changed() {
 }
 
 // SetActions installs the call's handlers: a message and a file to the
-// peer (nil, nil: the call is over).
+// peer (nil, nil: the call is over). A call's chat begins empty and is
+// gone as the call ends: nothing of it is kept.
 func SetActions(onText, onFile func(string)) {
 	state.Lock()
+	// Nothing of a conversation is kept: it begins empty with its call and
+	// goes as the call ends (in memory only, never on disk).
+	if (onText != nil) != (state.onText != nil) {
+		state.messages = nil
+	}
 	state.onText, state.onFile = onText, onFile
 	if onText == nil {
 		state.sending = liveEntry{}
@@ -157,6 +163,10 @@ func Messages() []Message {
 
 // historyLimit is how many chat entries are kept.
 const historyLimit = 500
+
+// Attach is the sign before the line being typed where a file can be
+// chosen to send (the window's, a phone's): a paperclip, the font's own.
+const Attach = "📎"
 
 // appendLocked adds an entry, dropping the oldest beyond the limit (and
 // keeping the live entries pointing at theirs).

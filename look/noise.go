@@ -74,17 +74,23 @@ func NoiseTextFrame(cols, rows int) *codec.TextFrame {
 	if cols <= 0 || rows <= 0 {
 		return nil
 	}
-	noiseCells.Lock()
-	defer noiseCells.Unlock()
-	if noiseCells.enc == nil {
-		noiseCells.enc = codec.NewEncoder(false, 0, 0, false) // no hold: every cell is new
-	}
-	return CellsOf(noiseCells.enc, StaticPixels(cols*4, rows*8, time.Now()), cols, rows)
+	return noiseCellsOf(StaticPixels(cols*4, rows*8, time.Now()), cols, rows)
 }
 
 var noiseCells struct {
 	sync.Mutex
 	enc *codec.Encoder
+}
+
+// noiseCellsOf is a picture of the snow made cells (CellsOf), by an encoder
+// of its own that holds nothing: every cell is new.
+func noiseCellsOf(p *codec.Pixels, cols, rows int) *codec.TextFrame {
+	noiseCells.Lock()
+	defer noiseCells.Unlock()
+	if noiseCells.enc == nil {
+		noiseCells.enc = codec.NewEncoder(false, 0, 0, false)
+	}
+	return CellsOf(noiseCells.enc, p, cols, rows)
 }
 
 // CellsOf is a picture made cells as video is (codec.Encoder.SelfView); nil

@@ -2,6 +2,7 @@ package callstate
 
 import (
 	"sync"
+	"sync/atomic"
 
 	"github.com/svanichkin/say/codec"
 	"github.com/svanichkin/say/logs"
@@ -52,10 +53,25 @@ func PeerView() (cols, rows int, ok, none bool) {
 	return peerView.cols, peerView.rows, true, false
 }
 
-// NewPeerView: a call begins, its peer's wish not yet told (the size the
-// last one asked at is kept until then, none is not).
-func NewPeerView() {
+// peerMute: the peer plays none of our sound (protocol 20: its Their
+// sound off), and none is sent until it plays it again.
+var peerMute atomic.Bool
+
+// SetPeerHears takes whether the peer plays our sound.
+func SetPeerHears(on bool) {
+	if peerMute.Swap(!on) != !on {
+		logs.LogV("[voice] the peer plays our sound: %v", on)
+	}
+}
+
+// PeerHears reports whether the peer plays our sound (none sent if not).
+func PeerHears() bool { return !peerMute.Load() }
+
+// NewPeer: a call begins, its peer's wishes not yet told: our video at the
+// size the last one asked (until it asks), our sound played.
+func NewPeer() {
 	peerView.Lock()
 	peerView.none = false
 	peerView.Unlock()
+	peerMute.Store(false)
 }

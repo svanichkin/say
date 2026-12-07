@@ -1,11 +1,13 @@
 // Command sayicon draws Say's icon and writes it for macOS and Windows:
 //
-//	go run ./cmd/sayicon -out assets/icon -gui gui/icon
+//	go run ./cmd/sayicon -out assets/icon -gui gui/icon -ios ../mobile/ios/Say/Assets.xcassets
 //
 // writes Say.icns (the app bundle's icon), say.ico (the Windows executable's,
 // put into it by scripts/windows-icon.sh), icon.png (1024 px, to look at),
 // the PNGs the window sets as its own icon on Windows (into -gui) and the
-// tray's (tray.png: the bubble alone, black on clear, macOS's template).
+// tray's (tray.png: the bubble alone, black on clear, macOS's template) and,
+// with -ios, the iPhone's AppIcon (the plate to the edges, opaque: iOS
+// rounds its corners itself).
 //
 // The icon is the interface's look: a dark plate, on it a speech bubble in
 // the frames' neon orange, its corners cut as the frames' are, glowing, a
@@ -41,9 +43,10 @@ var (
 func main() {
 	out := flag.String("out", "assets/icon", "where Say.icns, say.ico and icon.png go")
 	guiDir := flag.String("gui", "gui/icon", "where the window's icon PNGs go")
+	iosDir := flag.String("ios", "", "an asset catalog to write the iPhone's AppIcon.appiconset into (empty: none)")
 	flag.Parse()
 
-	img := drawIcon()
+	img := drawIcon(false)
 	must(os.MkdirAll(*out, 0o755))
 	must(os.MkdirAll(*guiDir, 0o755))
 	must(writePNG(filepath.Join(*out, "icon.png"), img))
@@ -61,14 +64,53 @@ func main() {
 	}
 	// The tray's (macOS: the menu bar's) at 36 px, 18 points at 2x.
 	must(writePNG(filepath.Join(*guiDir, "tray.png"), scaled(drawTray(), 36)))
+	if *iosDir != "" {
+		must(writeAppIcon(filepath.Join(*iosDir, "AppIcon.appiconset")))
+	}
 }
 
-// drawIcon draws the icon at size x size.
-func drawIcon() *image.RGBA {
+// writeAppIcon writes the iPhone's icon set: the plate's square (the icon
+// grid's 824 px) drawn to the edges and scaled to 1024, opaque, one size
+// (Xcode makes the rest).
+func writeAppIcon(dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	const m = 100
+	full := drawIcon(true).SubImage(image.Rect(m, m, size-m, size-m))
+	icon := scaled(full, size)
+	for i := 3; i < len(icon.Pix); i += 4 {
+		icon.Pix[i] = 255 // the plate is everywhere: no alpha
+	}
+	if err := writePNG(filepath.Join(dir, "icon.png"), icon); err != nil {
+		return err
+	}
+	contents := `{
+  "images" : [
+    { "filename" : "icon.png", "idiom" : "universal", "platform" : "ios", "size" : "1024x1024" }
+  ],
+  "info" : { "author" : "sayicon", "version" : 1 }
+}
+`
+	if err := os.WriteFile(filepath.Join(dir, "Contents.json"), []byte(contents), 0o644); err != nil {
+		return err
+	}
+	// The catalog's own.
+	return os.WriteFile(filepath.Join(filepath.Dir(dir), "Contents.json"), []byte(`{ "info" : { "author" : "sayicon", "version" : 1 } }
+`), 0o644)
+}
+
+// drawIcon draws the icon at size x size; square: its plate a square to
+// the edges of the icon grid's (iOS rounds it itself), not rounded.
+func drawIcon(square bool) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, size, size))
 
 	// The plate: a rounded square on Apple's icon grid (824 px of 1024).
-	const m, r = 100, 185
+	const m = 100
+	r := float32(185)
+	if square {
+		r = 0
+	}
 	x0, y0, x1, y1 := float32(m), float32(m), float32(size-m), float32(size-m)
 	plateMask := fill(roundedRect(x0, y0, x1, y1, r))
 	paint(img, plateMask, func(x, y int) color.RGBA {

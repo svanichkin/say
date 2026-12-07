@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -33,6 +34,14 @@ type softPixels struct {
 	light   []byte      // its glow, added as light (red, green, blue)
 	glow    softGlow    // the text's glow
 	panes   map[[2]int]*softPane
+	avatars []softAvatar // the people's pictures in the columns' cells
+}
+
+// softAvatar is an avatar drawn: where, and its picture (premultiplied).
+type softAvatar struct {
+	a   Avatar
+	box image.Rectangle
+	pic *image.RGBA
 }
 
 type softPane struct {
@@ -56,7 +65,7 @@ func newSoftPixels(in Input, f *softFont, cw, ch int) *softPixels {
 
 // update composes the picture over base (whose changed rectangles are
 // baseDirty) and returns the rectangles of out that changed.
-func (s *softPixels) update(base *softRenderer, panes []Pane, brackets []Bracket, baseDirty []image.Rectangle) []image.Rectangle {
+func (s *softPixels) update(base *softRenderer, panes []Pane, brackets []Bracket, avatars []Avatar, baseDirty []image.Rectangle) []image.Rectangle {
 	full := false
 	if s.w != base.w || s.h != base.h {
 		s.w, s.h = base.w, base.h
@@ -119,6 +128,7 @@ func (s *softPixels) update(base *softRenderer, panes []Pane, brackets []Bracket
 			dirty = append(dirty, r.Inset(-reach))
 		}
 	}
+	dirty = append(dirty, s.newAvatars(avatars)...)
 	// New pictures and captions.
 	for _, p := range panes {
 		sp := s.panes[[2]int{p.Row, p.Col}]
@@ -277,6 +287,7 @@ func (s *softPixels) compose(base *softRenderer, r image.Rectangle) {
 			}
 		}
 	}
+	s.composeAvatars(r)
 	if s.overlay != nil {
 		for y := r.Min.Y; y < r.Max.Y; y++ {
 			ov := s.overlay.Pix[y*s.overlay.Stride+r.Min.X*4:]
@@ -375,4 +386,75 @@ func (s *softPixels) rowsOf(rect image.Rectangle) []byte {
 		out = append(out, s.out[o:o+rect.Dx()*softBytes]...)
 	}
 	return out
+}
+
+// newAvatars keeps the avatars on the screen, their pictures made again
+// only for new ones; it returns where they changed.
+func (s *softPixels) newAvatars(avatars []Avatar) []image.Rectangle {
+	sort.Slice(avatars, func(i, j int) bool {
+		return avatars[i].Row < avatars[j].Row || avatars[i].Row == avatars[j].Row && avatars[i].Col < avatars[j].Col
+	})
+	same := len(avatars) == len(s.avatars)
+	for i := 0; same && i < len(avatars); i++ {
+		same = avatars[i] == s.avatars[i].a
+	}
+	if same {
+		return nil
+	}
+	var dirty []image.Rectangle
+	old := map[Avatar]softAvatar{}
+	for _, sa := range s.avatars {
+		old[sa.a] = sa
+		dirty = append(dirty, sa.box)
+	}
+	s.avatars = s.avatars[:0]
+	for _, a := range avatars {
+		sa, ok := old[a]
+		if !ok {
+			sa.a, sa.box = a, avatarBox(a, s.cw, s.ch, 0, 0)
+			sa.pic = avatarPicture(s.in, a, sa.box.Dx(), sa.box.Dy(), s.ch)
+		}
+		s.avatars = append(s.avatars, sa)
+		dirty = append(dirty, sa.box)
+	}
+	return dirty
+}
+
+// composeAvatars lays the avatars in r over the cells, each cut to its
+// column's frame's inner line as the cells are (under the HUD).
+func (s *softPixels) composeAvatars(r image.Rectangle) {
+	for _, sa := range s.avatars {
+		dr := sa.box.Intersect(r).Intersect(image.Rect(0, 0, s.w, s.h))
+		if dr.Empty() {
+			continue
+		}
+		var sp *softPane
+		for _, p := range s.panes {
+			if inPane(sa.a, p.p) {
+				sp = p
+				break
+			}
+		}
+		for y := dr.Min.Y; y < dr.Max.Y; y++ {
+			for x := dr.Min.X; x < dr.Max.X; x++ {
+				m := 255
+				if sp != nil && sp.mask != nil {
+					if !image.Pt(x, y).In(sp.bounds) {
+						continue
+					}
+					m = int(sp.mask.Pix[(y-sp.bounds.Min.Y)*sp.mask.Stride+x-sp.bounds.Min.X])
+				}
+				c := sa.pic.Pix[sa.pic.PixOffset(x-sa.box.Min.X, y-sa.box.Min.Y):]
+				a := int(c[3]) * m / 255
+				if a == 0 {
+					continue
+				}
+				// premultiplied: over is c + dst*(1-a), cut by the mask's m
+				o := (y*s.w + x) * softBytes
+				for i, k := range [3]int{2, 1, 0} {
+					s.out[o+i] = uint8(int(c[k])*m/255 + int(s.out[o+i])*(255-a)/255)
+				}
+			}
+		}
+	}
 }

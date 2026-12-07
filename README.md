@@ -117,9 +117,10 @@ older versions cannot show its picture. Update both sides.
 ## First call
 
 1. Start Say. The home screen opens with **Contacts**, the field **Call an
-   address**, **My addresses** and **Settings**.
-2. **My addresses** shows your address first (and your other devices'). Enter
-   copies it; send it to a friend.
+   address** and **Settings**.
+2. Open your card, first in **Contacts**: Enter on this device's address
+   copies it, and **Share** (⧉) gives your card away as a `.vcf`. Send it to
+   a friend; opening the card or a `say:` link in Say offers to call.
 3. Your friend types or pastes it into **Call an address**, then chooses
    **Call** (or **Call in ghost mode**). You see **INCOMING CALL**; choose
    **Accept the call** to answer.

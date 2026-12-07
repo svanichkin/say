@@ -1,4 +1,4 @@
-package ui
+package hud
 
 import (
 	"strings"
@@ -10,31 +10,31 @@ import (
 // characters and most emoji take two cells, combining marks and ZWJ
 // sequences stay attached to their base character.
 
-// displayWidth returns the number of terminal cells s occupies.
-func displayWidth(s string) int {
+// TextWidth returns the number of terminal cells s occupies.
+func TextWidth(s string) int {
 	return uniseg.StringWidth(s)
 }
 
-// truncateWidth shortens s to at most limit cells, ending with "…" when cut.
-func truncateWidth(s string, limit int) string {
+// TextTruncate shortens s to at most limit cells, ending with "…" when cut.
+func TextTruncate(s string, limit int) string {
 	if limit <= 0 {
 		return ""
 	}
-	if displayWidth(s) <= limit {
+	if TextWidth(s) <= limit {
 		return s
 	}
 	// The ellipsis takes a cell in a terminal, more in the pixel window.
-	ellipsis := displayWidth("…")
+	ellipsis := TextWidth("…")
 	if limit < ellipsis {
-		head, _ := splitAtWidth(s, limit)
+		head, _ := TextSplit(s, limit)
 		return head
 	}
-	head, _ := splitAtWidth(s, limit-ellipsis)
+	head, _ := TextSplit(s, limit-ellipsis)
 	return head + "…"
 }
 
-// tailWidth returns the longest suffix of s that fits in limit cells.
-func tailWidth(s string, limit int) string {
+// TextTail returns the longest suffix of s that fits in limit cells.
+func TextTail(s string, limit int) string {
 	if limit <= 0 {
 		return ""
 	}
@@ -53,8 +53,8 @@ func tailWidth(s string, limit int) string {
 	return strings.Join(clusters[start:], "")
 }
 
-// splitAtWidth splits s after the last grapheme cluster that fits in limit cells.
-func splitAtWidth(s string, limit int) (head, rest string) {
+// TextSplit splits s after the last grapheme cluster that fits in limit cells.
+func TextSplit(s string, limit int) (head, rest string) {
 	used := 0
 	state := -1
 	pos := 0
@@ -71,9 +71,9 @@ func splitAtWidth(s string, limit int) (head, rest string) {
 	return s[:pos], s[pos:]
 }
 
-// wrapWidth breaks s into lines of at most limit cells, preferring to break
+// TextWrap breaks s into lines of at most limit cells, preferring to break
 // after spaces and splitting words only when a single word is too long.
-func wrapWidth(s string, limit int) []string {
+func TextWrap(s string, limit int) []string {
 	if limit <= 0 {
 		return nil
 	}
@@ -86,7 +86,7 @@ func wrapWidth(s string, limit int) []string {
 		}
 		line, lineWidth := "", 0
 		for _, word := range words {
-			w := displayWidth(word)
+			w := TextWidth(word)
 			switch {
 			case lineWidth == 0 && w <= limit:
 				line, lineWidth = word, w
@@ -98,13 +98,13 @@ func wrapWidth(s string, limit int) []string {
 					lines = append(lines, line)
 				}
 				for w > limit {
-					head, rest := splitAtWidth(word, limit)
+					head, rest := TextSplit(word, limit)
 					if head == "" { // a single cluster wider than the line
 						head, rest = word, ""
 					}
 					lines = append(lines, head)
 					word = rest
-					w = displayWidth(word)
+					w = TextWidth(word)
 				}
 				line, lineWidth = word, w
 			}
@@ -115,6 +115,3 @@ func wrapWidth(s string, limit int) []string {
 	}
 	return lines
 }
-
-// TextWidth is how many cells s takes.
-func TextWidth(s string) int { return displayWidth(s) }

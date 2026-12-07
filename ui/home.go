@@ -2,10 +2,12 @@ package ui
 
 import (
 	"fmt"
+	"github.com/svanichkin/say/hud"
 	"math"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -306,6 +308,7 @@ func refreshLocked() {
 	items := home.root()
 	var stack []homeColumn
 	for i := range old {
+		items = homeShown(items)
 		col := homeColumn{items: items, cur: max(0, min(old[i].cur, len(items)-1))}
 		was := ""
 		if old[i].cur < len(old[i].items) {
@@ -339,7 +342,7 @@ func refreshLocked() {
 }
 
 func openColumn(items []HomeItem) homeColumn {
-	col := homeColumn{items: items}
+	col := homeColumn{items: homeShown(items)}
 	for i, it := range items {
 		if it.Start {
 			col.cur = i
@@ -429,7 +432,7 @@ func homeKeyLocked(r rune) func() {
 			homeSoundLocked("type")
 		}
 	case '\r', '\n':
-		if !field {
+		if !field || (homeChooses(it) && !(home.editing && home.editKey == fieldKeyLocked(it))) { // a file to choose: the chooser, unless a path is being typed
 			return activateLocked()
 		}
 		if submit := it.Field.Submit; submit != nil {
@@ -717,6 +720,18 @@ func activateLocked() func() {
 		} else if home.quit != nil {
 			return home.quit
 		}
+	case homeChooses(it) && !home.editing:
+		// A file to choose: the system's chooser (the window's), what is
+		// chosen submitted; a terminal types its path.
+		choose, kind, submit := chooser(), it.Field.Choose, it.Field.Submit
+		homeSoundLocked("open")
+		return func() {
+			choose(kind, func(path string) {
+				submit(path)
+				HomeRefresh()
+				RequestRedraw()
+			})
+		}
 	case it.Field != nil:
 		typeLocked(it)
 	case it.Off: // not to be chosen (this device): not opened either
@@ -740,7 +755,7 @@ func activateLocked() func() {
 		homeSoundLocked("arm")
 	case it.Do != nil:
 		home.armed = ""
-		homeSoundLocked(doSound(it, home.stack[len(home.stack)-1].items))
+		homeSoundLocked(menu.DoSound(it, home.stack[len(home.stack)-1].items))
 		if it.Flash != "" {
 			home.flashAt, home.flashText, home.flashTo = it.ID(), "", time.Now().Add(1200*time.Millisecond)
 			time.AfterFunc(1300*time.Millisecond, RequestRedraw)
@@ -749,6 +764,59 @@ func activateLocked() func() {
 			it.Do()
 			HomeRefresh()
 		}
+	}
+	return nil
+}
+
+var chooseFile atomic.Pointer[func(kind string, done func(path string))]
+
+// SetChooseFile is the system's chooser of files for the window (nil:
+// a path typed, as a terminal's).
+func SetChooseFile(f func(kind string, done func(path string))) {
+	if f == nil {
+		chooseFile.Store(nil)
+		return
+	}
+	chooseFile.Store(&f)
+}
+
+// homeShown is a column's items as this screen has them: a file to choose
+// where there is no chooser of the system's (a terminal) is a line of its
+// placeholder that opens the core's folders and files. (An item that
+// shares is done as any: no sharing of the system's here.)
+func homeShown(items []HomeItem) []HomeItem {
+	var out []HomeItem // a copy, made only when needed: the items are the core's
+	for i, it := range items {
+		if !homeBrowses(it) {
+			continue
+		}
+		if out == nil {
+			out = append([]HomeItem(nil), items...)
+		}
+		out[i].Text, out[i].Field = it.Field.Placeholder, nil
+	}
+	if out == nil {
+		return items
+	}
+	return out
+}
+
+// homeBrowses reports whether the item is a file to choose that this
+// screen opens as the core's folders and files (no chooser of its own).
+func homeBrowses(it HomeItem) bool {
+	return it.Field != nil && it.Field.Choose != "" && it.Open != nil && !homeChooses(it)
+}
+
+// homeChooses reports whether the item's value is a file chosen by the
+// system's chooser (the window's; a terminal types its path): an item,
+// not a field typed in.
+func homeChooses(it HomeItem) bool {
+	return it.Field != nil && it.Field.Choose != "" && it.Field.Submit != nil && pixelMode && chooser() != nil
+}
+
+func chooser() func(kind string, done func(path string)) {
+	if f := chooseFile.Load(); f != nil {
+		return *f
 	}
 	return nil
 }
@@ -771,13 +839,28 @@ func navFrom(items []HomeItem) int {
 // first: the line above + and < and x takes a row in a terminal; the window
 // draws it between two rows (none taken).
 func homeSlot(items []HomeItem, i int) int {
+	slot, width := 0, -1
+	for k := 0; k < i && k < len(items); k++ {
+		if items[k].Picture && width < 0 {
+			width = homeColumnWidth(items)
+		}
+		slot += homeSpan(items[k], width)
+	}
 	if pixelMode {
-		return i
+		return slot
 	}
-	if sep := navFrom(items); sep >= 0 && i >= sep {
-		return i + 1
+	// A terminal has no room between rows: the dashed line over a block set
+	// apart takes a row of its own, as the line above + < x does.
+	sep := navFrom(items)
+	for k := 1; k <= i && k < len(items); k++ {
+		if items[k].Apart && k != sep {
+			slot++
+		}
 	}
-	return i
+	if sep >= 0 && i >= sep {
+		return slot + 1
+	}
+	return slot
 }
 
 func onlyNav(items []HomeItem) bool {
@@ -934,9 +1017,17 @@ func renderHomeScreen(cols, rows int) string {
 	// Each column's chosen item is a block as wide as the column, in the
 	// chosen line's colour, on the middle row; its text stays where the
 	// column's other items are. Between the blocks, in the blank, an arrow.
-	var blocks [][2]int // left to right
-	drawBlock := func(l, r int, style string) {
-		homePut(&out, mid, l, cols, strings.Repeat(" ", max(0, r-l+1)), style)
+	var blocks [][2]int                                      // left to right
+	drawBlock := func(l, r int, style string, rows ...int) { // on the middle row; rows: from it, as many (a picture's)
+		n := 1
+		if len(rows) > 0 {
+			n = rows[0]
+		}
+		for k := range n {
+			if mid+k <= bottom {
+				homePut(&out, mid+k, l, cols, strings.Repeat(" ", max(0, r-l+1)), style)
+			}
+		}
 	}
 	// Each column in a frame a cell out of its items' rows, first to last,
 	// and its block's cells l..r (homeframe.go: drawn as the window draws
@@ -958,11 +1049,29 @@ func renderHomeScreen(cols, rows int) string {
 	}
 	for i, it := range cur.items {
 		row := mid + homeSlot(cur.items, i) - homeSlot(cur.items, cur.cur)
-		if row < top || row > bottom {
+		if (row < top && !it.Picture) || row > bottom {
+			continue
+		}
+		if it.Picture { // the person's picture, the column's width, rows tall
+			span := homeSpan(it, width)
+			plate := (*[3]int)(nil)
+			if i == cur.cur {
+				drawBlock(left-homePadCols(), left+width-1+homePadCols(), block, span)
+				p := homePlate(it, tint)
+				plate = &p
+			}
+			c := tint
+			if framed() {
+				c = BrickColour(tint)
+			}
+			writeHomePicture(&out, it, row, left, width, span, top, bottom, cols, c, plate)
+			for k := range span {
+				home.clicks = append(home.clicks, homeClickArea{row + k, left + home.shift, left + width - 1 + home.shift, level, i})
+			}
 			continue
 		}
 		text, style := homeLine(it, i == cur.cur, true, tint)
-		x := centre - displayWidth(text)/2
+		x := centre - hud.TextWidth(text)/2
 		if homeAvatarOn(it) {
 			x = homeAvatarText(it, left)
 		}
@@ -995,7 +1104,7 @@ func renderHomeScreen(cols, rows int) string {
 			if i != cur.cur && framed() {
 				ic = homeFg(BrickColour(tint))
 			}
-			writeHomeIcon(&out, it, row, left+width-2, cols, ic)
+			writeHomeIcon(&out, it, row, homeIconCol(it, text, left, width), cols, ic)
 		}
 		if homeArrowOn(it) {
 			ic := style
@@ -1004,7 +1113,7 @@ func renderHomeScreen(cols, rows int) string {
 			}
 			homePut(&out, row, left+width-1, cols, ">", ic)
 		}
-		home.clicks = append(home.clicks, homeClickArea{row, max(1, x) + home.shift, x + displayWidth(text) - 1 + home.shift, level, i})
+		home.clicks = append(home.clicks, homeClickArea{row, max(1, x) + home.shift, x + hud.TextWidth(text) - 1 + home.shift, level, i})
 	}
 	middle := [2]int{left, left + width - 1}
 	// Each frame in its chosen line's block's colour: the middle one's the
@@ -1022,7 +1131,17 @@ func renderHomeScreen(cols, rows int) string {
 		edge := right - 1 // where its text ends
 		for i, it := range col.items {
 			row := mid + homeSlot(col.items, i) - homeSlot(col.items, col.cur)
-			if row < top || row > bottom {
+			if (row < top && !it.Picture) || row > bottom {
+				continue
+			}
+			if it.Picture {
+				span := homeSpan(it, w)
+				var plate *[3]int
+				if i == col.cur {
+					drawBlock(max(1, right-w+1-homePadCols()), right+homePadCols(), muted, span)
+					plate = &homeFaintColour
+				}
+				writeHomePicture(&out, it, row, right-w+1, w, span, top, bottom, cols, homeFaintColour, plate)
 				continue
 			}
 			text, style := homeLine(it, i == col.cur, false, tint)
@@ -1034,11 +1153,11 @@ func renderHomeScreen(cols, rows int) string {
 			}
 			// Centred in its column's block, as the middle column's are (a
 			// name past the left edge is cut there).
-			x := right - w + 1 + (w-displayWidth(text))/2
+			x := right - w + 1 + (w-hud.TextWidth(text))/2
 			if homeIconWidth(it) > 0 {
 				x = right - w + 1
 				if right-1 >= 1 {
-					writeHomeIcon(&out, it, row, right-1, cols, style)
+					writeHomeIcon(&out, it, row, homeIconCol(it, text, right-w+1, w), cols, style)
 				}
 			}
 			if homeArrowOn(it) {
@@ -1057,7 +1176,7 @@ func renderHomeScreen(cols, rows int) string {
 				}
 			}
 			homePut(&out, row, x, cols, text, style)
-			home.clicks = append(home.clicks, homeClickArea{row, max(1, x) + home.shift, min(edge, x+displayWidth(text)-1) + home.shift, l, i})
+			home.clicks = append(home.clicks, homeClickArea{row, max(1, x) + home.shift, min(edge, x+hud.TextWidth(text)-1) + home.shift, l, i})
 		}
 		drawFrame(col.items, col.cur, right-w+1, right, homeFaint(), homeFaintColour, homeFrameSeed(homePath(l)))
 		before = append([][2]int{{right - w + 1, right}}, before...)
@@ -1076,8 +1195,20 @@ func renderHomeScreen(cols, rows int) string {
 		drawFrame(next.items, next.cur, bl, bl+w-1, homeFaint(), homeFaintColour, homeFrameSeed(homePath(level+1)))
 		for i, it := range next.items {
 			row := mid + homeSlot(next.items, i) - homeSlot(next.items, next.cur)
+			if it.Picture {
+				span := homeSpan(it, w)
+				var plate *[3]int
+				if row == mid {
+					drawBlock(bl-homePadCols(), min(cols, bl+w-1+homePadCols()), muted, span)
+					plate = &homeFaintColour
+				}
+				if bl+w-1 <= cols {
+					writeHomePicture(&out, it, row, bl, w, span, top, bottom, cols, homeFaintColour, plate)
+				}
+				continue
+			}
 			text, style := homeText(it), homeFaint()
-			x := bl + (w-displayWidth(text))/2 // centred in its block
+			x := bl + (w-hud.TextWidth(text))/2 // centred in its block
 			if homeAvatarOn(it) {
 				x = homeAvatarText(it, bl)
 			}
@@ -1094,20 +1225,20 @@ func renderHomeScreen(cols, rows int) string {
 				style = muted
 				drawBlock(bl-homePadCols(), min(cols, bl+w-1+homePadCols()), muted)
 			}
-			if displayWidth(text) > cols-x+1 {
-				text = truncateWidth(text, cols-x+1)
+			if hud.TextWidth(text) > cols-x+1 {
+				text = hud.TextTruncate(text, cols-x+1)
 			}
 			homePut(&out, row, x, cols, text, style)
 			if homeAvatarOn(it) && bl+w-1 <= cols {
 				writeHomeAvatar(&out, it, row, bl+w-3, cols, style, homeFaintColour)
 			}
 			if homeIconWidth(it) > 0 && bl+w-1 <= cols {
-				writeHomeIcon(&out, it, row, bl+w-2, cols, style)
+				writeHomeIcon(&out, it, row, homeIconCol(it, text, bl, w), cols, style)
 			}
 			if homeArrowOn(it) && bl+w-1 <= cols {
 				homePut(&out, row, bl+w-1, cols, ">", style)
 			}
-			home.clicks = append(home.clicks, homeClickArea{row, x + home.shift, x + displayWidth(text) - 1 + home.shift, level + 1, i})
+			home.clicks = append(home.clicks, homeClickArea{row, x + home.shift, x + hud.TextWidth(text) - 1 + home.shift, level + 1, i})
 		}
 		if next.cur < len(next.items) && bl+1+home.shift <= cols { // not to a block off the screen
 			blocks = append(blocks, [2]int{bl, bl + w - 1})
@@ -1158,7 +1289,7 @@ func homeMenuFrame(out *strings.Builder, items []HomeItem, cur, l, r, mid, top, 
 	}
 	fs := frameLinesOf(seed, false, false)
 	first := mid - homeSlot(items, cur)
-	last := first + homeSlot(items, n-1)
+	last := first + homeSlot(items, n-1) + homeSpan(items[n-1], -1) - 1
 	// The frame round the items and their padding.
 	l, r, first, last = l-homePadCols(), r+homePadCols(), first-homePadRows(), last+homePadRows()
 	w := max(0, r-l+1)
@@ -1167,7 +1298,7 @@ func homeMenuFrame(out *strings.Builder, items []HomeItem, cur, l, r, mid, top, 
 		// the line above + and < and x with it.
 		divider := 0
 		if sep := navFrom(items); sep >= 0 {
-			divider = homePadRows() + sep + 1
+			divider = homePadRows() + homeSlot(items, sep) + 1
 		}
 		writePixelMenu(out, first, l+home.shift, w, last-first+1, seed, colour, divider)
 		return
@@ -1178,21 +1309,36 @@ func homeMenuFrame(out *strings.Builder, items []HomeItem, cur, l, r, mid, top, 
 	if last+1 <= bottom {
 		homePut(out, last+1, l-1, cols, string(fs.corner(3))+fs.hLine(2, w)+string(fs.corner(2)), style)
 	}
-	sepRow := top - 1
-	if sep := navFrom(items); sep >= 0 {
-		sepRow = first + homePadRows() + sep
-	}
+	across := homeLines(items, first+homePadRows(), w)
 	h := float64(last - first + 1)
 	for row := max(top, first); row <= min(bottom, last); row++ {
 		at := (float64(row-first) + 0.5) / h
 		lw, rw := fs.weight(3, at), fs.weight(1, at)
-		if row == sepRow {
-			homePut(out, row, l-1, cols, string(leftTs[lw])+strings.Repeat("─", w)+string(rightTs[rw]), style)
+		if line, ok := across[row]; ok { // joined to the sides (├ ┤ by their weight)
+			homePut(out, row, l-1, cols, string(leftTs[lw])+line+string(rightTs[rw]), style)
 			continue
 		}
 		homePut(out, row, l-1, cols, string(vLines[lw]), style)
 		homePut(out, row, r+1, cols, string(vLines[rw]), style)
 	}
+}
+
+// homeLines are a column's lines across in a terminal (the window draws
+// its own), w cells, by their rows (first: the first item's): above + and
+// < and x whole, over a block set apart dashed; each on the row homeSlot
+// keeps free above its item.
+func homeLines(items []HomeItem, first, w int) map[int]string {
+	lines := map[int]string{}
+	sep := navFrom(items)
+	for i := 1; i < len(items); i++ {
+		switch {
+		case i == sep:
+			lines[first+homeSlot(items, i)-1] = strings.Repeat("─", w)
+		case items[i].Apart:
+			lines[first+homeSlot(items, i)-1] = strings.Repeat("- ", (w+1)/2)[:w] // plain hyphens: every terminal's font has them
+		}
+	}
+	return lines
 }
 
 // homeText is an item's text as shown when not chosen (its mark before it).
@@ -1203,8 +1349,8 @@ func homeText(it HomeItem) string {
 	return homeTextPlain(it)
 }
 
-// homeCloseColour is x's orange in every menu (it closes, hangs up,
-// cancels); homeRedColour, what deletes and who is not there.
+// homeCloseColour is a lone x's orange in every menu (it closes, hangs up,
+// cancels; x with words, Decline, is red); homeRedColour, what deletes and who is not there.
 var (
 	homeCloseColour = menu.Orange
 	homeRedColour   = menu.Red
@@ -1276,7 +1422,7 @@ func homeTextPlain(it HomeItem) string {
 // the chat's blinking cursor, no placeholder.
 func homeLine(it HomeItem, chosen, middle bool, tint [3]int) (string, string) {
 	text := homeText(it)
-	if chosen && middle && it.Field != nil { // no placeholder: what is typed and the cursor
+	if chosen && middle && it.Field != nil && !(homeChooses(it) && !home.editing) { // no placeholder: what is typed and the cursor
 		value := it.Field.Value + it.Field.Suffix
 		if home.editing && home.editKey == fieldKeyLocked(it) {
 			value = home.edit
@@ -1325,21 +1471,24 @@ func homePlate(it HomeItem, tint [3]int) [3]int {
 func homeColumnWidth(items []HomeItem) int {
 	w := 0
 	for _, it := range items {
+		if it.Picture {
+			continue // as wide as the others make the column
+		}
 		extra := 0
 		if _, ok := homeChoiceX(it, 0); ok && homeMark(it) == "" && !homeAvatarOn(it) && homeChoices(items) {
 			extra = 2 // where a tick would be
 		}
-		w = max(w, displayWidth(homeText(it))+homeAvatarWidth(it)+homeIconWidth(it)+homeArrowWidth(it)+extra)
+		w = max(w, hud.TextWidth(homeText(it))+homeAvatarWidth(it)+homeIconWidth(it)+homeArrowWidth(it)+extra)
 	}
 	for _, it := range items {
 		if it.Field != nil { // a field's cursor, chosen
-			w = max(w, displayWidth(homeText(it))+1)
+			w = max(w, hud.TextWidth(homeText(it))+1)
 		}
 	}
 	if home.editing {
-		w = max(w, displayWidth(home.edit)+1) // its cursor
+		w = max(w, hud.TextWidth(home.edit)+1) // its cursor
 	}
-	return w
+	return homePictureWidth(items, w)
 }
 
 func homePut(out *strings.Builder, row, col, cols int, text, style string) {
@@ -1354,11 +1503,11 @@ func homePut(out *strings.Builder, row, col, cols int, text, style string) {
 		return
 	}
 	if col < 1 {
-		text = tailWidth(text, displayWidth(text)+col-1)
+		text = hud.TextTail(text, hud.TextWidth(text)+col-1)
 		col = 1
 	}
-	if displayWidth(text) > cols-col+1 {
-		text = truncateWidth(text, cols-col+1)
+	if hud.TextWidth(text) > cols-col+1 {
+		text = hud.TextTruncate(text, cols-col+1)
 	}
 	fmt.Fprintf(out, "\x1b[%d;%dH\x1b[0m%s%s\x1b[0m", row, col, style, text)
 }
@@ -1468,30 +1617,6 @@ func playHomeSound() {
 	if name != "" && play != nil {
 		play(name)
 	}
-}
-
-// doSound is the sound of an item done (Enter on it): deleting (−, its
-// second press), adding (+), a switch (its ✓ turned off, its x on), copied
-// (Flash), a new tick among ticked items, else a field-like "set".
-func doSound(it HomeItem, col []HomeItem) string {
-	switch {
-	case it.Danger:
-		return "delete"
-	case it.Bottom && it.Text == "+":
-		return "add"
-	case it.Mark == "✓":
-		return "off"
-	case it.Mark == "x" && !it.Close:
-		return "on"
-	case it.Flash != "":
-		return "copied"
-	}
-	for _, o := range col {
-		if o.Tick {
-			return "tick"
-		}
-	}
-	return "set"
 }
 
 // homeHereColour is this device's ● (it is not called).

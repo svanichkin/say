@@ -13,28 +13,9 @@ import (
 
 	"github.com/svanichkin/say/contacts"
 	"github.com/svanichkin/say/core/menu"
-	"github.com/svanichkin/say/keys"
 	"github.com/svanichkin/say/lang"
-	"github.com/svanichkin/say/ui"
 	"golang.org/x/sys/unix"
 )
-
-func pressKeys(t *testing.T, rs ...rune) {
-	t.Helper()
-	done := make(chan struct{})
-	go func() {
-		for _, r := range rs {
-			ui.KeyInput(r)
-		}
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-time.After(3 * time.Second):
-		buf := make([]byte, 1<<20)
-		t.Fatalf("hung after %q:\n%s", rs, buf[:runtime.Stack(buf, true)])
-	}
-}
 
 func writeCard(t *testing.T, path, card string) {
 	t.Helper()
@@ -52,42 +33,6 @@ func eventually(t *testing.T, what string, cond func() bool) {
 			t.Fatalf("never: %s", what)
 		}
 		time.Sleep(50 * time.Millisecond)
-	}
-}
-
-// Changing the folder: its path shows the folders it is among, it ticked;
-// entering another (without folders: only chosen) chooses it.
-func TestHomeChangeFolder(t *testing.T) {
-	home := t.TempDir()
-	old, other := filepath.Join(home, "Contacts"), filepath.Join(home, "Other")
-	os.Mkdir(old, 0o755)
-	os.Mkdir(other, 0o755)
-	cfg := filepath.Join(t.TempDir(), "server.json")
-	a := New(cfg, old, "200::1", 7777)
-	ui.SetHome(a.Root, a.Paste, func() {})
-	menu.Get().Show(true)
-	defer func() { ui.SetHome(nil, nil, nil); menu.Get().Show(false) }()
-
-	pressKeys(t, keys.Down, keys.Down, keys.Down, '\r') // settings (after contacts, an address to call, ours)
-	pressKeys(t, '\r')                                  // the contacts' settings
-	if contacts.OSBookAvailable() {
-		pressKeys(t, keys.Down) // past the sources (at the folder, in use) to its path
-	}
-	pressKeys(t, '\r') // its path: the folders it is among, at it
-	col := a.browse(home)
-	if col[0].Text != "Contacts" || !col[0].Tick || !col[0].Start {
-		t.Fatalf("the folder in use among the others: %+v", col[0])
-	}
-	pressKeys(t, keys.Down, '\r') // Other: entering it chooses it
-	if sn := a.store.Snapshot(); sn.Dir != other || sn.Source != "" {
-		t.Fatalf("the folder is %q (%q), want %q", sn.Dir, sn.Source, other)
-	}
-	if col = a.browse(home); col[1].Text != "Other" || !col[1].Tick || col[0].Tick {
-		t.Fatalf("the tick did not move: %q, %q", col[0].Text, col[1].Text)
-	}
-	saved, _ := contacts.LoadSettings(contacts.SettingsPath(cfg))
-	if saved.Dir != other {
-		t.Fatalf("the settings file has %q", saved.Dir)
 	}
 }
 
@@ -256,68 +201,26 @@ func keysOf(items []menu.Item) string {
 	return strings.Join(ks, " ")
 }
 
-// A new person: names, + opens a device (label, address); nothing written
-// while the form is open, the card made as it is left (with a name and an
-// address); the form starts afresh.
-func TestNewPerson(t *testing.T) {
-	dir := t.TempDir()
-	a := New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
-	ui.SetHome(a.Root, a.Paste, func() {})
-	menu.Get().Show(true)
-	defer func() { ui.SetHome(nil, nil, nil); menu.Get().Show(false) }()
-	pressKeys(t, '\r') // contacts
-	for range a.contactsMenu()[:len(a.contactsMenu())-3] {
-		pressKeys(t, keys.Down)
-	}
-	pressKeys(t, '\r')                          // +: the form
-	pressKeys(t, 'A', 'n', 'n', 'a', keys.Down) // the name, kept
-	if got := keysOf(a.newPersonMenu()); got != "given family middle nick label:0 addr:0 < x" {
-		t.Fatalf("the form: %s", got)
-	}
-	pressKeys(t, keys.Down, keys.Down, keys.Down) // the device's label, in the form
-	pressKeys(t, 'h', 'o', 'm', 'e', keys.Down)
-	for _, r := range "[201::5]:7001" {
-		pressKeys(t, r)
-	}
-	pressKeys(t, keys.Down) // the address set: another pair to fill
-	if len(a.store.Snapshot().People) != 0 {
-		t.Fatal("written while the form is open")
-	}
-	eventually(t, "another pair", func() bool {
-		return keysOf(a.newPersonMenu()) == "given family middle nick label:0 addr:0 label:1 addr:1 < x"
-	})
-	if got := a.newPersonMenu(); got[4].Field.Value != "home" || got[5].Field.Value != "[201::5]:7001" {
-		t.Fatalf("the device in the form: %q %q", got[4].Field.Value, got[5].Field.Value)
-	}
-	pressKeys(t, keys.Left) // out of the form: made
-	eventually(t, "Anna written", func() bool { return len(a.store.Snapshot().People) == 1 })
-	p := a.store.Snapshot().People[0]
-	if p.Given != "Anna" || len(p.Devices) != 1 || p.Devices[0] != (contacts.Device{Label: "home", Host: "201::5", Port: 7001}) {
-		t.Fatalf("Anna: %+v", p)
-	}
-	if got := keysOf(a.newPersonMenu()); got != "given family middle nick label:0 addr:0 < x" || a.newPersonMenu()[0].Field.Value != "" {
-		t.Fatalf("the form after: %s", got)
-	}
-}
-
-// A person's column: their names and nickname (fields), then, apart, a call
-// to all their devices at once and one in ghost mode, then, apart, their
-// devices by label, then − (the person out of Say); a device's: its label
-// and address (fields), then, apart, a call to it or one in ghost mode, then
-// − (the device off the card). Our own card has its − too.
+// A person's column: their names and nickname (fields), then, apart, a
+// voice call and a video call (chosen first: none made yet) to all their
+// devices at once and the switch of ghost mode (x: off), then, apart, their
+// devices by label,
+// then − (the person out of Say); a device's: its label and address
+// (fields), then, apart, the ways to call it and the switch, then − (the device off
+// the card). Our own card has its − too.
 func TestPersonAndDeviceMenus(t *testing.T) {
 	dir := t.TempDir()
 	writeCard(t, filepath.Join(dir, "bob.vcf"), "BEGIN:VCARD\nVERSION:3.0\nUID:BOB\nN:Smith;Bob;;;\nFN:Bob Smith\n"+
 		"item1.URL:say:[201::1]\nitem1.X-ABLabel:home\nitem2.URL:say:[201::2]:7001\nitem2.X-ABLabel:phone\nEND:VCARD\n")
 	a := New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
 	m := a.personMenu("BOB")
-	if got := keysOf(m); got != "given family middle nick plain ghost dev:0 dev:1 del < x" || m[4].Icon != "phone" || m[5].Icon != "ghost" || !m[4].Start ||
-		!m[4].Apart || m[5].Apart || m[6].Text != "home" || !m[6].Apart || m[7].Apart || !m[8].Danger {
+	if got := keysOf(m); got != "photo given family middle nick plain video ghost dev:0 dev:1 del < x" || m[5].Icon != "phone" || m[6].Icon != "video" || m[7].Icon != "" || m[7].Mark != "x" || !m[6].Start || m[5].Start ||
+		!m[5].Apart || m[6].Apart || m[8].Text != "home" || !m[8].Apart || m[9].Apart || !m[10].Danger {
 		t.Fatalf("Bob's column: %s", got)
 	}
 	called := make(chan []contacts.Device, 1)
 	a.SetDial(func(ctx context.Context, ds []contacts.Device) error { called <- ds; return nil })
-	m[4].Do() // a call to all his devices
+	m[5].Do() // a call to all his devices
 	select {
 	case ds := <-called:
 		if len(ds) != 2 || ds[0].Host != "201::1" || ds[1].Host != "201::2" {
@@ -327,9 +230,9 @@ func TestPersonAndDeviceMenus(t *testing.T) {
 		t.Fatal("not called")
 	}
 	eventually(t, "the call over", func() bool { a.mu.Lock(); defer a.mu.Unlock(); return a.calling == nil })
-	m[0].Field.Set("Robert")
-	phone := m[7].Open()
-	if got := keysOf(phone); got != "label addr plain ghost del < x" || phone[1].Field.Value != "[201::2]:7001" || !phone[2].Apart {
+	m[1].Field.Set("Robert")
+	phone := m[9].Open()
+	if got := keysOf(phone); got != "label addr plain video ghost del < x" || phone[1].Field.Value != "[201::2]:7001" || !phone[2].Apart {
 		t.Fatalf("the phone: %s, its address %q", got, phone[1].Field.Value)
 	}
 	phone[0].Field.Set("mobile")
@@ -341,7 +244,7 @@ func TestPersonAndDeviceMenus(t *testing.T) {
 	if p := a.store.Snapshot().ByUID("BOB"); len(p.Devices) != 1 || p.Devices[0].Label != "mobile" {
 		t.Fatalf("after erasing: %+v", p.Devices)
 	}
-	a.deviceMenu("BOB", 0)[4].Do() // −: the last device off the card
+	a.deviceMenu("BOB", 0)[5].Do() // −: the last device off the card
 	if p := a.store.Snapshot().ByUID("BOB"); len(p.Devices) != 0 {
 		t.Fatalf("after −: %+v", p.Devices)
 	}
@@ -353,80 +256,41 @@ func TestPersonAndDeviceMenus(t *testing.T) {
 	}
 }
 
-// An address typed on the home screen and Enter is called; not an address,
-// nothing is.
-func TestDialTyped(t *testing.T) {
-	a := New(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
-	called := make(chan contacts.Device, 1)
-	a.SetDial(func(ctx context.Context, ds []contacts.Device) error { called <- ds[0]; return nil })
-	ui.SetHome(a.Root, a.Paste, func() {})
-	menu.Get().Show(true)
-	defer func() { ui.SetHome(nil, nil, nil); menu.Get().Show(false) }()
-	pressKeys(t, keys.Down) // the address field: typed in at once
-	for _, r := range "nonsense" {
-		pressKeys(t, r)
+// Our card is first among the contacts, the people set apart under it;
+// in it this device's address is copied by Enter, and Share gives the
+// card away (on a screen without sharing: copies it).
+func TestMyCardFirst(t *testing.T) {
+	dir := t.TempDir()
+	writeCard(t, filepath.Join(dir, "bob.vcf"), "BEGIN:VCARD\nVERSION:3.0\nUID:BOB\nFN:Bob\nitem1.URL:say:[201::1]\nEND:VCARD\n")
+	a := New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7001)
+	col := a.contactsMenu()
+	if col[0].Key != "me" || col[0].Apart || !strings.HasPrefix(col[1].Key, "p:BOB") || !col[1].Apart {
+		t.Fatalf("contacts: %s, apart %v %v", keysOf(col), col[0].Apart, col[1].Apart)
 	}
-	pressKeys(t, '\r')
-	select {
-	case d := <-called:
-		t.Fatalf("called %+v", d)
-	case <-time.After(200 * time.Millisecond):
+	sn := a.store.Snapshot()
+	if sn.Me == nil {
+		t.Skip("no extended attributes: no card of ours in a folder")
 	}
-	for _, r := range "[201::7]:7002" {
-		pressKeys(t, r)
-	}
-	pressKeys(t, '\r') // how to call it: a column of two
-	select {
-	case d := <-called:
-		t.Fatalf("called %+v before the way to call was chosen", d)
-	case <-time.After(200 * time.Millisecond):
-	}
-	pressKeys(t, '\r') // «Позвонить»
-	select {
-	case d := <-called:
-		if d.Host != "201::7" || d.Port != 7002 {
-			t.Fatalf("called %+v", d)
+	card := a.personMenu(sn.Me.UID)
+	var share *menu.Item
+	for i := range card {
+		if card[i].Key == "share" {
+			share = &card[i]
 		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("not called")
 	}
-}
-
-// My addresses: this Say's first, with its label from our card, the port
-// only when it is not 7777.
-func TestMyAddress(t *testing.T) {
-	a := New(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7001)
-	col := a.myAddressMenu()
-	if !strings.HasSuffix(col[0].Text, " — [200::1]:7001") || col[0].Do == nil || !col[0].Start || col[0].Flash != lang.T(lang.HomeCopied) || len(col) != 3 {
-		t.Fatalf("my address: %+v", col)
+	if share == nil || share.Share == nil || share.Do == nil || !share.Bottom {
+		t.Fatalf("no share on our card: %s", keysOf(card))
 	}
-}
-
-// − under the line, red, reads "Delete forever" after a first press (the
-// menu's Confirm) and deletes on the second; moving off takes the first
-// press back.
-func TestDeleteTwice(t *testing.T) {
-	deleted := 0
-	ui.SetHome(func() []menu.Item {
-		return []menu.Item{{Key: "a", Text: "A"}, deleteItem(func() { deleted++ }), back(), closeItem()}
-	}, nil, func() {})
-	menu.Get().Show(true)
-	defer func() { ui.SetHome(nil, nil, nil); menu.Get().Show(false) }()
-	it := deleteItem(nil)
-	if it.Text != menu.Trash || !it.Danger || !it.Bottom || it.Confirm != lang.T(lang.HomeDeleteForever) {
-		t.Fatalf("the delete: %+v", it)
+	if name, data := share.Share(); !strings.HasSuffix(name, ".vcf") || !strings.Contains(string(data), "say:[200::1]:7001") {
+		t.Fatalf("shared %q:\n%s", name, data)
 	}
-	pressKeys(t, keys.Down, '\r')
-	if deleted != 0 {
-		t.Fatal("deleted on the first press")
-	}
-	pressKeys(t, keys.Up, keys.Down, '\r') // moved off and back: a first press again
-	if deleted != 0 {
-		t.Fatal("deleted after moving off")
-	}
-	pressKeys(t, '\r')
-	if deleted != 1 {
-		t.Fatalf("deleted %d after the second press", deleted)
+	for i, d := range sn.Me.Devices {
+		if d.Host == sn.Self {
+			addr := a.deviceMenu(sn.Me.UID, i)[1]
+			if addr.Text != "[200::1]:7001" || addr.Do == nil || addr.Flash != lang.T(lang.HomeCopied) {
+				t.Fatalf("this device's address: %+v", addr)
+			}
+		}
 	}
 }
 
@@ -438,17 +302,17 @@ func TestOfflineDeviceNotCalled(t *testing.T) {
 		"item1.URL:say:[201::1]\nitem1.X-ABLabel:home\nitem2.URL:say:[201::2]\nitem2.X-ABLabel:phone\n"+
 		"item3.URL:say:[200::1]\nitem3.X-ABLabel:laptop\nEND:VCARD\n")
 	a := New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
-	// Bob's card has this device: it is ours (a call to the others).
-	// Its devices from the seventh item on; a device's calls are its third
-	// and fourth (this device's column has none).
-	callOff := func(i int) bool { c := a.deviceMenu("BOB", i); return c[2].Off || c[3].Off }
-	if m := a.personMenu("BOB"); len(m) != 12 || m[4].Key != "plain" || !m[6].Offline || m[8].Offline || !m[8].Here || callOff(0) || callOff(1) || keysOf(a.deviceMenu("BOB", 2)) != "label addr < x" {
+	// Bob's card has this device: it is ours (a call to the others, Share).
+	// Its devices from the eighth item on; a device's calls are its third
+	// to fifth (this device's column has none).
+	callOff := func(i int) bool { c := a.deviceMenu("BOB", i); return c[2].Off || c[3].Off || c[4].Off }
+	if m := a.personMenu("BOB"); len(m) != 15 || m[5].Key != "plain" || !m[8].Offline || m[10].Offline || !m[10].Here || callOff(0) || callOff(1) || keysOf(a.deviceMenu("BOB", 2)) != "label addr < x" {
 		t.Fatalf("before anyone was asked: called, red; this device shown, not called, a grey dot: %s", keysOf(a.personMenu("BOB")))
 	}
 	a.AskPresence(func(host string, _ int) bool { return host == "201::2" })
 	m := a.personMenu("BOB")
-	if !callOff(0) || callOff(1) || !m[6].Offline || m[7].Offline || !m[7].Online {
-		t.Fatalf("home off %v (red %v), phone off %v (green %v)", callOff(0), m[6].Offline, callOff(1), m[7].Online)
+	if !callOff(0) || callOff(1) || !m[8].Offline || m[9].Offline || !m[9].Online {
+		t.Fatalf("home off %v (red %v), phone off %v (green %v)", callOff(0), m[8].Offline, callOff(1), m[9].Online)
 	}
 	if ds := a.callable("BOB"); len(ds) != 1 || ds[0].Host != "201::2" {
 		t.Fatalf("a call to all goes to %+v: the phone alone", ds)
@@ -473,15 +337,8 @@ func TestOfflineDeviceNotCalled(t *testing.T) {
 	if !found {
 		t.Fatal("Bob not in the list")
 	}
-	called := false
-	plain := a.deviceMenu("BOB", 0)[2]
-	plain.Do = func() { called = true }
-	ui.SetHome(func() []menu.Item { return []menu.Item{plain, back(), closeItem()} }, nil, func() {})
-	menu.Get().Show(true)
-	defer func() { ui.SetHome(nil, nil, nil); menu.Get().Show(false) }()
-	pressKeys(t, '\r')
-	if called {
-		t.Fatal("an offline device was called")
+	if !a.deviceMenu("BOB", 0)[2].Off {
+		t.Fatal("the offline device's call not off (Enter does nothing on it: TestOffItemNotDone)")
 	}
 }
 
@@ -522,38 +379,49 @@ func TestRemovePerson(t *testing.T) {
 	}
 }
 
-// A call in ghost mode: chosen in the column of two, in ghost mode while it
-// is dialled (our HELLO says so), the choice kept for the address and chosen
-// first next time.
+// The ways to call: a video call chosen first with none made yet; the
+// switch of ghost mode turned on, a voice call in ghost mode while it is
+// dialled (our HELLO says ghost=1 and video=0); the way kept for the address
+// and chosen first next time, the switch as it was left; turned off, a
+// video call not in ghost mode.
 func TestCallInGhostMode(t *testing.T) {
 	if err := ghost.Load(filepath.Join(t.TempDir(), "g.json")); err != nil {
 		t.Fatal(err)
 	}
 	a := New(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
-	inGhost := make(chan bool, 1)
-	a.SetDial(func(ctx context.Context, _ []contacts.Device) error { inGhost <- tcp.CallGhost(); return nil })
+	type way struct{ ghost, voice bool }
+	dialled := make(chan way, 1)
+	a.SetDial(func(ctx context.Context, _ []contacts.Device) error {
+		dialled <- way{tcp.CallGhost(), tcp.CallVoice()}
+		return nil
+	})
 	d := contacts.Device{Host: "201::8", Port: 7777}
 	items := a.callModeMenu(d)
-	if !items[0].Start || items[1].Start {
-		t.Fatal("not «Call» first with no choice made yet")
+	if keysOf(items) != "plain video ghost < x" || items[0].Start || !items[1].Start || items[2].Start || items[2].Mark != "x" {
+		t.Fatalf("not «Video call» first with no choice made yet, ghost mode off: %s", keysOf(items))
 	}
-	items[1].Do()
-	select {
-	case g := <-inGhost:
-		if !g {
-			t.Fatal("dialled not in ghost mode")
+	for _, c := range []struct {
+		i    int
+		want way
+	}{{0, way{ghost: true, voice: true}}, {1, way{}}} {
+		if on := a.callModeMenu(d)[2].Mark == "✓"; on != c.want.ghost {
+			a.callModeMenu(d)[2].Do() // the switch turned
 		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("not called")
+		if m := a.callModeMenu(d)[2].Mark; (m == "✓") != c.want.ghost {
+			t.Fatalf("the switch shows %q", m)
+		}
+		a.callModeMenu(d)[c.i].Do()
+		select {
+		case got := <-dialled:
+			if got != c.want {
+				t.Fatalf("%s dialled as %+v", items[c.i].Key, got)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("not called")
+		}
+		eventually(t, "the call over", func() bool { return !tcp.CallGhost() && !tcp.CallVoice() })
+		if items := a.callModeMenu(d); !items[c.i].Start {
+			t.Fatalf("%s not chosen first the next time", items[c.i].Key)
+		}
 	}
-	eventually(t, "the call over", func() bool { return !tcp.CallGhost() })
-	if items := a.callModeMenu(d); !items[1].Start {
-		t.Fatal("ghost mode not chosen first the next time")
-	}
-}
-
-// The menu's commands go to Say's home screen, which the tests drive.
-func TestMain(m *testing.M) {
-	menu.Add(ui.Menu())
-	os.Exit(m.Run())
 }

@@ -58,7 +58,7 @@ func TestSoftPixelsComposeTheWindow(t *testing.T) {
 	brackets := s.Brackets() // not under View: both take the screen's lock
 	s.View(func(cols, rows int, cells []Cell, panes []Pane, _ uint64) {
 		d := base.draw(cols, rows, cells)
-		dirty = px.update(base, append([]Pane(nil), panes...), brackets, d)
+		dirty = px.update(base, append([]Pane(nil), panes...), brackets, nil, d)
 	})
 	if len(dirty) == 0 || dirty[0] != image.Rect(0, 0, 96*8, 40*16) {
 		t.Fatalf("the first frame: %v, want the whole window", dirty)
@@ -81,7 +81,7 @@ func TestSoftPixelsComposeTheWindow(t *testing.T) {
 	frames[1] = testFrame(80, 40, 30)
 	s.View(func(cols, rows int, cells []Cell, panes []Pane, _ uint64) {
 		d := base.draw(cols, rows, cells)
-		dirty = px.update(base, append([]Pane(nil), panes...), brackets, d)
+		dirty = px.update(base, append([]Pane(nil), panes...), brackets, nil, d)
 	})
 	if len(dirty) != 1 || dirty[0] != image.Rect(6*8, 3*16, 46*8, 23*16) {
 		t.Fatalf("a new picture redrew %v, want its pane", dirty)
@@ -113,7 +113,7 @@ func TestSoftPixelsDotTheTextWindows(t *testing.T) {
 	base := newSoftRenderer(font, 8, 16)
 	px := newSoftPixels(in, font, 8, 16)
 	s.View(func(cols, rows int, cells []Cell, panes []Pane, _ uint64) {
-		px.update(base, append([]Pane(nil), panes...), nil, base.draw(cols, rows, cells))
+		px.update(base, append([]Pane(nil), panes...), nil, nil, base.draw(cols, rows, cells))
 	})
 	step, row, size := dotGrid(8)
 	count := func(r image.Rectangle) (n int) {

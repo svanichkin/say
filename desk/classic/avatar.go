@@ -30,9 +30,23 @@ var photoOf = api.PhotoImage
 // mask; without one their initials, fg on a dim box of tint.
 func avatarOn(img *image.RGBA, mask *image.Alpha, f *face, a *api.Avatar, right, y, cw, ch int, fg, tint [3]int) {
 	aw, ah := avatarSize(ch)
-	x := right - aw
 	y += (ch - ah) / 2
-	r := float64(ah) / 4
+	portraitOn(img, mask, f, a, image.Rect(right-aw, y, right, y+ah), float64(ah)/4, cw, ch, fg, tint)
+}
+
+// pictureOn draws a person's picture as an item of its own (api.Item's
+// Picture): a circle filling box (a square), the initials without one in
+// letters a third of its height, the font made larger (scale: the menu's).
+func pictureOn(img *image.RGBA, mask *image.Alpha, a *api.Avatar, box image.Rectangle, scale int, fg, tint [3]int) {
+	s := max(scale, box.Dy()/(16*3))
+	portraitOn(img, mask, faceAt(s), a, box, float64(box.Dy())/2, 8*s, 16*s, fg, tint)
+}
+
+// portraitOn draws a person's picture in box, its corners of radius r
+// (half its side: a circle), inside mask; without one their initials, fg in
+// f (cells cw x ch) on a dim box of tint.
+func portraitOn(img *image.RGBA, mask *image.Alpha, f *face, a *api.Avatar, box image.Rectangle, r float64, cw, ch int, fg, tint [3]int) {
+	x, y, aw, ah := box.Min.X, box.Min.Y, box.Dx(), box.Dy()
 	pic := photoOf(a, aw, ah)
 	dim := color.RGBA{uint8(tint[0] * 3 / 10), uint8(tint[1] * 3 / 10), uint8(tint[2] * 3 / 10), 255}
 	for j := 0; j < ah; j++ {

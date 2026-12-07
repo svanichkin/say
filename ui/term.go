@@ -3,16 +3,17 @@ package ui
 import (
 	"context"
 	"fmt"
+	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/codec"
-	"github.com/svanichkin/say/core/callmenu"
 	"github.com/svanichkin/say/core/callstate"
 	"github.com/svanichkin/say/core/caption"
 	"github.com/svanichkin/say/core/chat"
+	"github.com/svanichkin/say/core/screen"
 	"github.com/svanichkin/say/device"
+	"github.com/svanichkin/say/hud"
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/logs"
 	"github.com/svanichkin/say/look"
-	"github.com/svanichkin/say/mediactrl"
 	"log"
 	"math"
 	"strconv"
@@ -44,7 +45,6 @@ var (
 	termGap  = 1
 )
 
-const frameFreezeThreshold = 1200 * time.Millisecond
 const testCardDelay = 3 * time.Second
 const (
 	localFrameType  = "local"
@@ -141,7 +141,7 @@ var (
 	glyphCodepoints  = codec.GlyphCodepoints()
 	glyphIndexLookup map[int]int
 
-	localFPS, remoteFPS caption.FPS // the frames shown a second, under each view
+	remoteFPS caption.FPS // the peer's frames shown a second, under its view (ours: those sent, caption.Sent)
 
 	statusMu      sync.RWMutex
 	statusMessage string
@@ -196,16 +196,6 @@ func init() {
 	for i, cp := range glyphCodepoints {
 		glyphIndexLookup[cp] = i
 	}
-}
-
-func noteFrameArrival(frameType string) { fpsOf(frameType).Note(time.Now()) }
-
-// fpsOf is the count of the frames shown of a view (local, remote).
-func fpsOf(frameType string) *caption.FPS {
-	if frameType == remoteFrameType {
-		return &remoteFPS
-	}
-	return &localFPS
 }
 
 // SetStatusMessage updates the fallback text rendered when no frames are available.
@@ -1021,19 +1011,14 @@ func renderChatScreen(cols, rows int) string {
 	if !ok {
 		return ""
 	}
-	canvasLeft, canvasTop := termSide+1, termBorder+1
-	canvasCols := cols - 2*termSide
+	places, _ := hud.CallLayout(cols, rows, callMargins()) // where everything is: the window's and the tablet's one layout
+	canvasLeft, canvasTop := places.Chat.Col, places.Self.Row
+	canvasCols := places.Chat.Cols
 	videoGroupCols := vs.selfSlot.cols + vs.gap + vs.peerSlot.cols
-	videoLeft := canvasLeft + max(0, (canvasCols-videoGroupCols)/2)
-	videoCaptionRow := canvasTop + vs.selfSlot.rows
-	if framed() {
-		videoCaptionRow++ // a row for the bottom of the panes' frames
-	}
-	chatTop := videoCaptionRow + 1 + termSeparator
-	inputRow := rows - termBorder
-	if framed() {
-		inputRow-- // room under the chat's frame for its plates
-	}
+	videoLeft := places.Self.Col
+	videoCaptionRow := places.Captions[0]
+	chatTop := places.Chat.Row
+	inputRow := places.Chat.Row + places.Chat.Rows - 1
 	gap := termSeparator
 	if framed() {
 		gap = 1 // the chat and its input share a frame in the window
@@ -1110,14 +1095,14 @@ func renderChatScreen(cols, rows int) string {
 	// The terminal's frames: known before the video, which leaves their
 	// cells (the panes' cut corners) to them. What the screen showed there
 	// is forgotten, so the video never takes them back by itself.
-	var hud *hudCanvas
+	var canvas *hudCanvas
 	if termHUD {
-		hud = newHUDCanvas()
+		canvas = newHUDCanvas()
 		selfSeed, peerSeed, _ := FrameSeeds()
 		self, peer := Accents()
-		hudBox(hud, canvasTop-1, videoLeft-1, vs.selfSlot.cols+2, vs.selfSlot.rows+2, self, selfSeed, false, false)
-		hudBox(hud, canvasTop-1, peerLeft-1, vs.peerSlot.cols+2, vs.peerSlot.rows+2, peer, peerSeed, true, false)
-		hudWindowBorder(hud, cols, rows)
+		hudBox(canvas, canvasTop-1, videoLeft-1, vs.selfSlot.cols+2, vs.selfSlot.rows+2, self, selfSeed, false, false)
+		hudBox(canvas, canvasTop-1, peerLeft-1, vs.peerSlot.cols+2, vs.peerSlot.rows+2, peer, peerSeed, true, false)
+		hudWindowBorder(canvas, cols, rows)
 		if gfxHUD {
 			// The frames go as an image: their cells stay blank, and
 			// so do the video's cells outside the frames' inner line.
@@ -1125,15 +1110,15 @@ func renderChatScreen(cols, rows int) string {
 			gfxPane(canvasTop, videoLeft, vs.selfSlot.cols, vs.selfSlot.rows, false)
 			gfxPane(canvasTop, peerLeft, vs.peerSlot.cols, vs.peerSlot.rows, true)
 			gfxBorder()
-			hud.blank()
+			canvas.blank()
 			for k, c := range gfxVideoMask(gfxGrid(cols, rows)).cells {
-				hud.cells[k] = c
+				canvas.cells[k] = c
 			}
 		}
-		for k := range hud.cells {
+		for k := range canvas.cells {
 			paneCache.invalidate(k[0], k[1], 1, 1)
 		}
-		hudVideoMask = hud
+		hudVideoMask = canvas
 	}
 
 	now := time.Now()
@@ -1147,7 +1132,7 @@ func renderChatScreen(cols, rows int) string {
 	switch {
 	case peerMenuOpen():
 		writePeerMenu(&out, canvasTop, peerLeft, vs.peerSlot)
-	case !mediactrl.PeerVideoShown():
+	case !api.CallSwitchOn(api.CallVideo):
 		// Not shown: as a signal lost, the noise, then the test card, its
 		// label the usual (V MUTE under the pane).
 		remoteIdle = writeChatPane(&out, nil, time.Time{}, remoteFrameType, noSignalLabel()+" NET", now, canvasTop, peerLeft, vs.peerSlot)
@@ -1163,8 +1148,8 @@ func renderChatScreen(cols, rows int) string {
 	// and camera, the peer's sound and video.
 	la, lv := caption.Parts(false)
 	ra, rv := caption.Parts(true)
-	localCaption := caption.Line(false, fpsOf(localFrameType).Label(), la, lv)
-	remoteCaption := caption.Line(true, fpsOf(remoteFrameType).Label(), ra, rv)
+	localCaption := caption.Line(false, caption.Sent(), la, lv)
+	remoteCaption := caption.Line(true, remoteFPS.Label(), ra, rv)
 	if latencyLabel != "" && !framed() { // the window shows it between the panes
 		remoteCaption += " " + caption.Join(pathLabel, latencyLabel)
 	}
@@ -1174,9 +1159,9 @@ func renderChatScreen(cols, rows int) string {
 	// video off or on (as its menu's items).
 	{
 		var hits []menuHit
-		do := func(key string) func() { return func() { callmenu.Do(key) } }
-		hits = captionHits(hits, videoCaptionRow, selfText, localCaption, la, lv, do(callmenu.Mic), do(callmenu.Camera))
-		hits = captionHits(hits, videoCaptionRow, peerText, remoteCaption, ra, rv, do(callmenu.Sound), do(callmenu.Video))
+		do := func(key string) func() { return func() { _ = api.CallMenuDo(key) } }
+		hits = captionHits(hits, videoCaptionRow, selfText, localCaption, la, lv, do(api.CallMic), do(api.CallCamera))
+		hits = captionHits(hits, videoCaptionRow, peerText, remoteCaption, ra, rv, do(api.CallSound), do(api.CallVideo))
 		setCaptionHits(hits)
 	}
 	if framed() {
@@ -1190,11 +1175,11 @@ func renderChatScreen(cols, rows int) string {
 		}
 		ping := latencyLabel
 		if latencyLabel != "" && pathLabel != "" {
-			if full := caption.Join(pathLabel, latencyLabel); displayWidth(full) <= vs.gap+2*spread {
+			if full := caption.Join(pathLabel, latencyLabel); hud.TextWidth(full) <= vs.gap+2*spread {
 				ping = full
 			}
 		}
-		extra := min(spread, max(0, (displayWidth(ping)-vs.gap+1)/2))
+		extra := min(spread, max(0, (hud.TextWidth(ping)-vs.gap+1)/2))
 		pingText := writeGapPing(lines.at(videoCaptionRow), videoCaptionRow, sepCol-extra, vs.gap+2*extra, ping)
 		// The bracketed line spans the panes in the window; in a terminal the
 		// frames' lines (the panes' above it, the chat's below), its ends
@@ -1216,31 +1201,31 @@ func renderChatScreen(cols, rows int) string {
 		text  string
 		local bool
 	}
-	var chat []chatLine
-	for i := len(messages) - 1; i >= 0 && len(chat) < chatRows; i-- {
-		wrapped := wrapWidth(sanitizeLine(messages[i].Text), chatCols)
+	var talk []chatLine
+	for i := len(messages) - 1; i >= 0 && len(talk) < chatRows; i-- {
+		wrapped := hud.TextWrap(sanitizeLine(messages[i].Text), chatCols)
 		block := make([]chatLine, 0, len(wrapped))
 		for _, l := range wrapped {
 			block = append(block, chatLine{text: l, local: messages[i].Local})
 		}
-		chat = append(block, chat...)
+		talk = append(block, talk...)
 	}
-	if len(chat) > chatRows {
-		chat = chat[len(chat)-chatRows:]
+	if len(talk) > chatRows {
+		talk = talk[len(talk)-chatRows:]
 	}
 	for i := 0; i < chatRows; i++ {
 		row := chatTop + i
 		b := lineAt(row, 1)
 		b.WriteString("\x1b[2K")
-		if i >= len(chat) {
+		if i >= len(talk) {
 			continue
 		}
-		l := chat[i]
+		l := talk[i]
 		// Default terminal colours: fixed light colours were unreadable on a
 		// light terminal background. Sides tell the speakers apart.
 		col := chatLeft
 		if !l.local {
-			col += max(0, chatCols-displayWidth(l.text))
+			col += max(0, chatCols-hud.TextWidth(l.text))
 		}
 		writeCursorTo(b, row, col)
 		if framed() { // the window colours the speakers
@@ -1260,8 +1245,15 @@ func renderChatScreen(cols, rows int) string {
 	if !menuOpen() { // not while a menu takes the keys
 		cursor = inputCursor()
 	}
+	// The window's paperclip before the line: a file chosen to send (a
+	// terminal types or drops its path instead).
+	attach := ""
+	if pixelMode && chooser() != nil {
+		attach = chat.Attach + " "
+	}
+	setChatAttach(inputRow, chatLeft, hud.TextWidth(attach))
 	// Keep the end of a long input visible, with room for the cursor.
-	line := tailWidth(sanitizeLine(input), chatCols-1) + cursor
+	line := attach + hud.TextTail(sanitizeLine(input), chatCols-1-hud.TextWidth(attach)) + cursor
 	b := lineAt(inputRow, 1)
 	b.WriteString("\x1b[2K")
 	writeCursorTo(b, inputRow, chatLeft)
@@ -1274,22 +1266,22 @@ func renderChatScreen(cols, rows int) string {
 	// The version, right under the input: in the window the row under the
 	// chat's frame (whose bottom right keeps clear of its decoration),
 	// otherwise the bottom margin. It ends short of the frame's cut corner.
-	if v := shownVersion(); v != "" && displayWidth(v) <= canvasCols/2 {
+	if v := shownVersion(); v != "" && hud.TextWidth(v) <= canvasCols/2 {
 		row, end := rows, canvasLeft+canvasCols-1
 		if framed() {
 			row, end = inputRow+2, frameLeft+frameCols-3
 			lineAt(row, canvasLeft).WriteString(canvasBlank)
 		}
-		lineAt(row, end-displayWidth(v)+1).WriteString(versionSGR() + v + "\x1b[0m")
+		lineAt(row, end-hud.TextWidth(v)+1).WriteString(versionSGR() + v + "\x1b[0m")
 	}
 
 	if framed() {
 		// The frame takes a row above the chat and one below the input.
-		writeChatFrame(&out, hud, chatTop-1, frameLeft, frameCols, inputRow-chatTop+3, 0)
+		writeChatFrame(&out, canvas, chatTop-1, frameLeft, frameCols, inputRow-chatTop+3, 0)
 	}
-	if hud != nil {
+	if canvas != nil {
 		// Written last, over the margins and the rows the chat clears.
-		hud.draw(lineAt)
+		canvas.draw(lineAt)
 	}
 	lines.flush(&out, &paneCache)
 	return out.String()
@@ -1314,11 +1306,11 @@ func writeGapPing(out *strings.Builder, row, left, width int, ping string) (span
 	if out == nil || row <= 0 || left <= 0 || width <= 0 {
 		return span
 	}
-	ping = truncateWidth(sanitizeLine(ping), width)
-	pad := width - displayWidth(ping)
+	ping = hud.TextTruncate(sanitizeLine(ping), width)
+	pad := width - hud.TextWidth(ping)
 	fmt.Fprintf(out, "\x1b[%d;%dH\x1b[49m\x1b[38;2;255;140;0m%s%s%s\x1b[0m", row, left,
 		strings.Repeat(" ", pad/2), ping, strings.Repeat(" ", pad-pad/2))
-	return [2]int{left + pad/2, left + pad/2 + displayWidth(ping)}
+	return [2]int{left + pad/2, left + pad/2 + hud.TextWidth(ping)}
 }
 
 // writeVideoCaption writes a pane's caption under it, centred: on the
@@ -1336,8 +1328,8 @@ func writeVideoCaption(out *strings.Builder, row, left, width int, caption strin
 	if framed() && width >= 7 {
 		room = width - 6
 	}
-	caption = truncateWidth(sanitizeLine(caption), room)
-	pad := max(0, width-displayWidth(caption))
+	caption = hud.TextTruncate(sanitizeLine(caption), room)
+	pad := max(0, width-hud.TextWidth(caption))
 	leftPad := pad / 2
 	colors := panelColors()
 	if framed() {
@@ -1354,7 +1346,7 @@ func writeVideoCaption(out *strings.Builder, row, left, width int, caption strin
 	out.WriteString(strings.NewReplacer("AMUTE", "\x1b[7mAMUTE\x1b[27m", "VMUTE", "\x1b[7mVMUTE\x1b[27m").Replace(caption))
 	out.WriteString(strings.Repeat(" ", pad-leftPad))
 	out.WriteString("\x1b[0m")
-	return [2]int{left + leftPad, left + leftPad + displayWidth(caption)}
+	return [2]int{left + leftPad, left + leftPad + hud.TextWidth(caption)}
 }
 
 // writeChatPane fills a video slot: the frame when available (centered and
@@ -1365,22 +1357,24 @@ func noSignalLabel() string { return lang.T(lang.NoSignal) }
 
 // writeChatPane fills a video slot with the frame (centered and clipped to
 // the slot). Without a frame yet, or when frames stopped for longer than
-// frameFreezeThreshold, it shows animated noise and, after testCardDelay, the
+// screen.FreezeAfter, it shows animated noise and, after testCardDelay, the
 // TV test card, labelled NO SIGNAL. It reports whether the pane has no signal.
 func writeChatPane(out *strings.Builder, frame *codec.TextFrame, updatedAt time.Time, frameType, label string, now time.Time, top, left int, slot slotSize) bool {
-	idle := frame == nil || (!updatedAt.IsZero() && now.Sub(updatedAt) > frameFreezeThreshold)
+	idle := frame == nil || (!updatedAt.IsZero() && now.Sub(updatedAt) > screen.FreezeAfter)
+	card := false // the TV's test card, not the snow with the person's picture
 	if idle {
 		cols, rows := detailSize(slot.cols, slot.rows)
-		card := updateIdlePatternSlot(frameType, true, now)
+		card = updateIdlePatternSlot(frameType, true, now)
 		switch {
 		case card && pixelMode:
 			frame = testCardPixelFrame(cols, rows) // the window: drawn, not glyphs
 		case card:
 			frame = testCardTextFrame(cols, rows)
-		case pixelMode:
-			frame = staticPixelFrame(cols, rows, now) // the window: a TV's snow
+		case pixelMode: // the window: a TV's snow, the person's picture on it
+			frame = staticPixelFrame(cols, rows, now)
+			look.Portrait(frame.Pixels, portraitOf(frameType == remoteFrameType, frame.Pixels.W, frame.Pixels.H))
 		default:
-			frame = look.NoiseTextFrame(cols, rows)
+			frame = look.PortraitTextFrame(cols, rows, portraitOf(frameType == remoteFrameType, cols*4, rows*8))
 		}
 	} else {
 		updateIdlePatternSlot(frameType, false, now)
@@ -1405,9 +1399,15 @@ func writeChatPane(out *strings.Builder, frame *codec.TextFrame, updatedAt time.
 		}
 	}
 	if idle {
-		// The label covers a row of pane cells; redraw it under the label next time.
-		writeCenterLabel(out, label, top, left, slot.cols, slot.rows)
-		paneCache.invalidate(top+slot.rows/2, left, slot.cols, 1)
+		// The label covers a row of pane cells; redraw it under the label
+		// next time. With the person's picture in the middle (not the test
+		// card), under it.
+		at := slot.rows / 2
+		if !card {
+			at = slot.rows/2 + (look.PortraitSide(slot.cols*4, slot.rows*8)/8+1)/2 + 1 // the picture's side in rows (a cell 4 x 8)
+		}
+		writeLabelAt(out, label, top, left, slot.cols, slot.rows, at)
+		paneCache.invalidate(top+min(at, slot.rows-1), left, slot.cols, 1)
 	}
 	return idle
 }
@@ -1665,10 +1665,10 @@ func buildStatusScreen(cols, rows int, message string) string {
 	for _, l := range strings.Split(shown, "\n") {
 		l = strings.TrimSpace(l)
 		if !framed() {
-			lines = append(lines, truncateWidth(l, canvasCols))
+			lines = append(lines, hud.TextTruncate(l, canvasCols))
 			continue
 		}
-		wrapped := wrapWidth(l, canvasCols)
+		wrapped := hud.TextWrap(l, canvasCols)
 		if len(wrapped) == 0 {
 			wrapped = []string{""}
 		}
@@ -1680,15 +1680,15 @@ func buildStatusScreen(cols, rows int, message string) string {
 	label := statusCopyButton(msg)
 	buttonLine, buttonCols := -1, 0
 	if label != "" {
-		inner := max(displayWidth(lang.T(lang.Copy)), displayWidth(lang.T(lang.Copied)))
-		pad := (inner - displayWidth(label)) / 2
-		label = strings.Repeat(" ", pad) + label + strings.Repeat(" ", inner-displayWidth(label)-pad)
+		inner := max(hud.TextWidth(lang.T(lang.Copy)), hud.TextWidth(lang.T(lang.Copied)))
+		pad := (inner - hud.TextWidth(label)) / 2
+		label = strings.Repeat(" ", pad) + label + strings.Repeat(" ", inner-hud.TextWidth(label)-pad)
 		if framed() {
 			label = "  " + label + "  "
 		} else {
 			label = "[ " + label + " ]"
 		}
-		buttonCols = displayWidth(label)
+		buttonCols = hud.TextWidth(label)
 		lines = append(lines, "", label)
 		buttonLine = len(lines) - 1
 	}
@@ -1710,7 +1710,7 @@ func buildStatusScreen(cols, rows int, message string) string {
 	// them centred.
 	blockCols := 0
 	for _, l := range lines {
-		blockCols = max(blockCols, min(displayWidth(l), canvasCols))
+		blockCols = max(blockCols, min(hud.TextWidth(l), canvasCols))
 	}
 	blockLeft := termBorder + 1 + max(0, (canvasCols-blockCols)/2)
 	if framed() { // centred in the window, as its frame is
@@ -1772,14 +1772,14 @@ func buildStatusScreen(cols, rows int, message string) string {
 				from, to = 1+(cols-1)/2, 1+(cols-1)/2
 			}
 			mid := from + (to-from)/2
-			at := mid - displayWidth(acts[k].label())/2 // centred, its text after the mark
-			if k == chosenAct {                         // chosen: on a block of its mark's colour, the mark and text the block's text's
+			at := mid - hud.TextWidth(acts[k].label())/2 // centred, its text after the mark
+			if k == chosenAct {                          // chosen: on a block of its mark's colour, the mark and text the block's text's
 				homePut(&out, row, from, cols, strings.Repeat(" ", to-from+1), homeChosen(acts[k].colour)) // its mark's colour
 				homePut(&out, row, at, cols, acts[k].label(), homeChosen(acts[k].colour))
 			} else { // the active menu's: the mark its own colour, the text the frame's inverted (Интерфейс 7, 8)
 				homePut(&out, row, at, cols, acts[k].mark, homeNormal()+homeFg(acts[k].colour))
 				if acts[k].text != "" {
-					homePut(&out, row, at+displayWidth(acts[k].mark)+1, cols, acts[k].text, homeNormal()+homeFg(BrickColour(ChatAccent())))
+					homePut(&out, row, at+hud.TextWidth(acts[k].mark)+1, cols, acts[k].text, homeNormal()+homeFg(BrickColour(ChatAccent())))
 				}
 			}
 			items = append(items, statusItemAt{row, from, to})
@@ -1789,8 +1789,8 @@ func buildStatusScreen(cols, rows int, message string) string {
 		if row > rows-termBorder {
 			break
 		}
-		if displayWidth(line) > canvasCols {
-			line = truncateWidth(line, canvasCols)
+		if hud.TextWidth(line) > canvasCols {
+			line = hud.TextTruncate(line, canvasCols)
 		}
 		out.WriteString(fmt.Sprintf("\x1b[%d;%dH", row, blockLeft))
 		if framed() {
@@ -2206,8 +2206,8 @@ func writeStatusOverlay(sb *strings.Builder, bottomRow, startCol, frameCols, fra
 	if label == "" {
 		return
 	}
-	label = truncateWidth(label, frameCols)
-	pad := max(0, frameCols-displayWidth(label))
+	label = hud.TextTruncate(label, frameCols)
+	pad := max(0, frameCols-hud.TextWidth(label))
 	leftPad := pad / 2
 	rightPad := pad - leftPad
 	row := bottomRow
@@ -2224,6 +2224,12 @@ func writeStatusOverlay(sb *strings.Builder, bottomRow, startCol, frameCols, fra
 }
 
 func writeCenterLabel(sb *strings.Builder, label string, startRow, startCol, frameCols, frameRows int) {
+	writeLabelAt(sb, label, startRow, startCol, frameCols, frameRows, frameRows/2)
+}
+
+// writeLabelAt writes label across row at (from the frame's top), in the
+// middle of the frame's width.
+func writeLabelAt(sb *strings.Builder, label string, startRow, startCol, frameCols, frameRows, at int) {
 	label = strings.TrimSpace(label)
 	if sb == nil || label == "" || frameCols <= 0 || frameRows <= 0 {
 		return
@@ -2243,10 +2249,7 @@ func writeCenterLabel(sb *strings.Builder, label string, startRow, startCol, fra
 	}
 	pad := maxWidth - width
 	leftPad := pad / 2
-	row := startRow + frameRows/2
-	if row < startRow {
-		row = startRow
-	}
+	row := startRow + min(max(at, 0), frameRows-1)
 	col := startCol + leftPad
 	if col < startCol {
 		col = startCol
@@ -2268,50 +2271,20 @@ type viewportSlots struct {
 // the max drawable area (in character cells) for a single view when two panes
 // are shown side by side (horizontal) or stacked (vertical).
 func calcViewportSlots(cols, rows int) (vs viewportSlots, ok bool) {
-	width := cols - 2*termSide
-	height := rows - 2*termBorder
-	if width <= 0 || height <= 0 {
-		return
+	p, ok := hud.CallLayout(cols, rows, callMargins())
+	if !ok {
+		return vs, false
 	}
-
 	vs.orient = 'H'
-	availableCols := width - termGap
-	if availableCols < 4 {
-		return
-	}
-	leftCols := availableCols / 2
-	rightCols := availableCols - leftCols
-	// Panes are at most physically square (1:1): with cells twice as tall as
-	// wide, a pane has twice as many columns as rows. Keep at least three
-	// rows for chat history, plus the caption, separators and the input row.
-	// A short terminal makes them wider than square, the full width (no
-	// gaps at the sides): the picture is cropped to the pane's shape.
-	paneCols := min(min(leftCols, rightCols), codec.MaxFrameCols)
-	// What the call screen puts under the panes (renderChatScreen): the
-	// caption, the separator, three rows of chat, the input. The window has
-	// a row more under the panes' frames, a wider separator and a row under
-	// the chat's frame.
-	reserved := 7
-	if framed() {
-		reserved += 1 + (termSeparator - 1) + 1
-	}
-	paneRows := min(height-reserved, codec.MaxFrameRows)
-	if fromCols := int(math.Round(float64(paneCols) * termCellWidthToHeight)); fromCols < paneRows {
-		paneRows = fromCols
-	}
-	if paneRows < 1 || paneCols < 1 {
-		return
-	}
-	vs.selfSlot = slotSize{cols: paneCols, rows: paneRows, orient: vs.orient}
-	vs.peerSlot = slotSize{cols: paneCols, rows: paneRows, orient: vs.orient}
-	// The panes are centred: an odd column left over goes between them,
-	// not to the right margin (which was a column wider than the left).
-	vs.gap = termGap + (width-termGap-2*paneCols)&1
+	vs.selfSlot = slotSize{cols: p.Self.Cols, rows: p.Self.Rows, orient: vs.orient}
+	vs.peerSlot = slotSize{cols: p.Peer.Cols, rows: p.Peer.Rows, orient: vs.orient}
+	vs.gap = p.Gap
+	return vs, true
+}
 
-	if vs.selfSlot.cols <= 0 || vs.selfSlot.rows <= 0 ||
-		vs.peerSlot.cols <= 0 || vs.peerSlot.rows <= 0 {
-		return
-	}
-	ok = true
-	return
+// callMargins are the call screen's margins as they are now (the window's,
+// a terminal's with frames or without), for hud.CallLayout.
+func callMargins() hud.CallMargins {
+	return hud.CallMargins{Border: termBorder, Side: termSide, Gap: termGap, Separator: termSeparator, Framed: framed(),
+		MaxCols: codec.MaxFrameCols, MaxRows: codec.MaxFrameRows}
 }

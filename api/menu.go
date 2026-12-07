@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/svanichkin/say/tones"
+	"log"
 	"path/filepath"
 	"sync"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"github.com/svanichkin/say/core/home"
 	"github.com/svanichkin/say/core/menu"
 	"github.com/svanichkin/say/device"
+	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/network/tcp"
 )
 
@@ -67,6 +70,8 @@ type Item struct {
 	Camera     bool    `json:"camera,omitempty"` // its column shows our camera (ghost mode's look)
 	Hovers     bool    `json:"hovers,omitempty"` // MenuHover: heard as it is chosen (a voice)
 	Flash      string  `json:"flash,omitempty"`  // shown for a moment after MenuDo
+	Sound      string  `json:"sound,omitempty"`  // heard as it is done (MenuSound)
+	Share      bool    `json:"share,omitempty"`  // MenuShare: a file for the system's sharing
 	Danger     bool    `json:"danger,omitempty"`
 	Confirm    string  `json:"confirm,omitempty"`
 	Off        bool    `json:"off,omitempty"`
@@ -76,10 +81,11 @@ type Item struct {
 	Need       string  `json:"need,omitempty"`    // a group of which one is to be filled
 	Filled     bool    `json:"filled,omitempty"`
 	Apart      bool    `json:"apart,omitempty"` // a block of its own begins with it (set off from those before)
-	Icon       string  `json:"icon,omitempty"`  // "phone" (a call), "ghost" (one in ghost mode): an app may draw it as a round button
+	Icon       string  `json:"icon,omitempty"`  // "phone" (a voice call), "video" (a video call), "ghost" (one in ghost mode): an app may draw it as a round button
 	Short      string  `json:"short,omitempty"` // its name where there is little room (a tab's)
 	Field      *Field  `json:"field,omitempty"`
-	Avatar     *Avatar `json:"avatar,omitempty"` // a person's picture, at the row's right
+	Avatar     *Avatar `json:"avatar,omitempty"`  // a person's picture, at the row's right
+	Picture    bool    `json:"picture,omitempty"` // the item is its avatar alone, round, the column's width
 }
 
 // Avatar is a person's picture: Photo(UID, Tag, px) when Tag is set (it
@@ -98,6 +104,9 @@ type Field struct {
 	Submit      bool   `json:"submit,omitempty"` // MenuSet does it with the value, and the field is empty again
 	Need        string `json:"need,omitempty"`
 	Live        bool   `json:"live,omitempty"` // set as typed (an emptied one as it is left)
+	// Choose: the value is a file's path of a kind ("image": a picture),
+	// chosen by the app's own chooser as the item is entered (MenuSet).
+	Choose string `json:"choose,omitempty"`
 }
 
 var (
@@ -138,13 +147,22 @@ func StartMenu(dir, contactsDir string, ev MenuEvents) error {
 		if c == nil {
 			return errors.New("say: not taking calls (Listen)")
 		}
-		status := func(e core.DialEvent) { noteDial(&e); heard().Status(core.DialText(e)) }
+		ring := &core.Ringer{}
+		ring.Start() // from the first moment of «Вызов» to the answer, or the end, as Say's window
+		defer ring.End()
+		status := func(e core.DialEvent) {
+			if e.Step == core.DialConnected {
+				ring.End() // answered: the call's sound
+			}
+			noteDial(&e)
+			heard().Status(core.DialText(e))
+		}
 		notePeer(ds[0].Host)
 		defer noteDial(nil)
 		status(core.DialEvent{Step: core.DialCalling, Target: core.PeerAddr(ds[0].Host, ds[0].Port), Attempt: 1})
-		woken := make([]bool, len(ds)) // each phone asleep woken by the relay
+		woken := a.ToWake(ctx, ds) // each phone asleep woken by the relay
 		for i, d := range ds {
-			if woken[i] = a.ToWake(ctx, d.Host); woken[i] {
+			if woken[i] {
 				go c.Wake(ctx, a.Store().Snapshot().Self, d.Host)
 			}
 		}
@@ -245,12 +263,22 @@ func Menu(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	b, err := json.Marshal(itemsOf(col))
+	return string(b), err
+}
+
+// itemsOf is a column as it goes to the app: an item done heard as
+// DoSound says.
+func itemsOf(col []menu.Item) []Item {
 	out := make([]Item, 0, len(col))
 	for _, it := range col {
-		out = append(out, itemOf(it))
+		o := itemOf(it)
+		if it.Do != nil {
+			o.Sound = menu.DoSound(it, col)
+		}
+		out = append(out, o)
 	}
-	b, err := json.Marshal(out)
-	return string(b), err
+	return out
 }
 
 // MenuShown tells the menu which column the app shows on top (its path):
@@ -290,6 +318,55 @@ func MenuDo(path string) error {
 	it.Do()
 	go menu.Refresh() // what it changed (a tick moved) told to the app's screen
 	return nil
+}
+
+// MenuShare is the file the item at path shares (its Share), written for
+// the system's sharing: its path (menu.SharedFile).
+func MenuShare(path string) (string, error) {
+	acting()
+	it, err := itemAt(path)
+	if err != nil {
+		return "", err
+	}
+	return menu.SharedFile(it)
+}
+
+// OpenURL opens a say: link (say:[201::1]:7777): a person in the book
+// with that address, their card (""); else the address, as it is typed,
+// for the app to offer a call to (its own field).
+func OpenURL(link string) (string, error) {
+	acting()
+	a, err := app()
+	if err != nil {
+		return "", err
+	}
+	d, known, err := a.ShowAddress(link)
+	if err != nil || known {
+		return "", err
+	}
+	return d.Shown(), nil
+}
+
+// OpenCard takes the card in the file at path (a .vcf opened in the app)
+// among the pending ones, only what a contact needs, and opens it there.
+func OpenCard(path string) error {
+	acting()
+	a, err := app()
+	if err != nil {
+		return err
+	}
+	return a.OpenCard(path)
+}
+
+// app is the menu's app (StartMenu's).
+func app() (*home.App, error) {
+	menuMu.Lock()
+	a := menuApp
+	menuMu.Unlock()
+	if a == nil {
+		return nil, errors.New("say: no menu (StartMenu)")
+	}
+	return a, nil
 }
 
 // MenuSet gives the field at path what was typed.
@@ -399,12 +476,12 @@ func itemOf(it menu.Item) Item {
 		Online: it.Online, Offline: it.Offline, Here: it.Here, Mark: it.Mark, Opens: it.Open != nil, Leaf: it.Leaf,
 		Does: it.Do != nil, Camera: it.Camera, Hovers: it.Hover != nil, Flash: it.Flash,
 		Danger: it.Danger, Confirm: it.Confirm, Off: it.Off, Back: it.Back, Close: it.Close, CloseTo: it.CloseTo,
-		Need: it.Need, Filled: it.Filled, Apart: it.Apart, Icon: it.Icon, Short: it.Short}
+		Need: it.Need, Filled: it.Filled, Apart: it.Apart, Icon: it.Icon, Short: it.Short, Picture: it.Picture, Share: it.Share != nil}
 	if it.Mark != "" {
 		out.MarkColour = it.MarkColour[:]
 	}
 	if f := it.Field; f != nil {
-		out.Field = &Field{Value: f.Value, Placeholder: f.Placeholder, Suffix: f.Suffix, Submit: f.Submit != nil, Need: f.Need, Live: f.Live}
+		out.Field = &Field{Value: f.Value, Placeholder: f.Placeholder, Suffix: f.Suffix, Submit: f.Submit != nil, Need: f.Need, Live: f.Live, Choose: f.Choose}
 	}
 	if a := it.Avatar; a != nil {
 		out.Avatar = &Avatar{UID: a.UID, Tag: a.Tag, Initials: a.Initials}
@@ -434,6 +511,7 @@ func cancelDial() {
 	f := dialStop
 	menuMu.Unlock()
 	if f != nil {
+		log.Printf("[p2p] the call being dialled is given up")
 		f()
 	}
 }
@@ -462,6 +540,9 @@ func (m appMenu) navigate(keys []string) {
 	if keys == nil {
 		keys = []string{}
 	}
+	menuMu.Lock()
+	menuShown = append([]string(nil), keys...) // shown from now: a next step goes on from it (BackTo, then Descend)
+	menuMu.Unlock()
 	b, _ := json.Marshal(keys)
 	ev := heard()
 	ev.Navigate(string(b)) // first: the column shown goes before what changed in it is drawn (no new item seen a moment before)
@@ -474,18 +555,22 @@ func shown() []string {
 	return append([]string(nil), menuShown...)
 }
 
-// Clipboard is the app's clipboard: what the menu copies (our address).
+// Clipboard is the app's clipboard: what the menu copies (an address:
+// Copy; our card's file: CopyFile, pasted as that file).
 type Clipboard interface {
 	Copy(text string)
+	CopyFile(path string)
 }
 
 // SetClipboard gives the menu's copies to c (nil: none).
 func SetClipboard(c Clipboard) {
 	if c == nil {
 		device.SetClipboard(nil)
+		device.SetFileClipboard(nil)
 		return
 	}
 	device.SetClipboard(c.Copy)
+	device.SetFileClipboard(c.CopyFile)
 }
 
 // ListenMenu makes ev what the app hears of the menu (StartMenu does it as
@@ -497,16 +582,27 @@ func ListenMenu(ev MenuEvents) {
 	listenLocked(ev)
 }
 
+// GhostMode is the switch of ghost mode's name, beside an app's own call
+// buttons (CallAddress's inGhost).
+func GhostMode() string { return lang.T(lang.HomeGhost) }
+
+// The ways to call (CallAddress): a voice call, a video call.
+const (
+	WayVoice = int(home.Voice)
+	WayVideo = int(home.Video)
+)
+
 // CallAddress calls an address typed in the app's own field (its call
-// buttons), in ghost mode or not; not an address: an error.
-func CallAddress(addr string, ghostMode bool) error {
+// buttons), the way way (WayVoice, WayVideo), in ghost mode or not; not an
+// address: an error.
+func CallAddress(addr string, way int, inGhost bool) error {
 	menuMu.Lock()
 	app := menuApp
 	menuMu.Unlock()
 	if app == nil {
 		return errors.New("the menu is not started")
 	}
-	return app.CallAddress(addr, ghostMode)
+	return app.CallAddress(addr, home.Way(way), inGhost)
 }
 
 // notePush tells the menu's Diagnostics how the registration went.
@@ -516,5 +612,22 @@ func notePush(err error) {
 	menuMu.Unlock()
 	if app != nil {
 		app.NotePush(err)
+	}
+}
+
+var menuSounds = sync.OnceValue(func() map[string][]int16 {
+	m := map[string][]int16{}
+	for _, s := range tones.MenuSounds {
+		m[s.Name] = s.Make()
+	}
+	return m
+})
+
+// MenuSound plays the menu's sound name (an Item's Sound; "open", "back",
+// "move", "set", "type" and the others of tones' MenuSounds) over
+// whatever plays, while the menu's sounds are on.
+func MenuSound(name string) {
+	if pcm := menuSounds()[name]; pcm != nil && core.MenuSounds() {
+		device.PlayEffect(pcm, tones.Rate)
 	}
 }

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/core/chat"
 	"github.com/svanichkin/say/keys"
 	"github.com/svanichkin/say/lang"
@@ -39,7 +40,7 @@ func init() {
 }
 
 // ChatConnected reports whether an active peer can receive chat messages.
-func ChatConnected() bool { return chat.Connected() }
+func ChatConnected() bool { return api.ChatConnected() }
 
 // cursorBlinkPeriod is one on or off phase of the input cursor.
 const cursorBlinkPeriod = 530 * time.Millisecond
@@ -93,7 +94,7 @@ func chatKey(r rune) {
 	if keys.Special(r) {
 		return // not text
 	}
-	if !chat.Connected() {
+	if !api.ChatConnected() {
 		return
 	}
 	chatState.Lock()
@@ -105,7 +106,7 @@ func chatKey(r rune) {
 		if line != "" {
 			if info, ok := droppedFile(line); ok {
 				chatState.Unlock()
-				if !chat.SendFile(info) {
+				if !api.ChatSendFile(info) {
 					chatState.Lock()
 					chatState.input = line // keep it to send later
 					chatState.Unlock()
@@ -114,7 +115,7 @@ func chatKey(r rune) {
 				return
 			}
 			chatState.Unlock()
-			if !chat.SendText(line) {
+			if !api.ChatSend(line) {
 				chat.Add(lang.T(lang.NotConnected), false)
 			}
 			return
@@ -142,10 +143,10 @@ func chatPaste(s string) {
 		homePaste(s)
 		return
 	}
-	if !chat.Connected() {
+	if !api.ChatConnected() {
 		return
 	}
-	if abs, ok := droppedFile(s); ok && chat.SendFile(abs) {
+	if abs, ok := droppedFile(s); ok && api.ChatSendFile(abs) {
 		RequestRedraw()
 		return
 	}
@@ -201,4 +202,34 @@ func droppedFile(text string) (string, bool) {
 		return "", false
 	}
 	return abs, true
+}
+
+// chatAttachAt is where the window's paperclip is (its row, first column
+// and width in cells; 0 wide: none), as last drawn.
+var chatAttachAt struct {
+	sync.Mutex
+	row, col, cols int
+}
+
+func setChatAttach(row, col, cols int) {
+	chatAttachAt.Lock()
+	chatAttachAt.row, chatAttachAt.col, chatAttachAt.cols = row, col, cols
+	chatAttachAt.Unlock()
+}
+
+// chatAttachClick opens the system's chooser on a click on the paperclip,
+// the file chosen sent to the peer; false: not on it.
+func chatAttachClick(col, row int) bool {
+	chatAttachAt.Lock()
+	on := chatAttachAt.cols > 0 && row == chatAttachAt.row && col >= chatAttachAt.col && col < chatAttachAt.col+chatAttachAt.cols
+	chatAttachAt.Unlock()
+	choose := chooser()
+	if !on || choose == nil {
+		return false
+	}
+	choose("", func(path string) {
+		api.ChatSendFile(path)
+		RequestRedraw()
+	})
+	return true
 }

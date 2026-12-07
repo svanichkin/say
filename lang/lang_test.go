@@ -1,6 +1,10 @@
 package lang
 
 import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"regexp"
 	"slices"
 	"strings"
@@ -9,27 +13,58 @@ import (
 
 var verb = regexp.MustCompile(`%[a-z]`)
 
-// Every language says every text, with the same values put in, in the same
-// order, and with as many lines as English (the status screens' heading is
-// the first line).
+// keys are the texts' keys as lang.go names them (its constants).
+func keys(t *testing.T) []Key {
+	f, err := parser.ParseFile(token.NewFileSet(), "lang.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []Key
+	for _, d := range f.Decls {
+		if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.CONST {
+			for _, sp := range g.Specs {
+				if v, ok := sp.(*ast.ValueSpec); ok && fmt.Sprint(v.Type) == "Key" {
+					out = append(out, Key(v.Names[0].Name))
+				}
+			}
+		}
+	}
+	return out
+}
+
+// Every text lang.go names has its key as its value and an English text;
+// every language says every text, with the same values put in, in the
+// same order, and with as many lines as English (the status screens'
+// heading is the first line); no file has a text lang.go does not name.
 func TestTablesComplete(t *testing.T) {
+	ks := keys(t)
+	known := map[Key]bool{}
+	for _, k := range ks {
+		known[k] = true
+		if en[k] == "" {
+			t.Errorf("%s: no English text", k)
+		}
+	}
+	if len(tables) != 40 {
+		t.Errorf("%d languages, want 40", len(tables))
+	}
 	for code, table := range tables {
-		for k := Key(0); k < numKeys; k++ {
+		for _, k := range ks {
 			s, want := table[k], en[k]
 			if s == "" {
-				t.Errorf("%s: text %d missing", code, k)
+				t.Errorf("%s: text %s missing", code, k)
 				continue
 			}
 			if got, exp := verb.FindAllString(s, -1), verb.FindAllString(want, -1); !slices.Equal(got, exp) {
-				t.Errorf("%s: text %d has %v, English has %v: %q", code, k, got, exp, s)
+				t.Errorf("%s: text %s has %v, English has %v: %q", code, k, got, exp, s)
 			}
 			if strings.Count(s, "\n") != strings.Count(want, "\n") {
-				t.Errorf("%s: text %d has %d lines, English %d: %q", code, k, strings.Count(s, "\n")+1, strings.Count(want, "\n")+1, s)
+				t.Errorf("%s: text %s has %d lines, English %d: %q", code, k, strings.Count(s, "\n")+1, strings.Count(want, "\n")+1, s)
 			}
 		}
 		for k := range table {
-			if k < 0 || k >= numKeys {
-				t.Errorf("%s: unknown text %d", code, k)
+			if !known[k] {
+				t.Errorf("%s: text %s that lang.go does not name", code, k)
 			}
 		}
 	}

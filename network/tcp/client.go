@@ -147,6 +147,7 @@ func clientHandleIncoming(conn net.Conn, br *bufio.Reader, host string, port int
 	var incoming *incomingFile
 	defer abortIncoming(&incoming)
 	notePeer(peer)
+	beginCallVideo(peer)
 	sendCard(conn, peer)
 	askPeerLog(conn) // DEBUG-TEMP
 
@@ -158,6 +159,7 @@ func clientHandleIncoming(conn net.Conn, br *bufio.Reader, host string, port int
 		defer stopTerm()
 	}
 	defer startVideoCtl(sessionCtx, conn)()
+	defer startHearSender(sessionCtx, conn)() // whether we play its sound
 
 	if mediaFactory == nil {
 		log.Printf("[media] transport is disabled")

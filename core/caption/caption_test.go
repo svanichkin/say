@@ -14,6 +14,12 @@ func TestCaption(t *testing.T) {
 	if got := Latency(38 * time.Millisecond); got != "38ms" {
 		t.Errorf("Latency = %q", got)
 	}
+	if got := LatencySpaced(38 * time.Millisecond); got != "38 ms" {
+		t.Errorf("LatencySpaced = %q", got)
+	}
+	if got := RateSpaced(12); got != "12 kBps" {
+		t.Errorf("RateSpaced = %q", got)
+	}
 	if got := Latency(0); got != "" {
 		t.Errorf("Latency(0) = %q", got)
 	}
@@ -27,6 +33,9 @@ func TestCaption(t *testing.T) {
 		t.Errorf("Join = %q", got)
 	}
 	var c FPS
+	if c.Spaced() != "0 fps" {
+		t.Errorf("a new count apart: %q", c.Spaced())
+	}
 	if c.Label() != "0fps" {
 		t.Errorf("a new count: %q", c.Label())
 	}

@@ -9,6 +9,8 @@ import (
 	"github.com/svanichkin/say/codec"
 	"github.com/svanichkin/say/core/screen"
 	"github.com/svanichkin/say/core/selfview"
+	"github.com/svanichkin/say/device"
+	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/say/mediactrl"
 	"github.com/svanichkin/say/network/udp"
 )
@@ -19,6 +21,10 @@ import (
 type Video interface {
 	Frame(width, height int, rgba []byte)
 	Self(width, height int, rgba []byte)
+	// Gone: no frame of the peer's (peer) or of ours came for
+	// screen.FreezeAfter: its picture is gone (the camera off, the video
+	// lost or not shown) until frames come again; not the last one frozen.
+	Gone(peer bool)
 }
 
 // The size we ask the peer's video at, in Say's cells (4x8 pixels each):
@@ -29,6 +35,19 @@ const (
 	videoCols = 88
 	videoRows = 36
 )
+
+// VideoWidth and VideoHeight are the peer's video's pixels as the app
+// asks for it (videoCols x videoRows cells, 4 x 8 each): its snow's too
+// (Noise), as Say's window draws the snow at its picture's pixels.
+const (
+	VideoWidth  = videoCols * 4
+	VideoHeight = videoRows * 8
+)
+
+// SetCameraFile makes a video file the camera, in a loop (a .y4m or
+// .frames, as say's -camera FILE; "": the camera again): an app's
+// screenshots and tests, with no camera to point.
+func SetCameraFile(path string) { device.SetCameraFile(path) }
 
 // Picture is where a video's frames go: width x height RGBA pixels, 4
 // bytes a pixel, rows top to bottom; the slice is the watcher's to keep.
@@ -49,10 +68,53 @@ func SetVideo(v Video) {
 		videoStop = nil
 	}
 	if v != nil {
-		peer := WatchPeer(func(w, h int, rgba []byte) { peerFPS.Note(time.Now()); v.Frame(w, h, rgba) })
-		self := watchCallSelf(func(w, h int, rgba []byte) { selfFPS.Note(time.Now()); v.Self(w, h, rgba) })
-		videoStop = func() { peer(); self() }
+		var seen [2]freshness // the peer's, ours
+		peer := WatchPeer(func(w, h int, rgba []byte) { peerFPS.Note(time.Now()); seen[0].note(); v.Frame(w, h, rgba) })
+		self := watchCallSelf(func(w, h int, rgba []byte) { seen[1].note(); v.Self(w, h, rgba) })
+		done := make(chan struct{})
+		go func() {
+			t := time.NewTicker(screen.FreezeAfter / 4)
+			defer t.Stop()
+			for {
+				select {
+				case <-done:
+					return
+				case <-t.C:
+					for i := range seen {
+						if seen[i].gone() {
+							v.Gone(i == 0)
+						}
+					}
+				}
+			}
+		}()
+		videoStop = func() { peer(); self(); close(done) }
 	}
+}
+
+// freshness is when a view's last frame came: gone once, when no other
+// came for screen.FreezeAfter.
+type freshness struct {
+	mu   sync.Mutex
+	last time.Time
+	told bool // its going told
+}
+
+func (f *freshness) note() {
+	f.mu.Lock()
+	f.last, f.told = time.Now(), false
+	f.mu.Unlock()
+}
+
+// gone reports, once, that the frames stopped.
+func (f *freshness) gone() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.told || f.last.IsZero() || time.Since(f.last) <= screen.FreezeAfter {
+		return false
+	}
+	f.told = true
+	return true
 }
 
 // WatchPeer gives f the peer's video in a call until stop; none while it
@@ -147,6 +209,17 @@ func rgba(p *codec.Pixels) []byte {
 		out[i*4], out[i*4+1], out[i*4+2], out[i*4+3] = r, g, b, 255
 	}
 	return out
+}
+
+// Noise is a w x h picture of the no-signal snow now (look.StaticPixels:
+// the window's own), as RGBA: what a view shows under a person's portrait
+// while there is no video (a voice call, a camera off).
+func Noise(w, h int) []byte {
+	p := look.StaticPixels(w, h, time.Now())
+	if p == nil {
+		return nil
+	}
+	return rgba(p)
 }
 
 // setupMedia readies the calls' sound and picture for a phone: the

@@ -14,28 +14,36 @@ import (
 // stop at each pane's top (the last one where the chat's bottom is the
 // screen's).
 func TestLayoutCall(t *testing.T) {
-	l := LayoutCall(390, 844, 300, 200, 8)
+	l := LayoutCall(300, 844, 200, 8, false)
 	if want := []int{0}; !reflect.DeepEqual(l.Stops, want) {
 		t.Fatalf("all fit: stops %v, want %v", l.Stops, want)
 	}
-	if c := l.Panes[Chat-1]; c.Y != 616 || c.H != 228 || l.Height != 844 {
-		t.Fatalf("all fit: chat %+v, height %d", c, l.Height)
+	if c := l.Panes[Chat-1]; c.Y != 616 || c.H != 228 || l.Length != 844 {
+		t.Fatalf("all fit: chat %+v, height %d", c, l.Length)
 	}
 
-	l = LayoutCall(390, 667, 300, 200, 8)
+	l = LayoutCall(300, 667, 200, 8, false)
 	if c := l.Panes[Chat-1]; c.H != 667-300-8 {
 		t.Fatalf("scrolled: chat %+v", c)
 	}
 	if want := []int{0, 308}; !reflect.DeepEqual(l.Stops, want) {
 		t.Fatalf("scrolled: stops %v, want %v", l.Stops, want)
 	}
-	if l.Height-l.Stops[len(l.Stops)-1] != 667 {
-		t.Fatalf("the last stop shows the chat to the screen's bottom: height %d", l.Height)
+	if l.Length-l.Stops[len(l.Stops)-1] != 667 {
+		t.Fatalf("the last stop shows the chat to the screen's bottom: height %d", l.Length)
 	}
 
-	l = LayoutCall(700, 300, 250, 200, 8) // a phone on its side: a stop a pane
-	if want := []int{0, 258, 516}; !reflect.DeepEqual(l.Stops, want) {
+	l = LayoutCall(844, 300, 260, 8, false) // on its side: across, sideways
+	if !l.Across || l.Panes[Peer-1] != (Rect{308, 0, 300, 300}) {
+		t.Fatalf("on its side: across %v, the peer's %+v", l.Across, l.Panes[Peer-1])
+	}
+	if want := []int{0, 308}; !reflect.DeepEqual(l.Stops, want) {
 		t.Fatalf("on its side: stops %v, want %v", l.Stops, want)
+	}
+
+	l = LayoutCall(250, 700, 500, 8, false) // narrow: a stop a pane
+	if want := []int{0, 258, 516}; !reflect.DeepEqual(l.Stops, want) {
+		t.Fatalf("narrow: stops %v, want %v", l.Stops, want)
 	}
 }
 

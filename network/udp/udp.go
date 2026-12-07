@@ -380,13 +380,7 @@ func StartSession(pc net.PacketConn, remote *net.UDPAddr, peerCodec string, peer
 	// audio: otherwise microphone samples and AEC reference accumulate while
 	// there is no sender to consume them, making the first call unlike a reconnect.
 	if useVideo {
-		camCtx, cancel := context.WithCancel(sessionCtx)
-		var err error
-		videoCamIn, err = device.StartCameraStream(camCtx)
-		if err != nil {
-			cancel()
-			log.Printf("[video] camera stream disabled: %v", err)
-		}
+		videoCamIn = cameraWhileOn(sessionCtx) // running only while our camera is on
 		videoSelfScreenOut = make(chan *codec.TextFrame, 1)
 		videoPeerScreenOut = make(chan *codec.TextFrame, 1)
 		videoNetIn = make(chan []byte, 16) // Yggdrasil delivers bursts; keep them for the decoder
@@ -601,6 +595,7 @@ func startVideoSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 		var (
 			sentPkts, sentBytes      uint64
 			frames                   uint64
+			framesSent               int // frames that went to the peer (the caption's)
 			tEncodeLocal, tEncodeNet time.Duration
 			tEyes                    time.Duration // ghost mode's cover
 			cameraOff                bool          // mediactrl turned the camera off
@@ -626,11 +621,26 @@ func startVideoSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 		defer tick.Stop()
 		fpsLimiter := time.NewTicker(time.Second / time.Duration(videoFPSCeiling()))
 		defer fpsLimiter.Stop()
+		// The camera turned off: no frames come (cameraWhileOn stops it),
+		// so it is told here; back on, keyframes.
+		turned := make(chan struct{}, 1)
+		defer mediactrl.Subscribe(func(mediactrl.State) {
+			select {
+			case turned <- struct{}{}:
+			default:
+			}
+		})()
 
 		for {
 			select {
 			case <-stopCh:
 				return
+
+			case <-turned:
+				if !mediactrl.VideoEnabled() && !cameraOff {
+					cameraOff = true
+					log.Printf("[video] camera off")
+				}
 
 			case msg := <-callstate.PeerVideoCtl():
 				layers.control(time.Since(sendStart), msg, sentAt)
@@ -649,6 +659,7 @@ func startVideoSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 				logs.LogV("[video/udp] tx: %d pkts, %.2f kB/s, rate %.0f kbit/s, grid %dx%d in %d bands",
 					sentPkts, rateKBps, layers.rc.rate, layers.hiCols, layers.hiRows, len(layers.hi))
 				callstate.UpdateTxVideoRate(rateKBps)
+				callstate.UpdateTxVideoFPS(int(float64(framesSent)/elapsed.Seconds() + 0.5))
 				if frames > 0 {
 					logs.LogV("[video/prof] fps=%d encodeLocal=%.1fms encodeNet=%.1fms eyes=%.1fms",
 						frames,
@@ -658,7 +669,7 @@ func startVideoSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 					)
 				}
 				sentPkts, sentBytes = 0, 0
-				frames = 0
+				frames, framesSent = 0, 0
 				tEncodeLocal, tEncodeNet, tEyes = 0, 0, 0
 				lastRateSample = time.Now()
 
@@ -669,9 +680,10 @@ func startVideoSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 				if frame.Data == nil {
 					continue
 				}
-				// The camera switched off (mediactrl): its frames go nowhere,
-				// and the peer's pane loses the signal. Back on, keyframes:
-				// the peer may have dropped what it held meanwhile.
+				// The camera switched off (mediactrl): a frame of it still on
+				// its way goes nowhere, and the peer's pane loses the signal.
+				// Back on, keyframes: the peer may have dropped what it held
+				// meanwhile.
 				if !mediactrl.VideoEnabled() {
 					if !cameraOff {
 						cameraOff = true
@@ -801,6 +813,9 @@ func startVideoSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 					continue
 				}
 				header := encodeMediaHeader(mediaKindVideo, mediaIndex(mediaEpoch, frame.CapturedAt))
+				if len(packets) > 0 {
+					framesSent++ // nothing changed in it: no packets, not a frame sent
+				}
 				for k := range packets {
 					p := &packets[k]
 					var voiceFirst uint16

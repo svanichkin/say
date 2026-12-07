@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/look"
 	"image/color"
 	"math/rand/v2"
@@ -438,17 +439,19 @@ func testCardPixels(w, h, sx, sy int) *codec.Pixels {
 	return p
 }
 
-// The colours and the noise are package look's (the core uses them too);
-// the screen's code asks here.
+// The colours are the api's (every look's); the screen's code asks here.
 
 // Accents returns our accent colour and the peer's.
-func Accents() (self, peer [3]int) { return look.Accents() }
+func Accents() (self, peer [3]int) { return api.SelfColour(), api.PeerColour() }
 
 // ChatAccent is the colour of the chat's frame: neither ours nor the peer's.
-func ChatAccent() [3]int { return look.ChatAccent() }
+func ChatAccent() [3]int {
+	frame, _, _, _, _ := api.MenuColours()
+	return frame
+}
 
-// BrickColour is the preset furthest in hue from c (look.BrickColour).
-func BrickColour(c [3]int) [3]int { return look.BrickColour(c) }
+// BrickColour is the preset furthest in hue from c.
+func BrickColour(c [3]int) [3]int { return api.BrickColour(c) }
 
 // StaticPixels is a w x h picture of a TV's snow (look.StaticPixels).
 func StaticPixels(w, h int, now time.Time) *codec.Pixels { return look.StaticPixels(w, h, now) }

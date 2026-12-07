@@ -148,6 +148,7 @@ func startAudioSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 		need := frameSamples * audioChannels
 		aecSamples := make([]int16, need)
 		var mask *ghost.Mask // ghost mode's voice, made when first needed
+		var peerDeaf bool    // the peer plays none of our sound (callstate.PeerHears)
 		ghostSamples := make([]int16, need)
 		encoded := make([]byte, maxAudioPacket)
 		for {
@@ -211,7 +212,19 @@ func startAudioSender(wg *sync.WaitGroup, pc net.PacketConn, stop func(),
 						mask.Process(ghostSamples)
 						pcm = ghostSamples
 					}
+					// None while the peer plays none of our sound
+					// (protocol 20): as with the microphone off for it.
 					addr := getPeer()
+					if addr != nil && !callstate.PeerHears() {
+						if !peerDeaf {
+							peerDeaf = true
+							log.Printf("[voice] the peer plays none of our sound: none sent")
+						}
+						addr = nil
+					} else if addr != nil && peerDeaf {
+						peerDeaf = false
+						log.Printf("[voice] the peer plays our sound again")
+					}
 					if addr != nil {
 						written, err := enc.EncodeFrame(pcm, encoded)
 						if err != nil {

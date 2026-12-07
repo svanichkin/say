@@ -38,6 +38,27 @@ func TestMyCardSent(t *testing.T) {
 	}
 }
 
+// Our card given away (Share): as sent in a call, and the picture; still
+// nothing else of the card (the phone, the email, the UID).
+func TestShareCard(t *testing.T) {
+	s := testStore(t, map[string]string{"me.vcf": "BEGIN:VCARD\nVERSION:3.0\nUID:ME\nN:Ivanova;Alice;;;\nFN:Alice Ivanova\nNICKNAME:al\nTEL:+7 900\nEMAIL:a@b.c\nNOTE:secret\nPHOTO;ENCODING=b;TYPE=JPEG:AAAA\n" +
+		"item1.URL:say:[200::1]\nitem1.X-ABLabel:laptop\nitem2.URL:https://example.com\nEND:VCARD\n"}, "200::1")
+	if s.Snapshot().Me == nil {
+		t.Skip("no extended attributes: no card of ours in a folder")
+	}
+	data := string(s.ShareCard())
+	for _, want := range []string{"FN:Alice Ivanova", "NICKNAME:al", "say:[200::1]", "X-ABLabel:laptop", "PHOTO;ENCODING=b;TYPE=JPEG:AAAA"} {
+		if !strings.Contains(data, want) {
+			t.Errorf("no %q in\n%s", want, data)
+		}
+	}
+	for _, not := range []string{"TEL", "EMAIL", "NOTE", "UID", "example.com"} {
+		if strings.Contains(data, not) {
+			t.Errorf("%s given away:\n%s", not, data)
+		}
+	}
+}
+
 const bobCard = "BEGIN:VCARD\nVERSION:3.0\nN:Smith;Bob;;;\nFN:Bob Smith\nNICKNAME:bobby\n" +
 	"item1.URL:say:[201::1]\nitem1.X-ABLabel:home\nitem2.URL:say:[201::2]\nitem2.X-ABLabel:phone\nEND:VCARD\n"
 

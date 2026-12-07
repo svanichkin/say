@@ -45,14 +45,26 @@ func (c *FPS) Set(n int) {
 	c.mu.Unlock()
 }
 
-// Label is the count as shown: "30fps".
-func (c *FPS) Label() string {
+// Label is the count as shown under a view: "30fps".
+func (c *FPS) Label() string { return c.count() + "fps" }
+
+// Spaced is the count as a figure apart: "30 fps".
+func (c *FPS) Spaced() string { return c.count() + " fps" }
+
+// Sent is our view's frames a second: those that went to the peer, not
+// those the camera gave (an unchanged frame sends nothing): "30fps";
+// SentSpaced as a figure apart, "30 fps".
+func Sent() string { return strconv.Itoa(callstate.TxVideoFPS()) + "fps" }
+
+func SentSpaced() string { return strconv.Itoa(callstate.TxVideoFPS()) + " fps" }
+
+func (c *FPS) count() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.display == "" {
-		return "0fps"
+		return "0"
 	}
-	return c.display + "fps"
+	return c.display
 }
 
 // Parts are a view's sound and video parts (peer: the peer's view): their
@@ -63,6 +75,23 @@ func Parts(peer bool) (a, v string) {
 		return parts(rxA, rxV, mediactrl.PlaybackEnabled(), mediactrl.PeerVideoShown())
 	}
 	return parts(txA, txV, mediactrl.CaptureEnabled(), mediactrl.VideoEnabled())
+}
+
+// Rates are a view's sound's and video's rates as figures apart ("12
+// kBps"; "": switched off).
+func Rates(peer bool) (a, v string) {
+	txA, txV, rxA, rxV := callstate.NetRateSnapshot()
+	aKBps, vKBps, aOn, vOn := txA, txV, mediactrl.CaptureEnabled(), mediactrl.VideoEnabled()
+	if peer {
+		aKBps, vKBps, aOn, vOn = rxA, rxV, mediactrl.PlaybackEnabled(), mediactrl.PeerVideoShown()
+	}
+	if aOn {
+		a = RateSpaced(aKBps)
+	}
+	if vOn {
+		v = RateSpaced(vKBps)
+	}
+	return a, v
 }
 
 func parts(audioKBps, videoKBps float64, audioOn, videoOn bool) (a, v string) {
@@ -91,23 +120,33 @@ func Ping() (path, latency string) {
 	return callstate.PeerPathSnapshot(), Latency(callstate.PeerLatencySnapshot())
 }
 
-// Latency is a time there and back as shown: "42ms" ("" for none).
-func Latency(d time.Duration) string {
+// Latency is a time there and back as shown under a view: "42ms" (""
+// for none); LatencySpaced as a figure apart: "42 ms".
+func Latency(d time.Duration) string { return latency(d, "") }
+
+func LatencySpaced(d time.Duration) string { return latency(d, " ") }
+
+func latency(d time.Duration, gap string) string {
 	if d <= 0 {
 		return ""
 	}
-	return fmt.Sprintf("%dms", max(1, int(math.Round(float64(d)/float64(time.Millisecond)))))
+	return fmt.Sprintf("%d%sms", max(1, int(math.Round(float64(d)/float64(time.Millisecond)))), gap)
 }
 
-// Rate is a rate as shown: "12kBps", "300Bps", "0Bps".
-func Rate(kBps float64) string {
+// Rate is a rate as shown under a view: "12kBps", "300Bps", "0Bps";
+// RateSpaced as a figure apart: "12 kBps".
+func Rate(kBps float64) string { return rate(kBps, "") }
+
+func RateSpaced(kBps float64) string { return rate(kBps, " ") }
+
+func rate(kBps float64, gap string) string {
 	if kBps <= 0 {
-		return "0Bps"
+		return "0" + gap + "Bps"
 	}
 	if k := int(math.Round(kBps)); k > 0 {
-		return strconv.Itoa(k) + "kBps"
+		return strconv.Itoa(k) + gap + "kBps"
 	}
-	return strconv.Itoa(int(math.Round(kBps*1024))) + "Bps"
+	return strconv.Itoa(int(math.Round(kBps*1024))) + gap + "Bps"
 }
 
 // Join joins the non-empty labels with a space.

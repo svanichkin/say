@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/core/screen"
 	"github.com/svanichkin/say/look"
 	"strings"
 	"testing"
@@ -36,8 +37,8 @@ func TestPanesShowNoSignalNoiseThenTestCard(t *testing.T) {
 	if strings.Contains(out.String(), noSignalLabel()) {
 		t.Fatal("NO SIGNAL shown over a live frame")
 	}
-	// Frames stop: idle again after frameFreezeThreshold.
-	if !writeChatPane(&out, frame, start.Add(4*time.Second), remoteFrameType, "NO SIGNAL NET", start.Add(4*time.Second+frameFreezeThreshold+time.Millisecond), 2, 2, vs.peerSlot) {
+	// Frames stop: idle again after screen.FreezeAfter.
+	if !writeChatPane(&out, frame, start.Add(4*time.Second), remoteFrameType, "NO SIGNAL NET", start.Add(4*time.Second+screen.FreezeAfter+time.Millisecond), 2, 2, vs.peerSlot) {
 		t.Fatal("frozen pane is not idle")
 	}
 }

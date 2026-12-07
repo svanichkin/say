@@ -50,8 +50,12 @@ func TestPeerViewNone(t *testing.T) {
 		t.Fatalf("asked again: %dx%d ok %v none %v", c, r, ok, none)
 	}
 	SetPeerView(0, 0)
-	NewPeerView()
-	if _, _, _, none := PeerView(); none {
+	SetPeerHears(false)
+	if PeerHears() {
+		t.Fatal("the peer's sound off: still heard")
+	}
+	NewPeer()
+	if _, _, _, none := PeerView(); none || !PeerHears() {
 		t.Fatal("a new call kept none")
 	}
 }

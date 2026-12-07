@@ -61,6 +61,28 @@ cat > "$app/Contents/Info.plist" <<EOF
 	<string>Say sends your voice to the person you call.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Say lists the people you call and keeps their Say addresses on their cards.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>Say address</string>
+			<key>CFBundleURLSchemes</key>
+			<array><string>say</string></array>
+		</dict>
+	</array>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Contact card</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array><string>public.vcard</string></array>
+		</dict>
+	</array>
 </dict>
 </plist>
 EOF
@@ -76,5 +98,12 @@ cat > "$app/Contents/Resources/ru.lproj/InfoPlist.strings" <<'EOF'
 "NSContactsUsageDescription" = "Say показывает, кому можно позвонить, и хранит их адреса Say в их карточках.";
 EOF
 
-codesign --force --sign - --identifier io.github.svanichkin.say "$app"
+# Signed with a developer certificate where there is one (SAY_DEV_ID, else
+# the keychain's Developer ID, as notarize.sh's, else its first Apple
+# Development): macOS knows the app by its
+# identifier and certificate, and a build anew keeps what it was allowed
+# (the microphone, the camera, the contacts). Ad hoc otherwise: known by
+# its code's hash, each build asks again.
+id=${SAY_DEV_ID:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/Developer ID Application/ { d = $2 } /Apple Development/ && !a { a = $2 } END { print d ? d : a }')}
+codesign --force --sign "${id:--}" --identifier io.github.svanichkin.say "$app"
 echo "$app"

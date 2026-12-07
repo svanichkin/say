@@ -113,11 +113,11 @@ func Run(app func() error, in Input) error {
 		case <-tick.C:
 		}
 		var rects []image.Rectangle
-		brackets := screen.Brackets() // not under View: both take the screen's lock
+		brackets, avatars := screen.Brackets(), screen.Avatars() // not under View: they take the screen's lock
 		screen.View(func(cols, rows int, cells []Cell, panes []Pane, _ uint64) {
 			// The pictures change without the cells: every tick.
 			base := r.draw(cols, rows, cells)
-			rects = px.update(r, panes, brackets, base)
+			rects = px.update(r, panes, brackets, avatars, base)
 		})
 		if len(rects) == 0 {
 			continue

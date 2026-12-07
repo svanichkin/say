@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/svanichkin/say/api"
+	"github.com/svanichkin/say/contacts"
 	"log"
 	"os"
 	"path/filepath"
@@ -58,13 +60,13 @@ func trayPath(args []string) string {
 	return strings.TrimSuffix(cfg, filepath.Ext(cfg)) + "-tray.json"
 }
 
-// initTray reads the choice of look (none made: Say's) and puts the icon
+// initTray reads the choice of look (none made: the system's) and puts the icon
 // in the tray.
 func (a *trayApp) initTray(path string, quit func(), sound func(string)) {
 	a.SetHooks(home.Hooks{Settings: a.iconItem})
 	core.OnPrefs(menu.Refresh) // a switch turned in the tray or the window: both drawn again
 	a.tray.mu.Lock()
-	a.tray.path, a.tray.quit, a.tray.sound, a.tray.skin = path, quit, sound, skin.Classic
+	a.tray.path, a.tray.quit, a.tray.sound, a.tray.skin = path, quit, sound, skin.System
 	if data, err := os.ReadFile(path); err == nil {
 		var v trayChoice
 		if json.Unmarshal(data, &v) == nil {
@@ -72,6 +74,7 @@ func (a *trayApp) initTray(path string, quit func(), sound func(string)) {
 		}
 	}
 	a.tray.mu.Unlock()
+	ui.SetChooseFile(desk.ChooseFile) // the window's files chosen as the tray's (none here, or a terminal: typed)
 	a.startTray()
 }
 
@@ -139,6 +142,29 @@ func (a *trayApp) startTray() {
 	a.tray.mu.Lock()
 	a.tray.desk = d
 	a.tray.mu.Unlock()
+	desk.OnOpen(func(s string, file bool) { a.opened(d, s, file) })
+}
+
+// opened: a say: link or a card's file the system opened in Say, shown in
+// the tray's panel: the link's person's card, else the ways to call the
+// address; the card among the new ones, to confirm.
+func (a *trayApp) opened(d *desk.Desk, s string, file bool) {
+	var err error
+	if file {
+		err = api.OpenCard(s)
+	} else {
+		var addr string
+		if addr, err = api.OpenURL(s); err == nil && addr != "" {
+			if host, port, e := contacts.ParseAddr(addr); e == nil {
+				a.OfferCall(contacts.Device{Host: host, Port: port})
+			}
+		}
+	}
+	if err != nil {
+		log.Printf("[desk] %q not opened: %v", s, err)
+		return
+	}
+	d.Show()
 }
 
 // openWindow shows Say's window, its menu the menu's screen in use.

@@ -5,6 +5,7 @@ package gui
 import (
 	"errors"
 	"github.com/svanichkin/say/keys"
+	"io/fs"
 	"log"
 	"math"
 	"runtime"
@@ -177,6 +178,7 @@ func (g *game) Update() error {
 	windowHidden.Store(g.hidden)
 	g.keys()
 	g.mouse()
+	g.dropped()
 	// DEBUG-TEMP: the window hidden or in the background can look like
 	// video gone.
 	if st := [2]bool{ebiten.IsFocused(), ebiten.IsWindowMinimized()}; st != g.lastWinState {
@@ -184,6 +186,24 @@ func (g *game) Update() error {
 		g.lastWinState = st
 	}
 	return nil
+}
+
+// dropped gives the files dragged onto the window to Say as their paths,
+// as a terminal pastes a file dropped on it (the chat sends it).
+func (g *game) dropped() {
+	fsys := ebiten.DroppedFiles()
+	if fsys == nil || g.in.Paste == nil {
+		return
+	}
+	ents, err := fs.ReadDir(fsys, ".")
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		if p, ok := e.(ebiten.AbsPather); ok && !e.IsDir() {
+			g.in.Paste(p.AbsPath())
+		}
+	}
 }
 
 func (g *game) keys() {

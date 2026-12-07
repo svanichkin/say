@@ -25,11 +25,11 @@ func Shot(data string, cols, rows, cw, ch int, in Input, pixel bool) (*image.RGB
 	if pixel {
 		px = newSoftPixels(in, font, cw, ch)
 	}
-	brackets := s.Brackets() // not under View: both take the screen's lock
+	brackets, avatars := s.Brackets(), s.Avatars() // not under View: they take the screen's lock
 	s.View(func(cols, rows int, cells []Cell, panes []Pane, _ uint64) {
 		d := base.draw(cols, rows, cells)
 		if px != nil {
-			px.update(base, append([]Pane(nil), panes...), brackets, d)
+			px.update(base, append([]Pane(nil), panes...), brackets, avatars, d)
 		}
 	})
 	w, h, pix := base.w, base.h, base.pix
@@ -45,10 +45,6 @@ func Shot(data string, cols, rows, cw, ch int, in Input, pixel bool) (*image.RGB
 			for _, r := range dashRects(d, cw, ch, 0, 0) {
 				draw.Draw(img, r, &image.Uniform{d.Colour}, image.Point{}, draw.Src)
 			}
-		}
-		for _, a := range s.Avatars() {
-			b := avatarBox(a, cw, ch, 0, 0)
-			overRGBA(img, avatarPicture(in, a, b.Dx(), b.Dy(), ch), b.Min)
 		}
 	}
 	return img, nil

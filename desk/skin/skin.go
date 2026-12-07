@@ -9,12 +9,13 @@ const (
 	System  = "system"
 )
 
-// Of is the skin name, Classic for one not known.
+// Of is the skin name, System for one not known (none chosen yet): Say's
+// own look only when it is chosen.
 func Of(name string) string {
-	if name == System {
-		return System
+	if name == Classic {
+		return Classic
 	}
-	return Classic
+	return System
 }
 
 // Tray is a skin's tray: the menu's model shown from Say's icon.
