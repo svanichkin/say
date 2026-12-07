@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"github.com/svanichkin/say/api"
 	"slices"
 	"strings"
 )
@@ -217,7 +218,7 @@ func hudWindowBorder(h *hudCanvas, cols, rows int) {
 	if cols < 12 || rows < 6 {
 		return
 	}
-	self, _, _ := FrameSeeds() // the window's border is from ours too
+	self, _, _ := api.FrameSeeds() // the window's border is from ours too
 	borderLines(self).draw(h, 1, 1, cols, rows, hudOrange)
 }
 

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/api"
 	"strings"
 	"sync"
 	"time"
@@ -112,8 +113,8 @@ func writeHomeCam(out *strings.Builder, first, centre, cols, rows, screenCols in
 	if !pixelMode {
 		// The window frames its panes itself; here in lines, as a call's.
 		h := newHUDCanvas()
-		selfSeed, _, _ := FrameSeeds()
-		self, _ := Accents()
+		selfSeed, _, _ := api.FrameSeeds()
+		self, _ := api.SelfColour(), api.PeerColour()
 		hudBox(h, top-1, left-1, cols+2, rows+2, self, selfSeed, false, false)
 		h.draw(outAt(out))
 	}

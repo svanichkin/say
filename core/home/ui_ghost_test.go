@@ -3,6 +3,7 @@
 package home_test
 
 import (
+	"github.com/svanichkin/say/api"
 	"image/png"
 	"math"
 	"os"
@@ -12,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/svanichkin/say/contacts"
-	"github.com/svanichkin/say/core/callstate"
 	"github.com/svanichkin/say/core/home"
 	"github.com/svanichkin/say/core/menu"
 	"github.com/svanichkin/say/ghost"
@@ -60,8 +60,8 @@ func TestGhostMenus(t *testing.T) {
 	}
 	in := gui.Input{
 		Frame: ui.PixelFrame, FrameRGB: ui.FrameRGB, FrameRGBRow: ui.FrameRGBRow, FrameY: ui.FrameY,
-		Accents: ui.Accents, Chat: ui.ChatAccent, Brick: ui.BrickColour, Mono: ui.AccentMono,
-		Seeds: ui.FrameSeeds, Latency: callstate.PeerLatencySnapshot,
+		Self: api.SelfColour, Peer: api.PeerColour, Chat: api.ChatColour, Brick: api.BrickColour, Mono: ui.AccentMono,
+		Seeds: api.FrameSeeds, Latency: api.PeerLatency,
 	}
 	shot := func(name string) {
 		t.Helper()

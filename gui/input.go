@@ -27,7 +27,8 @@ type Input struct {
 	FrameRGBRow func(dst, y, cb, cr []byte)
 	FrameY      func(y byte) byte // display gamma for monochrome video
 
-	Accents func() (self, peer [3]int)       // the accent colours: ours, the peer's
+	Self    func() [3]int                    // our accent colour
+	Peer    func() [3]int                    // the peer's accent colour
 	Chat    func() [3]int                    // the chat frame's colour
 	Brick   func(frame [3]int) [3]int        // the bricks' colour on a frame of that colour
 	Mono    func() bool                      // -bw: each pane in its owner's colour

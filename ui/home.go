@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/hud"
 	"math"
 	"slices"
@@ -113,7 +114,7 @@ func homeFieldChosen() bool {
 
 // HomeShown reports whether the home screen is what the screen shows.
 func HomeShown() bool {
-	if ChatConnected() || ringingOn() {
+	if api.ChatConnected() || ringingOn() {
 		return false
 	}
 	home.Lock()
@@ -1023,7 +1024,7 @@ func renderHomeScreen(cols, rows int) string {
 	level := len(home.stack) - 1
 	cur := home.stack[level]
 	chosen, _ := currentLocked()
-	tint := ChatAccent()                         // the frames and the chosen line of every window without video (CLAUDE.md, Интерфейс 9)
+	tint := api.ChatColour()                     // the frames and the chosen line of every window without video (CLAUDE.md, Интерфейс 9)
 	block := homeChosen(homePlate(chosen, tint)) // the chosen line's: its text's colour
 	// The blocks of the columns around the middle one, left and right, are
 	// grey, as faint text: only the middle one is what Enter does.
@@ -1077,7 +1078,7 @@ func renderHomeScreen(cols, rows int) string {
 			}
 			c := tint
 			if framed() {
-				c = BrickColour(tint)
+				c = api.BrickColour(tint)
 			}
 			writeHomePicture(&out, it, row, left, width, span, top, bottom, cols, c, plate)
 			for k := range span {
@@ -1107,21 +1108,21 @@ func renderHomeScreen(cols, rows int) string {
 		if homeAvatarOn(it) {
 			c := tint
 			if framed() {
-				c = BrickColour(tint)
+				c = api.BrickColour(tint)
 			}
 			writeHomeAvatar(&out, it, row, left+width-3, cols, style, c)
 		}
 		if homeIconWidth(it) > 0 {
 			ic := style
 			if i != cur.cur && framed() {
-				ic = homeFg(BrickColour(tint))
+				ic = homeFg(api.BrickColour(tint))
 			}
 			writeHomeIcon(&out, it, row, homeIconCol(it, text, left, width), cols, ic)
 		}
 		if homeArrowOn(it) {
 			ic := style
 			if i != cur.cur && framed() {
-				ic = homeFg(BrickColour(tint))
+				ic = homeFg(api.BrickColour(tint))
 			}
 			homePut(&out, row, left+width-1, cols, ">", ic)
 		}
@@ -1451,7 +1452,7 @@ func homeLine(it HomeItem, chosen, middle bool, tint [3]int) (string, string) {
 		// The active menu's text is its frame's colour inverted
 		// (BrickColour), as the status's in its frame; a field's
 		// placeholder too: it reads as a menu item.
-		return text, homeFg(BrickColour(tint))
+		return text, homeFg(api.BrickColour(tint))
 	}
 	return text, homeNormal()
 }
@@ -1474,7 +1475,7 @@ func homePlate(it HomeItem, tint [3]int) [3]int {
 	case it.Tick, it.Online:
 		return homeMarkColour
 	case framed():
-		return BrickColour(tint)
+		return api.BrickColour(tint)
 	}
 	return tint
 }

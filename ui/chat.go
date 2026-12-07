@@ -44,9 +44,6 @@ func (chatWatch) Call(on bool) {
 	chatState.Unlock()
 }
 
-// ChatConnected reports whether an active peer can receive chat messages.
-func ChatConnected() bool { return api.ChatConnected() }
-
 // cursorBlinkPeriod is one on or off phase of the input cursor.
 const cursorBlinkPeriod = 530 * time.Millisecond
 
@@ -93,7 +90,7 @@ func chatKey(r rune) {
 	if !HomeShown() && statusKey(r) {
 		return // the status screen's items: a dial's x, a ringing call's ✓ and x (ring.go)
 	}
-	if ChatConnected() && callKey(r) {
+	if api.ChatConnected() && callKey(r) {
 		return // the windows and their menus (callkeys.go)
 	}
 	if keys.Special(r) {

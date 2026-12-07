@@ -73,8 +73,11 @@ func (s *softPixels) update(base *softRenderer, panes []Pane, brackets []Bracket
 		full = true
 	}
 	self, peer := [3]int{0, 255, 128}, [3]int{255, 128, 0}
-	if s.in.Accents != nil {
-		self, peer = s.in.Accents()
+	if s.in.Self != nil {
+		self = s.in.Self()
+	}
+	if s.in.Peer != nil {
+		peer = s.in.Peer()
 	}
 	chat := self
 	if s.in.Chat != nil {

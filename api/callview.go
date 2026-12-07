@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/svanichkin/say/core"
 	"github.com/svanichkin/say/core/callmenu"
@@ -97,10 +98,13 @@ type Ping struct {
 	Short   string `json:"short,omitempty"`
 }
 
+// PeerLatency is the time there and back to the peer now (0: not known).
+func PeerLatency() time.Duration { return callstate.PeerLatencySnapshot() }
+
 // PingOf is the call's Ping now.
 func PingOf() Ping {
 	path, short := caption.Ping()
-	p := Ping{Path: path, Latency: caption.LatencySpaced(callstate.PeerLatencySnapshot()), Short: short}
+	p := Ping{Path: path, Latency: caption.LatencySpaced(PeerLatency()), Short: short}
 	if short != "" {
 		p.Line = caption.Join(path, short)
 	}

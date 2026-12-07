@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"fmt"
+	"github.com/svanichkin/say/api"
 	"image/color"
 	"image/png"
 	"os"
@@ -70,8 +71,8 @@ func gfxBegin() { gfxScene = hud.Scene{} }
 
 // gfxPane frames a video pane (1-based cells) in the scene.
 func gfxPane(top, left, cols, rows int, remote bool) {
-	self, peer := Accents()
-	selfSeed, peerSeed, _ := FrameSeeds()
+	self, peer := api.SelfColour(), api.PeerColour()
+	selfSeed, peerSeed, _ := api.FrameSeeds()
 	c, seed := self, selfSeed
 	if remote {
 		c, seed = peer, peerSeed
@@ -84,10 +85,10 @@ func gfxPane(top, left, cols, rows int, remote bool) {
 
 // gfxChat frames the chat (or the status) at its rect (1-based cells).
 func gfxChat(top, left, cols, rows int) {
-	_, _, seed := FrameSeeds()
+	_, _, seed := api.FrameSeeds()
 	gfxScene.Panes = append(gfxScene.Panes, hud.Pane{
 		Rect: hud.Rect{Row: top - 1, Col: left - 1, Cols: cols, Rows: rows}, Chat: true,
-		Colour: rgba(ChatAccent()), Seed: seed,
+		Colour: rgba(api.ChatColour()), Seed: seed,
 	})
 }
 
@@ -98,7 +99,7 @@ func gfxBracket(row, left, width int, spans ...[2]int) {
 
 // gfxBorder draws the window's own border in the scene.
 func gfxBorder() {
-	self, _, _ := FrameSeeds()
+	self, _, _ := api.FrameSeeds()
 	gfxScene.Border, gfxScene.BorderSeed = true, self
 }
 

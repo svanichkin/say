@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/api"
 	"sync"
 
 	"github.com/svanichkin/say/keys"
@@ -100,7 +101,7 @@ func (a statusAction) label() string {
 // statusActions are the status screen's items under its line and the one
 // chosen: ✓ and x while a call rings, x while one is dialled.
 func statusActions() ([]statusAction, int) {
-	if ChatConnected() {
+	if api.ChatConnected() {
 		return nil, 0
 	}
 	ringing.Lock()

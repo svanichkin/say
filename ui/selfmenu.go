@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/hud"
 	"strings"
 	"sync"
@@ -110,13 +111,13 @@ func selfMenuClick(col, row int) {
 // writeSelfMenu draws our menu over the self pane (1-based top, left), in
 // place of its video, and keeps where its items are for clicks.
 func writeSelfMenu(out *strings.Builder, top, left int, slot slotSize) {
-	self, _ := Accents()
+	self, _ := api.SelfColour(), api.PeerColour()
 	writeMenu(out, top, left, slot, callmenu.Self(), self, false)
 }
 
 // writePeerMenu draws the peer view's menu over its pane.
 func writePeerMenu(out *strings.Builder, top, left int, slot slotSize) {
-	_, peer := Accents()
+	_, peer := api.SelfColour(), api.PeerColour()
 	writeMenu(out, top, left, slot, callmenu.Peer(), peer, true)
 }
 

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/keys"
 	"os"
 	"strings"
@@ -236,17 +237,17 @@ func handleMouseEvent(evt mouseEvent) {
 		return
 	}
 
-	if !ChatConnected() && !HomeShown() && statusClick(evt.col, evt.row) {
+	if !api.ChatConnected() && !HomeShown() && statusClick(evt.col, evt.row) {
 		// the status screen's item: the dial's x, a ringing call's ✓ or x
 		return
 	}
 	if statusClickHandlePoint(evt.col, evt.row) {
 		return
 	}
-	if ChatConnected() && chatAttachClick(evt.col, evt.row) { // the paperclip: a file to send
+	if api.ChatConnected() && chatAttachClick(evt.col, evt.row) { // the paperclip: a file to send
 		return
 	}
-	if ChatConnected() && captionClick(evt.col, evt.row) { // the captions are on the call's screen
+	if api.ChatConnected() && captionClick(evt.col, evt.row) { // the captions are on the call's screen
 		RequestRedraw()
 		return
 	}
@@ -273,7 +274,7 @@ var hoverMenu struct {
 // a call's video view its menu shows, leaving the view hides the menu it
 // showed.
 func HoverAt(col, row int) {
-	if !ChatConnected() {
+	if !api.ChatConnected() {
 		return
 	}
 	vp := viewportNone
@@ -334,7 +335,7 @@ func viewportForPoint(col, row int) viewportID {
 		return viewportNone
 	}
 
-	if !ChatConnected() {
+	if !api.ChatConnected() {
 		return viewportNone // no call on the screen
 	}
 

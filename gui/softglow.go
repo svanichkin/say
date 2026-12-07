@@ -26,11 +26,11 @@ type softGlow struct {
 func (s *softPixels) glowing(c color.RGBA) bool {
 	rgb := func(v [3]int) color.RGBA { return color.RGBA{uint8(v[0]), uint8(v[1]), uint8(v[2]), 255} }
 	c.A = 255
-	if s.in.Accents != nil {
-		self, peer := s.in.Accents()
-		if c == rgb(self) || c == rgb(peer) {
-			return true
-		}
+	if s.in.Self != nil && c == rgb(s.in.Self()) {
+		return true
+	}
+	if s.in.Peer != nil && c == rgb(s.in.Peer()) {
+		return true
 	}
 	if s.in.Chat != nil {
 		chat := s.in.Chat()

@@ -14,9 +14,13 @@ import (
 // (the colour furthest from it); green and red, the marks' (✓ and ● online,
 // x and ● offline, − deleting); close, the x item's (it closes, hangs up).
 func MenuColours() (frame, text, green, red, close [3]int) {
-	frame = look.ChatAccent()
+	frame = ChatColour()
 	return frame, look.BrickColour(frame), menu.Green, menu.Red, menu.Orange
 }
+
+// ChatColour is the chat's accent: the frame of every window without video,
+// neither ours nor the peer's.
+func ChatColour() [3]int { return look.ChatAccent() }
 
 // SelfColour is our accent: the frame of our own video.
 func SelfColour() [3]int {

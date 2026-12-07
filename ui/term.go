@@ -902,7 +902,7 @@ func startTermImgRenderer(parent context.Context) (func(), <-chan struct{}) {
 					continue
 				}
 				// Redraw when the cursor blinks, even if no video frame arrives.
-				blink := (ChatConnected() || homeFieldChosen()) && inputCursorVisible(time.Now())
+				blink := (api.ChatConnected() || homeFieldChosen()) && inputCursorVisible(time.Now())
 				if cols != lastCols || rows != lastRows || blink != lastBlink {
 					lastCols, lastRows, lastBlink = cols, rows, blink
 					render()
@@ -945,7 +945,7 @@ func renderTermFrames() {
 // the status, and which of them (for the log).
 func screenData(cols, rows int) (data, kind string) {
 	kind = "call"
-	if ChatConnected() {
+	if api.ChatConnected() {
 		data = renderChatScreen(cols, rows)
 		if data == "" {
 			// The call does not fit: say so, rather than leave whatever was
@@ -1093,8 +1093,8 @@ func renderChatScreen(cols, rows int) string {
 	var canvas *hudCanvas
 	if termHUD {
 		canvas = newHUDCanvas()
-		selfSeed, peerSeed, _ := FrameSeeds()
-		self, peer := Accents()
+		selfSeed, peerSeed, _ := api.FrameSeeds()
+		self, peer := api.SelfColour(), api.PeerColour()
 		hudBox(canvas, canvasTop-1, videoLeft-1, vs.selfSlot.cols+2, vs.selfSlot.rows+2, self, selfSeed, false, false)
 		hudBox(canvas, canvasTop-1, peerLeft-1, vs.peerSlot.cols+2, vs.peerSlot.rows+2, peer, peerSeed, true, false)
 		hudWindowBorder(canvas, cols, rows)
@@ -1222,7 +1222,7 @@ func renderChatScreen(cols, rows int) string {
 		}
 		writeCursorTo(b, row, col)
 		if framed() { // the window colours the speakers
-			self, peer := Accents()
+			self, peer := api.SelfColour(), api.PeerColour()
 			if l.local {
 				b.WriteString(accentSGR(self))
 			} else {
@@ -1251,7 +1251,7 @@ func renderChatScreen(cols, rows int) string {
 	b.WriteString("\x1b[2K")
 	writeCursorTo(b, inputRow, chatLeft)
 	if framed() {
-		self, _ := Accents()
+		self, _ := api.SelfColour(), api.PeerColour()
 		line = accentSGR(self) + line + "\x1b[0m"
 	}
 	b.WriteString(line)
@@ -1326,7 +1326,7 @@ func writeVideoCaption(out *strings.Builder, row, left, width int, caption strin
 	leftPad := pad / 2
 	colors := panelColors()
 	if framed() {
-		self, peer := Accents()
+		self, peer := api.SelfColour(), api.PeerColour()
 		colors = "\x1b[49m" + accentSGR(self)
 		if remote {
 			colors = "\x1b[49m" + accentSGR(peer)
@@ -1736,10 +1736,10 @@ func buildStatusScreen(cols, rows int, message string) string {
 			if cancelLine >= 0 && fCols > 0 && termHUD {
 				row := startRow + cancelLine - 1 // the line's own row, joined to the sides
 				for c := cancelFrom; c <= cancelTo; c++ {
-					h.set(row, c, '─', ChatAccent())
+					h.set(row, c, '─', api.ChatColour())
 				}
-				h.tee(row, fLeft, true, ChatAccent())
-				h.tee(row, fLeft+fCols-1, false, ChatAccent())
+				h.tee(row, fLeft, true, api.ChatColour())
+				h.tee(row, fLeft+fCols-1, false, api.ChatColour())
 			}
 		}
 		_ = fTop
@@ -1772,7 +1772,7 @@ func buildStatusScreen(cols, rows int, message string) string {
 			} else { // the active menu's: the mark its own colour, the text the frame's inverted (Интерфейс 7, 8)
 				homePut(&out, row, at, cols, acts[k].mark, homeNormal()+homeFg(acts[k].colour))
 				if acts[k].text != "" {
-					homePut(&out, row, at+hud.TextWidth(acts[k].mark)+1, cols, acts[k].text, homeNormal()+homeFg(BrickColour(ChatAccent())))
+					homePut(&out, row, at+hud.TextWidth(acts[k].mark)+1, cols, acts[k].text, homeNormal()+homeFg(api.BrickColour(api.ChatColour())))
 				}
 			}
 			items = append(items, statusItemAt{row, from, to})
@@ -1787,7 +1787,7 @@ func buildStatusScreen(cols, rows int, message string) string {
 		}
 		out.WriteString(fmt.Sprintf("\x1b[%d;%dH", row, blockLeft))
 		if framed() {
-			out.WriteString(accentSGR(BrickColour(ChatAccent()))) // its bricks' colour
+			out.WriteString(accentSGR(api.BrickColour(api.ChatColour()))) // its bricks' colour
 		}
 		out.WriteString(line)
 		if i == buttonLine {

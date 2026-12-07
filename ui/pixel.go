@@ -42,9 +42,6 @@ func SetPixelMode() {
 	termSide, termGap = hud.WindowCall.Side, hud.WindowCall.Gap
 }
 
-// FrameSeeds are the call's frames' seeds (api: every screen's).
-func FrameSeeds() (self, peer, chat uint64) { return api.FrameSeeds() }
-
 // writePixelChat marks the chat (the conversation and the input line, or
 // the status) for the window to frame: OSC 5579 with its content's rect,
 // 1-based cells, and c: the frame half a row round it, as round all content.
@@ -84,19 +81,19 @@ func writeChatFrame(out *strings.Builder, h *hudCanvas, top, left, cols, rows, d
 		writePixelChat(out, top+1, left, cols, rows-2, divider)
 		return
 	}
-	_, _, seed := FrameSeeds()
+	_, _, seed := api.FrameSeeds()
 	if gfxHUD {
 		gfxChat(top, left, cols, rows)
 		var cells hudCanvas
 		cells.cells = map[[2]int]hudCell{}
-		hudBox(&cells, top, left, cols, rows, ChatAccent(), seed, false, true)
+		hudBox(&cells, top, left, cols, rows, api.ChatColour(), seed, false, true)
 		cells.blank()
 		for k, c := range cells.cells {
 			h.cells[k] = c
 		}
 		return
 	}
-	hudBox(h, top, left, cols, rows, ChatAccent(), seed, false, true)
+	hudBox(h, top, left, cols, rows, api.ChatColour(), seed, false, true)
 }
 
 // outAt is a cellAt writing everything to out.
@@ -168,7 +165,7 @@ func Interrupt() { interruptSelf() }
 // WindowClosed is the window's close button (Say goes on, hidden): the
 // call is hung up, a call being dialled cancelled.
 func WindowClosed() {
-	if ChatConnected() {
+	if api.ChatConnected() {
 		logs.LogV("[ui] hang up (the window closed)")
 		go callmenu.Hangup()
 		return
@@ -325,7 +322,7 @@ func AccentMono() bool {
 }
 
 // staticPixelFrame is the window's no-signal noise for a pane of cols x
-// rows cells: a TV's snow in pixels (StaticPixels, 4 x 8 a cell, as the
+// rows cells: a TV's snow in pixels (look.StaticPixels, 4 x 8 a cell, as the
 // window draws cells), not glyphs.
 func staticPixelFrame(cols, rows int, now time.Time) *codec.TextFrame {
 	if cols <= 0 || rows <= 0 {
@@ -335,7 +332,7 @@ func staticPixelFrame(cols, rows int, now time.Time) *codec.TextFrame {
 	cells := make([]byte, 7*n)
 	return &codec.TextFrame{Cols: cols, Rows: rows, Width: cols * 4, Height: rows * 8,
 		Glyphs: cells[:n:n], FgYCbCr: cells[n : 4*n : 4*n], BgYCbCr: cells[4*n:],
-		Pixels: StaticPixels(cols*4, rows*8, now)}
+		Pixels: look.StaticPixels(cols*4, rows*8, now)}
 }
 
 // testCardPixelFrame is the TV test card for the window, drawn in pixels
@@ -415,20 +412,3 @@ func testCardPixels(w, h, sx, sy int) *codec.Pixels {
 	bars(y3, h, []rgb{{60, 60, 60}, {0, 0, 0}, {85, 85, 85}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}})
 	return p
 }
-
-// The colours are the api's (every look's); the screen's code asks here.
-
-// Accents returns our accent colour and the peer's.
-func Accents() (self, peer [3]int) { return api.SelfColour(), api.PeerColour() }
-
-// ChatAccent is the colour of the chat's frame: neither ours nor the peer's.
-func ChatAccent() [3]int {
-	frame, _, _, _, _ := api.MenuColours()
-	return frame
-}
-
-// BrickColour is the preset furthest in hue from c.
-func BrickColour(c [3]int) [3]int { return api.BrickColour(c) }
-
-// StaticPixels is a w x h picture of a TV's snow (look.StaticPixels).
-func StaticPixels(w, h int, now time.Time) *codec.Pixels { return look.StaticPixels(w, h, now) }

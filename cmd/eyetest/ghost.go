@@ -4,13 +4,13 @@ import (
 	"bufio"
 	"encoding/binary"
 	"fmt"
+	"github.com/svanichkin/say/look"
 	"io"
 	"log"
 	"os"
 	"time"
 
 	"github.com/svanichkin/say/ghost"
-	"github.com/svanichkin/say/ui"
 )
 
 // ghostRun gives a recording's frames (recordframes' format, 28.3 a second)
@@ -40,7 +40,7 @@ func ghostRun(in, csv, out string) error {
 	}
 	e := ghost.NewEyes()
 	e.Accent = [3]int{0, 200, 120}
-	e.Noise = func(w, h int) []byte { return ui.StaticPixels(w, h, time.Now()).Y }
+	e.Noise = func(w, h int) []byte { return look.StaticPixels(w, h, time.Now()).Y }
 	ghost.SetCover(os.Getenv("GHOST_COVER")) // eyes, face
 	ghost.SetTilt(os.Getenv("GHOST_TILT") != "")
 	ghost.SetFill(os.Getenv("GHOST_FILL")) // black, accent, noise, mosaic

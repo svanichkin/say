@@ -42,9 +42,10 @@ func TestSoftPixelsComposeTheWindow(t *testing.T) {
 			r32, g32, b32, _ := c.RGBA()
 			return byte(r32 >> 8), byte(g32 >> 8), byte(b32 >> 8)
 		},
-		Accents: func() (self, peer [3]int) { return [3]int{0, 255, 255}, [3]int{255, 64, 160} },
-		Chat:    func() [3]int { return [3]int{200, 90, 255} },
-		Seeds:   func() (uint64, uint64, uint64) { return 11, 22, 33 },
+		Self:  func() [3]int { return [3]int{0, 255, 255} },
+		Peer:  func() [3]int { return [3]int{255, 64, 160} },
+		Chat:  func() [3]int { return [3]int{200, 90, 255} },
+		Seeds: func() (uint64, uint64, uint64) { return 11, 22, 33 },
 	}
 	s := NewScreen(96, 40)
 	fmt.Fprint(s, "\x1b]5577;4;7;40;20;1;L\x07\x1b]5577;4;51;40;20;2;R\x07")

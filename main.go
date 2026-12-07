@@ -57,7 +57,7 @@ func main() {
 				Key: ui.KeyInput, Paste: ui.PasteInput, Click: ui.ClickAt, Hover: ui.HoverAt, Interrupt: ui.Interrupt, Closed: ui.WindowClosed,
 				Resized: ui.RequestRedraw, Detail: ui.StepVideoDetail,
 				Frame: ui.PixelFrame, Photo: ui.PixelPhoto, FrameRGB: ui.FrameRGB, FrameRGBRow: ui.FrameRGBRow, FrameY: ui.FrameY,
-				Accents: ui.Accents, Chat: ui.ChatAccent, Brick: ui.BrickColour, Mono: ui.AccentMono, Seeds: ui.FrameSeeds, Latency: callstate.PeerLatencySnapshot,
+				Self: api.SelfColour, Peer: api.PeerColour, Chat: api.ChatColour, Brick: api.BrickColour, Mono: ui.AccentMono, Seeds: api.FrameSeeds, Latency: api.PeerLatency,
 				Place: windowPlacePath(os.Args[1:]),
 			})
 		}

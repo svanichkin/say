@@ -143,9 +143,8 @@ func (g *game) Draw(dst *ebiten.Image) {
 		r.white = ebiten.NewImage(1, 1)
 		r.white.Fill(color.White)
 	}
-	if g.in.Accents != nil {
-		self, peer := g.in.Accents()
-		r.accent = [2]color.RGBA{rgb(self), rgb(peer)}
+	if g.in.Self != nil && g.in.Peer != nil {
+		r.accent = [2]color.RGBA{rgb(g.in.Self()), rgb(g.in.Peer())}
 	}
 	if g.in.Chat != nil {
 		r.chatAccent = rgb(g.in.Chat())
