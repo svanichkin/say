@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/svanichkin/say/lang"
@@ -43,9 +42,9 @@ type liveEntry struct {
 }
 
 var (
-	watchMu  sync.Mutex
-	watchers = map[*func()]struct{}{}
-	onCall   atomic.Pointer[func(bool)]
+	watchMu      sync.Mutex
+	watchers     = map[*func()]struct{}{}
+	callWatchers = map[*func(bool)]struct{}{}
 )
 
 // Watch tells f, until stop, when the conversation changed (a screen draws
@@ -62,8 +61,19 @@ func Watch(f func()) (stop func()) {
 	}
 }
 
-// OnCall tells f when a call's chat begins (true) or ends (false).
-func OnCall(f func(on bool)) { onCall.Store(&f) }
+// WatchCall tells f, until stop, when a call's chat begins (true) or ends
+// (false): each screen showing the chat watches it.
+func WatchCall(f func(on bool)) (stop func()) {
+	p := &f
+	watchMu.Lock()
+	callWatchers[p] = struct{}{}
+	watchMu.Unlock()
+	return func() {
+		watchMu.Lock()
+		delete(callWatchers, p)
+		watchMu.Unlock()
+	}
+}
 
 func changed() {
 	watchMu.Lock()
@@ -93,8 +103,14 @@ func SetActions(onText, onFile func(string)) {
 		state.receiving = liveEntry{}
 	}
 	state.Unlock()
-	if f := onCall.Load(); f != nil {
-		(*f)(onText != nil)
+	watchMu.Lock()
+	fs := make([]func(bool), 0, len(callWatchers))
+	for p := range callWatchers {
+		fs = append(fs, *p)
+	}
+	watchMu.Unlock()
+	for _, f := range fs {
+		f(onText != nil)
 	}
 	changed()
 }

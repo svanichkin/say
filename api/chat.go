@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"sync"
 
 	"github.com/svanichkin/say/core/chat"
 	"github.com/svanichkin/say/lang"
@@ -12,10 +11,23 @@ import (
 // The call's chat (core/chat): the conversation with the peer while the
 // call lasts, a file's progress among its messages.
 
-// Chat is what the app hears of the chat: Changed, the conversation is
-// not what it was (ChatMessages again).
+// Chat is what a screen hears of the chat: Changed, the conversation is
+// not what it was (Messages again); Call, a call's chat begins (true: it
+// starts empty) or ends (false).
 type Chat interface {
 	Changed()
+	Call(on bool)
+}
+
+// ChatWatch is a screen's watch of the chat (WatchChat), until Stop.
+type ChatWatch struct{ stop func() }
+
+// Stop ends the watch.
+func (w *ChatWatch) Stop() {
+	if w != nil && w.stop != nil {
+		w.stop()
+		w.stop = nil
+	}
 }
 
 // Message is a line of the conversation: Local, ours.
@@ -24,32 +36,31 @@ type Message struct {
 	Local bool   `json:"local,omitempty"`
 }
 
-var (
-	chatMu   sync.Mutex
-	chatStop func()
-)
-
-// WatchChat tells c of the conversation's changes (nil: no more).
-func WatchChat(c Chat) {
-	chatMu.Lock()
-	defer chatMu.Unlock()
-	if chatStop != nil {
-		chatStop()
-		chatStop = nil
-	}
-	if c != nil {
-		chatStop = chat.Watch(c.Changed)
-	}
+// WatchChat tells c of the conversation's changes and of a call's chat
+// beginning and ending, until Stop: every screen showing the chat
+// watches it (the window, a phone's views).
+func WatchChat(c Chat) *ChatWatch {
+	changed, call := chat.Watch(c.Changed), chat.WatchCall(c.Call)
+	return &ChatWatch{stop: func() { changed(); call() }}
 }
 
-// ChatMessages is the conversation now (JSON: an array of Message).
-func ChatMessages() (string, error) {
+// Messages is the conversation now.
+func Messages() []Message {
 	ms := chat.Messages()
 	out := make([]Message, len(ms))
 	for i, m := range ms {
 		out[i] = Message{Text: m.Text, Local: m.Local}
 	}
-	b, err := json.Marshal(out)
+	return out
+}
+
+// ChatNote puts a line of Say's own in the conversation, on the peer's
+// side, not sent (Not connected).
+func ChatNote(text string) { chat.Add(text, false) }
+
+// ChatMessages is the conversation now (JSON: an array of Message).
+func ChatMessages() (string, error) {
+	b, err := json.Marshal(Messages())
 	return string(b), err
 }
 

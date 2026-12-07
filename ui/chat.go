@@ -2,7 +2,6 @@ package ui
 
 import (
 	"github.com/svanichkin/say/api"
-	"github.com/svanichkin/say/core/chat"
 	"github.com/svanichkin/say/keys"
 	"github.com/svanichkin/say/lang"
 	"net/url"
@@ -25,18 +24,24 @@ var chatState struct {
 }
 
 func init() {
-	chat.Watch(RequestRedraw) // for as long as Say runs
-	chat.OnCall(func(on bool) {
-		if on {
-			if f := showWindow.get(); f != nil {
-				f() // a call begins: a hidden window comes back (a peer of 14-16 does not ring)
-			}
-			return
+	api.WatchChat(chatWatch{}) // for as long as Say runs
+}
+
+// chatWatch is the window's (and the terminal's) watch of the chat (api).
+type chatWatch struct{}
+
+func (chatWatch) Changed() { RequestRedraw() }
+
+func (chatWatch) Call(on bool) {
+	if on {
+		if f := showWindow.get(); f != nil {
+			f() // a call begins: a hidden window comes back (a peer of 14-16 does not ring)
 		}
-		chatState.Lock()
-		chatState.input = ""
-		chatState.Unlock()
-	})
+		return
+	}
+	chatState.Lock()
+	chatState.input = ""
+	chatState.Unlock()
 }
 
 // ChatConnected reports whether an active peer can receive chat messages.
@@ -116,7 +121,7 @@ func chatKey(r rune) {
 			}
 			chatState.Unlock()
 			if !api.ChatSend(line) {
-				chat.Add(lang.T(lang.NotConnected), false)
+				api.ChatNote(lang.T(lang.NotConnected))
 			}
 			return
 		}

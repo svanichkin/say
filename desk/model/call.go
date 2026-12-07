@@ -37,8 +37,7 @@ const (
 // NewCall is a call's screen, hearing the chat until Stop.
 func NewCall() *Call {
 	c := &Call{}
-	api.WatchChat(chatEvents{c})
-	c.stop = func() { api.WatchChat(nil) }
+	c.stop = api.WatchChat(chatEvents{c}).Stop
 	return c
 }
 
@@ -55,7 +54,8 @@ func (c *Call) Stop() {
 
 type chatEvents struct{ c *Call }
 
-func (e chatEvents) Changed() { e.c.changed() }
+func (e chatEvents) Changed()     { e.c.changed() }
+func (e chatEvents) Call(on bool) { e.c.changed() }
 
 func (c *Call) changed() {
 	if f := c.Changed; f != nil {
@@ -173,13 +173,7 @@ func (c *Call) Dialing() (api.Dial, bool) {
 }
 
 // Messages is the conversation now.
-func (c *Call) Messages() []api.Message {
-	var out []api.Message
-	if s, err := api.ChatMessages(); err == nil {
-		json.Unmarshal([]byte(s), &out)
-	}
-	return out
-}
+func (c *Call) Messages() []api.Message { return api.Messages() }
 
 // Input is the line being typed; CanSend: there is a peer to send it to.
 func (c *Call) Input() (text string, canSend bool) {

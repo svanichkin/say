@@ -6,7 +6,6 @@ import (
 	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/codec"
 	"github.com/svanichkin/say/core/callstate"
-	"github.com/svanichkin/say/core/chat"
 	"github.com/svanichkin/say/core/screen"
 	"github.com/svanichkin/say/device"
 	"github.com/svanichkin/say/hud"
@@ -1187,7 +1186,7 @@ func renderChatScreen(cols, rows int) string {
 		writePixelBracket(lines.at(videoCaptionRow), videoCaptionRow, bracketLeft, bracketCols, rel(selfText), rel(pingText), rel(peerText))
 	}
 
-	messages := chat.Messages()
+	messages := api.Messages()
 	chatState.RLock()
 	input := chatState.input
 	chatState.RUnlock()
@@ -1244,7 +1243,7 @@ func renderChatScreen(cols, rows int) string {
 	// terminal types or drops its path instead).
 	attach := ""
 	if pixelMode && chooser() != nil {
-		attach = chat.Attach + " "
+		attach = api.ChatAttachSign + " "
 	}
 	setChatAttach(inputRow, chatLeft, hud.TextWidth(attach))
 	// Keep the end of a long input visible, with room for the cursor.
