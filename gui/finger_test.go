@@ -22,6 +22,17 @@ func TestSwipeKey(t *testing.T) {
 	}
 }
 
+// iOS's names of the arrows are no text.
+func TestTyped(t *testing.T) {
+	for in, want := range map[string]string{
+		"Daniel": "Daniel", "UIKeyInputDownArrow": "", "aUIKeyInputUpArrowUIKeyInputDownArrowb": "ab", "UIKeyInputF11": "",
+	} {
+		if got := typed(in); got != want {
+			t.Errorf("%q typed: %q, want %q", in, got, want)
+		}
+	}
+}
+
 // A phone's text is larger than a computer's would be there, and minCols
 // columns fit every phone.
 func TestPhoneCell(t *testing.T) {

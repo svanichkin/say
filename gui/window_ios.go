@@ -3,6 +3,8 @@
 package gui
 
 import (
+	"time"
+
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/mobile"
 	"github.com/svanichkin/say/term"
@@ -14,7 +16,14 @@ func Available() bool { return false }
 
 // Phone is Say's window in a phone's app: Ebitengine's view (ebitenmobile
 // bind gives the app its view controller), as the window elsewhere.
-type Phone struct{ g *game }
+//
+// Ebitengine itself cannot be stopped and begun again in a process, nor have
+// two views: the app keeps its one view, and Close leaves nothing running in
+// it.
+type Phone struct {
+	g    *game
+	open chan struct{} // opened again (Open)
+}
 
 // Mobile makes the window for a phone's app: the screen Say draws into
 // (term.SetWindow: its size; Set: the screens drawn), drawn by Ebitengine's view once the app shows
@@ -30,10 +39,43 @@ func Mobile(in Input, keyboard func(up bool)) *Phone {
 	g := &game{screen: screen, in: in, keyboard: keyboard, phone: true}
 	// As Run: Draw draws only what changed, the rest of the picture kept.
 	ebiten.SetScreenClearedEveryFrame(false)
+	// A frame when asked for (tick) or with a finger, as Run.
+	ebiten.SetFPSMode(ebiten.FPSModeVsyncOffMinimum)
 	mobile.SetGame(g)
-	return &Phone{g}
+	p := &Phone{g: g, open: make(chan struct{}, 1)}
+	go p.tick()
+	return p
+}
+
+// tick asks for the window's frames, as often as what moves in it is drawn;
+// closed, until what it kept is freed, then none: Ebitengine's thread sleeps.
+func (p *Phone) tick() {
+	for {
+		if appHidden() && p.g.freed.Load() {
+			<-p.open
+			continue
+		}
+		time.Sleep(animateEvery)
+		ebiten.ScheduleFrame()
+	}
+}
+
+// Close: the window is shown no more: its images and fonts are freed, and
+// nothing is drawn until Open.
+func (p *Phone) Close() { hideApp() }
+
+// Open shows the window again, all of it made anew.
+func (p *Phone) Open() {
+	showApp()
+	select {
+	case p.open <- struct{}{}:
+	default:
+	}
 }
 
 // Lift is the keyboard's height over the view, in pixels (0: down): the
 // screen goes up, its end just over the keyboard.
-func (p *Phone) Lift(px int) { p.g.lift.Store(int32(max(0, px))) }
+func (p *Phone) Lift(px int) {
+	p.g.lift.Store(int32(max(0, px)))
+	ebiten.ScheduleFrame()
+}

@@ -143,12 +143,14 @@ func (g *game) Draw(dst *ebiten.Image) {
 			dropUnifont()
 			debug.FreeOSMemory()
 			g.released = true
+			g.freed.Store(true)
 			log.Printf("[gui] the window hidden: its images freed")
 		}
 		return
 	}
 	if g.released {
 		g.released, g.dirty, g.drawnW = false, true, 0 // all of it again
+		g.freed.Store(false)
 	}
 	// The font went while the window was hidden; shown again from the tray
 	// it may be drawn before Layout makes it again (setMetrics).

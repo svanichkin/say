@@ -39,7 +39,12 @@ const (
 	remoteFrameType = "remote"
 )
 
-var termRendererOnce sync.Once
+// renderer is the drawing loop running (EnsureRenderer; stop nil: none).
+var renderer struct {
+	sync.Mutex
+	stop func()
+	done <-chan struct{}
+}
 
 // UI invalidation channel: request re-render when frames or size change.
 var redrawCh = make(chan struct{}, 1)
@@ -388,17 +393,34 @@ func SetColorFilter(key string) {
 	RequestRedraw()
 }
 
-// EnsureRenderer starts the terminal renderer loop once. Subsequent calls are no-ops.
+// EnsureRenderer starts the drawing loop, unless it was (and not stopped
+// since: StopRenderer).
 func EnsureRenderer(ctx context.Context) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	termRendererOnce.Do(func() {
-		if !pixelMode {
-			startMouseTracker(ctx)
-		}
-		startTermImgRenderer(ctx)
-	})
+	renderer.Lock()
+	defer renderer.Unlock()
+	if renderer.stop != nil {
+		return
+	}
+	if !pixelMode {
+		startMouseTracker(ctx)
+	}
+	renderer.stop, renderer.done = startTermImgRenderer(ctx)
+}
+
+// StopRenderer ends the drawing loop of a window closed (a phone's, its other
+// look shown); EnsureRenderer starts it again.
+func StopRenderer() {
+	renderer.Lock()
+	defer renderer.Unlock()
+	if renderer.stop == nil {
+		return
+	}
+	renderer.stop()
+	<-renderer.done
+	renderer.stop, renderer.done = nil, nil
 }
 
 // TermSize represents the terminal size in character cells.

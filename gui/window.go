@@ -8,7 +8,9 @@ import (
 	"io/fs"
 	"log"
 	"math"
+	"regexp"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -59,9 +61,10 @@ type game struct {
 	drawnOver      int
 	drawnShift     int
 	dirty          bool
-	shown          bool // a screen was drawn since the start
-	hidden         bool // the window off the screen (Update): Draw draws nothing
-	released       bool // and its images were freed
+	shown          bool        // a screen was drawn since the start
+	hidden         bool        // the window off the screen (Update): Draw draws nothing
+	released       bool        // and its images were freed
+	freed          atomic.Bool // released, for others than Draw
 
 	r renderer
 
@@ -211,7 +214,7 @@ func (g *game) keys() {
 		return
 	}
 	if !ctrl && !meta {
-		for _, r := range ebiten.AppendInputChars(nil) {
+		for _, r := range typed(string(ebiten.AppendInputChars(nil))) {
 			g.in.Key(r)
 		}
 	}
@@ -229,6 +232,18 @@ func (g *game) keys() {
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		g.in.Key(keys.Esc)
 	}
+}
+
+// keyNames are iOS's names of the keys that are no characters: Ebitengine
+// gives them there as typed, beside the key itself.
+var keyNames = regexp.MustCompile(`UIKeyInput(UpArrow|DownArrow|LeftArrow|RightArrow|Escape|PageUp|PageDown|Home|End|Delete|F[0-9]+)`)
+
+// typed is the text of what was typed.
+func typed(chars string) string {
+	if !strings.Contains(chars, "UIKeyInput") {
+		return chars
+	}
+	return keyNames.ReplaceAllString(chars, "")
 }
 
 // arrowKeys are the arrows as the interface's keys.
