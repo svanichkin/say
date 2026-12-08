@@ -82,12 +82,15 @@ for os in darwin windows plan9 linux; do
 		break
 	fi
 done
-if [ -d ../mobile ]; then
-	mobileout=$(cd ../mobile && go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./callview ./menuview 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|codec|lang)|say/(cells|tones|look|lang|desk/model|gui|ui|hud|keys|fonts)):?$')
+# The phone's apps (mobile: not in this git, a git and a module of its own) are clients of
+# the core through api too; callview is built for a phone only.
+if [ -d mobile ]; then
+	mobileout=$(cd mobile && GOOS=ios GOARCH=arm64 CGO_ENABLED=1 go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./callview ./menuview 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|codec|lang)|say/(cells|tones|look|lang|desk/model|gui|ui|hud|keys|fonts|mobile/(callview|menuview))):?$')
 	if [ -n "$mobileout" ]; then
-		echo "✗ boundary: ../mobile reaches $mobileout"
+		echo "✗ boundary: mobile reaches $mobileout"
 		failed=1
 	fi
+	step "mobile" env -C mobile go test -count=1 ./menuview
 fi
 if [ -z "${SKIP_CROSS:-}" ]; then
 	step "windows" env GOOS=windows GOARCH=amd64 CGO_ENABLED=1 CC=x86_64-w64-mingw32-gcc CXX=x86_64-w64-mingw32-g++ go build ./cmd/say ./cmd/sayapp

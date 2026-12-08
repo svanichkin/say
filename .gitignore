@@ -52,3 +52,6 @@ vm/
 # Builds (make build, make app, Windows), their logs and configs
 bin/
 app/part_gen.go
+
+# The phone's apps: not public
+/mobile/

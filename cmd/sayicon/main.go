@@ -1,6 +1,6 @@
 // Command sayicon draws Say's icon and writes it for macOS and Windows:
 //
-//	go run ./cmd/sayicon -out assets/icon -gui gui/icon -ios ../mobile/ios/Say/Assets.xcassets
+//	go run ./cmd/sayicon -out assets/icon -gui gui/icon -ios mobile/ios/Say/Assets.xcassets
 //
 // writes Say.icns (the app bundle's icon), say.ico (the Windows executable's,
 // put into it by scripts/windows-icon.sh), icon.png (1024 px, to look at),
