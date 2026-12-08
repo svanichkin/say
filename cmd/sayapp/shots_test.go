@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"flag"
+	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/saycore/api"
 	"image"
 	"image/color"
@@ -83,7 +84,7 @@ func TestShots(t *testing.T) {
 	} else {
 		ui.SetColorMode("truecolor") // a terminal of today's: the frames in lines
 	}
-	api.SteadyFrames()
+	look.Steady()
 	if err := os.MkdirAll(*shotsDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -119,12 +120,11 @@ func TestShots(t *testing.T) {
 	if err := api.Demo(shotSelf, func(host string) bool { return host == shotPeer || host == shotMaria }); err != nil { // nothing is called
 		t.Fatal(err)
 	}
-	api.SetAddresses(shotSelf, "")
 
 	in := gui.Input{
 		Frame: ui.PixelFrame, Photo: ui.PixelPhoto, FrameRGB: ui.FrameRGB, FrameRGBRow: ui.FrameRGBRow, FrameY: ui.FrameY,
-		Self: api.SelfColour, Peer: api.PeerColour, Chat: api.ChatColour, Brick: api.BrickColour, Mono: ui.AccentMono,
-		Seeds: api.FrameSeeds, Latency: api.PeerLatency,
+		Self: look.Self, Peer: look.Peer, Chat: look.Chat, Brick: look.Brick, Mono: ui.AccentMono,
+		Seeds: look.Seeds, Latency: api.PeerLatency,
 	}
 	shotAt := func(name string, cols, rows int) {
 		t.Helper()
@@ -201,7 +201,7 @@ func TestShots(t *testing.T) {
 	shot("incoming", low)
 	ui.RingingOver()
 
-	api.SetAddresses(shotSelf, shotPeer)
+	api.DemoPeer(shotPeer)
 	api.DemoCall(true)
 	ui.Shot(cols, rows) // the panes laid out: their sizes
 	ui.ShotVideo(self, peer, cols, rows)

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/saycore/api"
 	"strings"
 	"sync"
@@ -84,14 +85,14 @@ func selfMenuClick(col, row int) {
 // place of its video, and keeps where its items are for clicks.
 func writeSelfMenu(cv *canvas, top, left int, slot slotSize) {
 	if p, items, cur := callView().Menu(); p == model.Self {
-		writeMenu(cv, top, left, slot, items, cur, api.SelfColour(), false)
+		writeMenu(cv, top, left, slot, items, cur, look.Self(), false)
 	}
 }
 
 // writePeerMenu draws the peer view's menu over its pane.
 func writePeerMenu(cv *canvas, top, left int, slot slotSize) {
 	if p, items, cur := callView().Menu(); p == model.Peer {
-		writeMenu(cv, top, left, slot, items, cur, api.PeerColour(), true)
+		writeMenu(cv, top, left, slot, items, cur, look.Peer(), true)
 	}
 }
 

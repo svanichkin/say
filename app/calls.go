@@ -40,7 +40,6 @@ func (w *calls) RingingOver() {
 }
 
 func (w *calls) CallStarting(host string) {
-	api.SetAddresses(w.self, host)
 	ui.SetPortraits(api.PortraitOf(host), api.PortraitOf(w.self))
 }
 

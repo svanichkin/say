@@ -5,6 +5,7 @@ import (
 	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/clip"
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/say/term"
 	"github.com/svanichkin/saycore/api"
 	"github.com/svanichkin/saycore/codec"
@@ -927,8 +928,8 @@ func renderChatScreen(cv *canvas, cols, rows int) bool {
 	var canvas *hudCanvas
 	if termHUD {
 		canvas = newHUDCanvas()
-		selfSeed, peerSeed, _ := api.FrameSeeds()
-		self, peer := api.SelfColour(), api.PeerColour()
+		selfSeed, peerSeed, _ := look.Seeds()
+		self, peer := look.Self(), look.Peer()
 		hudBox(canvas, canvasTop-1, videoLeft-1, vs.selfSlot.cols+2, vs.selfSlot.rows+2, self, selfSeed, false, false)
 		hudBox(canvas, peerTop-1, peerLeft-1, vs.peerSlot.cols+2, vs.peerSlot.rows+2, peer, peerSeed, true, false)
 		hudWindowBorder(canvas, cols, rows)
@@ -1061,7 +1062,7 @@ func renderChatScreen(cv *canvas, cols, rows int) bool {
 		}
 		cv.at(row, col)
 		if framed() { // the window colours the speakers
-			self, peer := api.SelfColour(), api.PeerColour()
+			self, peer := look.Self(), look.Peer()
 			if l.local {
 				cv.ink(fgInk(self))
 			} else {
@@ -1088,7 +1089,7 @@ func renderChatScreen(cv *canvas, cols, rows int) bool {
 	line := attach + hud.TextTail(sanitizeLine(input), chatCols-1-hud.TextWidth(attach)) + cursor
 	cv.at(inputRow, 1).ink(resetInk).clearLine().at(inputRow, chatLeft)
 	if framed() {
-		cv.ink(fgInk(api.SelfColour()))
+		cv.ink(fgInk(look.Self()))
 	}
 	cv.text(line).ink(resetInk)
 
@@ -1161,7 +1162,7 @@ func writeVideoCaption(cv *canvas, row, left, width int, caption string, remote 
 	leftPad := pad / 2
 	colors := panelColors()
 	if framed() {
-		self, peer := api.SelfColour(), api.PeerColour()
+		self, peer := look.Self(), look.Peer()
 		colors = defBgInk.then(fgInk(self))
 		if remote {
 			colors = defBgInk.then(fgInk(peer))
@@ -1450,10 +1451,10 @@ func buildStatusScreen(cv *canvas, cols, rows int, message string) {
 			if cancelLine >= 0 && fCols > 0 && termHUD {
 				row := startRow + cancelLine - 1 // the line's own row, joined to the sides
 				for c := cancelFrom; c <= cancelTo; c++ {
-					h.set(row, c, '─', api.ChatColour())
+					h.set(row, c, '─', look.Chat())
 				}
-				h.tee(row, fLeft, true, api.ChatColour())
-				h.tee(row, fLeft+fCols-1, false, api.ChatColour())
+				h.tee(row, fLeft, true, look.Chat())
+				h.tee(row, fLeft+fCols-1, false, look.Chat())
 			}
 		}
 		_ = fTop
@@ -1486,7 +1487,7 @@ func buildStatusScreen(cv *canvas, cols, rows int, message string) {
 			} else { // the active menu's: the mark its own colour, the text the frame's inverted (Интерфейс 7, 8)
 				homePut(cv, row, at, cols, acts[k].mark, homeNormal().then(homeFg(acts[k].colour)))
 				if acts[k].text != "" {
-					homePut(cv, row, at+hud.TextWidth(acts[k].mark)+1, cols, acts[k].text, homeNormal().then(homeFg(api.BrickColour(api.ChatColour()))))
+					homePut(cv, row, at+hud.TextWidth(acts[k].mark)+1, cols, acts[k].text, homeNormal().then(homeFg(look.Brick(look.Chat()))))
 				}
 			}
 			items = append(items, statusItemAt{row, from, to})
@@ -1501,7 +1502,7 @@ func buildStatusScreen(cv *canvas, cols, rows int, message string) {
 		}
 		cv.at(row, blockLeft)
 		if framed() {
-			cv.ink(fgInk(api.BrickColour(api.ChatColour()))) // its bricks' colour
+			cv.ink(fgInk(look.Brick(look.Chat()))) // its bricks' colour
 		}
 		cv.text(line)
 		if i == buttonLine {

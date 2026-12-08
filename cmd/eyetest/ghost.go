@@ -4,7 +4,7 @@ import (
 	"bufio"
 	"encoding/binary"
 	"fmt"
-	"github.com/svanichkin/saycore/look"
+	"github.com/svanichkin/saycore/api"
 	"io"
 	"log"
 	"os"
@@ -40,7 +40,7 @@ func ghostRun(in, csv, out string) error {
 	}
 	e := ghost.NewEyes()
 	e.Accent = [3]int{0, 200, 120}
-	e.Noise = func(w, h int) []byte { return look.StaticPixels(w, h, time.Now()).Y }
+	e.Noise = func(w, h int) []byte { return api.NoisePixels(w, h).Y }
 	ghost.SetCover(os.Getenv("GHOST_COVER")) // eyes, face
 	ghost.SetTilt(os.Getenv("GHOST_TILT") != "")
 	ghost.SetFill(os.Getenv("GHOST_FILL")) // black, accent, noise, mosaic

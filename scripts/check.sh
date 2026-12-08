@@ -17,7 +17,7 @@ export PATH=/opt/homebrew/bin:$PATH
 export GOFLAGS=-tags=nobignum
 pkgs=("$@")
 if [ ${#pkgs[@]} -eq 0 ]; then
-	pkgs=(./app ./cmd/say ./cmd/sayapp ./cells ./term ./clip ./tones ./ui ./keys ./gui ./hud ./fonts ./desk/...)
+	pkgs=(./app ./cmd/say ./cmd/sayapp ./cells ./term ./clip ./tones ./look ./ui ./keys ./gui ./hud ./fonts ./desk/...)
 fi
 failed=0
 step() { # name, then the command; shows its first lines on failure
@@ -45,7 +45,7 @@ fi
 step "tests" go test -count=1 -skip 'TestSelfMenu' "${pkgs[@]}"
 # The desk (the computer's new GUI) is a client of the core through api
 # alone: its packages import only api, hud, fonts, lang and each other.
-deskout=$(go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./desk/... 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|lang)|say/(hud|fonts|desk(/[a-z]+)?)):?$')
+deskout=$(go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./desk/... 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|lang)|say/(look|hud|fonts|desk(/[a-z]+)?)):?$')
 if [ -n "$deskout" ]; then
 	echo "✗ boundary: the desk reaches $deskout"
 	failed=1
@@ -55,7 +55,7 @@ fi
 # the terminal's types (codec, device), the texts (lang), the fonts and
 # keys; on every system they build for; their tests too.
 for os in darwin windows plan9 linux; do
-	uiout=$(GOOS=$os go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./ui ./gui 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|lang|codec|device)|say/(cells|term|clip|hud|fonts|keys|ui|gui|desk/model)):?$')
+	uiout=$(GOOS=$os go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./ui ./gui 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|lang|codec|device)|say/(cells|term|clip|look|hud|fonts|keys|ui|gui|desk/model)):?$')
 	if [ -n "$uiout" ]; then
 		echo "✗ boundary: ui or gui ($os) reaches $uiout"
 		failed=1
@@ -66,7 +66,7 @@ done
 # through api too: the windows (ui, gui, the desk), the drawing and the
 # texts, and the start its own (conf, dbg, logs, tones); their tests too
 # (a call with no network: api.DemoCall).
-mainout=$(go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./app ./cmd/say ./cmd/sayapp 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|conf|dbg|logs|device|codec|lang)|say/(app|cmd/say|cmd/sayapp|cells|term|clip|tones|gui|ui|hud|keys|fonts|desk(/[a-z]+)*)):?$')
+mainout=$(go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./app ./cmd/say ./cmd/sayapp 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|conf|dbg|logs|device|codec|lang)|say/(app|cmd/say|cmd/sayapp|cells|term|clip|tones|look|gui|ui|hud|keys|fonts|desk(/[a-z]+)*)):?$')
 if [ -n "$mainout" ]; then
 	echo "✗ boundary: the programs reach $mainout"
 	failed=1
@@ -83,7 +83,7 @@ for os in darwin windows plan9 linux; do
 	fi
 done
 if [ -d ../mobile ]; then
-	mobileout=$(cd ../mobile && go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./callview ./menuview 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|codec|lang)|say/(cells|tones|desk/model|gui|ui|hud|keys|fonts)):?$')
+	mobileout=$(cd ../mobile && go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./callview ./menuview 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|codec|lang)|say/(cells|tones|look|desk/model|gui|ui|hud|keys|fonts)):?$')
 	if [ -n "$mobileout" ]; then
 		echo "✗ boundary: ../mobile reaches $mobileout"
 		failed=1

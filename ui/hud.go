@@ -1,7 +1,7 @@
 package ui
 
 import (
-	"github.com/svanichkin/saycore/api"
+	"github.com/svanichkin/say/look"
 	"slices"
 	"strings"
 )
@@ -178,7 +178,7 @@ func hudWindowBorder(h *hudCanvas, cols, rows int) {
 	if cols < 12 || rows < 6 {
 		return
 	}
-	self, _, _ := api.FrameSeeds() // the window's border is from ours too
+	self, _, _ := look.Seeds() // the window's border is from ours too
 	borderLines(self).draw(h, 1, 1, cols, rows, hudOrange)
 }
 

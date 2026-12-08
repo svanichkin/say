@@ -3,6 +3,7 @@ package ui
 import (
 	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/saycore/api"
 	"image/color"
 	"strings"
@@ -48,19 +49,19 @@ func writeChatFrame(cv *canvas, h *hudCanvas, top, left, cols, rows, divider int
 		cv.g.MarkChat(cells.Pane{Row: top, Col: left - 1, Cols: cols, Rows: rows - 2, Content: true, Divider: divider})
 		return
 	}
-	_, _, seed := api.FrameSeeds()
+	_, _, seed := look.Seeds()
 	if gfxHUD {
 		gfxChat(top, left, cols, rows)
 		var cells hudCanvas
 		cells.cells = map[[2]int]hudCell{}
-		hudBox(&cells, top, left, cols, rows, api.ChatColour(), seed, false, true)
+		hudBox(&cells, top, left, cols, rows, look.Chat(), seed, false, true)
 		cells.blank()
 		for k, c := range cells.cells {
 			h.cells[k] = c
 		}
 		return
 	}
-	hudBox(h, top, left, cols, rows, api.ChatColour(), seed, false, true)
+	hudBox(h, top, left, cols, rows, look.Chat(), seed, false, true)
 }
 
 // statusHeading puts what comes after the first ": " of the first line on

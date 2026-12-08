@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/saycore/api"
 	"github.com/svanichkin/saycore/lang"
 	"sync"
@@ -101,8 +102,8 @@ func writeHomeCam(cv *canvas, first, centre, cols, rows, screenCols int) {
 	if !pixelMode {
 		// The window frames its panes itself; here in lines, as a call's.
 		h := newHUDCanvas()
-		selfSeed, _, _ := api.FrameSeeds()
-		self, _ := api.SelfColour(), api.PeerColour()
+		selfSeed, _, _ := look.Seeds()
+		self, _ := look.Self(), look.Peer()
 		hudBox(h, top-1, left-1, cols+2, rows+2, self, selfSeed, false, false)
 		h.draw(cv)
 	}

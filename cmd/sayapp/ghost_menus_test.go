@@ -3,6 +3,7 @@
 package main
 
 import (
+	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/saycore/api"
 	"image/png"
 	"math"
@@ -47,7 +48,7 @@ func TestGhostMenus(t *testing.T) {
 	shotsDir := os.Getenv("GHOST_SHOTS")
 	cols, rows := 100, 24
 	if shotsDir != "" {
-		api.SteadyFrames()
+		look.Steady()
 		if os.Getenv("GHOST_GUI") != "" {
 			ui.SetPixelMode()
 			cols, rows = gui.Cols, 24
@@ -57,8 +58,8 @@ func TestGhostMenus(t *testing.T) {
 	}
 	in := gui.Input{
 		Frame: ui.PixelFrame, FrameRGB: ui.FrameRGB, FrameRGBRow: ui.FrameRGBRow, FrameY: ui.FrameY,
-		Self: api.SelfColour, Peer: api.PeerColour, Chat: api.ChatColour, Brick: api.BrickColour, Mono: ui.AccentMono,
-		Seeds: api.FrameSeeds, Latency: api.PeerLatency,
+		Self: look.Self, Peer: look.Peer, Chat: look.Chat, Brick: look.Brick, Mono: ui.AccentMono,
+		Seeds: look.Seeds, Latency: api.PeerLatency,
 	}
 	shot := func(name string) {
 		t.Helper()

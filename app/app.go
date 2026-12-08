@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/svanichkin/say/clip"
+	"github.com/svanichkin/say/look"
 	"io"
 	"log"
 	"os"
@@ -176,6 +177,7 @@ func Open(opts *AppOptions, hidden func() bool) (s *Session, err error) {
 	}
 	ui.SetStatusMessage(initialStatus)
 	tones.Warm()                    // a call's ring starts at once
+	api.SetGhostColour(look.Self)   // ghost mode's cover in our colour: Say's accent
 	api.SetSounds(&tones.Caller{})  // what the caller hears: the ring, the fail sound
 	ui.SetMenuSound(tones.Menu)     // the menus' sounds, over whatever plays
 	api.SetClipboard(clip.System{}) // what the menu copies: the system's clipboard
@@ -221,9 +223,6 @@ func (s *Session) Serve() error {
 		return s.failed(err)
 	}
 	defer api.Stop()
-	if addr := strings.TrimSpace(api.Address()); addr != "" {
-		api.SetAddresses(addr, "")
-	}
 	ui.SetStatusMessage(lang.T(lang.JackIn) + "\n" + lang.T(lang.YggMesh))
 	if err := api.WaitOnline(s.ctx, 30*time.Second); err != nil {
 		if errors.Is(err, context.Canceled) {
@@ -232,7 +231,6 @@ func (s *Session) Serve() error {
 		return s.failed(err)
 	}
 	localAddr := strings.TrimSpace(api.Address())
-	api.SetAddresses(localAddr, "")
 	logs.LogV("[p2p] online %s", api.PeerAddr(localAddr, opts.ListenPort))
 	if opts.DialAddr == "" && localAddr != "" {
 		hint := sayHint(localAddr, opts.ListenPort)

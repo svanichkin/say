@@ -3,6 +3,7 @@ package ui
 import (
 	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/saycore/api"
 	"math"
 	"slices"
@@ -469,7 +470,7 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 	if cur.cur < len(cur.items) {
 		chosen = cur.items[cur.cur]
 	}
-	tint := api.ChatColour()                     // the frames and the chosen line of every window without video (CLAUDE.md, Интерфейс 9)
+	tint := look.Chat()                          // the frames and the chosen line of every window without video (CLAUDE.md, Интерфейс 9)
 	block := homeChosen(homePlate(chosen, tint)) // the chosen line's: its text's colour
 	// The blocks of the columns around the middle one, left and right, are
 	// grey, as faint text: only the middle one is what Enter does.
@@ -523,7 +524,7 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 			}
 			c := tint
 			if framed() {
-				c = api.BrickColour(tint)
+				c = look.Brick(tint)
 			}
 			writeHomePicture(cv, it, row, left, width, span, top, bottom, cols, c, plate)
 			for k := range span {
@@ -553,21 +554,21 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 		if homeAvatarOn(it) {
 			c := tint
 			if framed() {
-				c = api.BrickColour(tint)
+				c = look.Brick(tint)
 			}
 			writeHomeAvatar(cv, it, row, left+width-3, cols, style, c)
 		}
 		if homeIconWidth(it) > 0 {
 			ic := style
 			if i != cur.cur && framed() {
-				ic = homeFg(api.BrickColour(tint))
+				ic = homeFg(look.Brick(tint))
 			}
 			writeHomeIcon(cv, it, row, homeIconCol(it, text, left, width), cols, ic)
 		}
 		if homeArrowOn(it) {
 			ic := style
 			if i != cur.cur && framed() {
-				ic = homeFg(api.BrickColour(tint))
+				ic = homeFg(look.Brick(tint))
 			}
 			homePut(cv, row, left+width-1, cols, ">", ic)
 		}
@@ -576,7 +577,7 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 	middle := [2]int{left, left + width - 1}
 	// Each frame in its chosen line's block's colour: the middle one's the
 	// chosen item's (it changes with it), the side ones' grey.
-	drawFrame(cur.items, cur.cur, left, left+width-1, homeFg(tint), tint, api.MenuSeed(cur.keys))
+	drawFrame(cur.items, cur.cur, left, left+width-1, homeFg(tint), tint, look.MenuSeed(cur.keys))
 
 	// The columns it was opened from, to the left: each its block homeGap()
 	// blank from the next, its items centred in it, running off the left
@@ -636,7 +637,7 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 			homePut(cv, row, x, cols, text, style)
 			home.clicks = append(home.clicks, homeClickArea{row, max(1, x) + home.shift, min(edge, x+hud.TextWidth(text)-1) + home.shift, l, i})
 		}
-		drawFrame(col.items, col.cur, right-w+1, right, homeFaint(), homeFaintColour, api.MenuSeed(col.keys))
+		drawFrame(col.items, col.cur, right-w+1, right, homeFaint(), homeFaintColour, look.MenuSeed(col.keys))
 		before = append([][2]int{{right - w + 1, right}}, before...)
 		right -= w + homeGap()
 	}
@@ -647,7 +648,7 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 		next := homeColumnOf(home.m, level+1, c)
 		w := homeColumnWidth(next.items)
 		bl := left + width + homeGap()
-		drawFrame(next.items, next.cur, bl, bl+w-1, homeFaint(), homeFaintColour, api.MenuSeed(next.keys))
+		drawFrame(next.items, next.cur, bl, bl+w-1, homeFaint(), homeFaintColour, look.MenuSeed(next.keys))
 		for i, it := range next.items {
 			row := mid + homeSlot(next.items, i) - homeSlot(next.items, next.cur)
 			if it.Picture {
@@ -862,7 +863,7 @@ func homeLine(it api.Item, chosen, middle bool, tint [3]int) (string, ink) {
 		// The active menu's text is its frame's colour inverted
 		// (BrickColour), as the status's in its frame; a field's
 		// placeholder too: it reads as a menu item.
-		return text, homeFg(api.BrickColour(tint))
+		return text, homeFg(look.Brick(tint))
 	}
 	return text, homeNormal()
 }
@@ -885,7 +886,7 @@ func homePlate(it api.Item, tint [3]int) [3]int {
 	case it.Tick, it.Online:
 		return api.Green
 	case framed():
-		return api.BrickColour(tint)
+		return look.Brick(tint)
 	}
 	return tint
 }

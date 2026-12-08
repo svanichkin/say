@@ -9,6 +9,7 @@ package system
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/svanichkin/say/look"
 	"image"
 	"image/png"
 	"strconv"
@@ -72,7 +73,7 @@ type column struct {
 const videoWidth = 520
 
 func (view) Show(m *model.Menu, scale, room float64, place bool) {
-	_, _, green, red, _ := api.MenuColours()
+	green, red := api.Green, api.Red
 	cs := m.Columns()
 	at := len(cs) - 1
 	c := cs[at]
@@ -111,7 +112,7 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 			r.Text, r.Icon = "", "share"
 		}
 		if a := it.Avatar; a != nil {
-			pw, ph := int(avatarPt*api.Golden*scale+0.5), int(avatarPt*scale+0.5)
+			pw, ph := int(avatarPt*look.Golden*scale+0.5), int(avatarPt*scale+0.5)
 			if it.Picture {
 				r.Text, r.Picture = "", true
 				pw, ph = int(picturePt*scale+0.5), int(picturePt*scale+0.5)

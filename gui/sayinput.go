@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/say/ui"
 	"github.com/svanichkin/saycore/api"
 )
@@ -14,6 +15,6 @@ func SayInput() Input {
 		Key: ui.KeyInput, Paste: ui.PasteInput, Click: ui.ClickAt, Hover: ui.HoverAt, Interrupt: ui.Interrupt, Closed: ui.WindowClosed,
 		Resized: ui.RequestRedraw, Detail: ui.StepVideoDetail, Typed: ui.TypedAt, Rows: ui.CallRows, Screens: ui.SetWindow,
 		Frame: ui.PixelFrame, Photo: ui.PixelPhoto, FrameRGB: ui.FrameRGB, FrameRGBRow: ui.FrameRGBRow, FrameY: ui.FrameY,
-		Self: api.SelfColour, Peer: api.PeerColour, Chat: api.ChatColour, Brick: api.BrickColour, Mono: ui.AccentMono, Seeds: api.FrameSeeds, Latency: api.PeerLatency,
+		Self: look.Self, Peer: look.Peer, Chat: look.Chat, Brick: look.Brick, Mono: ui.AccentMono, Seeds: look.Seeds, Latency: api.PeerLatency,
 	}
 }
