@@ -210,13 +210,19 @@ func SetLook(look func() (classic, shown bool), set func(classic bool)) {
 	}
 }
 
-// MenuScreen: s draws the menu itself (Say's window or terminal: ui's),
-// in use while no other is (UseMenuScreen); remove ends it.
-func MenuScreen(s menu.Screen) (remove func()) { return menu.Add(s) }
-
-// UseMenuScreen: the user acts in s (MenuScreen's): the menu's answers
-// come to it.
-func UseMenuScreen(s menu.Screen) { menu.Use(s) }
+// Demo shows the menu (StartMenu's) with no network under it, as for
+// screenshots: this device at self, the contacts online as online says
+// (asked once), nothing called.
+func Demo(self string, online func(host string) bool) error {
+	a, err := app()
+	if err != nil {
+		return err
+	}
+	a.SetSelf(self)
+	a.SetDial(func(context.Context, []contacts.Device) error { return nil })
+	a.AskPresence(func(host string, _ int) bool { return online(host) })
+	return nil
+}
 
 // useDial makes a's calls from the menu (one device, or a person's at
 // once): a phone asleep woken by the relay first, as Say's (core.Calls;
@@ -395,13 +401,16 @@ func LookupName(name string) (string, bool) {
 
 // PortraitOf is the picture of whoever is at host in the book (nil: no
 // one; a call's portraits in Say's window).
-func PortraitOf(host string) *menu.Avatar {
+func PortraitOf(host string) *Avatar {
 	a, err := app()
 	if err != nil {
 		return nil
 	}
 	_, _, av := a.PersonAt(host)
-	return av
+	if av == nil {
+		return nil
+	}
+	return &Avatar{UID: av.UID, Tag: av.Tag, Initials: av.Initials}
 }
 
 // OpenCard takes the card in the file at path (a .vcf opened in the app)
@@ -423,17 +432,6 @@ func app() (*home.App, error) {
 		return nil, errors.New("say: no menu (StartMenu)")
 	}
 	return a, nil
-}
-
-// MenuRoot is the menu's first column, in Say's menu code (core/menu): a
-// screen that draws the menu itself builds it from here (Say's window on a
-// phone: say/ui's home screen; nil: no menu yet).
-func MenuRoot() []menu.Item {
-	a, err := app()
-	if err != nil {
-		return nil
-	}
-	return a.Root()
 }
 
 // MenuSet gives the field at path what was typed.

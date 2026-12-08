@@ -90,21 +90,7 @@ func noiseCellsOf(p *codec.Pixels, cols, rows int) *codec.TextFrame {
 	if noiseCells.enc == nil {
 		noiseCells.enc = codec.NewEncoder(false, 0, 0, false)
 	}
-	return CellsOf(noiseCells.enc, p, cols, rows)
-}
-
-// CellsOf is a picture made cells as video is (codec.Encoder.SelfView); nil
-// when it cannot be.
-func CellsOf(enc *codec.Encoder, p *codec.Pixels, cols, rows int) *codec.TextFrame {
-	data := make([]byte, 3*p.W*p.H)
-	for i := range p.W * p.H {
-		data[3*i], data[3*i+1], data[3*i+2] = p.Y[i], p.Cb[i], p.Cr[i]
-	}
-	f, err := enc.SelfView(codec.Frame{Data: data, Width: p.W, Height: p.H}, cols, rows)
-	if err != nil {
-		return nil
-	}
-	return f
+	return noiseCells.enc.Cells(p, cols, rows)
 }
 
 func nextNoiseSeed() int64 {

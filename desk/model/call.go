@@ -76,6 +76,28 @@ func (c *Call) Tap(p Pane) {
 	c.changed()
 }
 
+// Pane is the view whose menu is open (None: none).
+func (c *Call) Pane() Pane {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.open
+}
+
+// Open opens the menu of view p (our view's or the peer's), its first item
+// chosen, whichever was open (the arrows: ← ours, → the peer's); None
+// closes it.
+func (c *Call) Open(p Pane) {
+	c.mu.Lock()
+	if p != Self && p != Peer {
+		p = None
+	}
+	if c.open != p {
+		c.open, c.cur = p, 0
+	}
+	c.mu.Unlock()
+	c.changed()
+}
+
 // Menu is the open menu: whose view's, its items and the one chosen
 // (None: no menu open).
 func (c *Call) Menu() (p Pane, items []api.Item, cur int) {
@@ -98,7 +120,7 @@ func callMenu(peer bool) []api.Item {
 	return items
 }
 
-// Up and Down move the chosen item of the open menu.
+// Up and Down move the chosen item of the open menu (not past its ends).
 func (c *Call) Up()   { c.move(-1) }
 func (c *Call) Down() { c.move(1) }
 
@@ -108,7 +130,7 @@ func (c *Call) move(d int) {
 		return
 	}
 	c.mu.Lock()
-	c.cur = (cur + d + len(items)) % len(items)
+	c.cur = min(max(0, cur+d), len(items)-1) // as every menu's: no further than its ends
 	c.mu.Unlock()
 	c.changed()
 }

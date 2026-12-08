@@ -67,7 +67,6 @@ func (a *trayApp) initTray(path string, quit func(), sound func(string)) {
 		}
 	}
 	a.tray.mu.Unlock()
-	ui.SetChooseFile(desk.ChooseFile) // the window's files chosen as the tray's (none here, or a terminal: typed)
 	a.startTray()
 }
 
@@ -128,7 +127,7 @@ func (a *trayApp) startTray() {
 		// one the call's status and its cancel go to.
 		Dialling: func() {
 			openWindow()
-			ui.Menu().Show(false)
+			ui.ShowHome(false)
 		},
 		Window: openWindow,
 	})
@@ -161,7 +160,7 @@ func (a *trayApp) opened(d *desk.Desk, s string, file bool) {
 
 // openWindow shows Say's window, its menu the menu's screen in use.
 func openWindow() {
-	api.UseMenuScreen(ui.Menu())
+	ui.UseHome()
 	gui.ShowWindow()
 }
 

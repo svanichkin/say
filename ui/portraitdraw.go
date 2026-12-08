@@ -1,28 +1,29 @@
-package look
+package ui
 
 import (
 	"image"
 	"image/color"
 	"math"
-	"time"
+	"sync"
 
+	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/codec"
 )
 
 // PortraitSide is the side of the portrait put on a picture w x h
-// (Portrait): half its smaller side, the size to load a person's picture
+// (drawPortrait): half its smaller side, the size to load a person's picture
 // at.
-func PortraitSide(w, h int) int { return min(w, h) / 2 }
+func portraitSide(w, h int) int { return min(w, h) / 2 }
 
 // Portrait puts a person's picture in a circle in the middle of p (a pane
-// with no video: its snow), PortraitSide across: img (PortraitSide square;
+// with no video: its snow), portraitSide across: img (PortraitSide square;
 // nil: a figure's outline, as a contact without a picture has), its edge
 // smooth.
-func Portrait(p *codec.Pixels, img image.Image) {
+func drawPortrait(p *codec.Pixels, img image.Image) {
 	if p == nil {
 		return
 	}
-	circleIn(p, img, PortraitSide(p.W, p.H), figure)
+	circleIn(p, img, portraitSide(p.W, p.H), figure)
 }
 
 // circleIn puts img in a circle d across in the middle of p, its edge
@@ -73,7 +74,7 @@ func mix(a, b byte, t float64) byte { return byte(float64(a)*(1-t) + float64(b)*
 // in the terminal's cells, drawn as video is: a circle as wide as cols
 // cells (rows tall enough), on back; img (as wide; nil: a disc of fill,
 // the initials for its middle).
-func PictureTextFrame(cols, rows int, img image.Image, back, fill [3]int) *codec.TextFrame {
+func pictureTextFrame(cols, rows int, img image.Image, back, fill [3]int) *codec.TextFrame {
 	if cols <= 0 || rows <= 0 {
 		return nil
 	}
@@ -85,16 +86,33 @@ func PictureTextFrame(cols, rows int, img image.Image, back, fill [3]int) *codec
 	}
 	fy, fcb, fcr := color.RGBToYCbCr(uint8(fill[0]), uint8(fill[1]), uint8(fill[2]))
 	circleIn(p, img, min(w, h), func(int, int, int) (byte, byte, byte) { return fy, fcb, fcr })
-	return noiseCellsOf(p, cols, rows)
+	return cellsOf(p, cols, rows)
 }
 
 // PortraitTextFrame is the no-signal noise with a person's picture
-// (Portrait) in the terminal's cells, as NoiseTextFrame is the noise alone.
-func PortraitTextFrame(cols, rows int, img image.Image) *codec.TextFrame {
+// (drawPortrait) in the terminal's cells, as the noise alone is.
+func portraitTextFrame(cols, rows int, img image.Image) *codec.TextFrame {
 	if cols <= 0 || rows <= 0 {
 		return nil
 	}
-	p := StaticPixels(cols*4, rows*8, time.Now())
-	Portrait(p, img)
-	return noiseCellsOf(p, cols, rows)
+	p := api.NoisePixels(cols*4, rows*8)
+	drawPortrait(p, img)
+	return cellsOf(p, cols, rows)
+}
+
+// pictures is the encoder making the pictures cells: one of its own that
+// holds nothing, every cell new.
+var pictures struct {
+	sync.Mutex
+	enc *codec.Encoder
+}
+
+// cellsOf is a picture made cells as video is.
+func cellsOf(p *codec.Pixels, cols, rows int) *codec.TextFrame {
+	pictures.Lock()
+	defer pictures.Unlock()
+	if pictures.enc == nil {
+		pictures.enc = codec.NewEncoder(false, 0, 0, false)
+	}
+	return pictures.enc.Cells(p, cols, rows)
 }

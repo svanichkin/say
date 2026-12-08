@@ -19,6 +19,7 @@ import (
 
 	"github.com/svanichkin/say/conf"
 	"github.com/svanichkin/say/dbg"
+	"github.com/svanichkin/say/desk"
 	"github.com/svanichkin/say/device"
 	"github.com/svanichkin/say/gui"
 	"github.com/svanichkin/say/logs"
@@ -297,7 +298,6 @@ func run() (err error) {
 	ui.SetColorFilter(opts.ColorFilter)
 	ui.SetColorMode(opts.Colors)
 	api.SetScreen(ui.Screen()) // calls are shown in Say's window or terminal
-	api.MenuScreen(ui.Menu())  // and the menu: the window, the first of its screens
 	ui.EnsureRenderer(appCtx)
 	if logWriter != nil {
 		log.SetOutput(logs.Tap(logWriter)) // DEBUG-TEMP: Tap keeps lines for the peer
@@ -335,7 +335,8 @@ func run() (err error) {
 			quit = gui.HideWindow
 		}
 	}
-	ui.SetHome(api.MenuRoot, func(s string) { api.MenuPaste(s) }, quit)
+	ui.SetChooseFile(desk.ChooseFile)                                  // the window's files chosen as the tray's (none here, or a terminal: typed)
+	ui.StartHome(quit)                                                 // the menu in the window, the first of its views: the one in use
 	homeSide.initTray(trayPath(os.Args[1:]), appCancel, api.MenuSound) // Say's icon in the Dock or the tray (tray.go)
 	if opts.Mode != conf.ModeClient {
 		ui.ShowHome(true)

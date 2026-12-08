@@ -13,7 +13,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/svanichkin/say/device"
-	"github.com/svanichkin/say/logs"
 	"golang.org/x/term"
 )
 
@@ -34,13 +33,13 @@ func startMouseTracker(ctx context.Context) {
 		stdinFD := int(os.Stdin.Fd())
 		stdoutFD := int(os.Stdout.Fd())
 		if !term.IsTerminal(stdinFD) || !term.IsTerminal(stdoutFD) {
-			logs.LogV("[term] mouse tracker disabled: stdio is not a TTY")
+			api.LogV("[term] mouse tracker disabled: stdio is not a TTY")
 			return
 		}
 
 		restore, err := prepareTTYForMouse(stdinFD)
 		if err != nil {
-			logs.LogV("[term] mouse tracker disabled: %v", err)
+			api.LogV("[term] mouse tracker disabled: %v", err)
 			return
 		}
 

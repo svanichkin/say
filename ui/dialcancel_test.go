@@ -20,8 +20,9 @@ func drawnItems() []statusItemAt {
 // or Enter, cancels the dial; with nothing dialled there is none.
 func TestDialCancelX(t *testing.T) {
 	cancelled := make(chan struct{}, 4)
-	SetDialCancel(func() { cancelled <- struct{}{} })
-	defer SetDialCancel(nil)
+	hangUp = func() { cancelled <- struct{}{} }
+	ShotDialing(true)
+	defer func() { hangUp = api.HangUp; ShotDialing(false) }()
 	setTermHUD(true)
 	defer setTermHUD(false)
 	cols, rows := 100, 20
@@ -43,7 +44,7 @@ func TestDialCancelX(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("Enter did not cancel the dial")
 	}
-	SetDialCancel(nil)
+	ShotDialing(false)
 	renderConnectionScreen(cols, rows, "WAITING")
 	if len(drawnItems()) != 0 {
 		t.Fatal("an x with nothing dialled")

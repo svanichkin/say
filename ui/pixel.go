@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/hud"
-	"github.com/svanichkin/say/look"
 	"image/color"
 	"strconv"
 	"strings"
@@ -13,8 +12,6 @@ import (
 	"time"
 
 	"github.com/svanichkin/say/codec"
-	"github.com/svanichkin/say/core/callmenu"
-	"github.com/svanichkin/say/logs"
 )
 
 // The pixel window (package gui) shows this interface instead of a
@@ -166,8 +163,8 @@ func Interrupt() { interruptSelf() }
 // call is hung up, a call being dialled cancelled.
 func WindowClosed() {
 	if api.ChatConnected() {
-		logs.LogV("[ui] hang up (the window closed)")
-		go callmenu.Hangup()
+		api.LogV("[ui] hang up (the window closed)")
+		go api.HangUp()
 		return
 	}
 	cancelDial()
@@ -322,7 +319,7 @@ func AccentMono() bool {
 }
 
 // staticPixelFrame is the window's no-signal noise for a pane of cols x
-// rows cells: a TV's snow in pixels (look.StaticPixels, 4 x 8 a cell, as the
+// rows cells: a TV's snow in pixels (api.NoisePixels, 4 x 8 a cell, as the
 // window draws cells), not glyphs.
 func staticPixelFrame(cols, rows int, now time.Time) *codec.TextFrame {
 	if cols <= 0 || rows <= 0 {
@@ -332,7 +329,7 @@ func staticPixelFrame(cols, rows int, now time.Time) *codec.TextFrame {
 	cells := make([]byte, 7*n)
 	return &codec.TextFrame{Cols: cols, Rows: rows, Width: cols * 4, Height: rows * 8,
 		Glyphs: cells[:n:n], FgYCbCr: cells[n : 4*n : 4*n], BgYCbCr: cells[4*n:],
-		Pixels: look.StaticPixels(cols*4, rows*8, now)}
+		Pixels: api.NoisePixels(cols*4, rows*8)}
 }
 
 // testCardPixelFrame is the TV test card for the window, drawn in pixels

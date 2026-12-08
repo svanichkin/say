@@ -31,7 +31,11 @@ type Menu struct {
 	needFor string               // the form whose empty fields blinked (a second try leaves)
 	status  string               // a call being dialled: where it is
 	dialing bool
-	sounded string // a sound marked under the lock, played after it
+	sounded string    // a sound marked under the lock, played after it
+	typed   string    // letters typed outside a field: the word jumped to
+	typedAt time.Time // when the last of them was
+	hidden  bool      // the view shows no menu (SetVisible): nothing hovered
+	hoverAt string    // the item hovered (its path; "": none)
 
 	// What the model tells its window: drawn again; Show: the menu (true)
 	// or a call being dialled (false); Close: the window closes (x on the
@@ -48,9 +52,11 @@ type Menu struct {
 	share func(file string) // the skin's sharing (SetShare; nil: none, an item that shares is done as any)
 
 	lis     *api.MenuListener // how it hears the menu (Listen)
+	hovers  hoverQueue        // Hover and Unhover, one after another
 	pic     picture           // our video, while a column with Camera is open
 	noClose bool              // no x on the first column
 	pointed pointed           // where the pointer was last (Point)
+	asked   bool              // a view draws our video (Picture)
 }
 
 // pointed is the item the pointer was on, in the column on top then (its
@@ -79,9 +85,12 @@ type flash struct {
 	until time.Time
 }
 
-// How long a flash stays, and how long items blink.
+// How long a flash stays (an item's own after it is done; the core's, a
+// reason it could not be done, longer: to be read), and how long items
+// blink.
 const (
 	flashTime  = 1200 * time.Millisecond
+	reasonTime = 3 * time.Second
 	BlinkEvery = 90 * time.Millisecond
 	BlinkTime  = 8 * BlinkEvery
 )
@@ -118,8 +127,9 @@ func (m *Menu) Stop() {
 	}
 }
 
-// use: the user acts in this model's view: the menu's answers come to it.
-func (m *Menu) use() {
+// Use: the user acts in this model's view (a key, a click, the window
+// shown): the menu's answers come to it.
+func (m *Menu) Use() {
 	m.mu.Lock()
 	l := m.lis
 	m.mu.Unlock()
@@ -260,6 +270,42 @@ func (m *Menu) Status() (text string, dialing bool) {
 	return m.status, m.dialing
 }
 
+// Next is the column the chosen item opens, shown beside it before it is
+// opened (ok false: it opens none, or none now: a field typed in, an item
+// not to be chosen; a folder without folders shows nothing).
+func (m *Menu) Next() (c Column, ok bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	it, ok := m.currentLocked()
+	if !ok || m.editing || !it.Opens || it.Off {
+		return Column{}, false
+	}
+	keys := append(append([]string(nil), m.cols[len(m.cols)-1].Keys...), it.Key)
+	c = m.columnAt(keys, "")
+	if it.Leaf && onlyNav(c.Items) {
+		c.Items, c.Cur = nil, 0
+	}
+	return c, true
+}
+
+// Camera reports whether a column opened from an item with Camera is open
+// (ghost mode's Appearance: our video over it).
+func (m *Menu) Camera() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.cameraWantedLocked()
+}
+
+// SetVisible: the view shows the menu (true) or not (a call, the call's
+// status, the panel closed): what the cursor is on is heard only while it
+// shows (Hover).
+func (m *Menu) SetVisible(on bool) {
+	m.mu.Lock()
+	m.hidden = !on
+	m.mu.Unlock()
+	m.hover()
+}
+
 // ---- what the user does ----
 
 // Up and Down move the cursor in the column on top.
@@ -267,7 +313,7 @@ func (m *Menu) Up()   { m.move(-1) }
 func (m *Menu) Down() { m.move(1) }
 
 func (m *Menu) move(d int) {
-	m.use()
+	m.Use()
 	m.mu.Lock()
 	set := m.setFieldLocked()
 	top := &m.cols[len(m.cols)-1]
@@ -285,16 +331,14 @@ func (m *Menu) move(d int) {
 	if set != nil {
 		set()
 	}
-	if moved {
-		m.hovered(from)
-	}
+	m.hover()
 	m.changed()
 }
 
 // Choose puts the cursor on item i of the column on top (the pointer came
 // onto it).
 func (m *Menu) Choose(i int) {
-	m.use()
+	m.Use()
 	m.mu.Lock()
 	top := &m.cols[len(m.cols)-1]
 	if i < 0 || i >= len(top.Items) || i == top.Cur {
@@ -302,7 +346,6 @@ func (m *Menu) Choose(i int) {
 		return
 	}
 	set := m.setFieldLocked()
-	from := top.Cur
 	top.Cur = i
 	m.armed = ""
 	m.soundLocked("move") // the pointer moved onto it: heard as the keys' move
@@ -311,7 +354,7 @@ func (m *Menu) Choose(i int) {
 	if set != nil {
 		set()
 	}
-	m.hovered(from)
+	m.hover()
 	m.changed()
 }
 
@@ -345,10 +388,71 @@ func (m *Menu) Click(i int) {
 	m.Enter()
 }
 
+// Away is a click on nothing of the menu: what was typed in the field is
+// set, a first press taken back.
+func (m *Menu) Away() {
+	m.Use()
+	m.mu.Lock()
+	set := m.setFieldLocked()
+	m.armed = ""
+	m.mu.Unlock()
+	if set != nil {
+		set()
+		m.refresh()
+	}
+	m.changed()
+}
+
+// ClickIn is a click on item i of column col, the columns shown side by
+// side: on top, chosen and entered; to its left, back to that column at
+// the item (a form to fill blinks first); the one to its right (Next),
+// the chosen item opened, at the item.
+func (m *Menu) ClickIn(col, i int) {
+	m.mu.Lock()
+	n := len(m.cols)
+	m.mu.Unlock()
+	switch {
+	case col == n-1:
+		m.Click(i)
+	case col == n:
+		m.Enter()
+		m.mu.Lock()
+		if len(m.cols) == n+1 && i >= 0 && i < len(m.cols[n].Items) {
+			m.cols[n].Cur = i
+		}
+		m.mu.Unlock()
+		m.hover()
+		m.changed()
+	case col >= 0 && col < n-1:
+		m.Use()
+		m.mu.Lock()
+		set := m.setFieldLocked()
+		var leave []func()
+		if m.mayLeaveLocked() {
+			for len(m.cols) > col+1 {
+				leave = append(leave, m.popLocked())
+			}
+			if i >= 0 && i < len(m.cols[col].Items) {
+				m.cols[col].Cur = i
+			}
+			m.soundLocked("back")
+		}
+		m.mu.Unlock()
+		m.playSound()
+		if set != nil {
+			set()
+		}
+		for _, f := range leave {
+			f()
+		}
+		m.refresh()
+	}
+}
+
 // Enter does the item chosen: a field typed in (or what was typed set, or
 // done), a column opened, an item done (a delete pressed twice), < and x.
 func (m *Menu) Enter() {
-	m.use()
+	m.Use()
 	m.mu.Lock()
 	it, ok := m.currentLocked()
 	if !ok {
@@ -359,11 +463,6 @@ func (m *Menu) Enter() {
 	top := &m.cols[len(m.cols)-1]
 	var act func()
 	switch {
-	case it.Field != nil && m.editing && it.Field.Submit:
-		v := strings.TrimSpace(m.edit)
-		m.editing, m.edit = false, ""
-		act = func() { api.MenuSet(path, v) }
-		m.soundLocked("set")
 	case it.Share && m.share != nil:
 		share := m.share
 		act = func() {
@@ -376,14 +475,22 @@ func (m *Menu) Enter() {
 		choose, kind := m.ChooseFile, it.Field.Choose
 		act = func() { choose(kind, func(v string) { api.MenuSet(path, v) }) }
 		m.soundLocked("open")
-	case it.Field != nil && m.editing:
+	case it.Field != nil && it.Field.Submit:
+		// A field that does something with its value (an address called):
+		// done with what was typed, or what it holds; empty again.
+		v := strings.TrimSpace(it.Field.Value)
+		if m.editing {
+			v = strings.TrimSpace(m.edit)
+		}
+		m.editing, m.edit = false, ""
+		act = func() { api.MenuSet(path, v) }
+		m.soundLocked("set")
+	case it.Field != nil: // set, and on to the next line
 		act = m.setFieldLocked()
 		if top.Cur < len(top.Items)-1 {
 			top.Cur++
 		}
 		m.soundLocked("set")
-	case it.Field != nil:
-		m.editing, m.edit = true, it.Field.Value
 	case it.Back:
 		if m.mayLeaveLocked() {
 			act = m.popLocked()
@@ -432,29 +539,26 @@ func (m *Menu) Enter() {
 	m.refresh()
 }
 
-// Back leaves the column on top (Esc, ←): a form with fields to fill blinks
-// them first.
+// Back leaves the column on top (Esc, ←), what was typed in its field set:
+// a form with fields to fill blinks them first.
 func (m *Menu) Back() {
-	m.use()
+	m.Use()
 	m.mu.Lock()
-	if m.editing {
-		set := m.setFieldLocked()
-		m.mu.Unlock()
-		if set != nil {
-			set()
-		}
-		m.refresh()
-		return
-	}
-	var act func()
-	if len(m.cols) > 1 && m.mayLeaveLocked() {
-		act = m.popLocked()
+	leave := len(m.cols) > 1 && m.mayLeaveLocked() // with what is typed
+	set := m.setFieldLocked()
+	m.armed = ""
+	var pop func()
+	if leave {
+		pop = m.popLocked()
 		m.soundLocked("back")
 	}
 	m.mu.Unlock()
 	m.playSound()
-	if act != nil {
-		act()
+	if set != nil {
+		set()
+	}
+	if pop != nil {
+		pop()
 	}
 	m.refresh()
 }
@@ -462,8 +566,9 @@ func (m *Menu) Back() {
 // Type is a character typed: into the field chosen (typed in at once), or
 // a jump to the item that starts with it.
 func (m *Menu) Type(r rune) {
-	m.use()
+	m.Use()
 	m.mu.Lock()
+	m.armed = ""
 	it, ok := m.currentLocked()
 	switch {
 	case !ok:
@@ -484,7 +589,7 @@ func (m *Menu) Type(r rune) {
 // Backspace takes the last character typed back; outside a field it goes
 // back a column.
 func (m *Menu) Backspace() {
-	m.use()
+	m.Use()
 	m.mu.Lock()
 	it, ok := m.currentLocked()
 	if !ok || it.Field == nil {
@@ -492,6 +597,7 @@ func (m *Menu) Backspace() {
 		m.Back()
 		return
 	}
+	m.armed = ""
 	if !m.editing {
 		m.editing, m.edit = true, it.Field.Value
 	}
@@ -507,7 +613,7 @@ func (m *Menu) Backspace() {
 
 // Paste is text pasted: into the field chosen, else an address to call.
 func (m *Menu) Paste(s string) {
-	m.use()
+	m.Use()
 	m.mu.Lock()
 	it, ok := m.currentLocked()
 	field := ok && it.Field != nil
@@ -527,7 +633,7 @@ func (m *Menu) Paste(s string) {
 // ToFirst goes back to the first column, every column left (the window
 // shown again from the start).
 func (m *Menu) ToFirst() {
-	m.use()
+	m.Use()
 	m.mu.Lock()
 	set := m.setFieldLocked()
 	var leave []func()
@@ -550,7 +656,7 @@ func (m *Menu) ToFirst() {
 // SetField sets the field at keys to v; one that does something with its
 // value (an address called) only when done (Return).
 func (m *Menu) SetField(keys []string, v string, done bool) {
-	m.use()
+	m.Use()
 	if len(keys) == 0 {
 		return
 	}
@@ -602,7 +708,17 @@ func (e events) Navigate(path string) {
 	if json.Unmarshal([]byte(path), &keys) != nil {
 		return
 	}
-	m := e.m
+	e.m.goTo(keys)
+}
+
+// Go shows the column at keys (from the first column down), each column
+// at the next one's item, their Enter not done; the core told where.
+func (m *Menu) Go(keys []string) {
+	m.goTo(keys)
+	m.shown(pathOf(keys))
+}
+
+func (m *Menu) goTo(keys []string) {
 	m.mu.Lock()
 	m.editing, m.edit, m.armed = false, "", ""
 	cols := []Column{m.columnAt(nil, firstOr(keys, ""))}
@@ -615,15 +731,16 @@ func (e events) Navigate(path string) {
 	}
 	m.cols = cols
 	m.mu.Unlock()
+	m.hover()
 	m.changed()
 }
 
 func (e events) Flash(key, text string) {
 	m := e.m
 	m.mu.Lock()
-	m.flashes[m.pathLocked(key)] = flash{text, time.Now().Add(flashTime)}
+	m.flashes[m.pathLocked(key)] = flash{text, time.Now().Add(reasonTime)}
 	m.mu.Unlock()
-	time.AfterFunc(flashTime+50*time.Millisecond, m.changed)
+	time.AfterFunc(reasonTime+50*time.Millisecond, m.changed)
 	m.changed()
 }
 
@@ -647,6 +764,7 @@ func (e events) Show(on bool) {
 	if show != nil {
 		show(on)
 	}
+	m.hover()
 	m.changed()
 }
 
@@ -734,7 +852,13 @@ func (m *Menu) refresh() {
 		cols = append(cols, n)
 	}
 	m.cols = cols
+	if m.editing {
+		if it, ok := m.currentLocked(); !ok || it.Field == nil {
+			m.editing, m.edit = false, ""
+		}
+	}
 	m.mu.Unlock()
+	m.hover()
 	m.changed()
 }
 
@@ -906,39 +1030,101 @@ func (m *Menu) blinkLocked(path string) {
 	}()
 }
 
-// jumpLocked moves to the next item whose text starts with r.
+// jumpLocked moves to the next item whose text starts with what was typed
+// (letters typed within a second make a word; one letter again: the next
+// item with it).
 func (m *Menu) jumpLocked(r rune) {
+	now := time.Now()
+	if now.Sub(m.typedAt) > time.Second {
+		m.typed = ""
+	}
+	m.typedAt = now
+	m.typed += strings.ToLower(string(r))
 	top := &m.cols[len(m.cols)-1]
 	n := len(top.Items)
-	want := strings.ToLower(string(r))
-	for d := 1; d <= n; d++ {
-		i := (top.Cur + d) % n
-		if strings.HasPrefix(strings.ToLower(top.Items[i].Text), want) {
+	from := top.Cur
+	if utf8.RuneCountInString(m.typed) == 1 {
+		from++
+	}
+	for d := 0; d < n; d++ {
+		i := (from + d) % n
+		if strings.HasPrefix(strings.ToLower(top.Items[i].Text), m.typed) {
+			if top.Cur != i {
+				m.soundLocked("move")
+			}
 			top.Cur = i
-			m.soundLocked("move")
 			return
 		}
 	}
 }
 
-// hovered tells the core the cursor left item from of the column on top
-// and came onto the one chosen (a voice heard while it is chosen).
-func (m *Menu) hovered(from int) {
+// hover tells the core the cursor left the item it was on and came onto
+// the one chosen (a voice heard while it is chosen), once it moved: a key,
+// a click, the menu built again, the menu shown or not. They are done one
+// after another, in the order the cursor moved, outside the caller.
+func (m *Menu) hover() {
 	m.mu.Lock()
-	top := m.cols[len(m.cols)-1]
-	var was, now string
-	if from >= 0 && from < len(top.Items) && top.Items[from].Hovers {
-		was = m.pathLocked(top.Items[from].Key)
-	}
-	if it, ok := m.currentLocked(); ok && it.Hovers {
+	now := ""
+	if it, ok := m.currentLocked(); ok && it.Hovers && !m.hidden && !m.dialing {
 		now = m.pathLocked(it.Key)
 	}
+	was := m.hoverAt
+	m.hoverAt = now
 	m.mu.Unlock()
+	if was == now {
+		return
+	}
 	if was != "" {
-		api.MenuUnhover(was)
+		m.hovers.add(func() { api.MenuUnhover(was) })
 	}
 	if now != "" {
-		api.MenuHover(now)
+		m.hovers.add(func() { api.MenuHover(now) })
+	}
+}
+
+// HoversDone waits for the Hover and Unhover told so far to be done.
+func (m *Menu) HoversDone() {
+	for {
+		m.hovers.mu.Lock()
+		idle := !m.hovers.running
+		m.hovers.mu.Unlock()
+		if idle {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// hoverQueue does what is added one at a time, in order, in a goroutine of
+// its own (none while there is nothing).
+type hoverQueue struct {
+	mu      sync.Mutex
+	fns     []func()
+	running bool
+}
+
+func (q *hoverQueue) add(f func()) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.fns = append(q.fns, f)
+	if !q.running {
+		q.running = true
+		go q.run()
+	}
+}
+
+func (q *hoverQueue) run() {
+	for {
+		q.mu.Lock()
+		if len(q.fns) == 0 {
+			q.running = false
+			q.mu.Unlock()
+			return
+		}
+		f := q.fns[0]
+		q.fns = q.fns[1:]
+		q.mu.Unlock()
+		f()
 	}
 }
 
@@ -972,10 +1158,18 @@ const PictureEvery = time.Second / 15
 // Picture is our video while a column opened from an item with Camera is
 // on top: its latest frame (RGBA, mirrored); want: the column wants it
 // (none come yet: ok false).
+// Our video is watched only for a view that asks for it here (one that
+// draws it in a picture of its own: the tray's).
 func (m *Menu) Picture() (w, h int, rgba []byte, want, ok bool) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.pic.w, m.pic.h, m.pic.rgba, m.pic.stop != nil, m.pic.rgba != nil
+	first := !m.asked
+	m.asked = true
+	w, h, rgba, want, ok = m.pic.w, m.pic.h, m.pic.rgba, m.cameraWantedLocked(), m.pic.rgba != nil
+	m.mu.Unlock()
+	if first && want {
+		m.camera()
+	}
+	return
 }
 
 // cameraWantedLocked reports whether a column was opened from an item with
@@ -992,7 +1186,7 @@ func (m *Menu) cameraWantedLocked() bool {
 // camera watches our video while it is wanted, and stops when it is not.
 func (m *Menu) camera() {
 	m.mu.Lock()
-	want := m.cameraWantedLocked()
+	want := m.cameraWantedLocked() && m.asked
 	var stop func()
 	switch {
 	case want && m.pic.stop == nil:

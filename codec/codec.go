@@ -698,6 +698,20 @@ func (e *Encoder) EncodeWithSelfView(frame Frame, cols, rows int, self *Encoder)
 	return net, newTextFrame(mg, mfg, mbg, cols, rows), nil
 }
 
+// Cells is a picture made cells as video is (SelfView); nil when it cannot
+// be.
+func (e *Encoder) Cells(p *Pixels, cols, rows int) *TextFrame {
+	data := make([]byte, 3*p.W*p.H)
+	for i := range p.W * p.H {
+		data[3*i], data[3*i+1], data[3*i+2] = p.Y[i], p.Cb[i], p.Cr[i]
+	}
+	f, err := e.SelfView(Frame{Data: data, Width: p.W, Height: p.H}, cols, rows)
+	if err != nil {
+		return nil
+	}
+	return f
+}
+
 // SelfView draws a frame for this process only (the self view): the cells in
 // their own colours, with no palette, payload or compression in between.
 func (e *Encoder) SelfView(frame Frame, cols, rows int) (*TextFrame, error) {

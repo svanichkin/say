@@ -88,9 +88,21 @@ func TestCallMenu(t *testing.T) {
 		t.Fatalf("our view's menu: %v %v %d", p, keys, cur)
 	}
 	c.Up()
-	if _, _, cur = c.Menu(); cur != 3 {
-		t.Fatalf("up from the first: %d, want the last", cur)
+	if _, _, cur = c.Menu(); cur != 0 {
+		t.Fatalf("up from the first: %d, want it kept", cur)
 	}
+	c.Down()
+	c.Down()
+	c.Down()
+	c.Down()
+	if _, _, cur = c.Menu(); cur != 3 {
+		t.Fatalf("down past the last: %d, want the last", cur)
+	}
+	c.Open(Peer)
+	if p, _, cur = c.Menu(); p != Peer || cur != 0 {
+		t.Fatalf("→: menu %v at %d", p, cur)
+	}
+	c.Open(Self)
 	c.Do(0) // the microphone off
 	if p, _, _ = c.Menu(); p != None || mediactrl.CaptureEnabled() {
 		t.Fatalf("Do: menu %v, microphone on %v", p, mediactrl.CaptureEnabled())

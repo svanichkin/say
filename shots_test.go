@@ -4,7 +4,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/base64"
 	"flag"
 	"github.com/svanichkin/say/api"
@@ -22,7 +21,6 @@ import (
 	"time"
 
 	"github.com/svanichkin/say/codec"
-	"github.com/svanichkin/say/contacts"
 	"github.com/svanichkin/say/ghost"
 	"github.com/svanichkin/say/gui"
 	"github.com/svanichkin/say/keys"
@@ -116,10 +114,16 @@ func TestShots(t *testing.T) {
 	card("maria.vcf", "MARIA", "Santos", "Maria", shotMaria, "desktop")
 	card("kenji.vcf", "KENJI", "Watanabe", "Kenji", shotKenji, "laptop")
 	tr := &trayApp{}
-	a := home.New(filepath.Join(t.TempDir(), "say.json"), dir, shotSelf, 7777)
-	a.SetHooks(home.Hooks{Look: tr.look, SetLook: tr.setLook})               // Say's icon in the settings
-	a.SetDial(func(context.Context, []contacts.Device) error { return nil }) // nothing is called
-	a.AskPresence(func(host string, _ int) bool { return host == shotPeer || host == shotMaria })
+	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "say.json"), Contacts: dir, Port: 7777}); err != nil {
+		t.Fatal(err)
+	}
+	api.SetLook(tr.look, tr.setLook) // Say's icon in the settings
+	if err := api.StartMenu(); err != nil {
+		t.Fatal(err)
+	}
+	if err := api.Demo(shotSelf, func(host string) bool { return host == shotPeer || host == shotMaria }); err != nil { // nothing is called
+		t.Fatal(err)
+	}
 	api.SetAddresses(shotSelf, "")
 
 	in := gui.Input{
@@ -151,7 +155,7 @@ func TestShots(t *testing.T) {
 		shotAt(name, cols, rows)
 	}
 
-	ui.SetHome(a.Root, a.Paste, func() {})
+	ui.StartHome(func() {})
 	ui.ShowHome(true)
 	shot("home", low)
 	pressKeys(t, '\r')
@@ -179,11 +183,9 @@ func TestShots(t *testing.T) {
 	home.GhostPlayStream = func(func([]int16), int) func() { return func() {} }
 	defer func() { home.GhostPlayStream = wasPlay }()
 	ui.SetHomeCamera(nil)
-	ui.SetHome(a.Root, a.Paste, func() {})
-	ui.HomeDescend([]string{"settings", "ghost", "voices", "v:ghost"})
+	ui.HomeGo("settings", "ghost", "voices", "v:ghost")
 	shot("ghost-voice", rows)
-	ui.SetHome(a.Root, a.Paste, func() {})
-	ui.HomeDescend([]string{"settings", "ghost", "look"})
+	ui.HomeGo("settings", "ghost", "look")
 	ui.Shot(cols, rows) // laid out: the picture's size
 	face := *shotsFace
 	if face == "" {
@@ -193,13 +195,14 @@ func TestShots(t *testing.T) {
 		ui.SetHomeCameraFrame(shotCovered(t, shotImage(t, face), c, r))
 	}
 	shot("ghost-look", rows)
+	ui.HomeGo()
 	ui.ShowHome(false)
-	ui.SetHome(nil, nil, nil)
 
 	ui.SetStatusMessage(lang.T(lang.Dialing) + "\nJordan Lee · laptop\n" + lang.T(lang.RingingThere))
-	ui.SetDialCancel(func() {})
+	ui.ShotDialing(true) // its x: the call cancelled
 	shot("dialing", low)
-	ui.SetDialCancel(nil)
+	ui.ShotDialing(false)
+	ui.StopHome()
 	ui.Ringing("Jordan Lee · laptop", shotPeer, false, false)
 	shot("incoming", low)
 	ui.RingingOver()

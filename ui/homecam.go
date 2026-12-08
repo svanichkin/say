@@ -58,23 +58,11 @@ func HomeCameraSlot() (cols, rows int, ok bool) {
 	return homeCam.cols, homeCam.rows, !homeCam.drawn.IsZero() && time.Since(homeCam.drawn) < homeCamStale
 }
 
-// homeCamWantedLocked reports whether a column of the path was opened from
-// an item with Camera.
-func homeCamWantedLocked(level int) bool {
-	for l := 0; l < level && l < len(home.stack); l++ {
-		c := home.stack[l]
-		if c.cur < len(c.items) && c.items[c.cur].Camera {
-			return true
-		}
-	}
-	return false
-}
-
 // homeCamPlace is the picture over the middle column (width cells of items,
 // the chosen one cur): its size, and the screen's middle row moved so that
 // the picture and the column, with their frames and a blank row between,
 // stand centred between top and bottom; ok false: no room.
-func homeCamPlace(items []HomeItem, cur, width, top, bottom int) (cols, rows, mid int, ok bool) {
+func homeCamPlace(items []api.Item, cur, width, top, bottom int) (cols, rows, mid int, ok bool) {
 	if len(items) == 0 {
 		return 0, 0, 0, false
 	}

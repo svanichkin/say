@@ -36,8 +36,8 @@ func TestCallKeys(t *testing.T) {
 	}
 	renderChatScreen(cols, rows) // its items, where they are
 	callKey(keys.Down)
-	if menuChosen() != 1 {
-		t.Fatalf("↓ chose item %d", menuChosen())
+	if _, _, cur := callView().Menu(); cur != 1 {
+		t.Fatalf("↓ chose item %d", cur)
 	}
 	callKey('\r')
 	if menuOpen() || mediactrl.VideoEnabled() {

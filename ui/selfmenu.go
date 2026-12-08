@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/svanichkin/say/core/callmenu"
+	"github.com/svanichkin/say/desk/model"
 )
 
 // A click on the self view opens a menu in its place: the microphone and the
@@ -19,16 +19,18 @@ import (
 // menu; a click anywhere else only closes it. What is off shows under the
 // pane in place of its rate (AMUTE, VMUTE).
 
-const (
-	menuOn  = "✓"
-	menuOff = "x"
-)
+// callView is the call's views' menus (desk/model: the core's through
+// api): which is open, its item chosen, what the user does in it.
+var callView = sync.OnceValue(func() *model.Call {
+	c := model.NewCall()
+	c.Changed = RequestRedraw
+	return c
+})
 
-var selfMenu struct {
+// menuHits are where the last drawn menu's items are, for clicks.
+var menuHits struct {
 	sync.Mutex
-	open  bool
-	peer  bool      // the peer view's menu, not ours
-	items []menuHit // where the last drawn menu's items are
+	items []menuHit
 }
 
 // menuHit is an item's row (1-based cells) across the pane.
@@ -38,87 +40,60 @@ type menuHit struct {
 }
 
 // menuOpen reports whether a menu is open (ours or the peer view's).
-func menuOpen() bool {
-	selfMenu.Lock()
-	defer selfMenu.Unlock()
-	return selfMenu.open
-}
+func menuOpen() bool { return callView().Pane() != model.None }
 
-func selfMenuOpen() bool {
-	selfMenu.Lock()
-	defer selfMenu.Unlock()
-	return selfMenu.open && !selfMenu.peer
-}
+func selfMenuOpen() bool { return callView().Pane() == model.Self }
 
-func peerMenuOpen() bool {
-	selfMenu.Lock()
-	defer selfMenu.Unlock()
-	return selfMenu.open && selfMenu.peer
-}
+func peerMenuOpen() bool { return callView().Pane() == model.Peer }
 
 // setSelfMenu opens our view's menu, or closes whichever is open.
-func setSelfMenu(open bool) { setMenu(open, false) }
+func setSelfMenu(open bool) { setMenu(open, model.Self) }
 
 // setPeerMenu opens the peer view's menu, or closes whichever is open.
-func setPeerMenu(open bool) { setMenu(open, true) }
+func setPeerMenu(open bool) { setMenu(open, model.Peer) }
 
-func setMenu(open, peer bool) {
-	selfMenu.Lock()
-	selfMenu.open, selfMenu.peer = open, peer && open
+func setMenu(open bool, p model.Pane) {
 	if !open {
-		selfMenu.items = nil
+		p = model.None
+		menuHits.Lock()
+		menuHits.items = nil
+		menuHits.Unlock()
 	}
-	selfMenu.Unlock()
-	if open { // its first item chosen
-		callNav.Lock()
-		callNav.sel = 0
-		callNav.Unlock()
-	}
-}
-
-// menuDo does the open menu's item i (Enter), as a click on it: the menu
-// closes either way.
-func menuDo(i int) {
-	selfMenu.Lock()
-	var do func()
-	if i >= 0 && i < len(selfMenu.items) {
-		do = selfMenu.items[i].do
-	}
-	selfMenu.open, selfMenu.items = false, nil
-	selfMenu.Unlock()
-	if do != nil {
-		do()
-	}
+	callView().Open(p)
 }
 
 // selfMenuClick handles a click while the menu is open: the item under it
 // is done, and the menu closes either way.
 func selfMenuClick(col, row int) {
-	selfMenu.Lock()
+	menuHits.Lock()
 	var do func()
-	for _, it := range selfMenu.items {
+	for _, it := range menuHits.items {
 		if row == it.row && col >= it.left && col < it.left+it.cols {
 			do = it.do
 		}
 	}
-	selfMenu.open, selfMenu.items = false, nil
-	selfMenu.Unlock()
+	menuHits.items = nil
+	menuHits.Unlock()
 	if do != nil {
 		do()
+		return
 	}
+	callView().Close()
 }
 
 // writeSelfMenu draws our menu over the self pane (1-based top, left), in
 // place of its video, and keeps where its items are for clicks.
 func writeSelfMenu(out *strings.Builder, top, left int, slot slotSize) {
-	self, _ := api.SelfColour(), api.PeerColour()
-	writeMenu(out, top, left, slot, callmenu.Self(), self, false)
+	if p, items, cur := callView().Menu(); p == model.Self {
+		writeMenu(out, top, left, slot, items, cur, api.SelfColour(), false)
+	}
 }
 
 // writePeerMenu draws the peer view's menu over its pane.
 func writePeerMenu(out *strings.Builder, top, left int, slot slotSize) {
-	_, peer := api.SelfColour(), api.PeerColour()
-	writeMenu(out, top, left, slot, callmenu.Peer(), peer, true)
+	if p, items, cur := callView().Menu(); p == model.Peer {
+		writeMenu(out, top, left, slot, items, cur, api.PeerColour(), true)
+	}
 }
 
 // writeMenu draws items over a pane in place of its video, by the menus'
@@ -129,11 +104,10 @@ func writePeerMenu(out *strings.Builder, top, left int, slot slotSize) {
 // colour from side to side; each item's mark before it; hanging up (x, in
 // red, as every menu's) under a line across, joined to the frame's sides. It keeps where the items are
 // for clicks.
-func writeMenu(out *strings.Builder, top, left int, slot slotSize, col []HomeItem, accent [3]int, peer bool) {
+func writeMenu(out *strings.Builder, top, left int, slot slotSize, col []api.Item, cur int, accent [3]int, peer bool) {
 	if slot.cols <= 0 || slot.rows <= 0 || len(col) == 0 {
 		return
 	}
-	cur := min(max(0, menuChosen()), len(col)-1)
 	right, bottom := left+slot.cols-1, top+slot.rows-1
 	n := homeSlot(col, len(col)-1) + 1 // rows, the line's among them in a terminal
 	first := top + max(min(homePadRows(), max(0, slot.rows-n)), (slot.rows-n)/2)
@@ -184,14 +158,12 @@ func writeMenu(out *strings.Builder, top, left int, slot slotSize, col []HomeIte
 		}
 		homePut(out, row, x, right, text, style)
 		putTick(out, it, text, row, x, right, style, i == cur)
-		hits = append(hits, menuHit{row: row, left: left, cols: slot.cols, do: it.Do})
+		hits = append(hits, menuHit{row: row, left: left, cols: slot.cols, do: func() { callView().Do(i) }})
 	}
 	out.WriteString("\x1b[0m")
-	selfMenu.Lock()
-	if selfMenu.open {
-		selfMenu.items = hits
-	}
-	selfMenu.Unlock()
+	menuHits.Lock()
+	menuHits.items = hits
+	menuHits.Unlock()
 }
 
 // iconSGR colours a mark: green, red, white.

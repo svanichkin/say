@@ -140,14 +140,3 @@ func (fl frameLines) draw(h *hudCanvas, top, left, cols, rows int, c [3]int) {
 	h.set(bottom, right, fl.corner(2), c)
 	h.set(bottom, left, fl.corner(3), c)
 }
-
-// homePath is the keys chosen in the first n columns.
-func homePath(n int) []string {
-	path := make([]string, 0, n+1)
-	for _, col := range home.stack[:min(n, len(home.stack))] {
-		if col.cur < len(col.items) {
-			path = append(path, col.items[col.cur].ID())
-		}
-	}
-	return path
-}

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/core"
@@ -169,5 +170,129 @@ func startMenu(t *testing.T, dir string) {
 	}
 	if err := api.StartMenu(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A new person's form, a name typed and nothing else: the first try to
+// leave (Esc, what is typed set) makes the empty address blink and stays;
+// the second leaves.
+func TestMenuNeed(t *testing.T) {
+	startMenu(t, t.TempDir())
+	m := NewMenu(nil)
+	defer m.Stop()
+	at(t, m, "contacts")
+	m.Enter()
+	at(t, m, "+")
+	m.Enter()
+	at(t, m, "given")
+	for _, r := range "Anna" {
+		m.Type(r)
+	}
+	m.Back()
+	if n := len(m.Columns()); n != 3 {
+		t.Fatalf("left the form with the address empty: %d columns", n)
+	}
+	js, _ := api.Menu(`["contacts","+"]`)
+	if !strings.Contains(js, `"value":"Anna"`) {
+		t.Fatalf("the name typed not set as Esc left the field: %s", js)
+	}
+	blinking := false
+	for _, it := range top(m).Items {
+		if _, gone := m.Shown(len(m.Columns())-1, it); gone && strings.HasPrefix(it.Key, "addr") {
+			blinking = true
+		}
+	}
+	if !blinking {
+		t.Fatal("the empty address does not blink")
+	}
+	m.Back()
+	if n := len(m.Columns()); n != 2 {
+		t.Fatalf("the second try did not leave: %d columns", n)
+	}
+}
+
+// Each thing done has its sound: moving, opening, a switch, back, x, a
+// delete pressed once and twice, letters typed jumping to an item.
+func TestMenuSounds(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "bob.vcf"), []byte("BEGIN:VCARD\nVERSION:3.0\nUID:BOB\nN:Smith;Bob;;;\nFN:Bob Smith\nitem1.URL:say:[201::1]\nitem1.X-ABLabel:home\nEND:VCARD\n"), 0o644)
+	core.LoadPrefs("", false, false)
+	startMenu(t, dir)
+	m := NewMenu(nil)
+	defer m.Stop()
+	var got []string
+	m.Sound = func(name string) { got = append(got, name) }
+	last := func() string {
+		if len(got) == 0 {
+			return ""
+		}
+		s := got[len(got)-1]
+		got = nil
+		return s
+	}
+	step := func(what string, do func(), want string) {
+		t.Helper()
+		do()
+		if s := last(); s != want {
+			t.Fatalf("%s: sound %q, want %q", what, s, want)
+		}
+	}
+	step("down", m.Down, "move")
+	step("up", m.Up, "move")
+	at(t, m, "settings")
+	last()
+	step("settings", m.Enter, "open")
+	at(t, m, "net")
+	last()
+	step("the network", m.Enter, "open")
+	at(t, m, "lan")
+	want := "on"
+	if core.LAN() {
+		want = "off"
+	}
+	step("the switch", m.Enter, want)
+	m.Enter() // as it was
+	last()
+	step("back", m.Back, "back")
+	at(t, m, "x")
+	last()
+	step("x", m.Enter, "close")
+	at(t, m, "contacts")
+	m.Enter()
+	at(t, m, "p:BOBBob Smith")
+	m.Enter()
+	at(t, m, "del")
+	last()
+	step("− once", m.Enter, "arm")
+	step("− again", m.Enter, "delete")
+}
+
+// Letters typed outside a field jump to the item they begin: within a
+// second a word, one letter again the next with it.
+func TestMenuJump(t *testing.T) {
+	m := &Menu{cols: []Column{{Items: []api.Item{{Key: "a", Text: "Anna"}, {Key: "b", Text: "Bob"}, {Key: "c", Text: "Boris"}, {Key: "d", Text: "Carol"}}}}}
+	m.jumpLocked('b')
+	if m.cols[0].Cur != 1 {
+		t.Fatalf("b: at %d", m.cols[0].Cur)
+	}
+	m.jumpLocked('o')
+	m.jumpLocked('r')
+	if m.cols[0].Cur != 2 {
+		t.Fatalf("bor: at %d", m.cols[0].Cur)
+	}
+	m.typedAt = m.typedAt.Add(-2 * time.Second)
+	m.jumpLocked('c')
+	if m.cols[0].Cur != 3 {
+		t.Fatalf("c after a pause: at %d", m.cols[0].Cur)
+	}
+}
+
+// An item not to be chosen (a device not online) blinks, and is not done.
+func TestMenuOff(t *testing.T) {
+	m := &Menu{flashes: map[string]flash{}, blink: map[string]time.Time{},
+		cols: []Column{{Items: []api.Item{{Key: "dev", Text: "home", Off: true, Does: true}}}}}
+	m.Enter()
+	if _, ok := m.blink[`["dev"]`]; !ok {
+		t.Fatal("an item off did not blink")
 	}
 }

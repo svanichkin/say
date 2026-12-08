@@ -15,6 +15,7 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/svanichkin/say/logs"
 	"log"
 	"os"
 	"strings"
@@ -149,6 +150,10 @@ func (w logWriter) Write(p []byte) (int, error) {
 	w.l.Log(strings.TrimRight(string(p), "\n"))
 	return len(p), nil
 }
+
+// LogV writes a line to Say's log when it is verbose (a screen's own
+// news, beside the core's).
+func LogV(format string, args ...any) { logs.LogV(format, args...) }
 
 // SetLogger sends the core's log to l (nil: the default, stderr).
 func SetLogger(l Logger) {

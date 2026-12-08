@@ -235,6 +235,10 @@ func rgba(p *codec.Pixels) []byte {
 	return out
 }
 
+// NoisePixels is a w x h picture of the no-signal snow now, as pixels (a
+// screen in Go draws it, its effects tone it).
+func NoisePixels(w, h int) *codec.Pixels { return look.StaticPixels(w, h, time.Now()) }
+
 // Noise is a w x h picture of the no-signal snow now (look.StaticPixels:
 // the window's own), as RGBA: what a view shows under a person's portrait
 // while there is no video (a voice call, a camera off).

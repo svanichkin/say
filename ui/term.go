@@ -8,8 +8,6 @@ import (
 	"github.com/svanichkin/say/device"
 	"github.com/svanichkin/say/hud"
 	"github.com/svanichkin/say/lang"
-	"github.com/svanichkin/say/logs"
-	"github.com/svanichkin/say/look"
 	"log"
 	"math"
 	"strconv"
@@ -222,6 +220,9 @@ func setStatusMessageInternal(msg string, preserveClick bool) {
 }
 
 func currentStatusMessage() string {
+	if s := homeStatus(); s != "" { // a call dialled from the menu: where it is
+		return s
+	}
 	statusMu.RLock()
 	defer statusMu.RUnlock()
 	return statusMessage
@@ -638,7 +639,7 @@ func setSelfTermSize(cols, rows int) (peerCols, peerRows int, ok bool) {
 		}
 		// Logged when it changes: it is asked for on every frame drawn.
 		if key := [4]int{cols, rows, selfViewport.selfSlot.cols, selfViewport.selfSlot.rows}; key != lastSelfLogged.Swap(key) {
-			logs.LogV("[term] self window %dx%d, %s slot %dx%d cells (~%dx%d px)",
+			api.LogV("[term] self window %dx%d, %s slot %dx%d cells (~%dx%d px)",
 				cols, rows, layout,
 				selfViewport.selfSlot.cols, selfViewport.selfSlot.rows,
 				selfViewport.selfSlot.cols*4, selfViewport.selfSlot.rows*8)
@@ -647,7 +648,7 @@ func setSelfTermSize(cols, rows int) (peerCols, peerRows int, ok bool) {
 		return peerCols, peerRows, true
 	}
 	if key := [4]int{cols, rows}; key != lastSelfLogged.Swap(key) {
-		logs.LogV("[term] self window %dx%d", cols, rows)
+		api.LogV("[term] self window %dx%d", cols, rows)
 	}
 	return 0, 0, false
 }
@@ -745,7 +746,7 @@ func startTermImgRenderer(parent context.Context) (func(), <-chan struct{}) {
 			renders++
 			if now := lastRender; now.Sub(statsAt) >= time.Second {
 				acks, mean := device.TerminalAckStats()
-				logs.LogV("[term] %d frames/s to the terminal, %d answered, mean answer %v, waited %d times",
+				api.LogV("[term] %d frames/s to the terminal, %d answered, mean answer %v, waited %d times",
 					renders, acks, mean.Round(time.Millisecond), waits)
 				renders, waits, statsAt = 0, 0, now
 			}
@@ -1262,9 +1263,9 @@ func writeChatPane(out *strings.Builder, frame *codec.TextFrame, updatedAt time.
 			frame = testCardTextFrame(cols, rows)
 		case pixelMode: // the window: a TV's snow, the person's picture on it
 			frame = staticPixelFrame(cols, rows, now)
-			look.Portrait(frame.Pixels, portraitOf(frameType == remoteFrameType, frame.Pixels.W, frame.Pixels.H))
+			drawPortrait(frame.Pixels, portraitOf(frameType == remoteFrameType, frame.Pixels.W, frame.Pixels.H))
 		default:
-			frame = look.PortraitTextFrame(cols, rows, portraitOf(frameType == remoteFrameType, cols*4, rows*8))
+			frame = portraitTextFrame(cols, rows, portraitOf(frameType == remoteFrameType, cols*4, rows*8))
 		}
 	} else {
 		updateIdlePatternSlot(frameType, false, now)
@@ -1294,7 +1295,7 @@ func writeChatPane(out *strings.Builder, frame *codec.TextFrame, updatedAt time.
 		// card), under it.
 		at := slot.rows / 2
 		if !card {
-			at = slot.rows/2 + (look.PortraitSide(slot.cols*4, slot.rows*8)/8+1)/2 + 1 // the picture's side in rows (a cell 4 x 8)
+			at = slot.rows/2 + (portraitSide(slot.cols*4, slot.rows*8)/8+1)/2 + 1 // the picture's side in rows (a cell 4 x 8)
 		}
 		writeLabelAt(out, label, top, left, slot.cols, slot.rows, at)
 		paneCache.invalidate(top+min(at, slot.rows-1), left, slot.cols, 1)
@@ -1316,7 +1317,7 @@ func testCardTextFrame(cols, rows int) *codec.TextFrame {
 		return f
 	}
 	p := testCardPixels(cols*4, rows*8, 4, 8) // its edges on the cells'
-	f := look.CellsOf(codec.NewEncoder(false, 0, 30, false), p, cols, rows)
+	f := codec.NewEncoder(false, 0, 30, false).Cells(p, cols, rows)
 	if f == nil {
 		return nil
 	}

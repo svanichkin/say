@@ -41,14 +41,14 @@ func TestSelfMenu(t *testing.T) {
 		t.Fatal("a click on the self view opened no menu")
 	}
 	screen := renderChatScreen(cols, rows)
-	for _, want := range []string{lang.T(lang.MenuMic), lang.T(lang.MenuCam), menuOn} {
+	for _, want := range []string{lang.T(lang.MenuMic), lang.T(lang.MenuCam), "✓"} {
 		if !strings.Contains(screen, want) {
 			t.Fatalf("the menu has no %q", want)
 		}
 	}
-	selfMenu.Lock()
-	hits := append([]menuHit(nil), selfMenu.items...)
-	selfMenu.Unlock()
+	menuHits.Lock()
+	hits := append([]menuHit(nil), menuHits.items...)
+	menuHits.Unlock()
 	if len(hits) < 2 {
 		t.Fatalf("%d items to click", len(hits))
 	}
@@ -62,7 +62,7 @@ func TestSelfMenu(t *testing.T) {
 	}
 
 	ClickAt(videoLeft+1, top+1)
-	if screen = renderChatScreen(cols, rows); !strings.Contains(screen, menuOff) {
+	if screen = renderChatScreen(cols, rows); !strings.Contains(screen, "x "+lang.T(lang.MenuCam)) {
 		t.Fatal("the camera off is not crossed in the menu")
 	}
 	ClickAt(1, 1) // not an item

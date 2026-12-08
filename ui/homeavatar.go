@@ -10,8 +10,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/svanichkin/say/core/menu"
-	"github.com/svanichkin/say/look"
+	"github.com/svanichkin/say/api"
+	"github.com/svanichkin/say/desk/model"
 )
 
 // A person's row on the home screen (an item with an Avatar) runs across
@@ -23,15 +23,15 @@ const homeAvatarCols = 4
 
 var homePhotos struct {
 	sync.Mutex
-	by map[string]*menu.Avatar // the avatars marked, by their key
+	by map[string]*api.Avatar // the avatars marked, by their key
 }
 
 // homeAvatarOn reports whether the item's row is drawn with its picture
 // (not a field typed in).
-func homeAvatarOn(it HomeItem) bool { return it.Avatar != nil && it.Field == nil && !it.Picture }
+func homeAvatarOn(it api.Item) bool { return it.Avatar != nil && it.Field == nil && !it.Picture }
 
 // homeAvatarWidth is the cells the picture adds to the item's text.
-func homeAvatarWidth(it HomeItem) int {
+func homeAvatarWidth(it api.Item) int {
 	if !homeAvatarOn(it) {
 		return 0
 	}
@@ -42,7 +42,7 @@ func homeAvatarWidth(it HomeItem) int {
 }
 
 // homeAvatarText is where the item's text begins in its block from l.
-func homeAvatarText(it HomeItem, l int) int {
+func homeAvatarText(it api.Item, l int) int {
 	if homeMark(it) == "" {
 		return l + 2
 	}
@@ -52,7 +52,7 @@ func homeAvatarText(it HomeItem, l int) int {
 // writeHomeAvatar marks (the window) or writes (a terminal) the item's
 // picture in the three cells from col on row: c its box's and initials'
 // colour.
-func writeHomeAvatar(out *strings.Builder, it HomeItem, row, col, cols int, style string, c [3]int) {
+func writeHomeAvatar(out *strings.Builder, it api.Item, row, col, cols int, style string, c [3]int) {
 	a := it.Avatar
 	initials := strings.Map(func(r rune) rune {
 		if r == ';' || r < ' ' || r == 0x7f {
@@ -72,14 +72,14 @@ func writeHomeAvatar(out *strings.Builder, it HomeItem, row, col, cols int, styl
 
 // photoKey names the avatar's picture for the window (PixelPhoto; "":
 // none), kept to be found by it.
-func photoKey(a *menu.Avatar) string {
+func photoKey(a *api.Avatar) string {
 	if a.Tag == "" {
 		return ""
 	}
 	key := strconv.FormatUint(uint64(crc32.ChecksumIEEE([]byte(a.UID+"\x00"+a.Tag))), 36)
 	homePhotos.Lock()
 	if homePhotos.by == nil || len(homePhotos.by) > 1024 {
-		homePhotos.by = map[string]*menu.Avatar{}
+		homePhotos.by = map[string]*api.Avatar{}
 	}
 	homePhotos.by[key] = a
 	homePhotos.Unlock()
@@ -90,7 +90,7 @@ func photoKey(a *menu.Avatar) string {
 // person's picture (Picture), a circle as wide as the column (a cell half
 // as wide as tall: half as many rows) and a row's gap, half above and half
 // below in the window (a terminal: below).
-func homeSpan(it HomeItem, width int) int {
+func homeSpan(it api.Item, width int) int {
 	if !it.Picture || width < 0 {
 		return 1
 	}
@@ -110,7 +110,7 @@ func homeCircleRows(width int) int {
 // homePictureWidth is a column's width with a person's picture in a
 // terminal: the initials' parity, so that they stand in the circle's very
 // middle (a cell is a pixel across).
-func homePictureWidth(items []HomeItem, w int) int {
+func homePictureWidth(items []api.Item, w int) int {
 	for _, it := range items {
 		if it.Picture && it.Avatar != nil && it.Avatar.Tag == "" && !pixelMode && (w-hud.TextWidth(it.Avatar.Initials))%2 != 0 {
 			return w + 1
@@ -125,7 +125,7 @@ func homePictureWidth(items []HomeItem, w int) int {
 // on the screen); a terminal draws the rows it has there in half
 // blocks, a cell two pixels tall, on plate (nil: the terminal's own
 // background); without a picture, a dim circle of c, the initials in c.
-func writeHomePicture(out *strings.Builder, it HomeItem, row, col, width, span, top, bottom, cols int, c [3]int, plate *[3]int) {
+func writeHomePicture(out *strings.Builder, it api.Item, row, col, width, span, top, bottom, cols int, c [3]int, plate *[3]int) {
 	a := it.Avatar
 	if a == nil || row > bottom || row+span-1 < top {
 		return
@@ -157,7 +157,7 @@ func writeHomePicture(out *strings.Builder, it HomeItem, row, col, width, span, 
 	// Drawn as video is (look's cells), the rows on the screen; only the
 	// cells the circle touches: round it the plate (or the screen) stays
 	// as it is drawn, not as video's colours show it.
-	frame := look.PictureTextFrame(width, rows, menu.Photo(a, width*4, width*4), back, dim)
+	frame := pictureTextFrame(width, rows, api.PhotoImage(a, width*4, width*4), back, dim)
 	at := col + home.shift
 	r := float64(width*4) / 2 // the circle in the cells' pixels, 4 x 8 a cell
 	for y := max(0, top-row); frame != nil && y < rows && row+y <= bottom; y++ {
@@ -194,7 +194,7 @@ func PixelPhoto(key string, w, h int) image.Image {
 	homePhotos.Lock()
 	a := homePhotos.by[key]
 	homePhotos.Unlock()
-	return menu.Photo(a, w, h)
+	return api.PhotoImage(a, w, h)
 }
 
 // A call's row (an item with an Icon) runs across its column too: its text
@@ -202,14 +202,14 @@ func PixelPhoto(key string, w, h int) image.Image {
 // call, 📽 a video call, 👻 one in ghost mode), two cells after a blank one.
 const homeIconCols = 3
 
-var homeIconRunes = map[string]string{"phone": "📞", "video": "📽", "ghost": "👻", "copy": menu.Clipboard}
+var homeIconRunes = map[string]string{"phone": "📞", "video": "📽", "ghost": "👻", "copy": api.Copy}
 
 // homeTermIcons are the icons in a terminal: text characters a cell wide
 // (its own font draws emoji as pictures of their own).
-var homeTermIcons = map[string]string{"phone": "✆", "video": "▶", "ghost": "⊘", "copy": menu.Clipboard}
+var homeTermIcons = map[string]string{"phone": "✆", "video": "▶", "ghost": "⊘", "copy": api.Copy}
 
 // homeIconWidth is the cells the icon adds to the item's text.
-func homeIconWidth(it HomeItem) int {
+func homeIconWidth(it api.Item) int {
 	if homeIconRunes[it.Icon] == "" {
 		return 0
 	}
@@ -218,7 +218,7 @@ func homeIconWidth(it HomeItem) int {
 
 // writeHomeIcon writes the item's icon in the two cells from col on row
 // (a terminal's in the second).
-func writeHomeIcon(out *strings.Builder, it HomeItem, row, col, cols int, style string) {
+func writeHomeIcon(out *strings.Builder, it api.Item, row, col, cols int, style string) {
 	if !pixelMode {
 		if ic := homeTermIcons[it.Icon]; ic != "" {
 			homePut(out, row, col+1, cols, ic, style)
@@ -233,7 +233,7 @@ func writeHomeIcon(out *strings.Builder, it HomeItem, row, col, cols int, style 
 // homeIconCol is an icon's slot start in a column at left. With text the
 // icon stays at the right; alone, it is centred in the column (the terminal
 // writer adds one blank cell before the icon itself).
-func homeIconCol(it HomeItem, text string, left, width int) int {
+func homeIconCol(it api.Item, text string, left, width int) int {
 	if text != "" {
 		return left + width - 2
 	}
@@ -251,13 +251,10 @@ func homeIconCol(it HomeItem, text string, left, width int) int {
 const homeArrowCols = 2
 
 // homeArrowOn reports whether the item's row has its >.
-func homeArrowOn(it HomeItem) bool {
-	return it.Open != nil && !it.Leaf && it.Field == nil && !it.Off && !it.Back && !it.Close && !it.Bottom &&
-		homeIconRunes[it.Icon] == "" && it.Avatar == nil
-}
+func homeArrowOn(it api.Item) bool { return model.OpensFurther(it) }
 
 // homeArrowWidth is the cells the > adds to the item's text.
-func homeArrowWidth(it HomeItem) int {
+func homeArrowWidth(it api.Item) int {
 	if homeArrowOn(it) {
 		return homeArrowCols
 	}
@@ -267,7 +264,7 @@ func homeArrowWidth(it HomeItem) int {
 // homeChoices reports whether a column is one of choices (an item ticked
 // or switched): its items from the left, the names in line under the
 // marks (homeChoiceX).
-func homeChoices(items []HomeItem) bool {
+func homeChoices(items []api.Item) bool {
 	for _, it := range items {
 		if it.Tick || it.Mark != "" {
 			return true
@@ -278,7 +275,7 @@ func homeChoices(items []HomeItem) bool {
 
 // homeChoiceX is where a choice's text begins in its block from l (ok
 // false: not one, the line's own items and fields stay centred).
-func homeChoiceX(it HomeItem, l int) (int, bool) {
+func homeChoiceX(it api.Item, l int) (int, bool) {
 	if it.Field != nil || it.Back || it.Close || it.Bottom {
 		return 0, false
 	}

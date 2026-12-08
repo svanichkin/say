@@ -4,7 +4,6 @@ import (
 	"sync"
 
 	"github.com/svanichkin/say/api"
-	"github.com/svanichkin/say/core/menu"
 	"github.com/svanichkin/say/keys"
 	"github.com/svanichkin/say/lang"
 )
@@ -52,6 +51,18 @@ func Ringing(who, host string, peerGhost, ghostFirst bool) {
 
 // showWindow brings the window back (SetShowWindow).
 var showWindow atomicFunc
+
+type atomicFunc struct {
+	mu sync.Mutex
+	f  func()
+}
+
+func (a *atomicFunc) set(f func()) { a.mu.Lock(); a.f = f; a.mu.Unlock() }
+func (a *atomicFunc) get() func() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.f
+}
 
 // SetShowWindow is what brings a hidden window back when a call comes in.
 func SetShowWindow(f func()) { showWindow.set(f) }
@@ -119,12 +130,12 @@ func statusActions() ([]statusAction, int) {
 			ghostText = lang.T(lang.AnswerGhostToo)
 		}
 		return []statusAction{
-			{"✓", menu.Green, lang.T(lang.AnswerPlain), func() { ringAnswer(true, false) }},
-			{"✓", menu.Green, ghostText, func() { ringAnswer(true, true) }},
+			{"✓", api.Green, lang.T(lang.AnswerPlain), func() { ringAnswer(true, false) }},
+			{"✓", api.Green, ghostText, func() { ringAnswer(true, true) }},
 			{"x", homeRedColour, lang.T(lang.Decline), func() { ringAnswer(false, false) }}, // x with words: red; alone, orange
 		}, sel
 	}
-	if dialCancel.get() != nil {
+	if dialing() {
 		return []statusAction{{"x", homeCloseColour, "", cancelDial}}, 0
 	}
 	return nil, 0

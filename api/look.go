@@ -16,8 +16,24 @@ import (
 // x and ● offline, − deleting); close, the x item's (it closes, hangs up).
 func MenuColours() (frame, text, green, red, close [3]int) {
 	frame = ChatColour()
-	return frame, look.BrickColour(frame), menu.Green, menu.Red, menu.Orange
+	return frame, look.BrickColour(frame), Green, Red, Orange
 }
+
+// The marks' colours (CLAUDE.md, Интерфейс 7): green on, added, online;
+// red off, deleting, offline, x with words; orange x alone (it closes,
+// hangs up, cancels).
+var (
+	Green  = menu.Green
+	Red    = menu.Red
+	Orange = menu.Orange
+)
+
+// Trash is the delete's text under the line (the font's trash can), Copy
+// the sign of what copies (Item.Icon "copy": two squares).
+const (
+	Trash = menu.Trash
+	Copy  = menu.Clipboard
+)
 
 // ChatColour is the chat's accent: the frame of every window without video,
 // neither ours nor the peer's.

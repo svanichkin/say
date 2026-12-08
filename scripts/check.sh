@@ -46,8 +46,9 @@ fi
 step "tests" go test -count=1 -skip 'TestSelfMenu' "${pkgs[@]}"
 step "no nobignum" env GOFLAGS= go vet ./network/relay
 # The core apart from the screens (.wiki/architecture.md): nothing under
-# api, core, network and look reaches ui, gui or hud.
-boundary=$(go list -deps ./api ./core/... ./network/... ./look 2>/dev/null | grep -E 'svanichkin/say/(ui|gui|hud)$')
+# api, core, network and look reaches ui, gui, hud or the desk, its tests
+# neither (the core is a library of its own).
+boundary=$(go list -deps -test ./api ./core/... ./network/... ./look 2>/dev/null | grep -E 'svanichkin/say/(ui|gui|hud|desk(/[a-z]+)?)$')
 if [ -n "$boundary" ]; then
 	echo "✗ boundary: the core reaches $boundary"
 	failed=1
@@ -59,12 +60,24 @@ if [ -n "$deskout" ]; then
 	echo "✗ boundary: the desk reaches $deskout"
 	failed=1
 fi
+# Say's window and terminal (ui, gui: the classic look) are clients of the
+# core through api too: the menus' models (desk/model), the frames' and
+# the terminal's types (codec, device), the texts (lang), the fonts and
+# keys; on every system they build for.
+for os in darwin windows plan9 linux; do
+	uiout=$(GOOS=$os go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./ui ./gui 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say/' | grep -vE 'svanichkin/say/(api|hud|fonts|lang|keys|codec|device|ui|gui|desk/model):?$')
+	if [ -n "$uiout" ]; then
+		echo "✗ boundary: ui or gui ($os) reaches $uiout"
+		failed=1
+		break
+	fi
+done
 if [ -z "${SKIP_CROSS:-}" ]; then
 	step "windows" env GOOS=windows GOARCH=amd64 CGO_ENABLED=1 CC=x86_64-w64-mingw32-gcc CXX=x86_64-w64-mingw32-g++ go build -o /dev/null .
 	step "plan9" env GOOS=plan9 GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null .
 	step "linux" env GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go vet ./contacts ./keys
 fi
 if [ $failed -eq 0 ]; then
-	echo "ок: fmt, vet, тесты (${pkgs[*]}), граница ядра и desk, windows, plan9, linux"
+	echo "ок: fmt, vet, тесты (${pkgs[*]}), граница ядра, desk и ui, windows, plan9, linux"
 fi
 exit $failed
