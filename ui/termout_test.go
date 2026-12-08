@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/saycore/api"
 	"math/rand"
 	"strconv"
@@ -11,7 +12,8 @@ import (
 	"github.com/svanichkin/saycore/codec"
 )
 
-// vterm is a minimal terminal: cursor moves, 24-bit colours, reset, text.
+// vterm is a minimal terminal: cursor moves, clears, 24-bit colours,
+// resets, text.
 type vterm struct {
 	cols, rows int
 	cells      []screenCell
@@ -44,6 +46,8 @@ func (t *vterm) apply(s string) {
 				} else {
 					col += n(0)
 				}
+			case 'J':
+				clear(t.cells)
 			case 'K':
 				for c := 1; c <= t.cols; c++ {
 					if row >= 1 && row <= t.rows {
@@ -53,8 +57,14 @@ func (t *vterm) apply(s string) {
 			case 'm':
 				for k := 0; k < len(params); {
 					switch {
-					case params[k] == "0":
+					case params[k] == "0" || params[k] == "":
 						fg, bg = [3]int{}, [3]int{}
+						k++
+					case params[k] == "39":
+						fg = [3]int{}
+						k++
+					case params[k] == "49":
+						bg = [3]int{}
 						k++
 					case params[k] == "38" && k+4 < len(params):
 						fg = [3]int{n(k + 2), n(k + 3), n(k + 4)}
@@ -108,103 +118,63 @@ func changeCells(rng *rand.Rand, f *codec.TextFrame, n int) *codec.TextFrame {
 	return &g
 }
 
-func TestPaneDiffRendersTheSameScreenAsFullFrames(t *testing.T) {
+// paneGrid is a screen cols x rows with frame drawn at top, left.
+func paneGrid(cols, rows, top, left int, frame *codec.TextFrame) *canvas {
+	cv := newCanvas(cols, rows)
+	writeTextFrameRegion(cv, frame, top, left, 0, 0, frame.Cols, frame.Rows)
+	return cv
+}
+
+// A terminal sent only what changed shows what one sent everything shows,
+// for much less.
+func TestTermOutDiffShowsTheSameAsFullFrames(t *testing.T) {
 	const cols, rows, top, left = 50, 20, 3, 5
 	rng := rand.New(rand.NewSource(1))
-	var cache screenCache
-	cache.prepare(80, 30, time.Now())
-	diffTerm, fullTerm := newVterm(80, 30), newVterm(80, 30)
-
+	var out termOut
+	now := time.Now()
+	diffTerm := newVterm(80, 30)
 	frame := randomTextFrame(rng, cols, rows)
 	for step := 0; step < 30; step++ {
-		var diff, full strings.Builder
-		writeTextFrameRegion(&diff, frame, top, left, 0, 0, cols, rows, &cache)
-		writeTextFrameRegion(&full, frame, top, left, 0, 0, cols, rows, nil)
-		diffTerm.apply(diff.String())
-		fullTerm.apply(full.String())
+		g := paneGrid(80, 30, top, left, frame).g
+		diff, _ := out.frame(g, now)
+		var fresh termOut
+		full, _ := fresh.frame(g, now)
+		diffTerm.apply(diff)
+		fullTerm := newVterm(80, 30)
+		fullTerm.apply(full)
 		for i := range fullTerm.cells {
 			if diffTerm.cells[i] != fullTerm.cells[i] {
 				t.Fatalf("step %d: cell %d differs: diff %+v, full %+v", step, i, diffTerm.cells[i], fullTerm.cells[i])
 			}
 		}
-		if step > 0 && diff.Len()*5 > full.Len() {
-			t.Fatalf("step %d: diff output %d bytes for 10 changed cells, full frame %d", step, diff.Len(), full.Len())
+		if step > 0 && len(diff)*5 > len(full) {
+			t.Fatalf("step %d: diff output %d bytes for 10 changed cells, full frame %d", step, len(diff), len(full))
 		}
 		frame = changeCells(rng, frame, 10)
 	}
-
-	// An unchanged frame writes nothing at all.
-	var same strings.Builder
-	writeTextFrameRegion(&same, frame, top, left, 0, 0, cols, rows, &cache)
-	writeTextFrameRegion(&same, frame, top, left, 0, 0, cols, rows, &cache)
-	if s := same.String(); strings.Count(s, "\x1b[38;2") > 10*2 {
-		t.Fatalf("unchanged frame redrawn: %d bytes", len(s))
+	// An unchanged screen sends nothing at all.
+	out.frame(paneGrid(80, 30, top, left, frame).g, now)
+	if same, _ := out.frame(paneGrid(80, 30, top, left, frame).g, now); same != "" {
+		t.Fatalf("unchanged screen sent: %d bytes", len(same))
 	}
 }
 
-func TestPaneCacheRepaintsAfterADroppedFrame(t *testing.T) {
+func TestTermOutRepaintsAfterADroppedFrame(t *testing.T) {
 	rng := rand.New(rand.NewSource(2))
-	var cache screenCache
+	var out termOut
 	now := time.Now()
-	cache.prepare(40, 20, now)
-	frame := randomTextFrame(rng, 10, 5)
-	var first, again strings.Builder
-	writeTextFrameRegion(&first, frame, 1, 1, 0, 0, 10, 5, &cache)
+	g := paneGrid(40, 20, 1, 1, randomTextFrame(rng, 10, 5)).g
+	first, full := out.frame(g, now)
+	if !full {
+		t.Fatal("the first frame is not a full one")
+	}
 	screenDirty.Store(true) // the first frame never reached the terminal
-	cache.prepare(40, 20, now)
-	writeTextFrameRegion(&again, frame, 1, 1, 0, 0, 10, 5, &cache)
-	if again.Len() != first.Len() {
-		t.Fatalf("after a dropped frame: %d bytes, want the full %d", again.Len(), first.Len())
+	if again, full := out.frame(g, now); !full || len(again) != len(first) {
+		t.Fatalf("after a dropped frame: %d bytes (full %v), want the full %d", len(again), full, len(first))
 	}
-	// And periodically, in case something else wrote over the panes.
-	var periodic strings.Builder
-	cache.prepare(40, 20, now.Add(screenRepaintEvery))
-	writeTextFrameRegion(&periodic, frame, 1, 1, 0, 0, 10, 5, &cache)
-	if periodic.Len() != first.Len() {
-		t.Fatalf("periodic repaint: %d bytes, want the full %d", periodic.Len(), first.Len())
-	}
-}
-
-// flatTextFrame is a frame of large single-colour areas with a few
-// details: the cells around a change share colours, so short gaps are
-// reprinted instead of skipped with cursor moves.
-func flatTextFrame(cols, rows int) *codec.TextFrame {
-	f := &codec.TextFrame{Cols: cols, Rows: rows, Glyphs: make([]byte, cols*rows),
-		FgYCbCr: make([]byte, cols*rows*3), BgYCbCr: make([]byte, cols*rows*3)}
-	for i := range f.Glyphs {
-		f.Glyphs[i] = byte(i % 3) // includes the empty glyph
-		copy(f.FgYCbCr[i*3:], []byte{200, 128, 128})
-		copy(f.BgYCbCr[i*3:], []byte{40, 128, 128})
-	}
-	return f
-}
-
-func TestPaneDiffWithFlatAreasMatchesFullFrames(t *testing.T) {
-	const cols, rows = 30, 10
-	rng := rand.New(rand.NewSource(3))
-	var cache screenCache
-	cache.prepare(40, 15, time.Now())
-	diffTerm := newVterm(40, 15)
-	frame := flatTextFrame(cols, rows)
-	for step := 0; step < 40; step++ {
-		var diff, full strings.Builder
-		writeTextFrameRegion(&diff, frame, 2, 3, 0, 0, cols, rows, &cache)
-		writeTextFrameRegion(&full, frame, 2, 3, 0, 0, cols, rows, nil)
-		diffTerm.apply(diff.String())
-		fullTerm := newVterm(40, 15)
-		fullTerm.apply(full.String())
-		for i := range fullTerm.cells {
-			if fullTerm.cells[i].set && diffTerm.cells[i] != fullTerm.cells[i] {
-				t.Fatalf("step %d: cell %d: diff %+v, full %+v", step, i, diffTerm.cells[i], fullTerm.cells[i])
-			}
-		}
-		// Change a few cells: glyph only, so colours around stay the same.
-		g := *frame
-		g.Glyphs = append([]byte(nil), frame.Glyphs...)
-		for k := 0; k < 4; k++ {
-			g.Glyphs[rng.Intn(len(g.Glyphs))] = byte(rng.Intn(len(glyphCodepoints)))
-		}
-		frame = &g
+	// And row by row in time, in case something else wrote over the screen.
+	if periodic, _ := out.frame(g, now.Add(screenRepaintEvery)); len(periodic) < len(first)*9/10 {
+		t.Fatalf("periodic repaint: %d bytes, want about the full %d", len(periodic), len(first))
 	}
 }
 
@@ -236,7 +206,15 @@ func checkIncrementalMatchesFull(t *testing.T) {
 	api.ChatSend("hello")
 	api.ChatNote("привет, это ответ")
 
-	paneCache = screenCache{}
+	var out termOut
+	now := time.Now()
+	draw := func() *cells.Grid {
+		cv := newCanvas(cols, rows)
+		if !renderChatScreen(cv, cols, rows) {
+			t.Fatal("the call does not fit")
+		}
+		return cv.g
+	}
 	incremental := newVterm(cols, rows)
 	for step := 0; step < 8; step++ {
 		SetLocalFrame(local)
@@ -244,23 +222,73 @@ func checkIncrementalMatchesFull(t *testing.T) {
 		if step == 4 {
 			api.ChatSend("new message")
 		}
-		incremental.apply(renderChatScreen(cols, rows))
+		d, _ := out.frame(draw(), now)
+		incremental.apply(d)
 		local, remote = changeCells(rng, local, 30), changeCells(rng, remote, 30)
 	}
 	SetLocalFrame(local)
 	SetRemoteFrame(remote)
-	incremental.apply(renderChatScreen(cols, rows))
+	g := draw()
+	d, _ := out.frame(g, now)
+	incremental.apply(d)
 
-	paneCache.reset()
+	var fresh termOut
+	f, _ := fresh.frame(g, now)
 	full := newVterm(cols, rows)
-	full.apply(renderChatScreen(cols, rows))
+	full.apply(f)
 	for i := range full.cells {
-		row := i/cols + 1
-		if row >= rows-termBorder-1 { // the input line's cursor blinks with time
-			continue
-		}
 		if full.cells[i].set && incremental.cells[i] != full.cells[i] {
-			t.Fatalf("row %d col %d: incremental %+v, full redraw %+v", row, i%cols+1, incremental.cells[i], full.cells[i])
+			t.Fatalf("row %d col %d: incremental %+v, full redraw %+v", i/cols+1, i%cols+1, incremental.cells[i], full.cells[i])
 		}
 	}
+}
+
+// A terminal shows what the screen is: each cell's character and colours
+// as the grid has them (its own colours as none), the home screen, the
+// status and the call, without frames and with them.
+func TestTermOutShowsTheGrid(t *testing.T) {
+	api.DemoCall(true)
+	defer api.DemoCall(false)
+	defer func() {
+		updateIdlePatternSlot(localFrameType, false, time.Now())
+		updateIdlePatternSlot(remoteFrameType, false, time.Now())
+		updateNoiseAnimation(false)
+	}()
+	for _, hud := range []bool{false, true} {
+		setTermHUD(hud)
+		for _, draw := range []func(cv *canvas, cols, rows int){
+			func(cv *canvas, cols, rows int) { renderConnectionScreen(cv, cols, rows, "Dialing\nJordan") },
+			func(cv *canvas, cols, rows int) { renderChatScreen(cv, cols, rows) },
+		} {
+			const cols, rows = 120, 40
+			cv := newCanvas(cols, rows)
+			draw(cv, cols, rows)
+			v := newVterm(cols, rows)
+			v.apply(ansiOf(cv))
+			for i, c := range cv.g.Cells {
+				if i%cols > 0 && cv.g.Cells[i-1].Wide {
+					continue
+				}
+				want := ' '
+				if c.Text != "" {
+					want = []rune(c.Text)[0]
+				}
+				got := v.cells[i]
+				if got.r != want && !(got.r == 0 && want == ' ') {
+					t.Fatalf("hud %v: cell %d,%d shows %q, the grid has %q", hud, i/cols+1, i%cols+1, got.r, want)
+				}
+				bg := [3]int{int(c.Bg.R), int(c.Bg.G), int(c.Bg.B)}
+				if c.DefBg && !hud {
+					bg = [3]int{}
+				}
+				if c.Reverse {
+					continue // the terminal swaps them; vterm does not
+				}
+				if got.bg != bg {
+					t.Fatalf("hud %v: cell %d,%d on %v, the grid has %v", hud, i/cols+1, i%cols+1, got.bg, bg)
+				}
+			}
+		}
+	}
+	setTermHUD(false)
 }

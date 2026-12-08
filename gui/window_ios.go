@@ -6,6 +6,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/mobile"
 	"github.com/svanichkin/saycore/device"
+	"io"
 )
 
 // Available reports whether Say opens a window of its own here: no, the
@@ -22,7 +23,10 @@ type Phone struct{ g *game }
 // Once.
 func Mobile(in Input, keyboard func()) *Phone {
 	screen := NewScreen(Cols, Rows)
-	device.SetScreen(screen, screen.Size)
+	device.SetScreen(io.Discard, screen.Size) // its size: the screens drawn come to Set
+	if in.Screens != nil {
+		in.Screens(screen.Set)
+	}
 	g := &game{screen: screen, in: in, keyboard: keyboard}
 	// As Run: Draw draws only what changed, the rest of the picture kept.
 	ebiten.SetScreenClearedEveryFrame(false)

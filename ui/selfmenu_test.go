@@ -39,7 +39,7 @@ func TestSelfMenu(t *testing.T) {
 	if !selfMenuOpen() {
 		t.Fatal("a click on the self view opened no menu")
 	}
-	screen := renderChatScreen(cols, rows)
+	screen := chatANSI(cols, rows)
 	for _, want := range []string{lang.T(lang.MenuMic), lang.T(lang.MenuCam), "✓"} {
 		if !strings.Contains(screen, want) {
 			t.Fatalf("the menu has no %q", want)
@@ -55,13 +55,13 @@ func TestSelfMenu(t *testing.T) {
 	if selfMenuOpen() || api.CallSwitchOn(api.CallCamera) {
 		t.Fatalf("the camera item: menu open %v, camera on %v", selfMenuOpen(), api.CallSwitchOn(api.CallCamera))
 	}
-	screen = renderChatScreen(cols, rows)
+	screen = chatANSI(cols, rows)
 	if !strings.Contains(screen, "V MUTE") || strings.Contains(screen, lang.T(lang.MenuCam)) {
 		t.Fatal("no V MUTE under the pane, or the menu stayed")
 	}
 
 	ClickAt(videoLeft+1, top+1)
-	if screen = renderChatScreen(cols, rows); !strings.Contains(screen, "x "+lang.T(lang.MenuCam)) {
+	if screen = chatANSI(cols, rows); !strings.Contains(screen, "x "+lang.T(lang.MenuCam)) {
 		t.Fatal("the camera off is not crossed in the menu")
 	}
 	ClickAt(1, 1) // not an item
@@ -73,7 +73,7 @@ func TestSelfMenu(t *testing.T) {
 	if api.CallSwitchOn(api.CallSound) || selfMenuOpen() {
 		t.Fatal("a click on the peer's view did not mute its sound at once")
 	}
-	if screen = renderChatScreen(cols, rows); strings.Count(screen, "A MUTE") != 1 {
+	if screen = chatANSI(cols, rows); strings.Count(screen, "A MUTE") != 1 {
 		t.Fatal("no A MUTE under the peer's pane")
 	}
 }

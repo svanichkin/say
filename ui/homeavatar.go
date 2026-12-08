@@ -1,7 +1,7 @@
 package ui
 
 import (
-	"fmt"
+	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/hud"
 	"hash/crc32"
 	"image"
@@ -17,7 +17,7 @@ import (
 // A person's row on the home screen (an item with an Avatar) runs across
 // its column: the mark at the left, the name after it (where a mark would
 // be when it has none), the picture at the right, homeAvatarCols cells: a
-// blank one and three for it (the window draws it there, OSC 5582: by the
+// blank one and three for it (the window draws it there, marked on the grid: by the
 // golden ratio, its corners round; a terminal shows the initials).
 const homeAvatarCols = 4
 
@@ -52,7 +52,7 @@ func homeAvatarText(it api.Item, l int) int {
 // writeHomeAvatar marks (the window) or writes (a terminal) the item's
 // picture in the three cells from col on row: c its box's and initials'
 // colour.
-func writeHomeAvatar(out *strings.Builder, it api.Item, row, col, cols int, style string, c [3]int) {
+func writeHomeAvatar(cv *canvas, it api.Item, row, col, cols int, style ink, c [3]int) {
 	a := it.Avatar
 	initials := strings.Map(func(r rune) rune {
 		if r == ';' || r < ' ' || r == 0x7f {
@@ -64,10 +64,10 @@ func writeHomeAvatar(out *strings.Builder, it api.Item, row, col, cols int, styl
 		if hud.TextWidth(initials) > 3 {
 			initials = hud.TextTruncate(initials, 3)
 		}
-		homePut(out, row, col+3-hud.TextWidth(initials), cols, initials, style)
+		homePut(cv, row, col+3-hud.TextWidth(initials), cols, initials, style)
 		return
 	}
-	fmt.Fprintf(out, "\x1b]5582;%d;%d;3;1;%s;%d;%d;%d;%s\x07", row, col+home.shift, photoKey(a), c[0], c[1], c[2], initials)
+	cv.g.MarkAvatar(cells.Avatar{Row: row - 1, Col: col + home.shift - 1, Cols: 3, Rows: 1, Key: photoKey(a), Initials: initials, Colour: rgb(c)})
 }
 
 // photoKey names the avatar's picture for the window (PixelPhoto; "":
@@ -121,11 +121,11 @@ func homePictureWidth(items []api.Item, w int) int {
 
 // writeHomePicture draws a person's picture (an item of its own) over
 // span rows from row, width cells from col, between top and bottom: the
-// window marks it (OSC 5582 with its rows: a circle; only when it begins
+// window marks it (marked on the grid with its rows: a circle; only when it begins
 // on the screen); a terminal draws the rows it has there in half
 // blocks, a cell two pixels tall, on plate (nil: the terminal's own
 // background); without a picture, a dim circle of c, the initials in c.
-func writeHomePicture(out *strings.Builder, it api.Item, row, col, width, span, top, bottom, cols int, c [3]int, plate *[3]int) {
+func writeHomePicture(cv *canvas, it api.Item, row, col, width, span, top, bottom, cols int, c [3]int, plate *[3]int) {
 	a := it.Avatar
 	if a == nil || row > bottom || row+span-1 < top {
 		return
@@ -138,7 +138,7 @@ func writeHomePicture(out *strings.Builder, it api.Item, row, col, width, span, 
 	}, a.Initials)
 	if pixelMode {
 		// the window cuts it to its column's frame, as video is
-		fmt.Fprintf(out, "\x1b]5582;%d;%d;%d;%d;%s;%d;%d;%d;%s\x07", row, col+home.shift, width, span, photoKey(a), c[0], c[1], c[2], initials)
+		cv.g.MarkAvatar(cells.Avatar{Row: row - 1, Col: col + home.shift - 1, Cols: width, Rows: span, Key: photoKey(a), Initials: initials, Colour: rgb(c)})
 		return
 	}
 	// The circle in pixels (a cell's width, half its height), its middle
@@ -169,7 +169,7 @@ func writeHomePicture(out *strings.Builder, it api.Item, row, col, width, span, 
 		x0 := max(int((r-half)/4), max(0, 1-at))
 		x1 := min(int(math.Ceil((r+half)/4)), width, cols-at+1)
 		if x1 > x0 {
-			writeTextFrameRegion(out, frame, row+y, at+x0, x0, y, x1-x0, 1, nil)
+			writeTextFrameRegion(cv, frame, row+y, at+x0, x0, y, x1-x0, 1)
 		}
 	}
 	if ix := (width - hud.TextWidth(initials)) / 2; frame != nil && initials != "" && row+k <= bottom && row+k >= top {
@@ -177,16 +177,16 @@ func writeHomePicture(out *strings.Builder, it api.Item, row, col, width, span, 
 		// homePictureWidth), on the cells' own colour there.
 		o := 3 * (k*frame.Cols + ix)
 		r, g, b := videoDisplayRGB(frame.BgYCbCr[o], frame.BgYCbCr[o+1], frame.BgYCbCr[o+2]) // as the cells are shown
-		homePut(out, row+k, col+ix, cols, initials, homeBg([3]int{r, g, b})+homeFg(c))
+		homePut(cv, row+k, col+ix, cols, initials, homeBg([3]int{r, g, b}).then(homeFg(c)))
 	}
 }
 
 // homeBg is a background of c.
-func homeBg(c [3]int) string {
+func homeBg(c [3]int) ink {
 	if ansiColors() {
-		return "\x1b[" + string(appendANSIBg(nil, ansiPalette[nearestPlain(c[0], c[1], c[2], 16)])) + "m"
+		return ansiBgInk(nearestPlain(c[0], c[1], c[2], 16))
 	}
-	return fmt.Sprintf("\x1b[48;2;%d;%d;%dm", c[0], c[1], c[2])
+	return bgInk(c)
 }
 
 // PixelPhoto is the picture an avatar's mark names, w x h (nil: none).
@@ -218,15 +218,15 @@ func homeIconWidth(it api.Item) int {
 
 // writeHomeIcon writes the item's icon in the two cells from col on row
 // (a terminal's in the second).
-func writeHomeIcon(out *strings.Builder, it api.Item, row, col, cols int, style string) {
+func writeHomeIcon(cv *canvas, it api.Item, row, col, cols int, style ink) {
 	if !pixelMode {
 		if ic := homeTermIcons[it.Icon]; ic != "" {
-			homePut(out, row, col+1, cols, ic, style)
+			homePut(cv, row, col+1, cols, ic, style)
 		}
 		return
 	}
 	if ic := homeIconRunes[it.Icon]; ic != "" {
-		homePut(out, row, col, cols, ic, style)
+		homePut(cv, row, col, cols, ic, style)
 	}
 }
 

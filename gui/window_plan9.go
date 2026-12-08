@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"github.com/svanichkin/say/keys"
 	"image"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -60,7 +61,10 @@ func Run(app func() error, in Input) error {
 		return err
 	}
 	screen := sw.Screen
-	device.SetScreen(screen, screen.Size)
+	device.SetScreen(io.Discard, screen.Size) // its size: the screens drawn come to Set
+	if in.Screens != nil {
+		in.Screens(screen.Set)
+	}
 	quiet()
 
 	done := make(chan error, 1)

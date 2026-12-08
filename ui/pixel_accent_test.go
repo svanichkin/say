@@ -1,10 +1,9 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/hud"
 	"github.com/svanichkin/saycore/api"
-	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -86,41 +85,30 @@ func TestDetailLimitReachesDoubleWithoutExceedingCodec(t *testing.T) {
 }
 
 func TestStatusTextFitsItsFrame(t *testing.T) {
-	was, wasSide, wasBorder := pixelMode, termSide, termBorder
-	pixelMode, termSide, termBorder = true, 4, 2
-	defer func() { pixelMode, termSide, termBorder = was, wasSide, wasBorder }()
+	was, wasSide, wasBorder, wasHUD := pixelMode, termSide, termBorder, termHUD
+	pixelMode, termSide, termBorder, termHUD = true, 4, 2, false
+	defer func() { pixelMode, termSide, termBorder, termHUD = was, wasSide, wasBorder, wasHUD }()
 	const cols = 40
-	out := buildStatusScreen(cols, 20, "Re-dialing 201:6612:cb1f:d8f4:4cf:7a2e:91bb:1c0d (attempt 3)…")
+	const msg = "Re-dialing 201:6612:cb1f:d8f4:4cf:7a2e:91bb:1c0d (attempt 3)…"
+	g := statusGrid(cols, 20, msg)
 	room := cols - 2*termSide - 2*statusPadCols
-	// Wrapped, not cut: all of it is there.
-	if squeeze := strings.NewReplacer(" ", "", "\n", ""); !strings.Contains(squeeze.Replace(stripEscapes(out)), squeeze.Replace("Re-dialing 201:6612:cb1f:d8f4:4cf:7a2e:91bb:1c0d (attempt 3)…")) {
-		t.Fatalf("status cut instead of wrapped: %q", stripEscapes(out))
-	}
-	found := false
-	for _, m := range regexp.MustCompile("\x1b\\[[0-9;]*m([^\x1b]*)").FindAllStringSubmatch(out, -1) {
-		if strings.Contains(m[1], "Re-dialing") {
-			found = true
-			if w := hud.TextWidth(m[1]); w > room {
-				t.Fatalf("status text %d wide, the frame holds %d", w, room)
-			}
+	// Wrapped, not cut: all of it is there, each line within the frame.
+	var all strings.Builder
+	for r := 1; r <= g.Rows; r++ {
+		line := strings.TrimSpace(rowText(g, r))
+		all.WriteString(line)
+		if hud.TextWidth(line) > room {
+			t.Fatalf("status line %q %d wide, the frame holds %d", line, hud.TextWidth(line), room)
 		}
 	}
-	if !found {
-		t.Fatal("no status text written")
+	if squeeze := strings.NewReplacer(" ", ""); !strings.Contains(squeeze.Replace(all.String()), squeeze.Replace(msg)) {
+		t.Fatalf("status cut instead of wrapped: %q", all.String())
 	}
 	// Centred as its frame is: both are centred in the window.
-	short := buildStatusScreen(cols, 20, "Dialing")
-	m := regexp.MustCompile("\x1b\\[(\\d+);(\\d+)H\x1b\\[[0-9;]*mDialing").FindStringSubmatch(short)
-	if m == nil {
-		t.Fatal("no status text in the short status")
+	_, col := textAt(statusGrid(cols, 20, "Dialing"), "Dialing")
+	if want := 1 + (cols-len("Dialing"))/2; col != want {
+		t.Fatalf("status text at column %d, want %d (centred)", col, want)
 	}
-	if want := 1 + (cols-len("Dialing"))/2; m[2] != strconv.Itoa(want) {
-		t.Fatalf("status text at column %s, want %d (centred)", m[2], want)
-	}
-}
-
-func stripEscapes(s string) string {
-	return regexp.MustCompile("\x1b\\[[0-9;?]*[A-Za-z]|\x1b\\][^\x07]*\x07").ReplaceAllString(s, " ")
 }
 
 func TestWrapWidth(t *testing.T) {
@@ -157,22 +145,22 @@ func TestCaptionRowIsOneBracketedLine(t *testing.T) {
 		updateNoiseAnimation(false)
 	}()
 	const cols, rows = 120, 40
-	out := renderChatScreen(cols, rows)
-	m := regexp.MustCompile(`\x1b\]5580;(\d+);(\d+);(\d+)((?:;\d+;\d+)+)\x07`).FindAllStringSubmatch(out, -1)
-	if len(m) != 1 {
-		t.Fatalf("%d bracket marks, want one for the whole row", len(m))
+	cv := newCanvas(cols, rows)
+	renderChatScreen(cv, cols, rows)
+	marks := cv.g.Brackets()
+	if len(marks) != 1 {
+		t.Fatalf("%d bracketed rows, want one for the whole row", len(marks))
 	}
 	vs, _ := calcViewportSlots(cols, rows)
-	width, _ := strconv.Atoi(m[0][3])
+	width := marks[0].Cols
 	if want := vs.selfSlot.cols + termGap + vs.peerSlot.cols; width != want {
 		t.Fatalf("the bracketed line is %d wide, want %d (both panes and the gap)", width, want)
 	}
-	spans := strings.Split(strings.TrimPrefix(m[0][4], ";"), ";")
-	if len(spans) != 6 {
+	spans := marks[0].Spans
+	if len(spans) != 3 {
 		t.Fatalf("spans %v, want three (caption, ping, caption)", spans)
 	}
-	from, _ := strconv.Atoi(spans[0])
-	to, _ := strconv.Atoi(spans[5])
+	from, to := spans[0][0], spans[2][1]
 	if from < 1 || to > width-1 || from >= to {
 		t.Fatalf("texts span %d..%d of %d: must leave the end blocks room", from, to, width)
 	}
@@ -185,28 +173,27 @@ func TestStatusLeftAlignedWithCopyButton(t *testing.T) {
 	pixelMode, termSide, termBorder = true, 4, 2
 	defer func() { pixelMode, termSide, termBorder = was, wasSide, wasBorder; resetStatusClickState() }()
 	const cols = 60
-	starts := func(out string) map[string]int {
+	starts := func(g *cells.Grid, texts ...string) map[string]int {
 		got := map[string]int{}
-		for _, m := range regexp.MustCompile("\x1b\\[(\\d+);(\\d+)H(?:\x1b\\[[0-9;]*m)*([^\x1b]+)").FindAllStringSubmatch(out, -1) {
-			col, _ := strconv.Atoi(m[2])
-			got[strings.TrimSpace(m[3])] = col
+		for _, x := range texts {
+			_, got[x] = textAt(g, x)
 		}
 		return got
 	}
 
-	got := starts(buildStatusScreen(cols, 20, "REDIAL\n201:6612:cb1f::1\nAttempt 3…"))
+	got := starts(statusGrid(cols, 20, "REDIAL\n201:6612:cb1f::1\nAttempt 3…"), "REDIAL", "201:6612:cb1f::1", "Attempt 3…")
 	if got["REDIAL"] == 0 || got["REDIAL"] != got["201:6612:cb1f::1"] || got["REDIAL"] != got["Attempt 3…"] {
 		t.Fatalf("status lines do not start at one column: %v", got)
 	}
 
 	const hint = `say "201:6612:cb1f::1"`
 	enableStatusClick(hint, hint)
-	out := buildStatusScreen(cols, 20, hint)
-	got = starts(out)
+	g := statusGrid(cols, 20, hint)
+	got = starts(g, "Copy", hint)
 	if got["Copy"] == 0 {
 		t.Fatalf("no copy button: %v", got)
 	}
-	if !strings.Contains(out, "\x1b]5580;") {
+	if len(g.Brackets()) == 0 {
 		t.Fatal("the button is not bracketed in the window")
 	}
 	statusClickState.Lock()
@@ -216,7 +203,7 @@ func TestStatusLeftAlignedWithCopyButton(t *testing.T) {
 	if len(areas) != 1 || areas[0].startCol != got[hint] {
 		t.Fatalf("click areas %v, want the button's row only", areas)
 	}
-	after := starts(buildStatusScreen(cols, 20, hint))
+	after := starts(statusGrid(cols, 20, hint), "Copied", hint)
 	if after["Copied"] == 0 || after[hint] != got[hint] {
 		t.Fatalf("after copying: %v (before %v)", after, got)
 	}

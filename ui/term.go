@@ -2,7 +2,7 @@ package ui
 
 import (
 	"context"
-	"fmt"
+	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/hud"
 	"github.com/svanichkin/saycore/api"
 	"github.com/svanichkin/saycore/codec"
@@ -10,7 +10,6 @@ import (
 	"github.com/svanichkin/saycore/lang"
 	"log"
 	"math"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -125,12 +124,6 @@ var activeColorFilter atomic.Pointer[colorFilterSpec]
 var (
 	frameFeedMu sync.RWMutex
 	frameFeed   chan *device.TerminalFrame
-
-	lastDrawMu sync.Mutex
-	lastDraw   struct {
-		w, h   int
-		orient byte
-	}
 
 	glyphCodepoints  = codec.GlyphCodepoints()
 	glyphIndexLookup map[int]int
@@ -425,13 +418,6 @@ type slotSize struct {
 	cols   int
 	rows   int
 	orient byte
-}
-
-type frameOverlay struct {
-	fps         string
-	rate        string
-	latency     string
-	centerLabel string
 }
 
 var (
@@ -815,83 +801,78 @@ func renderTermFrames() {
 	if havePeerViewport {
 		broadcastViewportSize(peerCols, peerRows)
 	}
-	data, kind := screenData(cols, rows)
+	cv, kind := screenCanvas(cols, rows)
 	if lastScreenLogged.Swap(kind) != kind { // DEBUG-TEMP: what the screen shows, when it changes
 		log.Printf("[debug] screen %dx%d: %s", cols, rows, kind)
 	}
-	if data != "" {
-		if termHUD {
-			data = onBlack(data)
+	if pixelMode {
+		if show := windowShow.Load(); show != nil {
+			(*show)(cv.g)
 		}
-		data += gfxOutput(cols, rows, strings.Contains(data, "\x1b[2J"))
+		return
+	}
+	data, full := terminal.frame(cv.g, time.Now())
+	data += gfxOutput(cols, rows, full)
+	if data != "" {
 		enqueueFrame(&device.TerminalFrame{Data: data})
 	}
 }
 
-// screenData is the screen as it is now, cols x rows: the call, home or
+// terminal is what the terminal was sent (the renderer's alone).
+var terminal termOut
+
+// windowShow is where the window takes the screen (SetWindow).
+var windowShow atomic.Pointer[func(*cells.Grid)]
+
+// SetWindow is where the window takes each screen drawn: show keeps g (a
+// new one every time) to draw it.
+func SetWindow(show func(*cells.Grid)) { windowShow.Store(&show) }
+
+// screenCanvas is the screen as it is now, cols x rows: the call, home or
 // the status, and which of them (for the log).
-func screenData(cols, rows int) (data, kind string) {
+func screenCanvas(cols, rows int) (cv *canvas, kind string) {
+	cv = newCanvas(cols, rows)
 	kind = "call"
 	if api.ChatConnected() {
-		data = renderChatScreen(cols, rows)
-		if data == "" {
+		if !renderChatScreen(cv, cols, rows) {
 			// The call does not fit: say so, rather than leave whatever was
 			// on the screen before (the call goes on, its sound too).
 			kind = "call (too small)"
-			data = renderConnectionScreen(cols, rows, lang.T(lang.LinkActive)+"\n"+lang.T(lang.TooSmall))
+			cv = newCanvas(cols, rows)
+			renderConnectionScreen(cv, cols, rows, lang.T(lang.LinkActive)+"\n"+lang.T(lang.TooSmall))
 		}
 	} else if HomeShown() {
 		setSelfMenu(false)          // the call's menu goes with the call
 		updateNoiseAnimation(false) // and its panes' noise: no redraws for it
 		kind = "home"
-		data = renderHomeScreen(cols, rows)
+		renderHomeScreen(cv, cols, rows)
 	} else {
 		setSelfMenu(false) // the call's menu goes with the call
 		updateNoiseAnimation(false)
 		kind = "status: " + currentStatusMessage()
-		data = renderConnectionScreen(cols, rows, currentStatusMessage())
+		renderConnectionScreen(cv, cols, rows, currentStatusMessage())
 	}
-	return data, kind
-}
-
-const (
-	screenStatus byte = 'S'
-	screenChat   byte = 'C'
-	screenHome   byte = 'H'
-)
-
-// beginScreen reports whether the terminal must be fully cleared before
-// drawing the given screen kind at the given size. A full clear is only
-// needed when the layout changes; regular frames overwrite cells in place,
-// which avoids the whole screen flashing on every video frame.
-func beginScreen(kind byte, cols, rows int) bool {
-	lastDrawMu.Lock()
-	defer lastDrawMu.Unlock()
-	changed := lastDraw.w != cols || lastDraw.h != rows || lastDraw.orient != kind
-	lastDraw.w, lastDraw.h, lastDraw.orient = cols, rows, kind
-	return changed
+	return cv, kind
 }
 
 // renderConnectionScreen keeps the pre-call UI focused on connection progress.
 // The video and chat layout is shown only after the TCP session handshake.
-func renderConnectionScreen(cols, rows int, status string) string {
+func renderConnectionScreen(cv *canvas, cols, rows int, status string) {
 	if strings.TrimSpace(status) == "" {
 		status = lang.T(lang.Standby) + "\n" + lang.T(lang.AwaitSignal)
 	}
-	beginScreen(screenStatus, cols, rows)
-	paneCache.reset()
-	return buildStatusScreen(cols, rows, status)
+	buildStatusScreen(cv, cols, rows, status)
 }
 
 // renderChatScreen draws the call's video panes, conversation, and input line.
 // Every visible cell is rewritten on each call, so the screen is cleared only
 // when the layout changes.
-func renderChatScreen(cols, rows int) string {
+func renderChatScreen(cv *canvas, cols, rows int) bool {
 	local, _, localAt := localFrameSnapshot()
 	remote, _, remoteAt := remoteFrameSnapshot()
 	vs, ok := calcViewportSlots(cols, rows)
 	if !ok {
-		return ""
+		return false
 	}
 	places, _ := hud.CallLayout(cols, rows, callMargins()) // where everything is: the window's, a tablet's, a phone's one layout
 	stacked := places.Peer.Row != places.Self.Row          // a phone's: the views one under the other
@@ -929,55 +910,15 @@ func renderChatScreen(cols, rows int) string {
 		chatLeft, chatCols = frameLeft+2, frameCols-4
 	}
 	if chatRows < 1 {
-		return ""
+		return false
 	}
 	statusClickClearAreas()
 
-	var out strings.Builder
-	fullClear := beginScreen(screenChat, cols, rows)
-	paneCache.prepare(cols, rows, time.Now())
-	if fullClear {
-		paneCache.reset()
-	}
-	writeFramePrefix(&out, fullClear)
-
-	// Borders, separators, captions, chat and input: collected per row and
-	// sent only when a row changed (see screenLines).
-	lines := newScreenLines(rows)
-	blankCols := strings.Repeat(" ", cols)
-	lineAt := func(row, col int) *strings.Builder {
-		b := lines.at(row)
-		writeCursorTo(b, row, col)
-		return b
-	}
-	lineAt(1, 1).WriteString(blankCols)
-	lineAt(rows, 1).WriteString(blankCols)
-	for r := 2; r < rows; r++ {
-		lineAt(r, 1).WriteByte(' ')
-		lineAt(r, cols).WriteByte(' ')
-	}
-
-	// Margins left and right of the centered video group (panes + captions).
-	videoRight := videoLeft + videoGroupCols
-	for r := canvasTop; r <= peerCaptionRow; r++ {
-		if videoLeft > canvasLeft {
-			lineAt(r, canvasLeft).WriteString(strings.Repeat(" ", videoLeft-canvasLeft))
-		}
-		if end := canvasLeft + canvasCols; videoRight < end {
-			lineAt(r, videoRight).WriteString(strings.Repeat(" ", end-videoRight))
-		}
-	}
-
+	// The screen blank: the borders, the margins, the separators.
+	cv.clearAll()
 	sepCol := videoLeft + vs.selfSlot.cols
 	peerLeft := places.Peer.Col
-	for r := canvasTop; r <= canvasTop+vs.selfSlot.rows && !stacked; r++ {
-		lineAt(r, sepCol).WriteString(strings.Repeat(" ", vs.gap))
-	}
 	canvasBlank := strings.Repeat(" ", canvasCols)
-	for i := 0; i < termSeparator; i++ {
-		lineAt(chatTop-1+i, canvasLeft).WriteString(canvasBlank)
-		lineAt(inputRow-1+i, canvasLeft).WriteString(canvasBlank)
-	}
 
 	// The terminal's frames: known before the video, which leaves their
 	// cells (the panes' cut corners) to them. What the screen showed there
@@ -1002,29 +943,26 @@ func renderChatScreen(cols, rows int) string {
 				canvas.cells[k] = c
 			}
 		}
-		for k := range canvas.cells {
-			paneCache.invalidate(k[0], k[1], 1, 1)
-		}
 		hudVideoMask = canvas
 	}
 
 	now := time.Now()
 	localIdle := false
 	if selfMenuOpen() {
-		writeSelfMenu(&out, canvasTop, videoLeft, vs.selfSlot)
+		writeSelfMenu(cv, canvasTop, videoLeft, vs.selfSlot)
 	} else {
-		localIdle = writeChatPane(&out, local, localAt, localFrameType, lang.T(lang.NoSignal)+" CAM", now, canvasTop, videoLeft, vs.selfSlot)
+		localIdle = writeChatPane(cv, local, localAt, localFrameType, lang.T(lang.NoSignal)+" CAM", now, canvasTop, videoLeft, vs.selfSlot)
 	}
 	remoteIdle := false
 	switch {
 	case peerMenuOpen():
-		writePeerMenu(&out, peerTop, peerLeft, vs.peerSlot)
+		writePeerMenu(cv, peerTop, peerLeft, vs.peerSlot)
 	case !api.CallSwitchOn(api.CallVideo):
 		// Not shown: as a signal lost, the noise, then the test card, its
 		// label the usual (V MUTE under the pane).
-		remoteIdle = writeChatPane(&out, nil, time.Time{}, remoteFrameType, lang.T(lang.NoSignal)+" NET", now, peerTop, peerLeft, vs.peerSlot)
+		remoteIdle = writeChatPane(cv, nil, time.Time{}, remoteFrameType, lang.T(lang.NoSignal)+" NET", now, peerTop, peerLeft, vs.peerSlot)
 	default:
-		remoteIdle = writeChatPane(&out, remote, remoteAt, remoteFrameType, lang.T(lang.NoSignal)+" NET", now, peerTop, peerLeft, vs.peerSlot)
+		remoteIdle = writeChatPane(cv, remote, remoteAt, remoteFrameType, lang.T(lang.NoSignal)+" NET", now, peerTop, peerLeft, vs.peerSlot)
 	}
 	hudVideoMask = nil
 	// Animate the noise while a pane has no signal.
@@ -1040,8 +978,8 @@ func renderChatScreen(cols, rows int) string {
 	if ping.Line != "" && !framed() { // the window shows it between the panes
 		remoteCaption += " " + ping.Line
 	}
-	selfText := writeVideoCaption(lines.at(videoCaptionRow), videoCaptionRow, videoLeft, vs.selfSlot.cols, localCaption, false)
-	peerText := writeVideoCaption(lines.at(peerCaptionRow), peerCaptionRow, peerLeft, vs.peerSlot.cols, remoteCaption, true)
+	selfText := writeVideoCaption(cv, videoCaptionRow, videoLeft, vs.selfSlot.cols, localCaption, false)
+	peerText := writeVideoCaption(cv, peerCaptionRow, peerLeft, vs.peerSlot.cols, remoteCaption, true)
 	// The rates are switches: a click on A or V turns that side's sound or
 	// video off or on (as its menu's items).
 	{
@@ -1058,10 +996,10 @@ func renderChatScreen(cols, rows int) string {
 		if ping.Path != "" && hud.TextWidth(ping.Line) <= places.Ping.Cols {
 			shown = ping.Line
 		}
-		writeGapPing(lines.at(places.Ping.Row), places.Ping.Row, places.Ping.Col, places.Ping.Cols, shown)
+		writeGapPing(cv, places.Ping.Row, places.Ping.Col, places.Ping.Cols, shown)
 		rel := func(sp [2]int) [2]int { return [2]int{sp[0] - videoLeft, sp[1] - videoLeft} }
-		writePixelBracket(lines.at(videoCaptionRow), videoCaptionRow, videoLeft, vs.selfSlot.cols, rel(selfText))
-		writePixelBracket(lines.at(peerCaptionRow), peerCaptionRow, peerLeft, vs.peerSlot.cols, rel(peerText))
+		writePixelBracket(cv, videoCaptionRow, videoLeft, vs.selfSlot.cols, rel(selfText))
+		writePixelBracket(cv, peerCaptionRow, peerLeft, vs.peerSlot.cols, rel(peerText))
 	} else if framed() {
 		// One bracketed line under both panes: a block at each outer end,
 		// the line running from caption to ping to caption.
@@ -1076,7 +1014,7 @@ func renderChatScreen(cols, rows int) string {
 			shown = ping.Line
 		}
 		extra := min(spread, max(0, (hud.TextWidth(shown)-vs.gap+1)/2))
-		pingText := writeGapPing(lines.at(videoCaptionRow), videoCaptionRow, sepCol-extra, vs.gap+2*extra, shown)
+		pingText := writeGapPing(cv, videoCaptionRow, sepCol-extra, vs.gap+2*extra, shown)
 		// The bracketed line spans the panes in the window; in a terminal the
 		// frames' lines (the panes' above it, the chat's below), its ends
 		// under them.
@@ -1085,7 +1023,7 @@ func renderChatScreen(cols, rows int) string {
 			bracketLeft, bracketCols = frameLeft, frameCols
 		}
 		rel := func(sp [2]int) [2]int { return [2]int{sp[0] - bracketLeft, sp[1] - bracketLeft} }
-		writePixelBracket(lines.at(videoCaptionRow), videoCaptionRow, bracketLeft, bracketCols, rel(selfText), rel(pingText), rel(peerText))
+		writePixelBracket(cv, videoCaptionRow, bracketLeft, bracketCols, rel(selfText), rel(pingText), rel(peerText))
 	}
 
 	messages := api.Messages()
@@ -1109,8 +1047,7 @@ func renderChatScreen(cols, rows int) string {
 	}
 	for i := 0; i < chatRows; i++ {
 		row := chatTop + i
-		b := lineAt(row, 1)
-		b.WriteString("\x1b[2K")
+		cv.at(row, 1).ink(resetInk).clearLine()
 		if i >= len(talk) {
 			continue
 		}
@@ -1121,17 +1058,17 @@ func renderChatScreen(cols, rows int) string {
 		if !l.local {
 			col += max(0, chatCols-hud.TextWidth(l.text))
 		}
-		writeCursorTo(b, row, col)
+		cv.at(row, col)
 		if framed() { // the window colours the speakers
 			self, peer := api.SelfColour(), api.PeerColour()
 			if l.local {
-				b.WriteString(accentSGR(self))
+				cv.ink(fgInk(self))
 			} else {
-				b.WriteString(accentSGR(peer))
+				cv.ink(fgInk(peer))
 			}
-			b.WriteString(l.text + "\x1b[0m")
+			cv.text(l.text).ink(resetInk)
 		} else {
-			b.WriteString(l.text)
+			cv.text(l.text)
 		}
 	}
 
@@ -1148,14 +1085,11 @@ func renderChatScreen(cols, rows int) string {
 	setChatAttach(inputRow, chatLeft, hud.TextWidth(attach))
 	// Keep the end of a long input visible, with room for the cursor.
 	line := attach + hud.TextTail(sanitizeLine(input), chatCols-1-hud.TextWidth(attach)) + cursor
-	b := lineAt(inputRow, 1)
-	b.WriteString("\x1b[2K")
-	writeCursorTo(b, inputRow, chatLeft)
+	cv.at(inputRow, 1).ink(resetInk).clearLine().at(inputRow, chatLeft)
 	if framed() {
-		self, _ := api.SelfColour(), api.PeerColour()
-		line = accentSGR(self) + line + "\x1b[0m"
+		cv.ink(fgInk(api.SelfColour()))
 	}
-	b.WriteString(line)
+	cv.text(line).ink(resetInk)
 
 	// The version, right under the input: in the window the row under the
 	// chat's frame (whose bottom right keeps clear of its decoration),
@@ -1164,22 +1098,21 @@ func renderChatScreen(cols, rows int) string {
 		row, end := rows, canvasLeft+canvasCols-1
 		if framed() {
 			row, end = inputRow+2, frameLeft+frameCols-3
-			lineAt(row, canvasLeft).WriteString(canvasBlank)
+			cv.at(row, canvasLeft).text(canvasBlank)
 		}
-		lineAt(row, end-hud.TextWidth(v)+1).WriteString(versionSGR() + v + "\x1b[0m")
+		cv.at(row, end-hud.TextWidth(v)+1).ink(versionInk()).text(v).ink(resetInk)
 	}
 
 	if framed() {
 		// The frame takes a row above the chat and one below the input.
-		writeChatFrame(&out, canvas, chatTop-1, frameLeft, frameCols, inputRow-chatTop+3, 0)
+		writeChatFrame(cv, canvas, chatTop-1, frameLeft, frameCols, inputRow-chatTop+3, 0)
 	}
 	setChatFrame(chatTop-1, frameLeft, frameCols, inputRow-chatTop+3)
 	if canvas != nil {
 		// Written last, over the margins and the rows the chat clears.
-		canvas.draw(lineAt)
+		canvas.draw(cv)
 	}
-	lines.flush(&out, &paneCache)
-	return out.String()
+	return true
 }
 
 // sanitizeLine replaces control characters so a line cannot move the cursor.
@@ -1197,14 +1130,13 @@ func sanitizeLine(s string) string {
 // panes' captions (the window), centred, in the brackets' orange; the gap is
 // cleared when there is none yet. It returns the columns the text spans
 // (1-based, [from, to)): empty without a ping.
-func writeGapPing(out *strings.Builder, row, left, width int, ping string) (span [2]int) {
-	if out == nil || row <= 0 || left <= 0 || width <= 0 {
+func writeGapPing(cv *canvas, row, left, width int, ping string) (span [2]int) {
+	if row <= 0 || left <= 0 || width <= 0 {
 		return span
 	}
 	ping = hud.TextTruncate(sanitizeLine(ping), width)
 	pad := width - hud.TextWidth(ping)
-	fmt.Fprintf(out, "\x1b[%d;%dH\x1b[49m\x1b[38;2;255;140;0m%s%s%s\x1b[0m", row, left,
-		strings.Repeat(" ", pad/2), ping, strings.Repeat(" ", pad-pad/2))
+	cv.at(row, left).ink(defBgInk.then(fgInk(hudOrange))).text(strings.Repeat(" ", pad/2) + ping + strings.Repeat(" ", pad-pad/2)).ink(resetInk)
 	return [2]int{left + pad/2, left + pad/2 + hud.TextWidth(ping)}
 }
 
@@ -1212,8 +1144,8 @@ func writeGapPing(out *strings.Builder, row, left, width int, ping string) (span
 // panel's colours in a terminal; in the window in its owner's accent (the
 // peer's for remote), on the window's black.
 // It returns the columns the text spans (1-based, [from, to)).
-func writeVideoCaption(out *strings.Builder, row, left, width int, caption string, remote bool) (span [2]int) {
-	if out == nil || row <= 0 || left <= 0 || width <= 0 {
+func writeVideoCaption(cv *canvas, row, left, width int, caption string, remote bool) (span [2]int) {
+	if row <= 0 || left <= 0 || width <= 0 {
 		return span
 	}
 	// In the window the caption is on a bracketed line (drawn there, from
@@ -1229,18 +1161,27 @@ func writeVideoCaption(out *strings.Builder, row, left, width int, caption strin
 	colors := panelColors()
 	if framed() {
 		self, peer := api.SelfColour(), api.PeerColour()
-		colors = "\x1b[49m" + accentSGR(self)
+		colors = defBgInk.then(fgInk(self))
 		if remote {
-			colors = "\x1b[49m" + accentSGR(peer)
+			colors = defBgInk.then(fgInk(peer))
 		}
 	}
-	out.WriteString(fmt.Sprintf("\x1b[%d;%dH", row, left) + colors)
-	out.WriteString(strings.Repeat(" ", leftPad))
+	cv.at(row, left).ink(colors).text(strings.Repeat(" ", leftPad))
 	// What is switched off (AMUTE, VMUTE) inverted: the caption's colour
 	// its background, the background its letters.
-	out.WriteString(strings.NewReplacer("AMUTE", "\x1b[7mAMUTE\x1b[27m", "VMUTE", "\x1b[7mVMUTE\x1b[27m").Replace(caption))
-	out.WriteString(strings.Repeat(" ", pad-leftPad))
-	out.WriteString("\x1b[0m")
+	for rest := caption; rest != ""; {
+		i := strings.Index(rest, "AMUTE")
+		if j := strings.Index(rest, "VMUTE"); j >= 0 && (i < 0 || j < i) {
+			i = j
+		}
+		if i < 0 {
+			cv.text(rest)
+			break
+		}
+		cv.text(rest[:i]).ink(reverseInk).text(rest[i : i+5]).ink(forwardInk)
+		rest = rest[i+5:]
+	}
+	cv.text(strings.Repeat(" ", pad-leftPad)).ink(resetInk)
 	return [2]int{left + leftPad, left + leftPad + hud.TextWidth(caption)}
 }
 
@@ -1248,7 +1189,7 @@ func writeVideoCaption(out *strings.Builder, row, left, width int, caption strin
 // the slot). Without a frame yet, or when frames stopped for longer than
 // api.FreezeAfter, it shows animated noise and, after testCardDelay, the
 // TV test card, labelled NO SIGNAL. It reports whether the pane has no signal.
-func writeChatPane(out *strings.Builder, frame *codec.TextFrame, updatedAt time.Time, frameType, label string, now time.Time, top, left int, slot slotSize) bool {
+func writeChatPane(cv *canvas, frame *codec.TextFrame, updatedAt time.Time, frameType, label string, now time.Time, top, left int, slot slotSize) bool {
 	idle := frame == nil || (!updatedAt.IsZero() && now.Sub(updatedAt) > api.FreezeAfter)
 	card := false // the TV's test card, not the snow with the person's picture
 	if idle {
@@ -1270,21 +1211,20 @@ func writeChatPane(out *strings.Builder, frame *codec.TextFrame, updatedAt time.
 	}
 	if pixelMode {
 		// The window draws the frame itself, fitted to the pane.
-		writePixelPane(out, frame, top, left, slot.cols, slot.rows, frameType == remoteFrameType, false, 0, nil)
+		writePixelPane(cv, frame, top, left, slot.cols, slot.rows, frameType == remoteFrameType, false, 0, nil)
 	} else if frame != nil && frame.Cols == slot.cols && frame.Rows == slot.rows {
-		writeTextFrameRegion(out, frame, top, left, 0, 0, frame.Cols, frame.Rows, &paneCache)
+		writeTextFrameRegion(cv, frame, top, left, 0, 0, frame.Cols, frame.Rows)
 	} else {
 		// The peer may still be encoding for a previous slot size: blank the
-		// pane and centre what fits. Rare, so drawn in full.
-		paneCache.invalidate(top, left, slot.cols, slot.rows)
+		// pane and centre what fits.
 		blank := strings.Repeat(" ", slot.cols)
 		for r := 0; r < slot.rows; r++ {
-			out.WriteString(fmt.Sprintf("\x1b[%d;%dH%s", top+r, left, blank))
+			cv.at(top+r, left).text(blank)
 		}
 		if frame != nil {
 			visCols, visRows := min(frame.Cols, slot.cols), min(frame.Rows, slot.rows)
 			offCol, offRow := max(0, (frame.Cols-slot.cols)/2), max(0, (frame.Rows-slot.rows)/2)
-			writeTextFrameRegion(out, frame, top+(slot.rows-visRows)/2, left+(slot.cols-visCols)/2, offCol, offRow, visCols, visRows, nil)
+			writeTextFrameRegion(cv, frame, top+(slot.rows-visRows)/2, left+(slot.cols-visCols)/2, offCol, offRow, visCols, visRows)
 		}
 	}
 	if idle {
@@ -1295,8 +1235,7 @@ func writeChatPane(out *strings.Builder, frame *codec.TextFrame, updatedAt time.
 		if !card {
 			at = slot.rows/2 + (portraitSide(slot.cols*4, slot.rows*8)/8+1)/2 + 1 // the picture's side in rows (a cell 4 x 8)
 		}
-		writeLabelAt(out, label, top, left, slot.cols, slot.rows, at)
-		paneCache.invalidate(top+min(at, slot.rows-1), left, slot.cols, 1)
+		writeLabelAt(cv, label, top, left, slot.cols, slot.rows, at)
 	}
 	return idle
 }
@@ -1406,131 +1345,11 @@ func (s *noiseSlotStore) slot(frameType string) *noiseSlotState {
 	}
 }
 
-func buildHorizontalFrame(cols, rows int, leftFrame, rightFrame *codec.TextFrame, leftOverlay, rightOverlay frameOverlay, fullClear bool) string {
-	canvasCols := cols - 2*termBorder
-	canvasRows := rows - 2*termBorder
-	if canvasCols <= 0 || canvasRows <= 0 {
-		return ""
-	}
-
-	canvasTop := termBorder + 1
-	canvasLeft := termBorder + 1
-
-	availableCols := canvasCols - termSeparator
-	if availableCols < 4 {
-		return ""
-	}
-
-	leftCols := availableCols / 2
-	rightCols := availableCols - leftCols
-	if leftCols < 2 || rightCols < 2 {
-		return ""
-	}
-
-	var out strings.Builder
-	writeFramePrefix(&out, fullClear)
-	appendBorderClear(&out, cols, rows)
-
-	separatorCol := canvasLeft + leftCols
-	appendVerticalSeparator(&out, canvasTop, canvasRows, separatorCol)
-
-	if leftFrame != nil {
-		startCol := canvasLeft + max(0, (leftCols-leftFrame.Cols)/2)
-		startRow := canvasTop + max(0, (canvasRows-leftFrame.Rows)/2)
-		writeTextFrame(&out, leftFrame, startRow, startCol)
-		writeCenterLabel(&out, leftOverlay.centerLabel, startRow, startCol, leftFrame.Cols, leftFrame.Rows)
-		writeStatusOverlay(&out, startRow+leftFrame.Rows-1, startCol, leftFrame.Cols, leftFrame.Rows, leftOverlay)
-	}
-
-	if rightFrame != nil {
-		slotLeft := separatorCol + termSeparator
-		startCol := slotLeft + max(0, (rightCols-rightFrame.Cols)/2)
-		startRow := canvasTop + max(0, (canvasRows-rightFrame.Rows)/2)
-		writeTextFrame(&out, rightFrame, startRow, startCol)
-		writeCenterLabel(&out, rightOverlay.centerLabel, startRow, startCol, rightFrame.Cols, rightFrame.Rows)
-		writeStatusOverlay(&out, startRow+rightFrame.Rows-1, startCol, rightFrame.Cols, rightFrame.Rows, rightOverlay)
-	}
-
-	return out.String()
-}
-
-func buildVerticalFrame(cols, rows int, topFrame, bottomFrame *codec.TextFrame, topOverlay, bottomOverlay frameOverlay, fullClear bool) string {
-	canvasCols := cols - 2*termBorder
-	canvasRows := rows - 2*termBorder
-	if canvasCols <= 0 || canvasRows <= 0 {
-		return ""
-	}
-
-	canvasTop := termBorder + 1
-	canvasLeft := termBorder + 1
-
-	availableRows := canvasRows - termSeparator
-	if availableRows < 2 {
-		return ""
-	}
-	topRows := availableRows / 2
-	bottomRows := availableRows - topRows
-	if topRows < 1 || bottomRows < 1 {
-		return ""
-	}
-
-	var out strings.Builder
-	writeFramePrefix(&out, fullClear)
-	appendBorderClear(&out, cols, rows)
-
-	separatorRow := canvasTop + topRows
-	appendHorizontalSeparator(&out, canvasLeft, canvasCols, separatorRow)
-
-	if topFrame != nil {
-		startCol := canvasLeft + max(0, (canvasCols-topFrame.Cols)/2)
-		startRow := canvasTop + max(0, (topRows-topFrame.Rows)/2)
-		writeTextFrame(&out, topFrame, startRow, startCol)
-		writeCenterLabel(&out, topOverlay.centerLabel, startRow, startCol, topFrame.Cols, topFrame.Rows)
-		writeStatusOverlay(&out, startRow+topFrame.Rows-1, startCol, topFrame.Cols, topFrame.Rows, topOverlay)
-	}
-
-	if bottomFrame != nil {
-		slotTop := separatorRow + termSeparator
-		startCol := canvasLeft + max(0, (canvasCols-bottomFrame.Cols)/2)
-		startRow := slotTop + max(0, (bottomRows-bottomFrame.Rows)/2)
-		writeTextFrame(&out, bottomFrame, startRow, startCol)
-		writeCenterLabel(&out, bottomOverlay.centerLabel, startRow, startCol, bottomFrame.Cols, bottomFrame.Rows)
-		writeStatusOverlay(&out, startRow+bottomFrame.Rows-1, startCol, bottomFrame.Cols, bottomFrame.Rows, bottomOverlay)
-	}
-
-	return out.String()
-}
-
-func buildSingleFrame(cols, rows int, frame *codec.TextFrame, overlay frameOverlay, fullClear bool) string {
-	if frame == nil {
-		return ""
-	}
-	canvasCols := cols - 2*termBorder
-	canvasRows := rows - 2*termBorder
-	if canvasCols <= 0 || canvasRows <= 0 {
-		return ""
-	}
-
-	canvasTop := termBorder + 1
-	canvasLeft := termBorder + 1
-
-	var out strings.Builder
-	writeFramePrefix(&out, fullClear)
-	appendBorderClear(&out, cols, rows)
-
-	startCol := canvasLeft + max(0, (canvasCols-frame.Cols)/2)
-	startRow := canvasTop + max(0, (canvasRows-frame.Rows)/2)
-	writeTextFrame(&out, frame, startRow, startCol)
-	writeCenterLabel(&out, overlay.centerLabel, startRow, startCol, frame.Cols, frame.Rows)
-	writeStatusOverlay(&out, startRow+frame.Rows-1, startCol, frame.Cols, frame.Rows, overlay)
-	return out.String()
-}
-
-func buildStatusScreen(cols, rows int, message string) string {
+func buildStatusScreen(cv *canvas, cols, rows int, message string) {
 	msg := strings.TrimSpace(message)
 	if msg == "" || cols <= 0 || rows <= 0 {
 		statusClickClearAreas()
-		return ""
+		return
 	}
 
 	canvasCols := cols - 2*termBorder
@@ -1612,9 +1431,7 @@ func buildStatusScreen(cols, rows int, message string) string {
 	}
 
 	cancelFrom, cancelTo := 0, -1
-	var out strings.Builder
-	writeFramePrefix(&out, true)
-	appendBorderClear(&out, cols, rows)
+	cv.clearAll()
 	if framed() {
 		h := newHUDCanvas()
 		if gfxHUD {
@@ -1625,7 +1442,7 @@ func buildStatusScreen(cols, rows int, message string) string {
 		if cancelLine >= 0 {
 			divider = cancelLine
 		}
-		fTop, fLeft, fCols, _ := writePixelStatusFrame(&out, h, blockCols, len(lines), startRow, cols, rows, divider)
+		fTop, fLeft, fCols, _ := writePixelStatusFrame(cv, h, blockCols, len(lines), startRow, cols, rows, divider)
 		cancelFrom, cancelTo = fLeft, fLeft+fCols-1 // the window: the content's columns
 		if !pixelMode {
 			cancelFrom, cancelTo = fLeft+1, fLeft+fCols-2 // inside the frame's lines
@@ -1644,7 +1461,7 @@ func buildStatusScreen(cols, rows int, message string) string {
 			if gfxHUD {
 				h.blank()
 			}
-			h.draw(outAt(&out))
+			h.draw(cv)
 		}
 	}
 
@@ -1663,12 +1480,12 @@ func buildStatusScreen(cols, rows int, message string) string {
 			mid := from + (to-from)/2
 			at := mid - hud.TextWidth(acts[k].label())/2 // centred, its text after the mark
 			if k == chosenAct {                          // chosen: on a block of its mark's colour, the mark and text the block's text's
-				homePut(&out, row, from, cols, strings.Repeat(" ", to-from+1), homeChosen(acts[k].colour)) // its mark's colour
-				homePut(&out, row, at, cols, acts[k].label(), homeChosen(acts[k].colour))
+				homePut(cv, row, from, cols, strings.Repeat(" ", to-from+1), homeChosen(acts[k].colour)) // its mark's colour
+				homePut(cv, row, at, cols, acts[k].label(), homeChosen(acts[k].colour))
 			} else { // the active menu's: the mark its own colour, the text the frame's inverted (Интерфейс 7, 8)
-				homePut(&out, row, at, cols, acts[k].mark, homeNormal()+homeFg(acts[k].colour))
+				homePut(cv, row, at, cols, acts[k].mark, homeNormal().then(homeFg(acts[k].colour)))
 				if acts[k].text != "" {
-					homePut(&out, row, at+hud.TextWidth(acts[k].mark)+1, cols, acts[k].text, homeNormal()+homeFg(api.BrickColour(api.ChatColour())))
+					homePut(cv, row, at+hud.TextWidth(acts[k].mark)+1, cols, acts[k].text, homeNormal().then(homeFg(api.BrickColour(api.ChatColour()))))
 				}
 			}
 			items = append(items, statusItemAt{row, from, to})
@@ -1681,14 +1498,14 @@ func buildStatusScreen(cols, rows int, message string) string {
 		if hud.TextWidth(line) > canvasCols {
 			line = hud.TextTruncate(line, canvasCols)
 		}
-		out.WriteString(fmt.Sprintf("\x1b[%d;%dH", row, blockLeft))
+		cv.at(row, blockLeft)
 		if framed() {
-			out.WriteString(accentSGR(api.BrickColour(api.ChatColour()))) // its bricks' colour
+			cv.ink(fgInk(api.BrickColour(api.ChatColour()))) // its bricks' colour
 		}
-		out.WriteString(line)
+		cv.text(line)
 		if i == buttonLine {
 			if framed() {
-				writePixelBracket(&out, row, blockLeft, buttonCols, [2]int{2, buttonCols - 2})
+				writePixelBracket(cv, row, blockLeft, buttonCols, [2]int{2, buttonCols - 2})
 			}
 			clickRects = append(clickRects, statusClickRect{
 				row:      row,
@@ -1697,7 +1514,7 @@ func buildStatusScreen(cols, rows int, message string) string {
 			})
 		}
 	}
-	out.WriteString("\x1b[0m")
+	cv.ink(resetInk)
 	setStatusItems(items)
 
 	if len(clickRects) > 0 {
@@ -1705,73 +1522,11 @@ func buildStatusScreen(cols, rows int, message string) string {
 	} else {
 		statusClickClearAreas()
 	}
-	return out.String()
-}
-
-func writeFramePrefix(out *strings.Builder, fullClear bool) {
-	if fullClear {
-		out.WriteString("\x1b[2J\x1b[H")
-	} else {
-		out.WriteString("\x1b[H")
-	}
-}
-
-func appendBorderClear(sb *strings.Builder, cols, rows int) {
-	if cols < 1 || rows < 1 {
-		return
-	}
-	spaceLine := strings.Repeat(" ", cols)
-	sb.WriteString("\x1b[1;1H")
-	sb.WriteString(spaceLine)
-
-	if rows > 1 {
-		sb.WriteString(fmt.Sprintf("\x1b[%d;1H", rows))
-		sb.WriteString(spaceLine)
-	}
-
-	for r := 2; r < rows; r++ {
-		sb.WriteString(fmt.Sprintf("\x1b[%d;1H ", r))
-		if cols > 1 {
-			sb.WriteString(fmt.Sprintf("\x1b[%d;%dH ", r, cols))
-		}
-	}
-}
-
-func appendVerticalSeparator(sb *strings.Builder, topRow, height, col int) {
-	if height <= 0 || termSeparator <= 0 {
-		return
-	}
-	for offset := 0; offset < termSeparator; offset++ {
-		currentCol := col + offset
-		for r := 0; r < height; r++ {
-			sb.WriteString(fmt.Sprintf("\x1b[%d;%dH ", topRow+r, currentCol))
-		}
-	}
-}
-
-func appendHorizontalSeparator(sb *strings.Builder, leftCol, width, row int) {
-	if width <= 0 || termSeparator <= 0 {
-		return
-	}
-	line := strings.Repeat(" ", width)
-	for offset := 0; offset < termSeparator; offset++ {
-		currentRow := row + offset
-		sb.WriteString(fmt.Sprintf("\x1b[%d;%dH", currentRow, leftCol))
-		sb.WriteString(line)
-	}
-}
-
-func writeTextFrame(sb *strings.Builder, frame *codec.TextFrame, startRow, startCol int) {
-	if frame == nil {
-		return
-	}
-	writeTextFrameRegion(sb, frame, startRow, startCol, 0, 0, frame.Cols, frame.Rows, nil)
 }
 
 // writeTextFrameRegion draws the visCols×visRows sub-rectangle of frame that
 // starts at (offCol, offRow) with its top-left corner at (startRow, startCol).
-// With a cache, cells the screen already shows are skipped.
-func writeTextFrameRegion(sb *strings.Builder, frame *codec.TextFrame, startRow, startCol, offCol, offRow, visCols, visRows int, cache *screenCache) {
+func writeTextFrameRegion(cv *canvas, frame *codec.TextFrame, startRow, startCol, offCol, offRow, visCols, visRows int) {
 	if frame == nil {
 		return
 	}
@@ -1789,13 +1544,7 @@ func writeTextFrameRegion(sb *strings.Builder, frame *codec.TextFrame, startRow,
 	}
 	visCols = min(visCols, cols-offCol)
 	visRows = min(visRows, rows-offRow)
-
-	// Colours set by this call persist across cursor moves; nothing else
-	// writes in between, so they are tracked for the whole region, as is
-	// the cursor.
-	var lastFg, lastBg [3]int
-	fgSet, bgSet, wrote := false, false, false
-	curRow, curCol := -1, -1 // cursor position, if known
+	ansi := ansiColors()
 	for vr := 0; vr < visRows; vr++ {
 		r := offRow + vr
 		row := startRow + vr
@@ -1822,120 +1571,21 @@ func writeTextFrameRegion(sb *strings.Builder, frame *codec.TextFrame, startRow,
 				fr, fgCol, fb := videoDisplayRGB(fg[0], fg[1], fg[2])
 				cell.fg = [3]int{fr, fgCol, fb}
 			}
-			if ansiColors() {
+			pen := cells.Cell{Fg: rgb(cell.fg), Bg: rgb(cell.bg)}
+			if ansi {
 				quantizeCell(&cell, blank, r, c)
-				blank = isBlankGlyph(cell.r)
+				pen = cells.Cell{Fg: rgb(cell.fg), Bg: rgb(cell.bg), Bold: ansiIndex(cell.fg) >= 8}
 			}
-			if cache != nil && !cache.update(row, col, cell) {
-				continue
+			if row >= 1 && row <= cv.g.Rows && col >= 1 && col <= cv.g.Cols {
+				cv.g.Put(row-1, col-1, cell.r, pen)
 			}
-			if curRow != row || curCol != col {
-				moveCursor(sb, cache, row, col, curRow, curCol, lastFg, lastBg, fgSet && bgSet)
-			}
-			needFg := !blank && (!fgSet || cell.fg != lastFg)
-			needBg := !bgSet || cell.bg != lastBg
-			writeCellColors(sb, cell, needFg, needBg)
-			if needFg {
-				lastFg, fgSet = cell.fg, true
-			}
-			if needBg {
-				lastBg, bgSet = cell.bg, true
-			}
-			wrote = true
-			sb.WriteRune(cell.r)
-			curRow, curCol = row, col+1
 		}
-	}
-	if wrote {
-		sb.WriteString("\x1b[0m")
 	}
 }
 
 // isBlankGlyph reports whether a glyph shows only its background.
 func isBlankGlyph(r rune) bool {
 	return r == ' ' || r == '\u00a0'
-}
-
-// moveCursor moves the cursor from (curRow, curCol) to (row, col) with the
-// shortest output: across a gap of one or two cells that the screen already
-// shows in the current colours it reprints them, within a row it moves
-// forward relatively, otherwise it positions absolutely.
-func moveCursor(sb *strings.Builder, cache *screenCache, row, col, curRow, curCol int, fg, bg [3]int, colored bool) {
-	if curRow == row && col > curCol {
-		gap := col - curCol
-		if gap <= 2 && colored && cache != nil {
-			var cells [2]screenCell
-			ok := true
-			for i := 0; i < gap && ok; i++ {
-				cell, known := cache.cell(row, curCol+i)
-				ok = known && cell.bg == bg && (isBlankGlyph(cell.r) || cell.fg == fg)
-				cells[i] = cell
-			}
-			if ok {
-				for i := 0; i < gap; i++ {
-					sb.WriteRune(cells[i].r)
-				}
-				return
-			}
-		}
-		var buf [16]byte
-		b := append(buf[:0], "\x1b["...)
-		if gap > 1 {
-			b = strconv.AppendInt(b, int64(gap), 10)
-		}
-		sb.Write(append(b, 'C'))
-		return
-	}
-	writeCursorTo(sb, row, col)
-}
-
-// writeCellColors sets the colours a cell needs, in one escape sequence
-// when both change.
-func writeCellColors(sb *strings.Builder, cell screenCell, fg, bg bool) {
-	if !fg && !bg {
-		return
-	}
-	var buf [48]byte
-	b := append(buf[:0], "\x1b["...)
-	ansi := ansiColors()
-	if fg {
-		if ansi {
-			b = appendANSIFg(b, cell.fg)
-		} else {
-			b = appendRGBParams(append(b, "38;2;"...), cell.fg)
-		}
-	}
-	if bg {
-		if fg {
-			b = append(b, ';')
-		}
-		if ansi {
-			b = appendANSIBg(b, cell.bg)
-		} else {
-			b = appendRGBParams(append(b, "48;2;"...), cell.bg)
-		}
-	}
-	sb.Write(append(b, 'm'))
-}
-
-func appendRGBParams(b []byte, c [3]int) []byte {
-	b = strconv.AppendInt(b, int64(c[0]), 10)
-	b = append(b, ';')
-	b = strconv.AppendInt(b, int64(c[1]), 10)
-	b = append(b, ';')
-	return strconv.AppendInt(b, int64(c[2]), 10)
-}
-
-// writeCursorTo moves the cursor to (row, col) without fmt: the escape codes
-// of every changed video cell are built here, many thousands per second.
-func writeCursorTo(sb *strings.Builder, row, col int) {
-	var buf [24]byte
-	b := append(buf[:0], "\x1b["...)
-	b = strconv.AppendInt(b, int64(row), 10)
-	b = append(b, ';')
-	b = strconv.AppendInt(b, int64(col), 10)
-	b = append(b, 'H')
-	sb.Write(b)
 }
 
 func ycbcrToRGB(y, cb, cr byte) (int, int, int) {
@@ -2065,62 +1715,11 @@ func max(a, b int) int {
 	return b
 }
 
-func formatFancyNumber(n int) string {
-	return strconv.Itoa(n)
-}
-
-func composeStatusLabel(frameCols, frameRows int, overlay frameOverlay) string {
-	if frameCols <= 0 || frameRows <= 0 {
-		return ""
-	}
-	size := fmt.Sprintf("RES %s×%s", formatFancyNumber(frameCols), formatFancyNumber(frameRows))
-	parts := []string{size}
-	if overlay.fps != "" {
-		parts = append(parts, overlay.fps)
-	}
-	if overlay.rate != "" {
-		parts = append(parts, overlay.rate)
-	}
-	if overlay.latency != "" {
-		parts = append(parts, overlay.latency)
-	}
-	return strings.Join(parts, " │ ")
-}
-
-func writeStatusOverlay(sb *strings.Builder, bottomRow, startCol, frameCols, frameRows int, overlay frameOverlay) {
-	if sb == nil || bottomRow <= 0 || startCol <= 0 || frameCols <= 0 || frameRows <= 0 {
-		return
-	}
-	label := composeStatusLabel(frameCols, frameRows, overlay)
-	if label == "" {
-		return
-	}
-	label = hud.TextTruncate(label, frameCols)
-	pad := max(0, frameCols-hud.TextWidth(label))
-	leftPad := pad / 2
-	rightPad := pad - leftPad
-	row := bottomRow
-	col := startCol
-	sb.WriteString(fmt.Sprintf("\x1b[%d;%dH", row, col) + panelColors())
-	if leftPad > 0 {
-		sb.WriteString(strings.Repeat(" ", leftPad))
-	}
-	sb.WriteString(label)
-	if rightPad > 0 {
-		sb.WriteString(strings.Repeat(" ", rightPad))
-	}
-	sb.WriteString("\x1b[0m")
-}
-
-func writeCenterLabel(sb *strings.Builder, label string, startRow, startCol, frameCols, frameRows int) {
-	writeLabelAt(sb, label, startRow, startCol, frameCols, frameRows, frameRows/2)
-}
-
 // writeLabelAt writes label across row at (from the frame's top), in the
 // middle of the frame's width.
-func writeLabelAt(sb *strings.Builder, label string, startRow, startCol, frameCols, frameRows, at int) {
+func writeLabelAt(cv *canvas, label string, startRow, startCol, frameCols, frameRows, at int) {
 	label = strings.TrimSpace(label)
-	if sb == nil || label == "" || frameCols <= 0 || frameRows <= 0 {
+	if label == "" || frameCols <= 0 || frameRows <= 0 {
 		return
 	}
 	label = " " + label + " "
@@ -2143,10 +1742,7 @@ func writeLabelAt(sb *strings.Builder, label string, startRow, startCol, frameCo
 	if col < startCol {
 		col = startCol
 	}
-	sb.WriteString(fmt.Sprintf("\x1b[%d;%dH", row, col))
-	sb.WriteString(panelColors())
-	sb.WriteString(string(runes))
-	sb.WriteString("\x1b[0m")
+	cv.at(row, col).ink(panelColors()).text(string(runes)).ink(resetInk)
 }
 
 type viewportSlots struct {

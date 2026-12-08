@@ -3,7 +3,6 @@ package ui
 import (
 	"github.com/svanichkin/saycore/api"
 	"github.com/svanichkin/saycore/lang"
-	"strings"
 	"sync"
 	"time"
 
@@ -86,7 +85,7 @@ func homeCamPlace(items []api.Item, cur, width, top, bottom int) (cols, rows, mi
 
 // writeHomeCam draws the picture, its bottom row 4 rows over first (the
 // column's first item's), centred on the column (centre).
-func writeHomeCam(out *strings.Builder, first, centre, cols, rows, screenCols int) {
+func writeHomeCam(cv *canvas, first, centre, cols, rows, screenCols int) {
 	top := first - 3 - rows
 	left := centre - cols/2 + home.shift
 	if left-1 < 1 || left+cols > screenCols {
@@ -105,10 +104,10 @@ func writeHomeCam(out *strings.Builder, first, centre, cols, rows, screenCols in
 		selfSeed, _, _ := api.FrameSeeds()
 		self, _ := api.SelfColour(), api.PeerColour()
 		hudBox(h, top-1, left-1, cols+2, rows+2, self, selfSeed, false, false)
-		h.draw(outAt(out))
+		h.draw(cv)
 	}
 	if frame != nil && !pixelMode && (frame.Cols != cols || frame.Rows != rows) {
 		frame = nil // made for a size gone
 	}
-	writeChatPane(out, frame, at, localFrameType, lang.T(lang.NoSignal)+" CAM", time.Now(), top, left, slotSize{cols: cols, rows: rows})
+	writeChatPane(cv, frame, at, localFrameType, lang.T(lang.NoSignal)+" CAM", time.Now(), top, left, slotSize{cols: cols, rows: rows})
 }

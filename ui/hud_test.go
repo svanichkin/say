@@ -19,9 +19,8 @@ func TestTermHUDDrawsTheWindowsFrames(t *testing.T) {
 	}()
 	for _, size := range [][2]int{{120, 44}, {96, 45}, {80, 30}, {200, 60}} {
 		cols, rows := size[0], size[1]
-		paneCache = screenCache{}
-		out := renderChatScreen(cols, rows)
-		if strings.Contains(onBlack(out), "\x1b[0m") {
+		out := chatANSI(cols, rows)
+		if strings.Contains(out, "\x1b[0m") {
 			t.Fatalf("%dx%d: a reset to the terminal's own colours", cols, rows)
 		}
 		if strings.Contains(out, "\x1b]") {

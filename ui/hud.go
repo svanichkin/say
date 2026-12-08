@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"fmt"
 	"github.com/svanichkin/saycore/api"
 	"slices"
 	"strings"
@@ -47,28 +46,6 @@ var (
 	hudFg     = [3]int{0xd0, 0xd0, 0xd0} // the window's text colour
 )
 
-const hudBlack = "\x1b[48;2;0;0;0m"
-
-// hudReset is a reset to the window's colours: light text on black.
-const hudReset = "\x1b[0;38;2;208;208;208;48;2;0;0;0m"
-
-var hudColours = strings.NewReplacer(
-	"\x1b[0m", hudReset,
-	"\x1b[49m", hudBlack,
-	"\x1b[39m", "\x1b[38;2;208;208;208m",
-)
-
-// onBlack puts a frame for the terminal on the window's black: whatever
-// would fall back to the terminal's own colours (resets, default colours,
-// what a clear leaves) gets the window's instead.
-func onBlack(data string) string {
-	return hudReset + hudColours.Replace(data)
-}
-
-// cellAt positions the cursor at a 1-based row and column and returns where
-// that row's text goes.
-type cellAt func(row, col int) *strings.Builder
-
 // hudCell is a cell of the frames: a character in a colour, on black or
 // on a colour of its own.
 type hudCell struct {
@@ -95,13 +72,13 @@ func (h *hudCanvas) setOn(row, col int, r rune, fg, bg [3]int) {
 	h.cells[[2]int{row, col}] = hudCell{r: r, fg: fg, bg: bg, onBg: true}
 }
 
-// sgr is the cell's colours as an SGR sequence.
-func (c hudCell) sgr() string {
-	bg := hudBlack
+// ink is the cell's colours: its own on black, or on its background.
+func (c hudCell) ink() ink {
+	bg := [3]int{}
 	if c.onBg {
-		bg = fmt.Sprintf("\x1b[48;2;%d;%d;%dm", c.bg[0], c.bg[1], c.bg[2])
+		bg = c.bg
 	}
-	return bg + accentSGR(c.fg)
+	return bgInk(bg).then(fgInk(c.fg))
 }
 
 // has reports whether the frames take the cell: the video leaves it.
@@ -113,8 +90,8 @@ func (h *hudCanvas) has(row, col int) bool {
 	return ok
 }
 
-// draw writes the cells, a run of neighbours at a time.
-func (h *hudCanvas) draw(at cellAt) {
+// draw writes the cells.
+func (h *hudCanvas) draw(cv *canvas) {
 	keys := make([][2]int, 0, len(h.cells))
 	for k := range h.cells {
 		keys = append(keys, k)
@@ -125,28 +102,11 @@ func (h *hudCanvas) draw(at cellAt) {
 		}
 		return a[1] - b[1]
 	})
-	var b *strings.Builder
-	last := [2]int{-1, -1}
-	var colours string
 	for _, k := range keys {
 		c := h.cells[k]
-		if k[0] != last[0] || k[1] != last[1]+1 {
-			if b != nil {
-				b.WriteString("\x1b[0m")
-			}
-			b = at(k[0], k[1])
-			colours = c.sgr()
-			b.WriteString(colours)
-		} else if sgr := c.sgr(); sgr != colours {
-			b.WriteString(sgr)
-			colours = sgr
-		}
-		b.WriteRune(c.r)
-		last = k
+		cv.at(k[0], k[1]).ink(resetInk.then(c.ink())).text(string(c.r))
 	}
-	if b != nil {
-		b.WriteString("\x1b[0m")
-	}
+	cv.ink(resetInk)
 }
 
 // quarters: the block character with the lit quarters of a cell, by bits
@@ -237,7 +197,7 @@ func hudBox(h *hudCanvas, top, left, cols, rows int, c [3]int, seed uint64, mirr
 // marks (writePixelBracket): a half block at each end of the row (1-based
 // row and column, width cells) and a line between the pieces of text, which
 // span [from, to) of the row's columns, a cell clear of each.
-func hudBracket(b *strings.Builder, row, left, width int, spans ...[2]int) {
+func hudBracket(cv *canvas, row, left, width int, spans ...[2]int) {
 	if width < 4 {
 		return
 	}
@@ -258,8 +218,7 @@ func hudBracket(b *strings.Builder, row, left, width int, spans ...[2]int) {
 		gfxBracket(row, left, width, spans...)
 		end, mid = " ", " "
 	}
-	writeCursorTo(b, row, left)
-	b.WriteString(hudBlack + accentSGR(hudOrange) + end)
+	cv.at(row, left).ink(bgInk([3]int{}).then(fgInk(hudOrange))).text(end)
 	for i := 1; i < width-1; i++ {
 		if !line[i] {
 			continue
@@ -268,15 +227,13 @@ func hudBracket(b *strings.Builder, row, left, width int, spans ...[2]int) {
 		for j < width-1 && line[j] {
 			j++
 		}
-		writeCursorTo(b, row, left+i)
-		b.WriteString(strings.Repeat(mid, j-i))
+		cv.at(row, left+i).text(strings.Repeat(mid, j-i))
 		i = j - 1
 	}
-	writeCursorTo(b, row, left+width-1)
 	if end == "├" {
 		end = "┤"
 	}
-	b.WriteString(end + "\x1b[0m")
+	cv.at(row, left+width-1).text(end).ink(resetInk)
 }
 
 // blank turns every cell of the canvas into a blank one on black: the

@@ -95,7 +95,7 @@ func TestHomeMenu(t *testing.T) {
 	quit := startMenu(t)
 	cols, rows := 100, 21
 	mid := (termBorder + 1 + rows - termBorder) / 2
-	screen := rowsOf(renderHomeScreen(cols, rows), rows, cols)
+	screen := rowsOf(homeANSI(cols, rows), rows, cols)
 	if _, bob := find(screen, "Bob Smith"); !strings.Contains(screen[mid], " Contacts ") || bob < cellIndex(screen[mid], "Contacts") {
 		t.Fatalf("Contacts not chosen on the middle row %d, Bob not to its right: %q", mid, screen[mid])
 	}
@@ -103,13 +103,13 @@ func TestHomeMenu(t *testing.T) {
 	for _, r := range "201::5" {
 		homeKey(r)
 	}
-	screen = rowsOf(renderHomeScreen(cols, rows), rows, cols)
+	screen = rowsOf(homeANSI(cols, rows), rows, cols)
 	if !strings.Contains(screen[mid], "201::5▏") || !strings.Contains(screen[mid-1], "Contacts") {
 		t.Fatalf("the field being typed in: %q, above it %q", screen[mid], screen[mid-1])
 	}
 	homeKey(keys.Up)
 	homeKey('\r')
-	screen = rowsOf(renderHomeScreen(cols, rows), rows, cols)
+	screen = rowsOf(homeANSI(cols, rows), rows, cols)
 	if _, bob := find(screen, "Bob Smith"); bob < 0 || cellIndex(screen[mid], "Contacts") < 0 || cellIndex(screen[mid], "Contacts") > bob {
 		t.Fatalf("the contacts' column, the first to its left: %q", screen[mid])
 	}
@@ -129,15 +129,15 @@ func TestHomeClicks(t *testing.T) {
 	startMenu(t)
 	cols, rows := 100, 21
 	mid := (termBorder + 1 + rows - termBorder) / 2
-	screen := rowsOf(renderHomeScreen(cols, rows), rows, cols)
+	screen := rowsOf(homeANSI(cols, rows), rows, cols)
 	r, c := find(screen, "Bob Smith")
 	homeClick(c+1, r) // to the right: the contacts opened at Bob
-	screen = rowsOf(renderHomeScreen(cols, rows), rows, cols)
+	screen = rowsOf(homeANSI(cols, rows), rows, cols)
 	if at := cellIndex(screen[mid], "Bob Smith"); at < 0 || at < cellIndex(screen[mid], "Contacts") {
 		t.Fatalf("the click did not open the contacts at Bob: %q", screen[mid])
 	}
 	homeClick(cellIndex(screen[mid], "Contacts")+1, mid) // to the left: back
-	renderHomeScreen(cols, rows)
+	homeANSI(cols, rows)
 	if n := len(homeModel().Columns()); n != 1 {
 		t.Fatalf("a click on the column to the left left %d columns", n)
 	}
@@ -163,7 +163,7 @@ func TestHomeFieldCursor(t *testing.T) {
 		chatState.Lock()
 		chatState.typedAt = now
 		chatState.Unlock()
-		return strings.Join(rowsOf(renderHomeScreen(cols, rows), rows, cols), "\n")
+		return strings.Join(rowsOf(homeANSI(cols, rows), rows, cols), "\n")
 	}
 	if !homeFieldChosen() {
 		t.Fatal("a field chosen, no blink")

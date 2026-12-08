@@ -19,13 +19,19 @@ var (
 	DefaultBg = color.RGBA{0x00, 0x00, 0x00, 0xff}
 )
 
-// Cell is one cell of the screen.
+// Cell is one cell of the screen: its colours as shown (Reverse already
+// swapped them) and how a terminal writes it.
 type Cell struct {
 	Bg    color.RGBA
 	Fg    color.RGBA
 	Text  string // the character (with its combining marks), if any
 	Wide  bool   // Text takes this cell and the next
 	Video bool   // a video pane shows here
+
+	// A terminal's: the colour is the terminal's own (Fg, Bg the window's
+	// stand-ins for it), the weight, the colours swapped.
+	DefFg, DefBg       bool
+	Bold, Dim, Reverse bool
 }
 
 // Pane is a rect over the cells the window frames: a video pane (its
@@ -123,20 +129,22 @@ func (g *Grid) Resize(cols, rows int) bool {
 	return true
 }
 
-// Reset clears every cell to bg and drops every mark.
-func (g *Grid) Reset(bg color.RGBA) {
-	g.Clear(0, 0, g.Cols, g.Rows, bg)
+// Reset clears every cell to pen's background and drops every mark.
+func (g *Grid) Reset(pen Cell) {
+	g.Clear(0, 0, g.Cols, g.Rows, pen)
 	g.Panes = g.Panes[:0]
 	clear(g.brackets)
 	clear(g.avatars)
 	g.Version++
 }
 
-// Clear blanks cells [c0, c1) x [r0, r1) in bg.
-func (g *Grid) Clear(c0, r0, c1, r1 int, bg color.RGBA) {
+// Clear blanks cells [c0, c1) x [r0, r1) in pen's background, as a
+// terminal erases.
+func (g *Grid) Clear(c0, r0, c1, r1 int, pen Cell) {
+	blank := Cell{Bg: pen.Bg, Fg: pen.Bg, DefBg: pen.DefBg, DefFg: pen.DefBg}
 	for r := max(0, r0); r < min(g.Rows, r1); r++ {
 		for c := max(0, c0); c < min(g.Cols, c1); c++ {
-			g.Cells[r*g.Cols+c] = Cell{Bg: bg, Fg: bg}
+			g.Cells[r*g.Cols+c] = blank
 		}
 	}
 	g.Version++
@@ -148,22 +156,24 @@ func Combining(r rune) bool {
 	return unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r) || r == 0x200d || (r >= 0xfe00 && r <= 0xfe0f)
 }
 
-// Put writes r at row, col in fg on bg and returns the columns it takes
-// (0: off the grid; two for a wide character, its second cell blanked).
-func (g *Grid) Put(row, col int, r rune, fg, bg color.RGBA) int {
+// Put writes r at row, col as pen (its colours and weight) and returns the
+// columns it takes (0: off the grid; two for a wide character, its second
+// cell blanked).
+func (g *Grid) Put(row, col int, r rune, pen Cell) int {
 	if row < 0 || row >= g.Rows || col < 0 || col >= g.Cols {
 		return 0
 	}
 	i := row*g.Cols + col
 	g.Version++
 	w := max(1, uniseg.StringWidth(string(r)))
-	text := string(r)
+	pen.Text, pen.Wide, pen.Video = string(r), w == 2, false
 	if r == ' ' {
-		text = ""
+		pen.Text = ""
 	}
-	g.Cells[i] = Cell{Bg: bg, Fg: fg, Text: text, Wide: w == 2}
+	g.Cells[i] = pen
 	if w == 2 && col+1 < g.Cols {
-		g.Cells[i+1] = Cell{Bg: bg, Fg: fg}
+		pen.Text, pen.Wide = "", false
+		g.Cells[i+1] = pen
 	}
 	return w
 }

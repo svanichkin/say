@@ -4,39 +4,11 @@ import (
 	"image"
 	"image/color"
 	"math"
-	"strconv"
-	"strings"
 	"sync"
 
 	"github.com/svanichkin/say/cells"
 	sayfonts "github.com/svanichkin/say/fonts"
 )
-
-// avatarMark handles OSC 5582: 1-based row and column, cells, rows, the
-// picture's key, the colour (r, g, b), the initials.
-func (s *Screen) avatarMark() {
-	f := strings.SplitN(string(s.osc), ";", 10)
-	if len(f) != 10 {
-		return
-	}
-	var v [7]int
-	for i, k := range []int{1, 2, 3, 4, 6, 7, 8} {
-		n, err := strconv.Atoi(f[k])
-		if err != nil {
-			return
-		}
-		v[i] = n
-	}
-	s.g.MarkAvatar(cells.Avatar{Row: v[0] - 1, Col: v[1] - 1, Cols: v[2], Rows: v[3], Key: f[5], Initials: f[9],
-		Colour: color.RGBA{uint8(v[4]), uint8(v[5]), uint8(v[6]), 255}})
-}
-
-// Avatars returns the pictures on the rows.
-func (s *Screen) Avatars() []cells.Avatar {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.g.Avatars()
-}
 
 // avatarBox is where an avatar's picture goes in pixels, cells cw x ch from
 // ox, oy.

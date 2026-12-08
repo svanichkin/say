@@ -17,10 +17,10 @@ func shownVersion() string {
 	return ""
 }
 
-// versionSGR is the version's colour: a dim grey.
-func versionSGR() string {
+// versionInk is the version's colour: a dim grey.
+func versionInk() ink {
 	if ansiColors() {
-		return "\x1b[1;30m" // vt(1)'s bright black
+		return ansiFgInk(8) // SGR 1;30: vt(1)'s bright black
 	}
-	return "\x1b[38;2;110;110;110m"
+	return fgInk([3]int{110, 110, 110})
 }

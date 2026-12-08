@@ -1,7 +1,7 @@
 package ui
 
 import (
-	"fmt"
+	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/hud"
 	"github.com/svanichkin/saycore/api"
 	"math"
@@ -433,16 +433,12 @@ func homePadRows() int { return 0 }
 func homeGap() int { return 5 + 2*homePadCols() }
 
 // renderHomeScreen draws the menu.
-func renderHomeScreen(cols, rows int) string {
+func renderHomeScreen(cv *canvas, cols, rows int) {
 	home.Lock()
 	defer home.Unlock()
-	beginScreen(screenHome, cols, rows)
-	paneCache.reset()
 	statusClickClearAreas()
 
-	var out strings.Builder
-	writeFramePrefix(&out, true)
-	appendBorderClear(&out, cols, rows)
+	cv.clearAll()
 	if termHUD {
 		h := newHUDCanvas()
 		if gfxHUD {
@@ -453,11 +449,11 @@ func renderHomeScreen(cols, rows int) string {
 		if gfxHUD {
 			h.blank()
 		}
-		h.draw(outAt(&out))
+		h.draw(cv)
 	}
 	home.clicks = home.clicks[:0]
 	if home.m == nil {
-		return out.String()
+		return
 	}
 	homeSnapshotLocked()
 	homeSlideLocked()
@@ -482,15 +478,15 @@ func renderHomeScreen(cols, rows int) string {
 	// Each column's chosen item is a block as wide as the column, in the
 	// chosen line's colour, on the middle row; its text stays where the
 	// column's other items are. Between the blocks, in the blank, an arrow.
-	var blocks [][2]int                                      // left to right
-	drawBlock := func(l, r int, style string, rows ...int) { // on the middle row; rows: from it, as many (a picture's)
+	var blocks [][2]int                                   // left to right
+	drawBlock := func(l, r int, style ink, rows ...int) { // on the middle row; rows: from it, as many (a picture's)
 		n := 1
 		if len(rows) > 0 {
 			n = rows[0]
 		}
 		for k := range n {
 			if mid+k <= bottom {
-				homePut(&out, mid+k, l, cols, strings.Repeat(" ", max(0, r-l+1)), style)
+				homePut(cv, mid+k, l, cols, strings.Repeat(" ", max(0, r-l+1)), style)
 			}
 		}
 	}
@@ -499,8 +495,8 @@ func renderHomeScreen(cols, rows int) string {
 	// its frames, from the column's seed); the lines past the screen's top
 	// or bottom are not drawn. The line above + and < and x joins the
 	// frame's sides.
-	drawFrame := func(items []api.Item, cur, l, r int, style string, colour [3]int, seed uint64) {
-		homeMenuFrame(&out, items, cur, l, r, mid, top, bottom, cols, style, colour, seed)
+	drawFrame := func(items []api.Item, cur, l, r int, style ink, colour [3]int, seed uint64) {
+		homeMenuFrame(cv, items, cur, l, r, mid, top, bottom, cols, style, colour, seed)
 	}
 	// The middle column, centred; our camera's picture over it, both
 	// centred then.
@@ -509,7 +505,7 @@ func renderHomeScreen(cols, rows int) string {
 	if home.m.Camera() {
 		if cc, cr, m, ok := homeCamPlace(cur.items, cur.cur, width, top, bottom); ok {
 			mid = m
-			writeHomeCam(&out, mid-homeSlot(cur.items, cur.cur), left+width/2, cc, cr, cols)
+			writeHomeCam(cv, mid-homeSlot(cur.items, cur.cur), left+width/2, cc, cr, cols)
 		}
 	}
 	for i, it := range cur.items {
@@ -529,7 +525,7 @@ func renderHomeScreen(cols, rows int) string {
 			if framed() {
 				c = api.BrickColour(tint)
 			}
-			writeHomePicture(&out, it, row, left, width, span, top, bottom, cols, c, plate)
+			writeHomePicture(cv, it, row, left, width, span, top, bottom, cols, c, plate)
 			for k := range span {
 				home.clicks = append(home.clicks, homeClickArea{row + k, left + home.shift, left + width - 1 + home.shift, level, i})
 			}
@@ -552,28 +548,28 @@ func renderHomeScreen(cols, rows int) string {
 		if cur.gone[i] {
 			continue // to fill, blinking: gone this moment
 		}
-		homePut(&out, row, x, cols, text, style)
-		putTick(&out, it, text, row, x, cols, style, i == cur.cur)
+		homePut(cv, row, x, cols, text, style)
+		putTick(cv, it, text, row, x, cols, style, i == cur.cur)
 		if homeAvatarOn(it) {
 			c := tint
 			if framed() {
 				c = api.BrickColour(tint)
 			}
-			writeHomeAvatar(&out, it, row, left+width-3, cols, style, c)
+			writeHomeAvatar(cv, it, row, left+width-3, cols, style, c)
 		}
 		if homeIconWidth(it) > 0 {
 			ic := style
 			if i != cur.cur && framed() {
 				ic = homeFg(api.BrickColour(tint))
 			}
-			writeHomeIcon(&out, it, row, homeIconCol(it, text, left, width), cols, ic)
+			writeHomeIcon(cv, it, row, homeIconCol(it, text, left, width), cols, ic)
 		}
 		if homeArrowOn(it) {
 			ic := style
 			if i != cur.cur && framed() {
 				ic = homeFg(api.BrickColour(tint))
 			}
-			homePut(&out, row, left+width-1, cols, ">", ic)
+			homePut(cv, row, left+width-1, cols, ">", ic)
 		}
 		home.clicks = append(home.clicks, homeClickArea{row, max(1, x) + home.shift, x + hud.TextWidth(text) - 1 + home.shift, level, i})
 	}
@@ -603,7 +599,7 @@ func renderHomeScreen(cols, rows int) string {
 					drawBlock(max(1, right-w+1-homePadCols()), right+homePadCols(), muted, span)
 					plate = &homeFaintColour
 				}
-				writeHomePicture(&out, it, row, right-w+1, w, span, top, bottom, cols, homeFaintColour, plate)
+				writeHomePicture(cv, it, row, right-w+1, w, span, top, bottom, cols, homeFaintColour, plate)
 				continue
 			}
 			text, style := homeLine(it, i == col.cur, false, tint)
@@ -619,13 +615,13 @@ func renderHomeScreen(cols, rows int) string {
 			if homeIconWidth(it) > 0 {
 				x = right - w + 1
 				if right-1 >= 1 {
-					writeHomeIcon(&out, it, row, homeIconCol(it, text, right-w+1, w), cols, style)
+					writeHomeIcon(cv, it, row, homeIconCol(it, text, right-w+1, w), cols, style)
 				}
 			}
 			if homeArrowOn(it) {
 				x = right - w + 1
 				if right >= 1 {
-					homePut(&out, row, right, cols, ">", style)
+					homePut(cv, row, right, cols, ">", style)
 				}
 			}
 			if cx, ok := homeChoiceX(it, right-w+1); ok && homeChoices(col.items) {
@@ -634,10 +630,10 @@ func renderHomeScreen(cols, rows int) string {
 			if homeAvatarOn(it) {
 				x = homeAvatarText(it, right-w+1)
 				if right-2 >= 1 {
-					writeHomeAvatar(&out, it, row, right-2, cols, style, homeFaintColour)
+					writeHomeAvatar(cv, it, row, right-2, cols, style, homeFaintColour)
 				}
 			}
-			homePut(&out, row, x, cols, text, style)
+			homePut(cv, row, x, cols, text, style)
 			home.clicks = append(home.clicks, homeClickArea{row, max(1, x) + home.shift, min(edge, x+hud.TextWidth(text)-1) + home.shift, l, i})
 		}
 		drawFrame(col.items, col.cur, right-w+1, right, homeFaint(), homeFaintColour, api.MenuSeed(col.keys))
@@ -662,7 +658,7 @@ func renderHomeScreen(cols, rows int) string {
 					plate = &homeFaintColour
 				}
 				if bl+w-1 <= cols {
-					writeHomePicture(&out, it, row, bl, w, span, top, bottom, cols, homeFaintColour, plate)
+					writeHomePicture(cv, it, row, bl, w, span, top, bottom, cols, homeFaintColour, plate)
 				}
 				continue
 			}
@@ -687,15 +683,15 @@ func renderHomeScreen(cols, rows int) string {
 			if hud.TextWidth(text) > cols-x+1 {
 				text = hud.TextTruncate(text, cols-x+1)
 			}
-			homePut(&out, row, x, cols, text, style)
+			homePut(cv, row, x, cols, text, style)
 			if homeAvatarOn(it) && bl+w-1 <= cols {
-				writeHomeAvatar(&out, it, row, bl+w-3, cols, style, homeFaintColour)
+				writeHomeAvatar(cv, it, row, bl+w-3, cols, style, homeFaintColour)
 			}
 			if homeIconWidth(it) > 0 && bl+w-1 <= cols {
-				writeHomeIcon(&out, it, row, homeIconCol(it, text, bl, w), cols, style)
+				writeHomeIcon(cv, it, row, homeIconCol(it, text, bl, w), cols, style)
 			}
 			if homeArrowOn(it) && bl+w-1 <= cols {
-				homePut(&out, row, bl+w-1, cols, ">", style)
+				homePut(cv, row, bl+w-1, cols, ">", style)
 			}
 			home.clicks = append(home.clicks, homeClickArea{row, x + home.shift, x + hud.TextWidth(text) - 1 + home.shift, level + 1, i})
 		}
@@ -707,11 +703,9 @@ func renderHomeScreen(cols, rows int) string {
 	// The arrows, in the blank between blocks, as the menu's text.
 	for k := 0; k+1 < len(blocks); k++ {
 		if at := (blocks[k][1] + blocks[k+1][0]) / 2; at > blocks[k][1] && at < blocks[k+1][0] {
-			homePut(&out, mid, at, cols, "→", homeNormal())
+			homePut(cv, mid, at, cols, "→", homeNormal())
 		}
 	}
-	out.WriteString("\x1b[0m")
-	return out.String()
 }
 
 // homeMark is the mark before an item's text, a cell and a space: ✓ the
@@ -723,9 +717,9 @@ func homeMark(it api.Item) string { return model.Mark(it) }
 // its items' rows, the chosen one (cur) on row mid, and its block's cells
 // l..r, with the padding round them (homePadCols, homePadRows); a
 // terminal draws it in lines from seed
-// (homeframe.go), the window as its panes' (OSC 5581), the line above +
+// (homeframe.go), the window as its panes' (a menu column marked on the grid), the line above +
 // and < and x with it. Rows past top and bottom are not drawn.
-func homeMenuFrame(out *strings.Builder, items []api.Item, cur, l, r, mid, top, bottom, cols int, style string, colour [3]int, seed uint64) {
+func homeMenuFrame(cv *canvas, items []api.Item, cur, l, r, mid, top, bottom, cols int, style ink, colour [3]int, seed uint64) {
 	n := len(items)
 	if n == 0 {
 		return
@@ -737,20 +731,20 @@ func homeMenuFrame(out *strings.Builder, items []api.Item, cur, l, r, mid, top, 
 	l, r, first, last = l-homePadCols(), r+homePadCols(), first-homePadRows(), last+homePadRows()
 	w := max(0, r-l+1)
 	if pixelMode {
-		// The window draws the frame itself, as its panes' (OSC 5581),
+		// The window draws the frame itself, as its panes' (the column marked on the grid),
 		// the line above + and < and x with it.
 		divider := 0
 		if sep := navFrom(items); sep >= 0 {
 			divider = homePadRows() + homeSlot(items, sep) + 1
 		}
-		writePixelMenu(out, first, l+home.shift, w, last-first+1, seed, colour, divider, homeDashRows(items, homePadRows()+1))
+		cv.g.MarkMenu(cells.Pane{Row: first - 1, Col: l + home.shift - 1, Cols: w, Rows: last - first + 1, Seed: seed, Colour: rgb(colour), Divider: divider, Dashes: homeDashRows(items, homePadRows()+1)})
 		return
 	}
 	if first-1 >= top {
-		homePut(out, first-1, l-1, cols, string(fs.corner(0))+fs.hLine(0, w)+string(fs.corner(1)), style)
+		homePut(cv, first-1, l-1, cols, string(fs.corner(0))+fs.hLine(0, w)+string(fs.corner(1)), style)
 	}
 	if last+1 <= bottom {
-		homePut(out, last+1, l-1, cols, string(fs.corner(3))+fs.hLine(2, w)+string(fs.corner(2)), style)
+		homePut(cv, last+1, l-1, cols, string(fs.corner(3))+fs.hLine(2, w)+string(fs.corner(2)), style)
 	}
 	across := homeLines(items, first+homePadRows(), w)
 	h := float64(last - first + 1)
@@ -758,11 +752,11 @@ func homeMenuFrame(out *strings.Builder, items []api.Item, cur, l, r, mid, top, 
 		at := (float64(row-first) + 0.5) / h
 		lw, rw := fs.weight(3, at), fs.weight(1, at)
 		if line, ok := across[row]; ok { // joined to the sides (├ ┤ by their weight)
-			homePut(out, row, l-1, cols, string(leftTs[lw])+line+string(rightTs[rw]), style)
+			homePut(cv, row, l-1, cols, string(leftTs[lw])+line+string(rightTs[rw]), style)
 			continue
 		}
-		homePut(out, row, l-1, cols, string(vLines[lw]), style)
-		homePut(out, row, r+1, cols, string(vLines[rw]), style)
+		homePut(cv, row, l-1, cols, string(vLines[lw]), style)
+		homePut(cv, row, r+1, cols, string(vLines[rw]), style)
 	}
 }
 
@@ -797,12 +791,12 @@ func homeText(it api.Item) string {
 // kept): green; and x, red. The side columns' marks are as grey as their
 // text.
 // The chosen item's marks (on its block) are its text's colour.
-func putTick(out *strings.Builder, it api.Item, text string, row, x, cols int, style string, chosen bool) {
+func putTick(cv *canvas, it api.Item, text string, row, x, cols int, style ink, chosen bool) {
 	put := func(m string, c [3]int) {
 		if chosen {
 			return
 		}
-		homePut(out, row, x, cols, m, style+homeFg(c))
+		homePut(cv, row, x, cols, m, style.then(homeFg(c)))
 	}
 	if it.Close && text == "x" {
 		put("x", api.Orange)
@@ -849,7 +843,7 @@ func homeTextPlain(it api.Item) string {
 // homeLine is an item's text and style: chosen in the middle column it is
 // on its block (homePlate). A field chosen there shows what is typed and
 // the chat's blinking cursor, no placeholder.
-func homeLine(it api.Item, chosen, middle bool, tint [3]int) (string, string) {
+func homeLine(it api.Item, chosen, middle bool, tint [3]int) (string, ink) {
 	text := homeText(it)
 	if chosen && middle && it.Field != nil && !(homeChooses(it) && !home.editing) { // no placeholder: what is typed and the cursor
 		value := it.Field.Value + it.Field.Suffix
@@ -927,7 +921,7 @@ func homeColumnWidth(items []api.Item) int {
 	return homePictureWidth(items, w)
 }
 
-func homePut(out *strings.Builder, row, col, cols int, text, style string) {
+func homePut(cv *canvas, row, col, cols int, text string, style ink) {
 	text = strings.Map(func(r rune) rune { // a name from a card is text, never a terminal's sequence
 		if r < 0x20 || (r >= 0x7f && r < 0xa0) {
 			return -1
@@ -945,13 +939,13 @@ func homePut(out *strings.Builder, row, col, cols int, text, style string) {
 	if hud.TextWidth(text) > cols-col+1 {
 		text = hud.TextTruncate(text, cols-col+1)
 	}
-	fmt.Fprintf(out, "\x1b[%d;%dH\x1b[0m%s%s\x1b[0m", row, col, style, text)
+	cv.at(row, col).ink(resetInk.then(style)).text(text).ink(resetInk)
 }
 
 // homeNormal, homeFaint and homeChosen are the styles of a line.
-func homeNormal() string {
+func homeNormal() ink {
 	if !framed() {
-		return ""
+		return ink{}
 	}
 	return homeFg(homeNormalColour)
 }
@@ -962,39 +956,38 @@ var homeNormalColour = [3]int{215, 215, 215}
 // homeFaintColour is faint text's colour (and the side columns' blocks').
 var homeFaintColour = [3]int{70, 70, 76}
 
-func homeFaint() string {
+func homeFaint() ink {
 	if !framed() {
-		return "\x1b[2m"
+		return dimInk
 	}
 	return homeFg(homeFaintColour)
 }
 
 // homeChosen is the chosen line: on its colour, in black on a light one
 // (yellow, cyan, green) and in white on a dark one.
-func homeChosen(c [3]int) string {
+func homeChosen(c [3]int) ink {
 	if ansiColors() {
-		p := ansiPalette[nearestPlain(c[0], c[1], c[2], 16)]
+		bg := ansiBgInk(nearestPlain(c[0], c[1], c[2], 16))
 		if p := ansiPalette[nearestPlain(c[0], c[1], c[2], 8)]; luma(p) > homeLightBg {
-			return "\x1b[" + string(appendANSIBg(nil, p)) + ";22;30m"
+			return bg.then(ansiFgInk(0)) // SGR 22;30
 		}
-		return "\x1b[" + string(appendANSIBg(nil, p)) + ";1;37m"
+		return bg.then(ansiFgInk(7)).then(boldInk) // SGR 1;37
 	}
 	if luma(c) > homeLightBg {
-		return fmt.Sprintf("\x1b[48;2;%d;%d;%dm\x1b[1m\x1b[38;2;0;0;0m", c[0], c[1], c[2])
+		return bgInk(c).then(boldInk).then(fgInk([3]int{0, 0, 0}))
 	}
-	return fmt.Sprintf("\x1b[48;2;%d;%d;%dm\x1b[1m\x1b[38;2;255;255;255m", c[0], c[1], c[2])
+	return bgInk(c).then(boldInk).then(fgInk([3]int{255, 255, 255}))
 }
 
 // homeLightBg is the luma (luma's scale, 0..255000) above which a colour
 // is light: white text on it does not read.
 const homeLightBg = 135000
 
-func homeFg(c [3]int) string {
+func homeFg(c [3]int) ink {
 	if ansiColors() {
-		p := ansiPalette[nearestPlain(c[0], c[1], c[2], 16)]
-		return "\x1b[" + string(appendANSIFg(nil, p)) + "m"
+		return ansiFgInk(nearestPlain(c[0], c[1], c[2], 16))
 	}
-	return fmt.Sprintf("\x1b[38;2;%d;%d;%dm", c[0], c[1], c[2])
+	return fgInk(c)
 }
 
 // dialing reports whether a call is being dialled (its status shows x).

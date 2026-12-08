@@ -4,6 +4,7 @@ package gui
 
 import (
 	"errors"
+	"io"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/svanichkin/saycore/device"
@@ -23,7 +24,10 @@ const (
 // the main thread).
 func Run(app func() error, in Input) error {
 	screen := NewScreen(Cols, Rows)
-	device.SetScreen(screen, screen.Size)
+	device.SetScreen(io.Discard, screen.Size) // its size: the screens drawn come to Set
+	if in.Screens != nil {
+		in.Screens(screen.Set)
+	}
 	keepAwake()
 
 	g := &game{screen: screen, in: in}

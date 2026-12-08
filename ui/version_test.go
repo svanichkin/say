@@ -19,9 +19,8 @@ func TestVersionUnderTheInput(t *testing.T) {
 	for _, hud := range []bool{false, true} {
 		setTermHUD(hud)
 		cols, rows := 120, 44
-		paneCache = screenCache{}
 		v := newVterm(cols, rows)
-		v.apply(renderChatScreen(cols, rows))
+		v.apply(chatANSI(cols, rows))
 		row := rows
 		if hud {
 			row = rows - 1

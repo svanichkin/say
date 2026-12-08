@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"fmt"
 	"github.com/svanichkin/say/hud"
 	"github.com/svanichkin/saycore/api"
 	"strings"
@@ -83,16 +82,16 @@ func selfMenuClick(col, row int) {
 
 // writeSelfMenu draws our menu over the self pane (1-based top, left), in
 // place of its video, and keeps where its items are for clicks.
-func writeSelfMenu(out *strings.Builder, top, left int, slot slotSize) {
+func writeSelfMenu(cv *canvas, top, left int, slot slotSize) {
 	if p, items, cur := callView().Menu(); p == model.Self {
-		writeMenu(out, top, left, slot, items, cur, api.SelfColour(), false)
+		writeMenu(cv, top, left, slot, items, cur, api.SelfColour(), false)
 	}
 }
 
 // writePeerMenu draws the peer view's menu over its pane.
-func writePeerMenu(out *strings.Builder, top, left int, slot slotSize) {
+func writePeerMenu(cv *canvas, top, left int, slot slotSize) {
 	if p, items, cur := callView().Menu(); p == model.Peer {
-		writeMenu(out, top, left, slot, items, cur, api.PeerColour(), true)
+		writeMenu(cv, top, left, slot, items, cur, api.PeerColour(), true)
 	}
 }
 
@@ -104,7 +103,7 @@ func writePeerMenu(out *strings.Builder, top, left int, slot slotSize) {
 // colour from side to side; each item's mark before it; hanging up (x, in
 // red, as every menu's) under a line across, joined to the frame's sides. It keeps where the items are
 // for clicks.
-func writeMenu(out *strings.Builder, top, left int, slot slotSize, col []api.Item, cur int, accent [3]int, peer bool) {
+func writeMenu(cv *canvas, top, left int, slot slotSize, col []api.Item, cur int, accent [3]int, peer bool) {
 	if slot.cols <= 0 || slot.rows <= 0 || len(col) == 0 {
 		return
 	}
@@ -125,19 +124,18 @@ func writeMenu(out *strings.Builder, top, left int, slot slotSize, col []api.Ite
 		if sepRow > 0 {
 			divider = sepRow - top + 1
 		}
-		writePixelPane(out, nil, top, left, slot.cols, slot.rows, peer, true, divider, homeDashRows(col, first-top+1))
+		writePixelPane(cv, nil, top, left, slot.cols, slot.rows, peer, true, divider, homeDashRows(col, first-top+1))
 	}
-	paneCache.invalidate(top, left, slot.cols, slot.rows)
 	blank := strings.Repeat(" ", slot.cols)
 	for r := 0; r < slot.rows; r++ {
-		fmt.Fprintf(out, "\x1b[%d;%dH\x1b[0m%s", top+r, left, blank)
+		cv.at(top+r, left).ink(resetInk).text(blank)
 	}
 	if !pixelMode {
 		for row, line := range homeLines(col, first, slot.cols) { // above hanging up, over a block set apart
 			if row > bottom {
 				continue
 			}
-			homePut(out, row, left, right, line, homeFg(accent))
+			homePut(cv, row, left, right, line, homeFg(accent))
 			if hudVideoMask != nil { // joined to the frame's sides (├ ┤ by their weight)
 				hudVideoMask.tee(row, left-1, true, accent)
 				hudVideoMask.tee(row, right+1, false, accent)
@@ -154,30 +152,16 @@ func writeMenu(out *strings.Builder, top, left int, slot slotSize, col []api.Ite
 		text = hud.TextTruncate(text, max(1, slot.cols-2*homePadCols()))
 		x := left + (slot.cols-hud.TextWidth(text))/2
 		if i == cur {
-			homePut(out, row, left, right, blank, homeChosen(homePlate(it, accent)))
+			homePut(cv, row, left, right, blank, homeChosen(homePlate(it, accent)))
 		}
-		homePut(out, row, x, right, text, style)
-		putTick(out, it, text, row, x, right, style, i == cur)
+		homePut(cv, row, x, right, text, style)
+		putTick(cv, it, text, row, x, right, style, i == cur)
 		hits = append(hits, menuHit{row: row, left: left, cols: slot.cols, do: func() { callView().Do(i) }})
 	}
-	out.WriteString("\x1b[0m")
+	cv.ink(resetInk)
 	menuHits.Lock()
 	menuHits.items = hits
 	menuHits.Unlock()
-}
-
-// iconSGR colours a mark: green, red, white.
-func iconSGR(c [3]int) string {
-	if ansiColors() {
-		switch {
-		case c[1] > c[0]:
-			return "\x1b[1;32m"
-		case c[0] > c[1]:
-			return "\x1b[1;31m"
-		}
-		return "\x1b[1;37m"
-	}
-	return fmt.Sprintf("\x1b[38;2;%d;%d;%dm", c[0], c[1], c[2])
 }
 
 // The captions' switches: where the last drawn captions' sound and video

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/cells"
 	"image"
 	"time"
 
@@ -11,16 +12,19 @@ import (
 // The documentation's screenshots (shots_test.go in package main): the
 // screen as Say draws it, with pictures in place of the cameras.
 
-// Shot is the screen as it is now, cols x rows cells: what the window or
-// the terminal would be sent.
-func Shot(cols, rows int) string {
-	// All of it: the screen is drawn on a clean one, not over the last.
-	lastDrawMu.Lock()
-	lastDraw.w, lastDraw.h, lastDraw.orient = 0, 0, 0
-	lastDrawMu.Unlock()
-	paneCache.reset()
+// Shot is the screen as it is now, cols x rows cells: what the window is
+// given and the terminal is sent from.
+func Shot(cols, rows int) *cells.Grid {
 	setSelfTermSize(cols, rows)
-	data, _ := screenData(cols, rows)
+	cv, _ := screenCanvas(cols, rows)
+	return cv.g
+}
+
+// ShotTerminal is what a terminal cols x rows is sent of the screen as it
+// is now, drawn on a clean one.
+func ShotTerminal(cols, rows int) string {
+	var t termOut
+	data, _ := t.frame(Shot(cols, rows), time.Now())
 	return data
 }
 

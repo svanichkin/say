@@ -129,8 +129,7 @@ func TestGhostMenus(t *testing.T) {
 	if _, s := count(); s == 0 {
 		t.Fatal("leaving the voice did not stop its loop")
 	}
-	text := ui.Shot(cols, rows)
-	if !strings.Contains(text, "Робот") {
+	if text := ui.ShotTerminal(cols, rows); !strings.Contains(text, "Робот") {
 		t.Fatalf("the voices' list not drawn after going back")
 	}
 	if shotsDir != "" { // the incoming screen of a call in ghost mode, the call's column of two

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/cells"
 	"strings"
 	"testing"
 )
@@ -67,13 +68,14 @@ func TestWriteCellColorsANSI(t *testing.T) {
 	SetColorMode("16")
 	defer SetColorMode("")
 	var sb strings.Builder
-	writeCellColors(&sb, screenCell{fg: ansiPalette[9], bg: ansiPalette[4]}, true, true)
-	writeCellColors(&sb, screenCell{fg: ansiPalette[1]}, true, false)
+	w := termWriter{b: &sb, ansi: true, pen: defaultPen()}
+	w.style(cells.Cell{Text: "x", Fg: rgb(ansiPalette[9]), Bg: rgb(ansiPalette[4]), Bold: true})
+	w.style(cells.Cell{Text: "x", Fg: rgb(ansiPalette[1]), Bg: rgb(ansiPalette[4])})
 	if got, want := sb.String(), "\x1b[1;31;44m\x1b[22;31m"; got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
-	if strings.Contains(panelColors(), "38;2") {
-		t.Fatalf("panel colours %q use 24-bit colour in 16-colour mode", panelColors())
+	if p := panelColors(); ansiIndex([3]int{int(p.fg.R), int(p.fg.G), int(p.fg.B)}) < 0 || ansiIndex([3]int{int(p.bg.R), int(p.bg.G), int(p.bg.B)}) < 0 {
+		t.Fatalf("panel colours %+v not the palette's in 16-colour mode", p)
 	}
 }
 

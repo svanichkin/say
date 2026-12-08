@@ -26,7 +26,7 @@ func TestDialCancelX(t *testing.T) {
 	setTermHUD(true)
 	defer setTermHUD(false)
 	cols, rows := 100, 20
-	renderConnectionScreen(cols, rows, "DIALING\n[200::1]:7000")
+	statusANSI(cols, rows, "DIALING\n[200::1]:7000")
 	at := drawnItems()
 	if len(at) != 1 || at[0].to <= at[0].from {
 		t.Fatal("no x while dialling")
@@ -45,7 +45,7 @@ func TestDialCancelX(t *testing.T) {
 		t.Fatal("Enter did not cancel the dial")
 	}
 	ShotDialing(false)
-	renderConnectionScreen(cols, rows, "WAITING")
+	statusANSI(cols, rows, "WAITING")
 	if len(drawnItems()) != 0 {
 		t.Fatal("an x with nothing dialled")
 	}
@@ -84,7 +84,7 @@ func TestRinging(t *testing.T) {
 		if HomeShown() {
 			t.Fatal("home shown while ringing")
 		}
-		screen := renderConnectionScreen(cols, rows, currentStatusMessage())
+		screen := statusANSI(cols, rows, currentStatusMessage())
 		if !strings.Contains(screen, "Alice") || !strings.Contains(screen, "✓") {
 			t.Fatalf("%s: the ringing screen lacks who or ✓", tc.name)
 		}
@@ -106,7 +106,7 @@ func TestRinging(t *testing.T) {
 	got := make(chan bool, 1)
 	answers(t, func(yes, _ bool) { got <- yes })
 	Ringing("Bob", "200::2", false, false)
-	renderConnectionScreen(cols, rows, currentStatusMessage())
+	statusANSI(cols, rows, currentStatusMessage())
 	at := drawnItems()
 	statusClick(at[2].from, at[2].row)
 	if <-got {

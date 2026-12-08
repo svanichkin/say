@@ -10,8 +10,8 @@ import (
 // SoftWindow is Say's window drawn by the CPU, as it looks everywhere: the
 // cells (Unifont), the video panes as pictures at their own resolution in
 // their frames, the HUD and the captions. Plan 9's window, a phone's
-// classic look and the documentation's shots are one. Say draws into
-// Screen as into a terminal (device.SetScreen); Draw makes its picture.
+// classic look and the documentation's shots are one. Say's screens come
+// to its Screen (Set); Draw makes its picture.
 type SoftWindow struct {
 	Screen *Screen
 	cw, ch int
@@ -103,17 +103,17 @@ func (w *SoftWindow) Draw() (img *image.RGBA, changed bool) {
 	return w.rgba, len(rects) > 0
 }
 
-// Shot draws a screen of Say's output (what the window or a terminal is
-// sent), cols x rows cells of cw x ch pixels, into a picture by the
-// software renderer: the documentation's screenshots (shots_test.go).
-// pixel: as the window draws it (the video panes, their frames, the HUD
-// over the cells); else as a terminal does (the cells alone).
-func Shot(data string, cols, rows, cw, ch int, in Input, pixel bool) (*image.RGBA, error) {
+// Shot draws a screen Say drew, cols x rows cells of cw x ch pixels, into a
+// picture by the software renderer: the documentation's screenshots
+// (shots_test.go). pixel: as the window draws it (the video panes, their
+// frames, the HUD over the cells); else as a terminal does (the cells
+// alone).
+func Shot(g *cells.Grid, cols, rows, cw, ch int, in Input, pixel bool) (*image.RGBA, error) {
 	w, err := NewSoftWindow(in, cols, rows, cw, ch, pixel)
 	if err != nil {
 		return nil, err
 	}
-	w.Screen.Write([]byte(data))
+	w.Screen.Set(g)
 	img, _ := w.Draw()
 	return img, nil
 }

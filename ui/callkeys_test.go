@@ -31,7 +31,7 @@ func TestCallKeys(t *testing.T) {
 	if !selfMenuOpen() {
 		t.Fatal("← did not open our menu")
 	}
-	renderChatScreen(cols, rows) // its items, where they are
+	chatANSI(cols, rows) // its items, where they are
 	callKey(keys.Down)
 	if _, _, cur := callView().Menu(); cur != 1 {
 		t.Fatalf("↓ chose item %d", cur)
@@ -56,7 +56,7 @@ func TestHoverMenus(t *testing.T) {
 	defer func() { api.DemoCall(false); setSelfMenu(false); HoverAt(0, 0) }()
 	cols, rows := 120, 40
 	broadcastTermSize(cols, rows)
-	renderChatScreen(cols, rows)
+	chatANSI(cols, rows)
 	var self, peer [2]int
 	for r := 1; r <= rows; r++ {
 		for c := 1; c <= cols; c++ {

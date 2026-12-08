@@ -168,6 +168,13 @@ func colorDistance(r1, g1, b1, r2, g2, b2 int) int {
 // 8 backgrounds.
 const solidCell = '█'
 
+// screenCell is a video cell's glyph with its colours.
+type screenCell struct {
+	r      rune
+	fg, bg [3]int
+	set    bool
+}
+
 // quantizeCell maps a cell's colours to the ANSI palette, in place; row and
 // col (in frame cells) select the dither offset. A blank cell becomes a
 // solid block when a foreground colour is closer than any background.
@@ -222,9 +229,9 @@ func appendANSIBg(b []byte, c [3]int) []byte {
 
 // panelColors is the SGR sequence for captions and labels: light text on a
 // dark bar.
-func panelColors() string {
+func panelColors() ink {
 	if ansiColors() {
-		return "\x1b[40;1;37m"
+		return ansiBgInk(0).then(ansiFgInk(15)) // SGR 40;1;37
 	}
-	return "\x1b[48;2;20;20;24m\x1b[38;2;245;245;245m"
+	return bgInk([3]int{20, 20, 24}).then(fgInk([3]int{245, 245, 245}))
 }

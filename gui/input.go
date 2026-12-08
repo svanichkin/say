@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"github.com/svanichkin/say/cells"
 	"image"
 	"time"
 
@@ -23,6 +24,8 @@ type Input struct {
 	// view, cols wide (more: a phone's call, its chat under the views,
 	// scrolled to); nil: shown.
 	Rows func(cols, shown int) int
+	// Screens is where the window is given each screen drawn (its Set).
+	Screens func(show func(*cells.Grid))
 
 	Frame    func(id uint64) *codec.TextFrame       // the frame a pane mark names
 	Photo    func(key string, w, h int) image.Image // an avatar's picture, w x h (nil: its initials)

@@ -28,8 +28,7 @@ func TestGraphicsHUDSendsTheFramesAsAnImage(t *testing.T) {
 		updateNoiseAnimation(false)
 	}()
 	cols, rows := 120, 44
-	paneCache = screenCache{}
-	out := renderChatScreen(cols, rows)
+	out := chatANSI(cols, rows)
 	v := newVterm(cols, rows)
 	v.apply(out)
 	blank := func(row, col int) bool { r := v.cells[(row-1)*cols+col-1].r; return r == ' ' || r == 0 }
@@ -66,12 +65,12 @@ func TestGraphicsHUDSendsTheFramesAsAnImage(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	renderChatScreen(cols, rows)
+	chatANSI(cols, rows)
 	second := gfxOutput(cols, rows, false)
 	if !strings.Contains(second, frames) || strings.Contains(second, strip) {
 		t.Fatalf("the next screen: frames %v, strip %v; want the frames only", strings.Contains(second, frames), strings.Contains(second, strip))
 	}
-	renderChatScreen(cols, rows)
+	chatANSI(cols, rows)
 	if again := gfxOutput(cols, rows, false); again != "" {
 		t.Fatalf("an unchanged screen sent images again (%d bytes)", len(again))
 	}

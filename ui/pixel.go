@@ -1,11 +1,10 @@
 package ui
 
 import (
-	"fmt"
+	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/hud"
 	"github.com/svanichkin/saycore/api"
 	"image/color"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -39,43 +38,14 @@ func SetPixelMode() {
 	termSide, termGap = hud.WindowCall.Side, hud.WindowCall.Gap
 }
 
-// writePixelChat marks the chat (the conversation and the input line, or
-// the status) for the window to frame: OSC 5579 with its content's rect,
-// 1-based cells, and c: the frame half a row round it, as round all content.
-func writePixelChat(out *strings.Builder, top, left, cols, rows, divider int) {
-	if divider > 0 { // a line across, along the top of its row divider (1-based): x below it
-		fmt.Fprintf(out, "\x1b]5579;%d;%d;%d;%d;c;%d\x07", top, left, cols, rows, divider)
-		return
-	}
-	fmt.Fprintf(out, "\x1b]5579;%d;%d;%d;%d;c\x07", top, left, cols, rows)
-}
-
-// writePixelMenu marks a column of the home screen for the window to frame
-// as it frames its panes (OSC 5581): its items' rect (1-based top, left,
-// then cols, rows; the top may be above the screen), the frame's seed, its
-// colour, and the row (1-based in the rect, 0 none) a line goes across
-// the top of: + and < and x below it.
-func writePixelMenu(out *strings.Builder, top, left, cols, rows int, seed uint64, c [3]int, divider int, dashes []int) {
-	fmt.Fprintf(out, "\x1b]5581;%d;%d;%d;%d;%d;%d;%d;%d;%d;%s\x07", top, left, cols, rows, seed, c[0], c[1], c[2], divider, dashList(dashes))
-}
-
-// dashList is a mark's dashed lines' rows: "3,7" (none: "").
-func dashList(rows []int) string {
-	s := make([]string, len(rows))
-	for i, r := range rows {
-		s[i] = strconv.Itoa(r)
-	}
-	return strings.Join(s, ",")
-}
-
 // writeChatFrame frames the chat's rect (1-based cells): marked for the
 // window, or drawn in characters in a terminal (at).
-func writeChatFrame(out *strings.Builder, h *hudCanvas, top, left, cols, rows, divider int) {
+func writeChatFrame(cv *canvas, h *hudCanvas, top, left, cols, rows, divider int) {
 	if pixelMode {
 		// The content's rows: the window frames them half a row out, as
 		// every frame round content (hud.ContentFrameOf); divider: the
 		// content's row (1-based) a line goes across the top of.
-		writePixelChat(out, top+1, left, cols, rows-2, divider)
+		cv.g.MarkChat(cells.Pane{Row: top, Col: left - 1, Cols: cols, Rows: rows - 2, Content: true, Divider: divider})
 		return
 	}
 	_, _, seed := api.FrameSeeds()
@@ -91,14 +61,6 @@ func writeChatFrame(out *strings.Builder, h *hudCanvas, top, left, cols, rows, d
 		return
 	}
 	hudBox(h, top, left, cols, rows, api.ChatColour(), seed, false, true)
-}
-
-// outAt is a cellAt writing everything to out.
-func outAt(out *strings.Builder) cellAt {
-	return func(row, col int) *strings.Builder {
-		writeCursorTo(out, row, col)
-		return out
-	}
 }
 
 // statusHeading puts what comes after the first ": " of the first line on
@@ -126,7 +88,7 @@ const statusPadCols = 3
 // It returns the frame's rect (its lines' cells in a terminal, the content's
 // columns in the window); divider is the line (0-based) a line goes across
 // the top of in the window (-1 none; a terminal draws its own).
-func writePixelStatusFrame(out *strings.Builder, h *hudCanvas, width, nLines, startRow, cols, rows, divider int) (top, left, frameCols, frameRows int) {
+func writePixelStatusFrame(cv *canvas, h *hudCanvas, width, nLines, startRow, cols, rows, divider int) (top, left, frameCols, frameRows int) {
 	const padCols, padRows, minCols = statusPadCols, 1, 30
 	frameCols = min(max(minCols, width+2*padCols), cols-2*termSide)
 	frameRows = min(nLines+2*padRows, rows-2*termBorder)
@@ -135,13 +97,8 @@ func writePixelStatusFrame(out *strings.Builder, h *hudCanvas, width, nLines, st
 	}
 	left = 1 + (cols-frameCols)/2
 	top = max(1, startRow-padRows)
-	writeChatFrame(out, h, top, left, frameCols, frameRows, divider+1)
+	writeChatFrame(cv, h, top, left, frameCols, frameRows, divider+1)
 	return top, left, frameCols, frameRows
-}
-
-// accentSGR is the SGR sequence for an accent colour as the foreground.
-func accentSGR(c [3]int) string {
-	return fmt.Sprintf("\x1b[38;2;%d;%d;%dm", c[0], c[1], c[2])
 }
 
 // KeyInput types r, as a key in the terminal would ('\r' sends, 0x7f
@@ -268,10 +225,10 @@ func PixelFrame(id uint64) *codec.TextFrame {
 	return pixelFrames.frames[id]
 }
 
-// writePixelPane marks a video pane in the output: OSC 5577 with its rect
+// writePixelPane marks a video pane on the grid: its rect
 // (1-based cells), the id of its frame and whose it is (L ours, R the
 // peer's), and, for a menu in it, the row a line goes across the top of.
-func writePixelPane(out *strings.Builder, frame *codec.TextFrame, top, left, cols, rows int, remote, menu bool, divider int, dashes []int) {
+func writePixelPane(cv *canvas, frame *codec.TextFrame, top, left, cols, rows int, remote, menu bool, divider int, dashes []int) {
 	pixelFrames.Lock()
 	if pixelFrames.frames == nil {
 		pixelFrames.frames = map[uint64]*codec.TextFrame{}
@@ -281,34 +238,22 @@ func writePixelPane(out *strings.Builder, frame *codec.TextFrame, top, left, col
 	pixelFrames.frames[id] = frame
 	delete(pixelFrames.frames, id-16)
 	pixelFrames.Unlock()
-	kind := "L"
-	if remote {
-		kind = "R"
-	}
-	if menu { // a menu in it, not video: the text windows' dots behind its items
-		kind += "M"
-	}
-	if divider > 0 || len(dashes) > 0 { // lines across, along the tops of rows (1-based): a menu's, + < x's and dashed over a block set apart
-		fmt.Fprintf(out, "\x1b]5577;%d;%d;%d;%d;%d;%s;%d;%s\x07", top, left, cols, rows, id, kind, divider, dashList(dashes))
-		return
-	}
-	fmt.Fprintf(out, "\x1b]5577;%d;%d;%d;%d;%d;%s\x07", top, left, cols, rows, id, kind)
+	// Over: a menu in it, not video (the text windows' dots behind its
+	// items); lines across along the tops of rows (1-based): a menu's,
+	// + < x's and dashed over a block set apart.
+	cv.g.MarkPane(cells.Pane{Row: top - 1, Col: left - 1, Cols: cols, Rows: rows, Frame: id, Remote: remote, Over: menu, Divider: divider, Dashes: dashes})
 }
 
-// writePixelBracket marks a row for brackets (OSC 5580): 1-based row and
+// writePixelBracket marks a row for brackets on the grid: 1-based row and
 // column, its width, then where each piece of text starts and ends in it
 // (0-based columns of the row). The window draws a block at each end and a
 // line between the texts.
-func writePixelBracket(out *strings.Builder, row, left, width int, spans ...[2]int) {
+func writePixelBracket(cv *canvas, row, left, width int, spans ...[2]int) {
 	if !pixelMode {
-		hudBracket(out, row, left, width, spans...)
+		hudBracket(cv, row, left, width, spans...)
 		return
 	}
-	fmt.Fprintf(out, "\x1b]5580;%d;%d;%d", row, left, width)
-	for _, sp := range spans {
-		fmt.Fprintf(out, ";%d;%d", sp[0], sp[1])
-	}
-	out.WriteString("\x07")
+	cv.g.MarkBracket(cells.Bracket{Row: row - 1, Col: left - 1, Cols: width, Spans: append([][2]int(nil), spans...)})
 }
 
 // AccentMono reports whether the window tints each pane in its owner's

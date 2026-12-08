@@ -33,7 +33,7 @@ func TestChatScreenDrawsAtEverySize(t *testing.T) {
 		pixelMode, termSide, termGap, termBorder, termSeparator = mode.pixel, mode.side, mode.gap, mode.border, mode.separator
 		for cols := 40; cols <= 240; cols += 3 {
 			for rows := 16; rows <= 100; rows++ {
-				if renderChatScreen(cols, rows) == "" {
+				if chatANSI(cols, rows) == "" {
 					t.Errorf("%s: no call screen at %dx%d", mode.name, cols, rows)
 				}
 			}
@@ -52,7 +52,7 @@ func TestFileProgressOnTheChatScreen(t *testing.T) {
 	}
 	api.DemoSending("/tmp/report.pdf", 3<<20, 10<<20)
 	api.DemoReceiving("photo.jpg", 1<<20, 4<<20)
-	out := renderChatScreen(120, 40)
+	out := chatANSI(120, 40)
 	if !strings.Contains(out, "Sending report.pdf") || !strings.Contains(out, "Receiving photo.jpg") {
 		t.Fatal("progress not on screen")
 	}

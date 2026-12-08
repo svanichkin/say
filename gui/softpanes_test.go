@@ -2,7 +2,6 @@ package gui
 
 import (
 	"flag"
-	"fmt"
 	"github.com/svanichkin/say/cells"
 	"image"
 	"image/color"
@@ -49,10 +48,17 @@ func TestSoftPixelsComposeTheWindow(t *testing.T) {
 		Seeds: func() (uint64, uint64, uint64) { return 11, 22, 33 },
 	}
 	s := NewScreen(96, 40)
-	fmt.Fprint(s, "\x1b]5577;4;7;40;20;1;L\x07\x1b]5577;4;51;40;20;2;R\x07")
-	fmt.Fprint(s, "\x1b]5578;4;7;30fps TX 12kBps\x07\x1b]5578;4;51;29fps RX 14kBps\x07")
-	fmt.Fprint(s, "\x1b]5579;28;7;84;10\x07\x1b[29;9H\x1b[38;2;0;255;255mhello from Plan 9\x1b[0m")
-	fmt.Fprint(s, "\x1b]5580;25;7;84;0;14;40;44;70;84\x07")
+	g := cells.New(96, 40)
+	g.MarkPane(cells.Pane{Row: 3, Col: 6, Cols: 40, Rows: 20, Frame: 1})
+	g.MarkPane(cells.Pane{Row: 3, Col: 50, Cols: 40, Rows: 20, Frame: 2, Remote: true})
+	g.Caption(3, 6, "30fps TX 12kBps")
+	g.Caption(3, 50, "29fps RX 14kBps")
+	g.MarkChat(cells.Pane{Row: 27, Col: 6, Cols: 84, Rows: 10})
+	for i, r := range "hello from Plan 9" {
+		g.Put(28, 8+i, r, cells.Cell{Fg: color.RGBA{0, 255, 255, 255}, Bg: cells.DefaultBg})
+	}
+	g.MarkBracket(cells.Bracket{Row: 24, Col: 6, Cols: 84, Spans: [][2]int{{0, 14}, {40, 44}, {70, 84}}})
+	s.Set(g)
 
 	base := newSoftRenderer(font, 8, 16)
 	px := newSoftPixels(in, font, 8, 16)
@@ -111,7 +117,9 @@ func TestSoftPixelsDotTheTextWindows(t *testing.T) {
 	font := testSoftFont(t)
 	in := Input{Chat: func() [3]int { return [3]int{200, 90, 255} }}
 	s := NewScreen(60, 20)
-	fmt.Fprint(s, "\x1b]5579;6;10;30;6;c\x07")
+	g := cells.New(60, 20)
+	g.MarkChat(cells.Pane{Row: 5, Col: 9, Cols: 30, Rows: 6, Content: true})
+	s.Set(g)
 	base := newSoftRenderer(font, 8, 16)
 	px := newSoftPixels(in, font, 8, 16)
 	s.View(func(cols, rows int, cs []cells.Cell, panes []cells.Pane, _ uint64) {
