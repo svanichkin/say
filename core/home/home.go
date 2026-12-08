@@ -86,11 +86,12 @@ func (a *App) newDraft(form string) func() {
 	}
 }
 
-// Hooks are what a screen adds to the menu: Settings, items of its own at
-// the settings' end before the network's switches (where Say's icon lives,
-// how its tray looks).
+// Hooks are what a screen adds to the menu: Look, the choice of its look
+// in the settings («Интерфейс»: Say's own, classic, or the system's),
+// which is on (shown false: none offered now); SetLook, the one chosen.
 type Hooks struct {
-	Settings func() []menu.Item
+	Look    func() (classic, shown bool)
+	SetLook func(classic bool)
 }
 
 // SetHooks gives the menu the screen's hooks.
@@ -737,7 +738,7 @@ func (a *App) savePerson() {
 // ---- settings ----
 
 // settingsMenu: the contacts' settings, this device, the network, ghost
-// mode, the menu's sounds (and the screen's own, Hooks.Settings).
+// mode, the menu's sounds, the screen's look (Hooks.Look).
 func (a *App) settingsMenu() []menu.Item {
 	items := []menu.Item{
 		{Key: "contacts", Text: lang.T(lang.HomeContacts), Open: a.contactsSettingsMenu},
@@ -746,14 +747,38 @@ func (a *App) settingsMenu() []menu.Item {
 		{Key: "ghost", Text: lang.T(lang.HomeGhost), Open: a.ghostMenu},
 		soundsItem(),
 	}
-	a.mu.Lock()
-	extra := a.hooks.Settings
-	a.mu.Unlock()
-	if extra != nil {
-		items = append(items, extra()...)
+	if it, ok := a.lookItem(); ok {
+		items = append(items, it)
 	}
 	items = append(items, a.diagItem()) // last: how Say is connected
 	return append(items, menu.BackItem(), menu.CloseItem())
+}
+
+// lookItem is «Интерфейс» and the look chosen after it, opening the two
+// to choose from (Hooks.Look; false: none offered).
+func (a *App) lookItem() (menu.Item, bool) {
+	a.mu.Lock()
+	h := a.hooks
+	a.mu.Unlock()
+	if h.Look == nil || h.SetLook == nil {
+		return menu.Item{}, false
+	}
+	on, shown := h.Look()
+	if !shown {
+		return menu.Item{}, false
+	}
+	name := lang.T(lang.HomeSkinSystem)
+	if on {
+		name = lang.T(lang.HomeSkinClassic)
+	}
+	return menu.Item{Key: "skin", Text: lang.T(lang.HomeSkin) + " " + name, Open: func() []menu.Item {
+		on, _ := h.Look()
+		return []menu.Item{
+			{Key: "classic", Text: lang.T(lang.HomeSkinClassic), Tick: on, Start: on, Do: func() { h.SetLook(true) }},
+			{Key: "system", Text: lang.T(lang.HomeSkinSystem), Tick: !on, Start: !on, Do: func() { h.SetLook(false) }},
+			menu.BackItem(), menu.CloseItem(),
+		}
+	}}, true
 }
 
 // contactsSettingsMenu: where the contacts come from, the system's address

@@ -18,8 +18,6 @@ import (
 type Settings struct {
 	// Key is the file keeping the node's key: Say's address is for good.
 	Key string
-	// Prefs is the file of the settings' switches (Local network, P2P).
-	Prefs string
 	// Verbose: the node's own log too.
 	Verbose bool
 	// Version is told to the peer in the handshake.
@@ -52,7 +50,9 @@ type Settings struct {
 	NetSim    string
 	HoldDebug bool
 
-	// Menu is the menu's settings file (StartMenu); Contacts the folder of
+	// Menu is the menu's settings file (StartMenu), the settings'
+	// switches (Local network, P2P) beside it (config.json:
+	// config-net.json); Contacts the folder of
 	// its cards ("": the one chosen in it, or the default), ContactsFixed
 	// the app's own (a phone's: no other is chosen); Port the contacts'
 	// port when a card gives none.
@@ -73,7 +73,6 @@ func PhoneSettings(dir, contactsDir string) *Settings {
 		ContactsFixed: true,
 		Port:          contacts.DefaultPort,
 		Key:           filepath.Join(dir, "ygg.json"),
-		Prefs:         filepath.Join(dir, "config-net.json"),
 		Version:       Version,
 		AudioCodec:    "amrnb",
 		Microphone:    true,
@@ -115,7 +114,7 @@ func Configure(s *Settings) error {
 	tcp.SetGhostMemory(ghost.For, ghost.SetFor) // ghost mode remembered by address
 	// The switches, the settings' own off over them; ghost mode hides our
 	// IP address. They take effect during calls; at rest both are off.
-	core.LoadPrefs(s.Prefs, s.NoLAN || s.Ghost, s.NoDirect || s.Ghost)
+	core.LoadPrefs(core.PrefsPath(s.Menu), s.NoLAN || s.Ghost, s.NoDirect || s.Ghost)
 	c := *s
 	settingsMu.Lock()
 	settings = &c

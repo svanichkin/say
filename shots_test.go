@@ -115,8 +115,9 @@ func TestShots(t *testing.T) {
 	photo = shotPhoto(t, peer) // Maria's card has a picture: the peer's camera's
 	card("maria.vcf", "MARIA", "Santos", "Maria", shotMaria, "desktop")
 	card("kenji.vcf", "KENJI", "Watanabe", "Kenji", shotKenji, "laptop")
-	a := &trayApp{App: home.New(filepath.Join(t.TempDir(), "say.json"), dir, shotSelf, 7777)}
-	a.SetHooks(home.Hooks{Settings: a.iconItem})                             // Say's icon in the settings
+	tr := &trayApp{}
+	a := home.New(filepath.Join(t.TempDir(), "say.json"), dir, shotSelf, 7777)
+	a.SetHooks(home.Hooks{Look: tr.look, SetLook: tr.setLook})               // Say's icon in the settings
 	a.SetDial(func(context.Context, []contacts.Device) error { return nil }) // nothing is called
 	a.AskPresence(func(host string, _ int) bool { return host == shotPeer || host == shotMaria })
 	api.SetAddresses(shotSelf, "")

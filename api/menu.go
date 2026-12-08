@@ -189,24 +189,34 @@ func openMenu() (*home.App, error) {
 	}
 	a := home.New(s.Menu, contactsDir, "", s.Port)
 	menuApp = a
-	if menuSettings != nil {
-		a.SetHooks(home.Hooks{Settings: menuSettings})
-	}
+	a.SetHooks(menuHooks)
+	prefsRefresh.Do(func() { core.OnPrefs(menu.Refresh) }) // a switch turned in one screen: every one drawn again
 	return a, nil
 }
 
-var menuSettings func() []menu.Item // the app's own settings (SetSettings)
+var prefsRefresh sync.Once
 
-// SetSettings gives the menu settings of the app's own, at the settings'
-// end (how the menu looks): items of Say's menu code (core/menu).
-func SetSettings(f func() []menu.Item) {
+var menuHooks home.Hooks // the app's own in the settings (SetLook)
+
+// SetLook offers in the settings («Интерфейс») the choice of the app's
+// look: Say's own (classic) or the system's. look says which is on
+// (shown false: no choice to offer now), set is the one chosen.
+func SetLook(look func() (classic, shown bool), set func(classic bool)) {
 	menuMu.Lock()
 	defer menuMu.Unlock()
-	menuSettings = f
+	menuHooks = home.Hooks{Look: look, SetLook: set}
 	if menuApp != nil {
-		menuApp.SetHooks(home.Hooks{Settings: f})
+		menuApp.SetHooks(menuHooks)
 	}
 }
+
+// MenuScreen: s draws the menu itself (Say's window or terminal: ui's),
+// in use while no other is (UseMenuScreen); remove ends it.
+func MenuScreen(s menu.Screen) (remove func()) { return menu.Add(s) }
+
+// UseMenuScreen: the user acts in s (MenuScreen's): the menu's answers
+// come to it.
+func UseMenuScreen(s menu.Screen) { menu.Use(s) }
 
 // useDial makes a's calls from the menu (one device, or a person's at
 // once): a phone asleep woken by the relay first, as Say's (core.Calls;
@@ -355,6 +365,43 @@ func OpenURL(link string) (string, error) {
 		return "", err
 	}
 	return d.Shown(), nil
+}
+
+// OfferCall offers in the menu the ways to call addr (a say: link's
+// address not in the book, OpenURL's): the contacts, then the ways.
+func OfferCall(addr string) error {
+	a, err := app()
+	if err != nil {
+		return err
+	}
+	host, port, err := contacts.ParseAddr(addr)
+	if err != nil {
+		return err
+	}
+	a.OfferCall(contacts.Device{Host: host, Port: port})
+	return nil
+}
+
+// LookupName is the address of a person in the book by name (`say
+// <name>`), as typed.
+func LookupName(name string) (string, bool) {
+	a, err := app()
+	if err != nil {
+		return "", false
+	}
+	d, ok := a.Lookup(name)
+	return d.Addr(), ok
+}
+
+// PortraitOf is the picture of whoever is at host in the book (nil: no
+// one; a call's portraits in Say's window).
+func PortraitOf(host string) *menu.Avatar {
+	a, err := app()
+	if err != nil {
+		return nil
+	}
+	_, _, av := a.PersonAt(host)
+	return av
 }
 
 // OpenCard takes the card in the file at path (a .vcf opened in the app)

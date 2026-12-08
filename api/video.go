@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"image/color"
+	"log"
 	"sync"
 	"time"
 
@@ -141,6 +142,29 @@ func WatchSelf(f Picture) (stop func()) {
 	call := watchCallSelf(f)
 	look := selfview.Watch(func(fr codec.Frame) { mirrored(fr, f) })
 	return func() { call(); look() }
+}
+
+// WatchLook gives f our camera as ghost mode's Appearance shows it
+// (core/selfview: covered as a call in ghost mode covers it, the choice
+// under the cursor tried at once), made for the screen's pane of the size
+// slot says (false: not shown now, nothing made), until stop.
+func WatchLook(slot func() (cols, rows int, ok bool), f func(*codec.TextFrame)) (stop func()) {
+	var mu sync.Mutex
+	enc := udp.NewSelfViewEncoder()
+	return selfview.Watch(func(fr codec.Frame) {
+		cols, rows, ok := slot()
+		if !ok {
+			return
+		}
+		mu.Lock()
+		tf, err := udp.SelfView(fr, cols, rows, enc)
+		mu.Unlock()
+		if err != nil {
+			log.Printf("[ghost] the settings' picture: %v", err)
+			return
+		}
+		f(tf)
+	})
 }
 
 // The watchers of our frames in a call (udp's self sink, set while there

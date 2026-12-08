@@ -106,6 +106,9 @@ func ListenOn(ev Events, port int) error {
 	// state; the app hears when the sound runs and when it ends.
 	c, err := core.NewCalls(t, port, viewSync(), core.MediaHooks{
 		Before: func(peerHost string) {
+			if a, err := app(); err == nil {
+				a.Noted(peerHost) // the person's device reached last
+			}
 			if ev := currentEvents(); ev != nil {
 				ev.CallStarting(peerHost)
 			}
@@ -242,3 +245,7 @@ func stopCalls() {
 		calls = nil
 	}
 }
+
+// PeerAddr is an address as shown and as typed: bracketed with the port
+// when the port is not Say's.
+func PeerAddr(host string, port int) string { return core.PeerAddr(host, port) }

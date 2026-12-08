@@ -5,25 +5,21 @@ package api
 import (
 	"context"
 	"time"
-
-	"github.com/svanichkin/say/core/home"
 )
 
-// MenuApp is the menu StartMenu made (nil before), for Say's own program
-// on a computer: its window and tray draw it, the command line's call looks
-// a name up in it.
-func MenuApp() *home.App {
-	menuMu.Lock()
-	defer menuMu.Unlock()
-	return menuApp
-}
-
 // WaitOnline waits until the node has found the network, at most d, or
-// until ctx is done (the program quitting).
+// until ctx is done (the program quitting); this device, online, known
+// to the menu by its address.
 func WaitOnline(ctx context.Context, d time.Duration) error {
 	t, err := transport()
 	if err != nil {
 		return err
 	}
-	return t.WaitReady(ctx, d)
+	if err := t.WaitReady(ctx, d); err != nil {
+		return err
+	}
+	if a, err := app(); err == nil {
+		a.SetSelf(t.LocalAddr()) // this device among the contacts' (its own card's)
+	}
+	return nil
 }

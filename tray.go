@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"github.com/svanichkin/say/api"
-	"github.com/svanichkin/say/contacts"
 	"log"
 	"os"
 	"path/filepath"
@@ -11,9 +10,6 @@ import (
 	"sync"
 
 	"github.com/svanichkin/say/conf"
-	"github.com/svanichkin/say/core"
-	"github.com/svanichkin/say/core/home"
-	"github.com/svanichkin/say/core/menu"
 	"github.com/svanichkin/say/desk"
 	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/say/desk/skin"
@@ -29,10 +25,8 @@ import (
 // (config.json: config-tray.json). The tray's menu is Say's menu (desk),
 // Open Say and Quit at its first column's end.
 
-// trayApp is the menu (home.App) with Say's icon: where the choice is
-// kept, whether it is on, the skin, the tray.
+// trayApp is Say's icon: where the choice is kept, the skin, the tray.
 type trayApp struct {
-	*home.App
 	tray trayState
 }
 
@@ -63,8 +57,7 @@ func trayPath(args []string) string {
 // initTray reads the choice of look (none made: the system's) and puts the icon
 // in the tray.
 func (a *trayApp) initTray(path string, quit func(), sound func(string)) {
-	a.SetHooks(home.Hooks{Settings: a.iconItem})
-	core.OnPrefs(menu.Refresh) // a switch turned in the tray or the window: both drawn again
+	api.SetLook(a.look, a.setLook)
 	a.tray.mu.Lock()
 	a.tray.path, a.tray.quit, a.tray.sound, a.tray.skin = path, quit, sound, skin.System
 	if data, err := os.ReadFile(path); err == nil {
@@ -156,9 +149,7 @@ func (a *trayApp) opened(d *desk.Desk, s string, file bool) {
 	} else {
 		var addr string
 		if addr, err = api.OpenURL(s); err == nil && addr != "" {
-			if host, port, e := contacts.ParseAddr(addr); e == nil {
-				a.OfferCall(contacts.Device{Host: host, Port: port})
-			}
+			err = api.OfferCall(addr)
 		}
 	}
 	if err != nil {
@@ -170,27 +161,21 @@ func (a *trayApp) opened(d *desk.Desk, s string, file bool) {
 
 // openWindow shows Say's window, its menu the menu's screen in use.
 func openWindow() {
-	menu.Use(ui.Menu())
+	api.UseMenuScreen(ui.Menu())
 	gui.ShowWindow()
 }
 
-// iconItem is the settings' choice of how the tray looks (where the tray
-// is to be had, in the window).
-func (a *trayApp) iconItem() []menu.Item {
-	if !desk.Available() || !ui.PixelMode() {
-		return nil
-	}
-	return []menu.Item{
-		{Key: "skin", Text: lang.T(lang.HomeSkin) + " " + lang.T(skinName[a.traySkin()]), Open: func() []menu.Item {
-			s := a.traySkin()
-			return []menu.Item{
-				{Key: skin.Classic, Text: lang.T(lang.HomeSkinClassic), Tick: s == skin.Classic, Start: s == skin.Classic, Do: func() { a.setSkin(skin.Classic) }},
-				{Key: skin.System, Text: lang.T(lang.HomeSkinSystem), Tick: s == skin.System, Start: s == skin.System, Do: func() { a.setSkin(skin.System) }},
-				menu.BackItem(), menu.CloseItem(),
-			}
-		}},
-	}
+// look is the settings' choice of how the tray looks (where the tray is
+// to be had, in the window): Say's own on.
+func (a *trayApp) look() (classic, shown bool) {
+	return a.traySkin() == skin.Classic, desk.Available() && ui.PixelMode()
 }
 
-// skinName names the tray's looks (after Интерфейс).
-var skinName = map[string]lang.Key{skin.Classic: lang.HomeSkinClassic, skin.System: lang.HomeSkinSystem}
+// setLook is the tray's look chosen.
+func (a *trayApp) setLook(classic bool) {
+	if classic {
+		a.setSkin(skin.Classic)
+	} else {
+		a.setSkin(skin.System)
+	}
+}

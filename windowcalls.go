@@ -14,7 +14,6 @@ import (
 // on the status screen (ui.Ringing) with the ring heard; a call about to
 // begin shows the peer's and our portraits from the address book.
 type windowCalls struct {
-	home *trayApp
 	self string // our address
 
 	mu   sync.Mutex
@@ -43,10 +42,7 @@ func (w *windowCalls) RingingOver() {
 
 func (w *windowCalls) CallStarting(host string) {
 	api.SetAddresses(w.self, host)
-	_, _, peerAv := w.home.PersonAt(host)
-	_, _, ourAv := w.home.PersonAt(w.self)
-	ui.SetPortraits(peerAv, ourAv)
-	w.home.Noted(host)
+	ui.SetPortraits(api.PortraitOf(host), api.PortraitOf(w.self))
 }
 
 func (w *windowCalls) CallStarted(string) {}

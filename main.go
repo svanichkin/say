@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/svanichkin/say/api"
-	"github.com/svanichkin/say/core"
-	"github.com/svanichkin/say/core/menu"
 	"github.com/svanichkin/say/lang"
 	"io"
 	"log"
@@ -267,7 +265,6 @@ func run() (err error) {
 	// picture.
 	err = api.Configure(&api.Settings{
 		Key:         opts.ConfigPath,
-		Prefs:       core.PrefsPath(os.Args[1:]),
 		Verbose:     conf.Verbose,
 		Version:     appVersion(),
 		AudioCodec:  opts.AudioCodec,
@@ -300,7 +297,7 @@ func run() (err error) {
 	ui.SetColorFilter(opts.ColorFilter)
 	ui.SetColorMode(opts.Colors)
 	api.SetScreen(ui.Screen()) // calls are shown in Say's window or terminal
-	menu.Add(ui.Menu())        // and the menu (core/menu): the window, the first of its screens
+	api.MenuScreen(ui.Menu())  // and the menu: the window, the first of its screens
 	ui.EnsureRenderer(appCtx)
 	if logWriter != nil {
 		log.SetOutput(logs.Tap(logWriter)) // DEBUG-TEMP: Tap keeps lines for the peer
@@ -327,7 +324,7 @@ func run() (err error) {
 	if err := api.StartMenu(); err != nil { // the menu through api, its calls made as a phone's: the tray's (desk), the window's
 		return err
 	}
-	homeSide := &trayApp{App: api.MenuApp()}
+	homeSide := &trayApp{}
 	// The window's close button hides it (gui), and so does x on the first
 	// column: Say goes on, waiting for calls; a call coming in shows it
 	// again. Cmd+Q, Ctrl+C quit; in a terminal (and Plan 9's window) x does.
@@ -338,7 +335,7 @@ func run() (err error) {
 			quit = gui.HideWindow
 		}
 	}
-	ui.SetHome(homeSide.Root, homeSide.Paste, quit)
+	ui.SetHome(api.MenuRoot, func(s string) { api.MenuPaste(s) }, quit)
 	homeSide.initTray(trayPath(os.Args[1:]), appCancel, api.MenuSound) // Say's icon in the Dock or the tray (tray.go)
 	if opts.Mode != conf.ModeClient {
 		ui.ShowHome(true)
@@ -362,7 +359,7 @@ func run() (err error) {
 	}
 	localAddr := strings.TrimSpace(api.Address())
 	api.SetAddresses(localAddr, "")
-	logs.LogV("[p2p] online %s", core.PeerAddr(localAddr, opts.ListenPort))
+	logs.LogV("[p2p] online %s", api.PeerAddr(localAddr, opts.ListenPort))
 	if opts.DialAddr == "" {
 		if localAddr != "" {
 			hint := formatSayHint(localAddr, opts.ListenPort)
@@ -370,14 +367,13 @@ func run() (err error) {
 		}
 	}
 
-	homeSide.SetSelf(localAddr)
 	if opts.FriendName != "" {
-		d, ok := homeSide.Lookup(opts.FriendName)
+		addr, ok := api.LookupName(opts.FriendName)
 		if !ok {
 			return fmt.Errorf("%q is not in the contacts", opts.FriendName)
 		}
 		if opts.DialAddr == "" {
-			opts.DialAddr = d.Addr()
+			opts.DialAddr = addr
 		}
 	}
 
@@ -387,7 +383,7 @@ func run() (err error) {
 	// One by an address on the command line redials while the line drops,
 	// until hung up; then the home screen. Its port may be taken (a server
 	// of the same machine): it calls out all the same.
-	if err := api.ListenOn(&windowCalls{home: homeSide, self: localAddr}, opts.ListenPort); err != nil {
+	if err := api.ListenOn(&windowCalls{self: localAddr}, opts.ListenPort); err != nil {
 		if !errors.Is(err, api.ErrCallsOutOnly) || opts.DialAddr == "" {
 			return err
 		}
@@ -470,7 +466,7 @@ func resolveLogPath(configPath, role string, logEnabled bool) (string, error) {
 }
 
 func formatSayHint(addr string, port int) string {
-	target := core.PeerAddr(addr, port)
+	target := api.PeerAddr(addr, port)
 	return fmt.Sprintf("say \"%s\"", target)
 }
 

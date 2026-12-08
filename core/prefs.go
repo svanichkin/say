@@ -7,8 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-
-	"github.com/svanichkin/say/conf"
 )
 
 // The settings' switches (and the tray's Settings): the menus' sounds; the
@@ -29,9 +27,9 @@ var netPrefs struct {
 	onChange   []func()
 }
 
-// PrefsPath is the file keeping them ("": no configuration).
-func PrefsPath(args []string) string {
-	cfg := conf.ConfigPathFromArgs(args)
+// PrefsPath is the file keeping them, beside the configuration cfg
+// (config.json: config-net.json; "": none).
+func PrefsPath(cfg string) string {
 	if cfg == "" {
 		return ""
 	}

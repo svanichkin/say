@@ -1,20 +1,16 @@
 package main
 
 import (
-	"log"
-	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/svanichkin/say/codec"
-	"github.com/svanichkin/say/core/selfview"
+	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/gui"
-	"github.com/svanichkin/say/network/udp"
 	"github.com/svanichkin/say/ui"
 )
 
 // Ghost mode's Appearance shows our camera over its column (ui/homecam.go):
-// the window watches our picture (core/selfview: the camera, covered as a
+// the window watches our picture (api.WatchLook: the camera, covered as a
 // call in ghost mode covers it, the choice under the cursor tried at once)
 // while the picture is drawn: it stops watching when the menu leaves
 // Appearance, the home screen gives way to a call or the window is hidden.
@@ -41,22 +37,7 @@ func startGhostLook() {
 
 func runGhostLook() {
 	defer ghostLookOn.Store(false)
-	var encMu sync.Mutex
-	enc := udp.NewSelfViewEncoder()
-	stop := selfview.Watch(func(f codec.Frame) {
-		cols, rows, shown := ghostLookShown()
-		if !shown {
-			return
-		}
-		encMu.Lock()
-		tf, err := udp.SelfView(f, cols, rows, enc)
-		encMu.Unlock()
-		if err != nil {
-			log.Printf("[ghost] the settings' picture: %v", err)
-			return
-		}
-		ui.SetHomeCameraFrame(tf)
-	})
+	stop := api.WatchLook(ghostLookShown, ui.SetHomeCameraFrame)
 	defer func() {
 		stop()
 		ui.SetHomeCameraFrame(nil)
