@@ -2,24 +2,30 @@
 
 [Documentation](README.md) › Window, tray and terminal
 
-Say draws the same interface in its own window and in a terminal. The window
-shows the video as a picture with an effect over it, neon frames and a glow;
-the terminal draws the video in text cells and the frames in lines.
+Say is two programs with the same interface: **Say**, the window, and
+**say**, the terminal utility. The window shows the video as a picture with
+an effect over it, neon frames and a glow; the terminal draws the video in
+text cells and the frames in lines.
 
-## Which one opens
+## Two programs
 
-| Started as | Opens |
-| --- | --- |
-| `Say.app` (macOS) | the window |
-| `say` in a terminal (macOS, Linux, BSD) | the terminal |
-| a double click or a shortcut (Windows) | the window |
-| `say` in cmd, PowerShell or Windows Terminal | the terminal |
-| `say` in its own rio window (Plan 9, drawterm too) | the window |
-| `say` in `vt` (Plan 9) | the terminal, in 16 colours |
-| over SSH | always the terminal |
+| Program | Where | Draws in |
+| --- | --- | --- |
+| `Say` (`Say.app` on macOS, `Say.exe` on Windows) | macOS, Windows, Plan 9 (a rio window of its own, drawterm too) | a window of its own: pixels, the tray, the system's file choosers |
+| `say` | any terminal: macOS, Linux, the BSDs, Windows' console, Plan 9's `vt` (16 colours), over SSH | the terminal's text cells |
 
-`-gui` and `-text` choose. The window opens where it was closed, at the same
-size (kept in `config-window.json` beside the configuration).
+Why two: what draws them differs, not the system. A terminal is there
+almost everywhere, a window not; and on Windows a program is either a
+console program or a windowed one (say.exe and Say.exe). The terminal
+utility carries no window code, so it is smaller and runs where there is no
+screen.
+
+On Windows `say.exe` started with a double click reopens itself in Windows
+Terminal (`-nowt` keeps the classic console). Elsewhere, started without a
+terminal (a launcher, a file manager), it opens one.
+
+The window opens where it was closed, at the same size (kept in
+`config-window.json` beside the configuration).
 
 ## Hiding and quitting (window)
 
@@ -30,7 +36,7 @@ size (kept in `config-window.json` beside the configuration).
   **Open Say** in the tray.
 - Cmd+Q (macOS), **Quit** in the Dock's or the tray's menu, or Ctrl+C quit.
 - On Windows the window is minimised instead of hidden for now; Ctrl+C quits.
-- In a terminal, `x` in the first column quits.
+- In the terminal utility, `x` in the first column quits.
 
 ## The tray (macOS)
 

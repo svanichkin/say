@@ -25,16 +25,18 @@
 ```sh
 git clone https://github.com/svanichkin/say.git
 cd say
-make                       # bin/say, a release build
-make app                   # bin/Say.app (macOS)
+make                       # bin/say (the terminal) and bin/app/Say (the window), release builds
+make app                   # bin/Say.app (macOS), the window in it
 make debug                 # a debug build
-make build-all             # every system make knows, into bin/<os>-<arch>/
+make build-all             # every system make knows, into bin/<os>-<arch>/ (the window in app/)
 make build-windows/amd64 CC=x86_64-w64-mingw32-gcc CXX=x86_64-w64-mingw32-g++
 bash scripts/check.sh      # gofmt, vet, the tests, the Windows, Plan 9 and Linux builds
 ```
 
-Without make: `CGO_ENABLED=1 go build -tags nobignum .` or `go install -tags
-nobignum github.com/svanichkin/say@latest` (on Windows, set `CGO_ENABLED=1`
+Without make: `CGO_ENABLED=1 go build -tags nobignum ./cmd/say` (the
+terminal) and `./cmd/sayapp` (the window; `-ldflags -H=windowsgui` on
+Windows, and `-o Say` for its name), or `go install -tags nobignum
+github.com/svanichkin/say/cmd/say@latest` (on Windows, set `CGO_ENABLED=1`
 first).
 
 Say builds with `-tags nobignum` (make and check.sh pass it). `go install`

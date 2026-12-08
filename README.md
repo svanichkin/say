@@ -7,8 +7,9 @@ every call is end-to-end encrypted, and it goes straight between the two
 machines whenever the network allows. There is no account to make and nobody
 in the middle who could keep your calls, your contacts or your address.
 
-Say runs in a window on macOS, Windows and Plan 9, and in any terminal on
-macOS, Linux, the BSDs and Windows.
+Say is two programs: **Say**, the window (macOS, Windows, Plan 9), and
+**say**, the terminal utility (any terminal on macOS, Linux, the BSDs,
+Windows and Plan 9, over SSH too). The same calls, menus and keys in both.
 
 ![A call in the window](docs/images/gui-call.png)
 
@@ -45,19 +46,20 @@ The same call in a terminal, the video drawn in text cells:
 
 ## Install
 
-On macOS with Homebrew, `Say.app` and the `say` command in one go:
+On macOS with Homebrew, the window `Say.app`, the terminal utility `say`, or
+both:
 
 ```sh
 brew tap svanichkin/tap
-brew trust svanichkin/tap   # newer Homebrew loads casks only from trusted taps
-brew install --cask svanichkin/tap/say
+brew trust svanichkin/tap               # newer Homebrew loads casks only from trusted taps
+brew install --cask svanichkin/tap/say  # Say.app, into /Applications
+brew install svanichkin/tap/say         # say, the terminal utility
 ```
 
-`Say.app` goes into `/Applications`; `say` in Homebrew's bin
-(`/opt/homebrew/bin` or `/usr/local/bin`) is a link to the program inside it,
-so the window and the terminal are the same Say, and it comes before the
-system's text-to-speech `/usr/bin/say`. `brew upgrade` brings new releases;
-`brew uninstall --cask say` removes both.
+`say` goes into Homebrew's bin (`/opt/homebrew/bin` or `/usr/local/bin`),
+which comes before the system's text-to-speech `/usr/bin/say`. `brew
+upgrade` brings new releases; `brew uninstall --cask say` and `brew
+uninstall say` remove them.
 
 On Windows with winget (built into Windows 10 and 11):
 
@@ -65,9 +67,9 @@ On Windows with winget (built into Windows 10 and 11):
 winget install svanichkin.Say
 ```
 
-It puts `say.exe` on your `PATH`: `say` in a console works in it, `say -gui`
-opens the window. There is no Start menu shortcut (winget's portable
-packages make none). `winget upgrade svanichkin.Say` brings new releases;
+It puts `say.exe`, the terminal utility, on your `PATH`: `say` in a console
+works in it. The window, `Say.exe`, is its own download (below). There is no
+Start menu shortcut (winget's portable packages make none). `winget upgrade svanichkin.Say` brings new releases;
 `winget uninstall svanichkin.Say` removes it.
 
 On Debian, Ubuntu, Fedora and others with apt or dnf (amd64, arm64, armv7):
@@ -85,18 +87,20 @@ package conflicts with GNUstep's `gnustep-gui-runtime`, which has its own
 Download your system's build from
 [Releases](https://github.com/svanichkin/say/releases):
 
-- **macOS**: `say-macos-arm64.zip` (Apple silicon) or `say-macos-amd64.zip`
-  (Intel) holds `Say.app`, signed and notarized. Move it to Applications.
-  `say-darwin-arm64.tar.gz` and `say-darwin-amd64.tar.gz` hold the terminal
-  utility alone.
-- **Windows**: `say-windows-amd64.zip` (or `.tar.gz`). A double click opens the window,
-  and `say` typed in a console works in it.
-- **Linux** (amd64, arm64, armv7), **FreeBSD**, **OpenBSD**, **NetBSD** (amd64) and
-  **Plan 9** (amd64, 386, arm): a `say` binary. On Linux, `amd64` runs on any
-  x86-64 CPU and `amd64-v3` is faster on one with AVX2 (the install script
-  picks).
+The window and the terminal utility come in archives of their own:
 
-You can also use the install script, which puts `say` on your `PATH`:
+| System | The window | The terminal utility |
+| --- | --- | --- |
+| macOS | `say-macos-arm64.zip` (Apple silicon), `say-macos-amd64.zip` (Intel): `Say.app`, signed and notarized; move it to Applications | `say-darwin-arm64.tar.gz`, `say-darwin-amd64.tar.gz`: `say` |
+| Windows | `say-app-windows-amd64.zip`: `Say.exe` | `say-windows-amd64.zip` (or `.tar.gz`): `say.exe` |
+| Plan 9 (amd64, 386, arm) | `say-app-plan9-<arch>.tar.gz`: `Say`, in a rio window of its own | `say-plan9-<arch>.tar.gz`: `say`, in `vt` |
+| Linux (amd64, arm64, armv7), FreeBSD, OpenBSD, NetBSD (amd64) | — (not yet) | `say-<system>-<arch>.tar.gz`: `say` |
+
+On Linux, `amd64` runs on any x86-64 CPU and `amd64-v3` is faster on one
+with AVX2 (the install script picks).
+
+You can also use the install script, which puts the terminal utility `say`
+on your `PATH`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/svanichkin/say/main/scripts/install-release.sh | bash
@@ -162,7 +166,7 @@ More in [Calls](docs/calls.md#ghost-mode) and [Menus and keys](docs/menus.md).
   chat and files
 - [Contacts](docs/contacts.md): the address book or a vCard folder, your card,
   cards sent in a call
-- [Window, tray and terminal](docs/window.md): which one opens, hiding and
+- [Window, tray and terminal](docs/window.md): the two programs, hiding and
   quitting, the tray, video effects
 - [Command line](docs/options.md): every option, the configuration files
 - [How it works](docs/network.md): Yggdrasil, direct calls, rate control, the

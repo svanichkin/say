@@ -2,6 +2,9 @@
 
 [Documentation](README.md) › Command line
 
+Both programs, `say` (the terminal) and `Say` (the window), take the same
+arguments.
+
 ```sh
 say                                 # wait for calls (the home screen)
 say 200:abcd:1234:…                 # call an address
@@ -16,17 +19,16 @@ say "Jordan Lee"                    # call a contact: the device called last, el
 
 | Option | |
 | --- | --- |
-| `-gui`, `-text` | The window or the terminal (see [Window, tray and terminal](window.md)) |
 | `-lang CODE` | The language: en, ru, uk, be, kk, uz, az, ka, hy, de, fr, es, pt, it, nl, pl, cs, sk, sl, hr, sr, bg, ro, hu, fi, sv, nb, da, et, lv, lt, el, tr, id, ms, vi, zh, zh-Hant, ja, ko. Without it, the first of the system's languages Say knows, else English |
 | `-colors 16\|truecolor` | Terminal colours; `16` on Plan 9 by default, `truecolor` elsewhere |
-| `-nowt` | Windows: stay in the classic console |
+| `-nowt` | Windows, `say`: stay in the classic console |
 | `-contacts DIR` | The contacts folder (kept for next time) |
 
 ### Video
 
 | Option | |
 | --- | --- |
-| `-video-fx NAME`, `-video-light`, `-video-sharp N` | The window's video look (see [Window](window.md#video-in-the-window)) |
+| `-video-fx NAME`, `-video-light`, `-video-sharp N` | `Say`, the window: its video's look (see [Window](window.md#video-in-the-window)) |
 | `-red` … `-gray`, `-bw` | A monochrome filter on both panes |
 | `-fps N` | A cap on the frame rate; without it every camera frame is coded and the rate control sends what the path allows |
 | `-video-codec say` | Both peers: Say's video of cells (as protocol 8). By default the video goes in pixels by Babe's coder; the terminal turns them into cells |
