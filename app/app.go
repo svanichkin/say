@@ -40,8 +40,8 @@ var pushPart, pushKey string
 
 // Options parses the command line. -version, -donate and -support are
 // answered here: more is false, there is nothing else to do.
-func Options() (opts *conf.AppOptions, more bool, err error) {
-	o, err := conf.ParseCLI()
+func Options() (opts *AppOptions, more bool, err error) {
+	o, err := ParseCLI()
 	if err != nil {
 		return nil, false, err
 	}
@@ -69,7 +69,7 @@ const support = "Say support: https://github.com/svanichkin/say"
 // A Session is Say running: its configuration taken, the core configured,
 // the menu up; Serve brings the node and the calls.
 type Session struct {
-	opts   *conf.AppOptions
+	opts   *AppOptions
 	ctx    context.Context
 	cancel context.CancelFunc
 	closes []func()
@@ -79,7 +79,7 @@ type Session struct {
 // with it reset each other's calls), opens the log, configures the core,
 // shows its calls in ui and starts the menu. hidden reports whether the
 // window is off the screen (nil: a terminal, always shown).
-func Open(opts *conf.AppOptions, hidden func() bool) (s *Session, err error) {
+func Open(opts *AppOptions, hidden func() bool) (s *Session, err error) {
 	s = &Session{opts: opts}
 	defer func() {
 		if err != nil {
@@ -103,7 +103,7 @@ func Open(opts *conf.AppOptions, hidden func() bool) (s *Session, err error) {
 	ui.SetVersion(Version())
 
 	role := "server"
-	if opts.Mode == conf.ModeClient {
+	if opts.Mode == ModeClient {
 		role = "client"
 	}
 	logWriter, closeLog, logPath, logErr := initLogSink(opts.ConfigPath, role, opts.LogEnabled)
@@ -131,7 +131,7 @@ func Open(opts *conf.AppOptions, hidden func() bool) (s *Session, err error) {
 	ui.SetInterrupt(s.cancel) // Ctrl+C and the window's close button: no signal needed (Windows has none)
 
 	initialStatus := lang.T(lang.BootServer)
-	if opts.Mode == conf.ModeClient {
+	if opts.Mode == ModeClient {
 		initialStatus = lang.T(lang.BootClient)
 	}
 
@@ -211,7 +211,7 @@ func (s *Session) failed(err error) error {
 // calls and makes the command line's, until Quit; then hangs up.
 func (s *Session) Serve() error {
 	opts := s.opts
-	if opts.Mode != conf.ModeClient {
+	if opts.Mode != ModeClient {
 		ui.ShowHome(true)
 	}
 	// The node, the menu on it: our card to whoever we talk to, the relay,
