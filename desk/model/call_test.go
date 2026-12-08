@@ -113,8 +113,8 @@ func TestCallMenu(t *testing.T) {
 		t.Fatalf("the peer's menu: %v %+v", p, items)
 	}
 	c.Turn(callmenu.Sound)
-	if p, items, _ = c.Menu(); p != Peer || mediactrl.PlaybackEnabled() || items[0].Mark != "x" {
-		t.Fatalf("Turn: menu %v, sound %v, mark %q", p, mediactrl.PlaybackEnabled(), items[0].Mark)
+	if p, items, _ = c.Menu(); p != Peer || mediactrl.PlaybackEnabled() || Mark(items[0]) != "x" {
+		t.Fatalf("Turn: menu %v, sound %v, mark %q", p, mediactrl.PlaybackEnabled(), Mark(items[0]))
 	}
 	c.Tap(Peer)
 	if p, _, _ = c.Menu(); p != None {

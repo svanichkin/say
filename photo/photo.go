@@ -1,0 +1,67 @@
+// Package photo is people's pictures as Say shows them: the card's (the core
+// gives it as the card has it, api.Photo), its middle in the shape asked,
+// scaled to it. Round corners and circles are the screens' own.
+package photo
+
+import (
+	"bytes"
+	"image"
+	_ "image/gif" // the pictures cards have
+	_ "image/jpeg"
+	_ "image/png"
+	"sync"
+
+	"github.com/svanichkin/saycore/api"
+	"golang.org/x/image/draw"
+)
+
+type key struct {
+	uid, tag string
+	w, h     int
+}
+
+var kept struct {
+	sync.Mutex
+	by map[key]image.Image
+}
+
+// Of is the avatar's picture, w x h pixels (nil: none, its initials are
+// shown). Kept once made.
+func Of(a *api.Avatar, w, h int) image.Image {
+	if a == nil || a.Tag == "" || w <= 0 || h <= 0 {
+		return nil
+	}
+	k := key{a.UID, a.Tag, w, h}
+	kept.Lock()
+	img, ok := kept.by[k]
+	kept.Unlock()
+	if ok {
+		return img
+	}
+	if src, _, err := image.Decode(bytes.NewReader(api.Photo(a.UID, a.Tag))); err == nil {
+		img = cut(src, w, h)
+	}
+	kept.Lock()
+	if kept.by == nil || len(kept.by) >= 512 {
+		kept.by = map[key]image.Image{}
+	}
+	kept.by[k] = img
+	kept.Unlock()
+	return img
+}
+
+// cut is src's middle in the shape of w x h, scaled to it (nil: none).
+func cut(src image.Image, w, h int) image.Image {
+	b := src.Bounds()
+	cw, ch := b.Dx(), b.Dx()*h/w // as wide as the picture, or as tall
+	if ch > b.Dy() {
+		cw, ch = b.Dy()*w/h, b.Dy()
+	}
+	if cw <= 0 || ch <= 0 {
+		return nil
+	}
+	at := image.Pt(b.Min.X+(b.Dx()-cw)/2, b.Min.Y+(b.Dy()-ch)/2)
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.CatmullRom.Scale(dst, dst.Bounds(), src, image.Rectangle{Min: at, Max: at.Add(image.Pt(cw, ch))}, draw.Src, nil)
+	return dst
+}

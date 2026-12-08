@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/look"
 	"sync"
 
 	"github.com/svanichkin/say/keys"
@@ -130,13 +131,13 @@ func statusActions() ([]statusAction, int) {
 			ghostText = lang.T(lang.AnswerGhostToo)
 		}
 		return []statusAction{
-			{"✓", api.Green, lang.T(lang.AnswerPlain), func() { ringAnswer(true, false) }},
-			{"✓", api.Green, ghostText, func() { ringAnswer(true, true) }},
-			{"x", api.Red, lang.T(lang.Decline), func() { ringAnswer(false, false) }}, // x with words: red; alone, orange
+			{"✓", look.Green, lang.T(lang.AnswerPlain), func() { ringAnswer(true, false) }},
+			{"✓", look.Green, ghostText, func() { ringAnswer(true, true) }},
+			{"x", look.Red, lang.T(lang.Decline), func() { ringAnswer(false, false) }}, // x with words: red; alone, orange
 		}, sel
 	}
 	if dialing() {
-		return []statusAction{{"x", api.Orange, "", cancelDial}}, 0
+		return []statusAction{{"x", look.Orange, "", cancelDial}}, 0
 	}
 	return nil, 0
 }

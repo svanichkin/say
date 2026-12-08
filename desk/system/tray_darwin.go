@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"github.com/svanichkin/say/look"
+	"github.com/svanichkin/say/photo"
 	"image"
 	"image/png"
 	"strconv"
@@ -73,7 +74,6 @@ type column struct {
 const videoWidth = 520
 
 func (view) Show(m *model.Menu, scale, room float64, place bool) {
-	green, red := api.Green, api.Red
 	cs := m.Columns()
 	at := len(cs) - 1
 	c := cs[at]
@@ -87,9 +87,7 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 		switch {
 		case it.Back, it.Close:
 			r.Mark = ""
-		case it.Mark != "" && len(it.MarkColour) == 3:
-			r.MarkColour = colourName([3]int{it.MarkColour[0], it.MarkColour[1], it.MarkColour[2]}, green, red)
-		case it.Offline:
+		case it.State == api.SwitchOff, it.Offline:
 			r.MarkColour = "red"
 		case it.Here:
 			r.MarkColour = "grey"
@@ -101,11 +99,11 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 			r.Colour = "orange"
 		case it.Danger:
 			r.Colour = "red"
-		case it.Bottom && text == "+":
+		case it.Act == api.ActAdd:
 			r.Colour = "green"
 		}
 		r.Icon, r.Arrow = it.Icon, model.OpensFurther(it)
-		if it.Bottom && it.Danger && text == it.Text { // the delete: the system's trash can (pressed once: its Confirm's text)
+		if it.Act == api.ActDelete && text == model.Sign(it) { // the delete: the system's trash can (pressed once: its Confirm's text)
 			r.Text, r.Icon = "", "trash"
 		}
 		if it.Share { // our card given away: the system's share icon
@@ -175,16 +173,6 @@ func shrunk(w, h int, px []byte, width int) *image.RGBA {
 	return img
 }
 
-func colourName(c, green, red [3]int) string {
-	switch c {
-	case green:
-		return "green"
-	case red:
-		return "red"
-	}
-	return ""
-}
-
 func (view) Hide() { mac.HidePanel() }
 
 var photos struct {
@@ -200,7 +188,7 @@ func photoPNG(a *api.Avatar, key string, w, h int) []byte {
 	if ok {
 		return b
 	}
-	if img := api.PhotoImage(a, w, h); img != nil {
+	if img := photo.Of(a, w, h); img != nil {
 		var buf bytes.Buffer
 		if png.Encode(&buf, img) == nil {
 			b = buf.Bytes()

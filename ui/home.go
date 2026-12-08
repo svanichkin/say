@@ -294,26 +294,12 @@ func homeColumnOf(m *model.Menu, l int, c model.Column) homeColumn {
 			}
 			col.gone[i] = true
 		}
-		if text != homeOwnText(it) {
+		if text != model.Reads(it) {
 			it.Text, it.Field = text, nil
 		}
 		col.items[i] = it
 	}
 	return col
-}
-
-// homeOwnText is what an item reads of itself: < and x, a field's value
-// (its placeholder while empty), its text.
-func homeOwnText(it api.Item) string {
-	switch {
-	case model.Sign(it) != "":
-		return model.Sign(it)
-	case it.Field != nil && it.Field.Value == "":
-		return it.Field.Placeholder
-	case it.Field != nil:
-		return it.Field.Value + it.Field.Suffix
-	}
-	return it.Text
 }
 
 // The columns slide when one is opened (from where it was shown, to the
@@ -800,24 +786,22 @@ func putTick(cv *canvas, it api.Item, text string, row, x, cols int, style ink, 
 		homePut(cv, row, x, cols, m, style.then(homeFg(c)))
 	}
 	if it.Close && text == "x" {
-		put("x", api.Orange)
+		put("x", look.Orange)
 		return
 	}
 	if it.Danger {
-		put(text, api.Red)
+		put(text, look.Red)
 		return
 	}
-	if it.Bottom && text == "+" { // adds: green
-		put("+", api.Green)
+	if it.Act == api.ActAdd { // adds: green
+		put("+", look.Green)
 		return
 	}
 	if m := homeMark(it); m != "" && strings.HasPrefix(text, m+" ") {
-		c := api.Green
+		c := look.Green
 		switch {
-		case it.Mark != "":
-			c = markColour(it)
-		case it.Offline:
-			c = api.Red
+		case it.State == api.SwitchOff, it.Offline:
+			c = look.Red
 		case it.Here:
 			c = homeHereColour // this device's grey
 		}
@@ -826,19 +810,10 @@ func putTick(cv *canvas, it api.Item, text string, row, x, cols int, style ink, 
 }
 
 func homeTextPlain(it api.Item) string {
-	switch {
-	case it.Back:
-		return "<"
-	case it.Close:
-		return "x"
-	case it.Field != nil && it.Field.Value == "":
-		return it.Field.Placeholder
-	case it.Field != nil:
-		return it.Field.Value + it.Field.Suffix
-	case it.Text == api.Trash && !pixelMode:
-		return "−" // a terminal: its own font would draw the trash can as a picture
+	if text := model.Reads(it); text != model.Trash || pixelMode {
+		return text
 	}
-	return it.Text
+	return "−" // a terminal: its own font would draw the trash can as a picture
 }
 
 // homeLine is an item's text and style: chosen in the middle column it is
@@ -876,15 +851,11 @@ func homeLine(it api.Item, chosen, middle bool, tint [3]int) (string, ink) {
 func homePlate(it api.Item, tint [3]int) [3]int {
 	switch {
 	case it.Close:
-		return api.Orange
-	case it.Danger, it.Offline:
-		return api.Red
-	case it.Bottom && it.Text == "+":
-		return api.Green
-	case it.Mark != "":
-		return markColour(it) // a call view's ✓, x, →
-	case it.Tick, it.Online:
-		return api.Green
+		return look.Orange
+	case it.Danger, it.Offline, it.State == api.SwitchOff:
+		return look.Red
+	case it.Act == api.ActAdd, it.Act == api.ActSave, it.State == api.SwitchOn, it.Tick, it.Online:
+		return look.Green
 	case framed():
 		return look.Brick(tint)
 	}
@@ -1014,13 +985,6 @@ func cancelDial() {
 
 // hangUp cancels the call dialled (a test's own in its place).
 var hangUp = api.HangUp
-
-// markColour is an item's own mark's colour.
-func markColour(it api.Item) [3]int {
-	var c [3]int
-	copy(c[:], it.MarkColour)
-	return c
-}
 
 // ---- the menus' sounds (tones/menu.go) ----
 

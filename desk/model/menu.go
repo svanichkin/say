@@ -192,18 +192,14 @@ func (m *Menu) Shown(col int, it api.Item) (text string, gone bool) {
 func (m *Menu) shownLocked(key string, it api.Item) (text string, gone bool) {
 	f, flashing := m.flashes[key]
 	switch {
-	case Sign(it) != "":
+	case it.Back, it.Close:
 		text = Sign(it)
 	case it.Confirm != "" && m.armed == key:
 		text = it.Confirm
 	case flashing && time.Now().Before(f.until):
 		text = f.text
-	case it.Field != nil && it.Field.Value == "":
-		text = it.Field.Placeholder
-	case it.Field != nil:
-		text = it.Field.Value + it.Field.Suffix
 	default:
-		text = it.Text
+		text = Reads(it)
 	}
 	since, ok := m.blink[key]
 	el := time.Since(since)
@@ -224,25 +220,55 @@ func (m *Menu) Typed(it api.Item) string {
 	return it.Field.Value + it.Field.Suffix
 }
 
-// Sign is what back and close read alone, in every menu: "<" and "x"
-// ("": neither, the item reads its text).
+// Trash is the delete's sign under the line (its first press reads "Delete
+// forever", the second deletes): the font's own trash can. Copy is the sign
+// of what copies: two squares.
+const (
+	Trash = "🗑"
+	Copy  = "⧉"
+)
+
+// Sign is what an item without words reads, in every menu: "<" back, "x"
+// close, "+" add, the trash can, the two squares of our card given away
+// ("": the item reads its text).
 func Sign(it api.Item) string {
 	switch {
 	case it.Back:
 		return "<"
 	case it.Close:
 		return "x"
+	case it.Text != "":
+	case it.Act == api.ActAdd:
+		return "+"
+	case it.Act == api.ActDelete:
+		return Trash
+	case it.Act == api.ActShare:
+		return Copy
 	}
 	return ""
 }
 
-// Mark is the mark before an item's text: its own, ✓ for a tick, ● for
-// one online or not ("": none).
+// Reads is what an item reads of itself: its sign, a field's value (its
+// placeholder while empty), its text.
+func Reads(it api.Item) string {
+	switch {
+	case Sign(it) != "":
+		return Sign(it)
+	case it.Field != nil && it.Field.Value == "":
+		return it.Field.Placeholder
+	case it.Field != nil:
+		return it.Field.Value + it.Field.Suffix
+	}
+	return it.Text
+}
+
+// Mark is the mark before an item's text: ✓ for a switch on, x for one off,
+// ✓ for a tick and what saves, ● for one online or not ("": none).
 func Mark(it api.Item) string {
 	switch {
-	case it.Mark != "":
-		return it.Mark
-	case it.Tick:
+	case it.State == api.SwitchOff:
+		return "x"
+	case it.State == api.SwitchOn, it.Act == api.ActSave, it.Tick:
 		return "✓"
 	case it.Online, it.Offline, it.Here:
 		return "●"
@@ -510,7 +536,7 @@ func (m *Menu) Enter() {
 			break
 		}
 		m.cols = append(m.cols, col)
-		if it.Bottom && it.Text == "+" {
+		if it.Act == api.ActAdd {
 			m.soundLocked("add")
 		} else {
 			m.soundLocked("open")

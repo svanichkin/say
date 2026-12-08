@@ -3,6 +3,7 @@ package ui
 import (
 	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/say/photo"
 	"hash/crc32"
 	"image"
 	"math"
@@ -157,7 +158,7 @@ func writeHomePicture(cv *canvas, it api.Item, row, col, width, span, top, botto
 	// Drawn as video is (look's cells), the rows on the screen; only the
 	// cells the circle touches: round it the plate (or the screen) stays
 	// as it is drawn, not as video's colours show it.
-	frame := pictureTextFrame(width, rows, api.PhotoImage(a, width*4, width*4), back, dim)
+	frame := pictureTextFrame(width, rows, photo.Of(a, width*4, width*4), back, dim)
 	at := col + home.shift
 	r := float64(width*4) / 2 // the circle in the cells' pixels, 4 x 8 a cell
 	for y := max(0, top-row); frame != nil && y < rows && row+y <= bottom; y++ {
@@ -194,7 +195,7 @@ func PixelPhoto(key string, w, h int) image.Image {
 	homePhotos.Lock()
 	a := homePhotos.by[key]
 	homePhotos.Unlock()
-	return api.PhotoImage(a, w, h)
+	return photo.Of(a, w, h)
 }
 
 // A call's row (an item with an Icon) runs across its column too: its text
@@ -202,11 +203,11 @@ func PixelPhoto(key string, w, h int) image.Image {
 // call, 📽 a video call, 👻 one in ghost mode), two cells after a blank one.
 const homeIconCols = 3
 
-var homeIconRunes = map[string]string{"phone": "📞", "video": "📽", "ghost": "👻", "copy": api.Copy}
+var homeIconRunes = map[string]string{"phone": "📞", "video": "📽", "ghost": "👻", "copy": model.Copy}
 
 // homeTermIcons are the icons in a terminal: text characters a cell wide
 // (its own font draws emoji as pictures of their own).
-var homeTermIcons = map[string]string{"phone": "✆", "video": "▶", "ghost": "⊘", "copy": api.Copy}
+var homeTermIcons = map[string]string{"phone": "✆", "video": "▶", "ghost": "⊘", "copy": model.Copy}
 
 // homeIconWidth is the cells the icon adds to the item's text.
 func homeIconWidth(it api.Item) int {
@@ -266,7 +267,7 @@ func homeArrowWidth(it api.Item) int {
 // marks (homeChoiceX).
 func homeChoices(items []api.Item) bool {
 	for _, it := range items {
-		if it.Tick || it.Mark != "" {
+		if it.Tick || it.State != "" || it.Act == api.ActSave {
 			return true
 		}
 	}

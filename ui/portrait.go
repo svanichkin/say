@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/photo"
 	"image"
 	"sync"
 
@@ -43,7 +44,7 @@ func portraitOf(peer bool, w, h int) image.Image {
 	if k := portraits.kept[i]; k.a == a && k.side == side && a != nil {
 		return k.img
 	}
-	img := api.PhotoImage(a, side, side)
+	img := photo.Of(a, side, side)
 	portraits.kept[i] = portrait{a: a, side: side, img: img}
 	return img
 }
