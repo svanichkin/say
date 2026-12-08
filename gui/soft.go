@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"github.com/svanichkin/say/cells"
 	"image"
 	"image/color"
 )
@@ -19,7 +20,7 @@ type softRenderer struct {
 	cols, rows int
 	w, h       int
 	pix        []byte
-	prev       []Cell
+	prev       []cells.Cell
 	valid      bool // prev is what the buffer shows
 }
 
@@ -37,24 +38,24 @@ func (r *softRenderer) resize(cols, rows int) {
 	r.cols, r.rows = cols, rows
 	r.w, r.h = cols*r.cw, rows*r.ch
 	r.pix = make([]byte, r.w*r.h*softBytes)
-	r.prev = make([]Cell, cols*rows)
+	r.prev = make([]cells.Cell, cols*rows)
 	r.valid = false
 }
 
 // draw brings the buffer up to the cells (cols x rows) and returns the
 // rectangles of the buffer that changed, a span of a row each.
-func (r *softRenderer) draw(cols, rows int, cells []Cell) []image.Rectangle {
+func (r *softRenderer) draw(cols, rows int, cs []cells.Cell) []image.Rectangle {
 	r.resize(cols, rows)
-	if len(cells) < cols*rows {
+	if len(cs) < cols*rows {
 		return nil
 	}
 	changed := make([]bool, cols*rows)
 	for i := range changed {
-		changed[i] = !r.valid || cells[i] != r.prev[i]
+		changed[i] = !r.valid || cs[i] != r.prev[i]
 	}
 	// A wide character covers its cell and the next: both go together.
 	for i := range changed {
-		if cells[i].Wide && i+1 < len(changed) && (changed[i] || changed[i+1]) {
+		if cs[i].Wide && i+1 < len(changed) && (changed[i] || changed[i+1]) {
 			changed[i], changed[i+1] = true, true
 		}
 		if r.valid && r.prev[i].Wide && i+1 < len(changed) && changed[i] {
@@ -65,7 +66,7 @@ func (r *softRenderer) draw(cols, rows int, cells []Cell) []image.Rectangle {
 	// they go with it, it with them.
 	over := make([]bool, len(changed))
 	for i := range changed {
-		over[i] = r.overhangs(cells[i]) || (r.valid && r.overhangs(r.prev[i]))
+		over[i] = r.overhangs(cs[i]) || (r.valid && r.overhangs(r.prev[i]))
 	}
 	for i := range changed {
 		if !over[i] {
@@ -92,19 +93,19 @@ func (r *softRenderer) draw(cols, rows int, cells []Cell) []image.Rectangle {
 				lo = col
 			}
 			hi = col
-			r.fill(col, row, cells[i].Bg)
+			r.fill(col, row, cs[i].Bg)
 		}
 		if lo < 0 {
 			continue
 		}
 		for col := lo; col <= hi; col++ {
 			if i := row*cols + col; changed[i] {
-				r.cell(col, row, cells[i])
+				r.cell(col, row, cs[i])
 			}
 		}
 		dirty = append(dirty, image.Rect(lo*r.cw, row*r.ch, (hi+1)*r.cw, (row+1)*r.ch))
 	}
-	copy(r.prev, cells[:cols*rows])
+	copy(r.prev, cs[:cols*rows])
 	r.valid = true
 	return dirty
 }
@@ -122,15 +123,15 @@ func (r *softRenderer) fill(col, row int, c color.RGBA) {
 }
 
 // cell draws a cell's shape or character over its background.
-func (r *softRenderer) cell(col, row int, c Cell) {
+func (r *softRenderer) cell(col, row int, c cells.Cell) {
 	x0, y0 := col*r.cw, row*r.ch
-	if c.Shape {
+	if pattern, shape := shapeOf(c); shape {
 		// The 4x8 pattern, each of its pixels a block of the cell.
 		for y := 0; y < r.ch; y++ {
 			py := y * cellH / r.ch
 			o := ((y0+y)*r.w + x0) * softBytes
 			for x := 0; x < r.cw; x++ {
-				if c.Pattern&(1<<uint(31-(py*cellW+x*cellW/r.cw))) != 0 {
+				if pattern&(1<<uint(31-(py*cellW+x*cellW/r.cw))) != 0 {
 					r.pix[o], r.pix[o+1], r.pix[o+2] = c.Fg.B, c.Fg.G, c.Fg.R
 				}
 				o += softBytes
@@ -178,8 +179,8 @@ func (r *softRenderer) cell(col, row int, c Cell) {
 }
 
 // overhangs reports whether c's character is wider than its cells.
-func (r *softRenderer) overhangs(c Cell) bool {
-	if c.Shape || c.Text == "" || r.font == nil {
+func (r *softRenderer) overhangs(c cells.Cell) bool {
+	if _, shape := shapeOf(c); shape || c.Text == "" || r.font == nil {
 		return false
 	}
 	width := r.cw

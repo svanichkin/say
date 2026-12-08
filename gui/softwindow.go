@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"github.com/svanichkin/say/cells"
 	"image"
 
 	builtin "github.com/svanichkin/say/fonts"
@@ -55,10 +56,10 @@ func (w *SoftWindow) Invalidate() {
 func (w *SoftWindow) update() []image.Rectangle {
 	var rects []image.Rectangle
 	brackets, avatars := w.Screen.Brackets(), w.Screen.Avatars() // not under View: they take the screen's lock
-	w.Screen.View(func(cols, rows int, cells []Cell, panes []Pane, _ uint64) {
-		rects = w.base.draw(cols, rows, cells)
+	w.Screen.View(func(cols, rows int, cs []cells.Cell, panes []cells.Pane, _ uint64) {
+		rects = w.base.draw(cols, rows, cs)
 		if w.px != nil { // the pictures change without the cells: every time
-			rects = w.px.update(w.base, append([]Pane(nil), panes...), brackets, avatars, rects)
+			rects = w.px.update(w.base, append([]cells.Pane(nil), panes...), brackets, avatars, rects)
 		}
 	})
 	return rects

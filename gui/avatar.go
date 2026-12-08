@@ -8,19 +8,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/svanichkin/say/cells"
 	sayfonts "github.com/svanichkin/say/fonts"
 )
-
-// Avatar is a person's picture on a row of the home screen (OSC 5582): its
-// cells (the picture at their right, by the golden ratio, a gap above and
-// below), the picture's key (Input.Photo; "": none), the initials shown
-// without one, on a dim box of Colour, in Colour.
-type Avatar struct {
-	Row, Col, Cols int
-	Rows           int // more than one: the picture alone, a circle in its cells (an item of its own)
-	Key, Initials  string
-	Colour         color.RGBA
-}
 
 // avatarMark handles OSC 5582: 1-based row and column, cells, rows, the
 // picture's key, the colour (r, g, b), the initials.
@@ -37,33 +27,20 @@ func (s *Screen) avatarMark() {
 		}
 		v[i] = n
 	}
-	a := Avatar{Row: v[0] - 1, Col: v[1] - 1, Cols: v[2], Rows: v[3], Key: f[5], Initials: f[9],
-		Colour: color.RGBA{uint8(v[4]), uint8(v[5]), uint8(v[6]), 255}}
-	key := [2]int{a.Row, a.Col}
-	if s.avatars == nil {
-		s.avatars = map[[2]int]Avatar{}
-	}
-	if s.avatars[key] == a {
-		return
-	}
-	s.avatars[key] = a
-	s.version++
+	s.g.MarkAvatar(cells.Avatar{Row: v[0] - 1, Col: v[1] - 1, Cols: v[2], Rows: v[3], Key: f[5], Initials: f[9],
+		Colour: color.RGBA{uint8(v[4]), uint8(v[5]), uint8(v[6]), 255}})
 }
 
 // Avatars returns the pictures on the rows.
-func (s *Screen) Avatars() []Avatar {
+func (s *Screen) Avatars() []cells.Avatar {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := make([]Avatar, 0, len(s.avatars))
-	for _, a := range s.avatars {
-		out = append(out, a)
-	}
-	return out
+	return s.g.Avatars()
 }
 
 // avatarBox is where an avatar's picture goes in pixels, cells cw x ch from
 // ox, oy.
-func avatarBox(a Avatar, cw, ch, ox, oy int) image.Rectangle {
+func avatarBox(a cells.Avatar, cw, ch, ox, oy int) image.Rectangle {
 	if a.Rows > 1 { // a circle in the middle of its cells, half a row's gap above and below
 		d := min(a.Cols*cw, (a.Rows-1)*ch)
 		x := ox + a.Col*cw + (a.Cols*cw-d)/2
@@ -86,7 +63,7 @@ var avatarFonts struct {
 // (a quarter of its height; a picture of its own, Rows: a circle): the
 // picture, or the initials on a dim box (Unifont for cells ch tall, a
 // circle's a third of its height; their ink centred).
-func avatarPicture(in Input, a Avatar, w, h, ch int) *image.RGBA {
+func avatarPicture(in Input, a cells.Avatar, w, h, ch int) *image.RGBA {
 	r := float64(h) / 4
 	if a.Rows > 1 {
 		r, ch = float64(h)/2, max(ch, h/3)
@@ -191,16 +168,16 @@ func roundCover(x, y, w, h int, r float64) float64 {
 
 // paneOf is the pane whose cells the avatar's first cell is in (false:
 // none): its frame's inner line cuts the avatar, as it cuts video.
-func paneOf(a Avatar, panes []Pane) (Pane, bool) {
+func paneOf(a cells.Avatar, panes []cells.Pane) (cells.Pane, bool) {
 	for _, p := range panes {
 		if inPane(a, p) {
 			return p, true
 		}
 	}
-	return Pane{}, false
+	return cells.Pane{}, false
 }
 
 // inPane reports whether the avatar's first cell is in the pane's cells.
-func inPane(a Avatar, p Pane) bool {
+func inPane(a cells.Avatar, p cells.Pane) bool {
 	return a.Col >= p.Col && a.Col < p.Col+p.Cols && a.Row >= p.Row && a.Row < p.Row+p.Rows
 }

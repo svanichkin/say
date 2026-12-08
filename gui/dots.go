@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"github.com/svanichkin/say/cells"
 	"image"
 	"math"
 
@@ -23,7 +24,7 @@ const (
 
 // paneDotGrey is the grey of the dots in p: faint in a grey-framed menu
 // column (one not active).
-func paneDotGrey(p Pane) uint8 {
+func paneDotGrey(p cells.Pane) uint8 {
 	if p.Menu {
 		c := p.Colour
 		if max(c.R, c.G, c.B)-min(c.R, c.G, c.B) < 16 { // grey: a side column
@@ -49,7 +50,7 @@ func dotAt(x, y, step, row, size int) bool {
 }
 
 // textPane reports whether p is a text window's (dots behind its text).
-func textPane(p Pane) bool { return p.Chat || p.Menu || p.Over }
+func textPane(p cells.Pane) bool { return p.Chat || p.Menu || p.Over }
 
 // polyBounds is the box round a polygon, in whole pixels inside it.
 func polyBounds(poly []hud.Pt) image.Rectangle {

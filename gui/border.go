@@ -3,6 +3,7 @@
 package gui
 
 import (
+	"github.com/svanichkin/say/cells"
 	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -19,7 +20,7 @@ import (
 // its look.
 func (g *game) drawBorder(w, h int) {
 	r := &g.r
-	b, ok := hud.BorderOf(w, h, g.cw, g.paneSeed(Pane{}))
+	b, ok := hud.BorderOf(w, h, g.cw, g.paneSeed(cells.Pane{}))
 	if !ok {
 		return
 	}
@@ -97,7 +98,7 @@ func hazardTexture(img *ebiten.Image, w, h, stripe int) *ebiten.Image {
 func (g *game) drawBrackets(dst *ebiten.Image) {
 	r := &g.r
 	var lit, glow shapeBatch
-	for _, b := range g.screen.brackets {
+	for _, b := range g.screen.g.Brackets() {
 		for _, ps := range hud.BracketShapes(g.grid(), hud.Bracket{Row: b.Row, Col: b.Col, Cols: b.Cols, Spans: b.Spans}) {
 			lit.tinted(ps, 1, hud.HazardOrange)
 			glow.tinted(ps, glowScale, hud.HazardOrange)

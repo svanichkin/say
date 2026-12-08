@@ -2,14 +2,12 @@ package gui
 
 import (
 	"image/color"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"unicode"
 	"unicode/utf8"
 
-	"github.com/rivo/uniseg"
+	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/saycore/device"
 )
 
@@ -33,53 +31,6 @@ const (
 	Rows = 45
 )
 
-var (
-	defaultFg = color.RGBA{0xd0, 0xd0, 0xd0, 0xff}
-	defaultBg = color.RGBA{0x00, 0x00, 0x00, 0xff}
-)
-
-// Cell is one cell of the screen.
-type Cell struct {
-	Bg      color.RGBA
-	Fg      color.RGBA
-	Text    string // the character (with its combining marks), if any
-	Wide    bool   // Text takes this cell and the next
-	Pattern uint32 // the shape on the cell, if Shape
-	Shape   bool
-	Video   bool // a video pane shows here
-}
-
-// Pane is a video pane: its cells, the frame to show (an id the interface
-// hands frames out by) and whether it is the peer's.
-type Pane struct {
-	Row, Col, Cols, Rows int
-	Frame                uint64
-	Remote               bool
-	Caption              string // the frame rate, the traffic, the ping
-	Chat                 bool   // not video: the chat, framed in its own style
-	// Menu: not video, a column of the home screen framed as the panes are,
-	// from its own seed, in its colour.
-	Menu    bool
-	Content bool // its rect is content's (a menu, the status, the chat): the frame half a row round it
-	Seed    uint64
-	Colour  color.RGBA
-	Divider int // a line across it along the top of its row Divider-1 (0: none)
-	// Over: a video pane showing a menu (its kind's M), not video: the text
-	// windows' dots behind its items.
-	Over bool
-	// Dashes: dashed lines across it, as Divider's, along the tops of these
-	// rows (1-based as Divider): a menu's blocks set apart.
-	Dashes []int
-}
-
-// same reports whether p and q are the same pane, marked again.
-func (p Pane) same(q Pane) bool {
-	return p.Row == q.Row && p.Col == q.Col && p.Cols == q.Cols && p.Rows == q.Rows && p.Frame == q.Frame &&
-		p.Remote == q.Remote && p.Caption == q.Caption && p.Chat == q.Chat && p.Menu == q.Menu &&
-		p.Content == q.Content && p.Seed == q.Seed && p.Colour == q.Colour && p.Divider == q.Divider &&
-		p.Over == q.Over && slices.Equal(p.Dashes, q.Dashes)
-}
-
 // dashRows reads a mark's dashed lines' rows: "3,7" (none: "").
 func dashRows(f string) []int {
 	var out []int
@@ -93,15 +44,9 @@ func dashRows(f string) []int {
 
 // Screen is the model of the window's contents, written as a terminal.
 type Screen struct {
-	mu         sync.Mutex
-	cols, rows int
-	cells      []Cell
-	panes      []Pane
-	captions   map[[2]int]string  // by the pane's row and column
-	brackets   map[[2]int]Bracket // by the caption's row and column
-	avatars    map[[2]int]Avatar  // people's pictures on the home screen's rows
-	version    uint64             // grows with every change
-	changed    chan struct{}
+	mu      sync.Mutex
+	g       *cells.Grid
+	changed chan struct{}
 
 	// Parser state.
 	state  int
@@ -130,9 +75,7 @@ const (
 
 // NewScreen returns a cleared screen of cols x rows cells.
 func NewScreen(cols, rows int) *Screen {
-	s := &Screen{fg: defaultFg, bg: defaultBg, changed: make(chan struct{}, 1), last: -1}
-	s.Resize(cols, rows)
-	return s
+	return &Screen{g: cells.New(cols, rows), fg: cells.DefaultFg, bg: cells.DefaultBg, changed: make(chan struct{}, 1), last: -1}
 }
 
 // Resize gives the screen a new size; it reports whether the size changed.
@@ -140,30 +83,17 @@ func NewScreen(cols, rows int) *Screen {
 // the size changes, before the interface has redrawn for the new size, and a
 // cleared screen would show blank until the mouse is let go.
 func (s *Screen) Resize(cols, rows int) bool {
-	cols, rows = max(1, cols), max(1, rows)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.cells != nil && cols == s.cols && rows == s.rows {
-		return false
-	}
-	cells := make([]Cell, cols*rows)
-	for i := range cells {
-		cells[i] = Cell{Bg: defaultBg, Fg: defaultFg}
-	}
-	for r := 0; r < min(rows, s.rows); r++ {
-		copy(cells[r*cols:r*cols+min(cols, s.cols)], s.cells[r*s.cols:r*s.cols+min(cols, s.cols)])
-	}
-	s.cols, s.rows, s.cells = cols, rows, cells
 	s.last = -1
-	s.version++
-	return true
+	return s.g.Resize(cols, rows)
 }
 
 // Size returns the screen's size in cells.
 func (s *Screen) Size() (cols, rows int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.cols, s.rows
+	return s.g.Cols, s.g.Rows
 }
 
 // Changed delivers a value after the screen changed (one value stands for
@@ -172,21 +102,21 @@ func (s *Screen) Changed() <-chan struct{} { return s.changed }
 
 // View hands the model to fn under the screen's lock; fn must not keep the
 // slices.
-func (s *Screen) View(fn func(cols, rows int, cells []Cell, panes []Pane, version uint64)) {
+func (s *Screen) View(fn func(cols, rows int, cs []cells.Cell, panes []cells.Pane, version uint64)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	fn(s.cols, s.rows, s.cells, s.panes, s.version)
+	fn(s.g.Cols, s.g.Rows, s.g.Cells, s.g.Panes, s.g.Version)
 }
 
 // Write parses terminal output into the model.
 func (s *Screen) Write(p []byte) (int, error) {
 	acks := 0
 	s.mu.Lock()
-	before := s.version
+	before := s.g.Version
 	for _, b := range p {
 		acks += s.feed(b)
 	}
-	changed := s.version != before
+	changed := s.g.Version != before
 	s.mu.Unlock()
 	if changed {
 		select {
@@ -317,22 +247,21 @@ func (s *Screen) csi(final byte) (acks int) {
 	case 'J':
 		switch s.param(0, 0) {
 		case 2, 3:
-			s.clear(0, 0, s.cols, s.rows)
-			s.panes = s.panes[:0]
-			clear(s.brackets)
-			clear(s.avatars)
+			_, bg := s.colors()
+			s.g.Reset(bg)
+			s.last = -1
 		case 0:
-			s.clear(s.col, s.row, s.cols, s.row+1)
-			s.clear(0, s.row+1, s.cols, s.rows)
+			s.clear(s.col, s.row, s.g.Cols, s.row+1)
+			s.clear(0, s.row+1, s.g.Cols, s.g.Rows)
 		}
 	case 'K':
 		switch s.param(0, 0) {
 		case 0:
-			s.clear(s.col, s.row, s.cols, s.row+1)
+			s.clear(s.col, s.row, s.g.Cols, s.row+1)
 		case 1:
 			s.clear(0, s.row, s.col+1, s.row+1)
 		case 2:
-			s.clear(0, s.row, s.cols, s.row+1)
+			s.clear(0, s.row, s.g.Cols, s.row+1)
 		}
 	case 'X':
 		s.clear(s.col, s.row, s.col+s.param(0, 1), s.row+1)
@@ -394,23 +323,8 @@ func (s *Screen) oscDone() {
 		}
 		v[i] = int(n)
 	}
-	p := Pane{Row: v[0] - 1, Col: v[1] - 1, Cols: v[2], Rows: v[3], Frame: uint64(v[4]), Remote: remote, Divider: divider, Over: over, Dashes: dashes}
-	p.Caption = s.captions[[2]int{p.Row, p.Col}]
-	// A pane replaces the panes it overlaps.
-	kept := s.panes[:0]
-	for _, q := range s.panes {
-		if q.Row >= p.Row+p.Rows || p.Row >= q.Row+q.Rows || q.Col >= p.Col+p.Cols || p.Col >= q.Col+q.Cols {
-			kept = append(kept, q)
-		}
-	}
-	s.panes = append(kept, p)
-	for r := max(0, p.Row); r < min(s.rows, p.Row+p.Rows); r++ {
-		for c := max(0, p.Col); c < min(s.cols, p.Col+p.Cols); c++ {
-			s.cells[r*s.cols+c] = Cell{Bg: defaultBg, Video: true}
-		}
-	}
+	s.g.MarkPane(cells.Pane{Row: v[0] - 1, Col: v[1] - 1, Cols: v[2], Rows: v[3], Frame: uint64(v[4]), Remote: remote, Divider: divider, Over: over, Dashes: dashes})
 	s.last = -1
-	s.version++
 }
 
 // chatMark handles OSC 5579: the chat's rect (1-based top, left, then
@@ -434,19 +348,7 @@ func (s *Screen) chatMark() {
 		}
 		v[i] = n
 	}
-	p := Pane{Row: v[0] - 1, Col: v[1] - 1, Cols: v[2], Rows: v[3], Chat: true, Content: len(f) >= 6 && f[5] == "c", Divider: divider}
-	for i, q := range s.panes {
-		if q.Chat {
-			if q.same(p) {
-				return
-			}
-			s.panes[i] = p
-			s.version++
-			return
-		}
-	}
-	s.panes = append(s.panes, p)
-	s.version++
+	s.g.MarkChat(cells.Pane{Row: v[0] - 1, Col: v[1] - 1, Cols: v[2], Rows: v[3], Content: len(f) >= 6 && f[5] == "c", Divider: divider})
 }
 
 // menuMark handles OSC 5581: a column of the home screen to frame (1-based
@@ -486,44 +388,14 @@ func (s *Screen) menuMark() {
 		}
 		c[i] = uint8(n)
 	}
-	p := Pane{Row: v[0] - 1, Col: v[1] - 1, Cols: v[2], Rows: v[3], Menu: true, Content: true, Seed: seed, Colour: color.RGBA{c[0], c[1], c[2], 255}, Divider: divider, Dashes: dashes}
-	for _, q := range s.panes {
-		if q.same(p) {
-			return
-		}
-	}
-	s.panes = append(s.panes, p)
-	s.version++
-}
-
-// Bracket is a row bracketed in the window: a block at each end and a
-// line between the pieces of text, which span columns [from, to) of the
-// row's Cols. The video captions' row is one: both captions and the ping
-// between them, on one line.
-type Bracket struct {
-	Row, Col, Cols int
-	Spans          [][2]int
-}
-
-func (b Bracket) equal(o Bracket) bool {
-	return b.Row == o.Row && b.Col == o.Col && b.Cols == o.Cols && slices.Equal(b.Spans, o.Spans)
+	s.g.MarkMenu(cells.Pane{Row: v[0] - 1, Col: v[1] - 1, Cols: v[2], Rows: v[3], Seed: seed, Colour: color.RGBA{c[0], c[1], c[2], 255}, Divider: divider, Dashes: dashes})
 }
 
 // Brackets returns the rows to bracket, in order.
-func (s *Screen) Brackets() []Bracket {
+func (s *Screen) Brackets() []cells.Bracket {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := make([]Bracket, 0, len(s.brackets))
-	for _, b := range s.brackets {
-		out = append(out, b)
-	}
-	slices.SortFunc(out, func(a, b Bracket) int {
-		if a.Row != b.Row {
-			return a.Row - b.Row
-		}
-		return a.Col - b.Col
-	})
-	return out
+	return s.g.Brackets()
 }
 
 // bracketMark handles OSC 5580: a row to bracket (1-based row and column,
@@ -541,19 +413,11 @@ func (s *Screen) bracketMark() {
 		}
 		v[i] = n
 	}
-	b := Bracket{Row: v[0] - 1, Col: v[1] - 1, Cols: v[2]}
+	b := cells.Bracket{Row: v[0] - 1, Col: v[1] - 1, Cols: v[2]}
 	for i := 3; i+1 < len(v); i += 2 {
 		b.Spans = append(b.Spans, [2]int{v[i], v[i+1]})
 	}
-	key := [2]int{b.Row, b.Col}
-	if s.brackets == nil {
-		s.brackets = map[[2]int]Bracket{}
-	}
-	if s.brackets[key].equal(b) {
-		return
-	}
-	s.brackets[key] = b
-	s.version++
+	s.g.MarkBracket(b)
 }
 
 // caption handles OSC 5578: the caption of the pane at a 1-based row and
@@ -568,32 +432,14 @@ func (s *Screen) caption() {
 	if err1 != nil || err2 != nil {
 		return
 	}
-	key := [2]int{row - 1, col - 1}
-	if s.captions == nil {
-		s.captions = map[[2]int]string{}
-	}
-	if s.captions[key] == f[3] {
-		return
-	}
-	s.captions[key] = f[3]
-	for i := range s.panes {
-		if s.panes[i].Row == key[0] && s.panes[i].Col == key[1] {
-			s.panes[i].Caption = f[3]
-		}
-	}
-	s.version++
+	s.g.Caption(row-1, col-1, f[3])
 }
 
 // clear blanks cells [c0, c1) x [r0, r1) in the current background.
 func (s *Screen) clear(c0, r0, c1, r1 int) {
 	_, bg := s.colors()
-	for r := max(0, r0); r < min(s.rows, r1); r++ {
-		for c := max(0, c0); c < min(s.cols, c1); c++ {
-			s.cells[r*s.cols+c] = Cell{Bg: bg, Fg: bg}
-		}
-	}
+	s.g.Clear(c0, r0, c1, r1, bg)
 	s.last = -1
-	s.version++
 }
 
 var ansi16 = [16]color.RGBA{
@@ -605,14 +451,14 @@ var ansi16 = [16]color.RGBA{
 
 func (s *Screen) sgr() {
 	if len(s.params) == 0 {
-		s.fg, s.bg, s.reverse = defaultFg, defaultBg, false
+		s.fg, s.bg, s.reverse = cells.DefaultFg, cells.DefaultBg, false
 		return
 	}
 	for i := 0; i < len(s.params); i++ {
 		p := max(0, s.params[i])
 		switch {
 		case p == 0:
-			s.fg, s.bg, s.reverse = defaultFg, defaultBg, false
+			s.fg, s.bg, s.reverse = cells.DefaultFg, cells.DefaultBg, false
 		case p == 7:
 			s.reverse = true
 		case p == 27:
@@ -626,9 +472,9 @@ func (s *Screen) sgr() {
 		case p >= 100 && p <= 107:
 			s.bg = ansi16[p-100+8]
 		case p == 39:
-			s.fg = defaultFg
+			s.fg = cells.DefaultFg
 		case p == 49:
-			s.bg = defaultBg
+			s.bg = cells.DefaultBg
 		case p == 38 || p == 48:
 			var c color.RGBA
 			switch {
@@ -678,36 +524,19 @@ func (s *Screen) colors() (fg, bg color.RGBA) {
 
 // put writes one character at the cursor and moves past it.
 func (s *Screen) put(r rune) {
-	if s.row < 0 || s.row >= s.rows {
+	if s.row < 0 || s.row >= s.g.Rows {
 		return
 	}
-	if unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r) || r == 0x200d || (r >= 0xfe00 && r <= 0xfe0f) {
+	if cells.Combining(r) {
 		if s.last >= 0 { // a combining mark joins the last character
-			s.cells[s.last].Text += string(r)
-			s.version++
+			s.g.Join(s.last/s.g.Cols, s.last%s.g.Cols, r)
 		}
 		return
 	}
-	fg, bg := s.colors()
-	if s.col >= s.cols {
+	if s.col >= s.g.Cols {
 		return // past the right edge: autowrap is off
 	}
-	i := s.row*s.cols + s.col
-	s.last = i
-	s.version++
-	if p, ok := cellPattern(r); ok {
-		s.cells[i] = Cell{Bg: bg, Fg: fg, Pattern: p, Shape: true}
-		s.col++
-		return
-	}
-	w := max(1, uniseg.StringWidth(string(r)))
-	text := string(r)
-	if r == ' ' {
-		text = ""
-	}
-	s.cells[i] = Cell{Bg: bg, Fg: fg, Text: text, Wide: w == 2}
-	if w == 2 && s.col+1 < s.cols {
-		s.cells[i+1] = Cell{Bg: bg, Fg: fg}
-	}
-	s.col += w
+	fg, bg := s.colors()
+	s.last = s.row*s.g.Cols + s.col
+	s.col += s.g.Put(s.row, s.col, r, fg, bg)
 }

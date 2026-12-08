@@ -1,6 +1,10 @@
 package gui
 
 import (
+	"unicode/utf8"
+
+	"github.com/svanichkin/say/cells"
+
 	"sync"
 
 	"github.com/svanichkin/saycore/codec"
@@ -154,4 +158,14 @@ func cellPattern(r rune) (uint32, bool) {
 	cellOnce.Do(buildCells)
 	p, ok := cellPatterns[r]
 	return p, ok
+}
+
+// shapeOf is the shape drawn on c for a box drawing or block character (its
+// text one of them alone), else false: its character is drawn.
+func shapeOf(c cells.Cell) (uint32, bool) {
+	r, n := utf8.DecodeRuneInString(c.Text)
+	if n == 0 || n != len(c.Text) {
+		return 0, false
+	}
+	return cellPattern(r)
 }

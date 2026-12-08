@@ -4,6 +4,7 @@ package gui
 
 import (
 	"fmt"
+	"github.com/svanichkin/say/cells"
 	"image"
 	"image/color"
 	"math"
@@ -21,7 +22,7 @@ import (
 // shows them as images where it can.
 
 // frameOf lays out pane p's frame in device pixels.
-func (g *game) frameOf(p Pane, caption string, st hud.Style) hud.Frame {
+func (g *game) frameOf(p cells.Pane, caption string, st hud.Style) hud.Frame {
 	r := hud.Rect{Row: p.Row, Col: p.Col, Cols: p.Cols, Rows: p.Rows}
 	if p.Content { // half a row of room round what is in it
 		return hud.ContentFrameOf(g.grid(), r, p.Remote, caption, st)
@@ -44,7 +45,7 @@ func polygon(poly []hud.Pt) ([]ebiten.Vertex, []uint16) {
 }
 
 // paneSeed and paneColour select a pane's geometry and accent.
-func (g *game) paneSeed(p Pane) uint64 {
+func (g *game) paneSeed(p cells.Pane) uint64 {
 	self, peer, chat := uint64(1), uint64(2), uint64(3)
 	if g.in.Seeds != nil {
 		self, peer, chat = g.in.Seeds()
@@ -60,7 +61,7 @@ func (g *game) paneSeed(p Pane) uint64 {
 	return self
 }
 
-func (g *game) paneColour(p Pane) color.RGBA {
+func (g *game) paneColour(p cells.Pane) color.RGBA {
 	if p.Menu {
 		return p.Colour
 	}
@@ -89,7 +90,7 @@ type cachedPaneFrame struct {
 	frame hud.Frame
 }
 
-func (g *game) paneFrame(p Pane) hud.Frame {
+func (g *game) paneFrame(p cells.Pane) hud.Frame {
 	key := g.paneFrameKey(p)
 	if p.Menu { // the home screen's columns, several: by their layout
 		if fr, ok := g.r.menuFrames[key]; ok {
@@ -119,7 +120,7 @@ func (g *game) paneFrame(p Pane) hud.Frame {
 
 // drawPanes draws each pane's video, a pixel per subpixel of its cells,
 // fitted into the pane and cut to the frame's inner line.
-func (g *game) drawPanes(dst *ebiten.Image, panes []Pane) {
+func (g *game) drawPanes(dst *ebiten.Image, panes []cells.Pane) {
 	if g.r.paneImgs == nil {
 		g.r.paneImgs = map[[2]int]*paneImage{}
 	}
@@ -166,9 +167,9 @@ func (g *game) drawPanes(dst *ebiten.Image, panes []Pane) {
 }
 
 // dropPaneImages frees the images of panes not among panes.
-func (r *renderer) dropPaneImages(panes []Pane) {
+func (r *renderer) dropPaneImages(panes []cells.Pane) {
 	for key, pi := range r.paneImgs {
-		if !slices.ContainsFunc(panes, func(p Pane) bool { return !p.Chat && !p.Menu && p.Row == key[0] && p.Col == key[1] }) {
+		if !slices.ContainsFunc(panes, func(p cells.Pane) bool { return !p.Chat && !p.Menu && p.Row == key[0] && p.Col == key[1] }) {
 			pi.free()
 			delete(r.paneImgs, key)
 		}
@@ -178,7 +179,7 @@ func (r *renderer) dropPaneImages(panes []Pane) {
 // clipPanes cuts what is inside each frame to its inner line, as the video
 // is: what of the cells is past it (a menu's chosen line's block, text at a
 // cut corner) is the background's.
-func (g *game) clipPanes(dst *ebiten.Image, panes []Pane) {
+func (g *game) clipPanes(dst *ebiten.Image, panes []cells.Pane) {
 	var bg shapeBatch
 	for _, p := range panes {
 		in := g.paneFrame(p).Inner // chamfered: two points a corner, from the top left's lower one
@@ -191,7 +192,7 @@ func (g *game) clipPanes(dst *ebiten.Image, panes []Pane) {
 		bg.add([]hud.Pt{{x1, y1}, in[5], in[4]}, 1)
 		bg.add([]hud.Pt{{x0, y1}, in[7], in[6]}, 1)
 	}
-	bg.draw(dst, defaultBg, g.r.white)
+	bg.draw(dst, cells.DefaultBg, g.r.white)
 }
 
 // scanImage is a tile of the effect's pattern: the grid of dots, or a
@@ -236,7 +237,7 @@ func (g *game) scanImage(sc effectScan) *ebiten.Image {
 // layer of their own (and one for their glow) and the layers are laid on
 // every frame: drawing them shape by shape, antialiased, takes tens of
 // milliseconds and made resizing the window stall.
-func (g *game) drawFrames(dst *ebiten.Image, panes []Pane) {
+func (g *game) drawFrames(dst *ebiten.Image, panes []cells.Pane) {
 	r := &g.r
 	w, h := dst.Bounds().Dx(), dst.Bounds().Dy()
 	gw, gh := r.glow.Bounds().Dx(), r.glow.Bounds().Dy()
@@ -265,7 +266,7 @@ func (g *game) drawFrames(dst *ebiten.Image, panes []Pane) {
 
 // frameShapes draws a pane's frame into the frame layers: its shapes go in
 // a few batches, one draw per colour.
-func (g *game) frameShapes(p Pane) {
+func (g *game) frameShapes(p cells.Pane) {
 	r := &g.r
 	fr := g.paneFrame(p)
 	c := g.paneColour(p)
@@ -320,7 +321,7 @@ func (g *game) frameShapes(p Pane) {
 	dim.draw(r.frameLayer, dimmer, r.white)
 	label.draw(r.frameLayer, hud.LabelFill(c), r.white)
 	bright.draw(r.frameLayer, c, r.white)
-	cuts.draw(r.frameLayer, defaultBg, r.white)
+	cuts.draw(r.frameLayer, cells.DefaultBg, r.white)
 	dimGlow.draw(r.frameGlow, dimmer, r.white)
 	glow.draw(r.frameGlow, c, r.white)
 }
@@ -461,14 +462,14 @@ func (b *shapeBatch) draw(img *ebiten.Image, c color.RGBA, white *ebiten.Image) 
 }
 
 // paneFrameKey is what a pane's frame geometry follows from.
-func (g *game) paneFrameKey(p Pane) frameLayoutKey {
+func (g *game) paneFrameKey(p cells.Pane) frameLayoutKey {
 	return frameLayoutKey{p.Row, p.Col, p.Cols, p.Rows, g.cw, g.ch, g.ox, g.oy, p.Caption, g.paneSeed(p), p.Remote, p.Chat, p.Menu, p.Content, p.Divider, fmt.Sprint(p.Dashes)}
 }
 
 // drawCaptions writes the captions on their plates: with glow, in their
 // frames' colours into the glow layer only (before it is laid on); then,
 // crisp and nearly white, over it.
-func (g *game) drawCaptions(dst *ebiten.Image, panes []Pane, glow bool) {
+func (g *game) drawCaptions(dst *ebiten.Image, panes []cells.Pane, glow bool) {
 	for _, p := range panes {
 		if fr := g.paneFrame(p); fr.Label != nil {
 			c := g.paneColour(p)
@@ -483,7 +484,7 @@ func (g *game) drawCaptions(dst *ebiten.Image, panes []Pane, glow bool) {
 // frameImage returns the pane's frame as an image (a pixel per subpixel),
 // rasterizing it when it is a new one; a black and white frame is tinted
 // with tint, its owner's colour.
-func (g *game) frameImage(p Pane, tint color.RGBA) (img *ebiten.Image, vw, vh float64, pixels bool) {
+func (g *game) frameImage(p cells.Pane, tint color.RGBA) (img *ebiten.Image, vw, vh float64, pixels bool) {
 	if g.in.Frame == nil || g.in.FrameRGB == nil {
 		return nil, 0, 0, false
 	}

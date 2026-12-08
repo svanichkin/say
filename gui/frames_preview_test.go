@@ -4,6 +4,7 @@ package gui
 
 import (
 	"flag"
+	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/hud"
 	"image"
 	"image/color"
@@ -82,7 +83,7 @@ func TestFramesPreview(t *testing.T) {
 	for i := 0; i < pairs; i++ {
 		row := 2 + i*(paneRows+6)
 		for k, remote := range []bool{false, true} {
-			p := Pane{Row: row, Col: 3 + k*(paneCols+6), Cols: paneCols, Rows: paneRows, Remote: remote}
+			p := cells.Pane{Row: row, Col: 3 + k*(paneCols+6), Cols: paneCols, Rows: paneRows, Remote: remote}
 			seed := uint64(1000+i*7+k) * 2654435761
 			caption := "29fps TX↑ A0Bps V3kBps"
 			if remote {
@@ -91,7 +92,7 @@ func TestFramesPreview(t *testing.T) {
 			plot(g.frameOf(p, caption, hud.StyleOf(seed, false)), accents[(2*i+k)%len(accents)], color.RGBA{30, 40, 48, 255})
 		}
 	}
-	chat := Pane{Row: 2 + pairs*(paneRows+6), Col: 3, Cols: 2*paneCols + 6, Rows: 9, Chat: true}
+	chat := cells.Pane{Row: 2 + pairs*(paneRows+6), Col: 3, Cols: 2*paneCols + 6, Rows: 9, Chat: true}
 	plot(g.frameOf(chat, "", hud.StyleOf(777, true)), color.RGBA{255, 230, 0, 255}, color.RGBA{14, 14, 18, 255})
 	f, err := os.Create(*previewPath)
 	if err != nil {

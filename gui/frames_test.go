@@ -3,6 +3,7 @@
 package gui
 
 import (
+	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/hud"
 	"math"
 	"reflect"
@@ -14,7 +15,7 @@ func TestFrameContoursFitSmallAndWidePanes(t *testing.T) {
 	for seed := uint64(0); seed < 200; seed++ {
 		for _, size := range [][2]int{{4, 2}, {10, 3}, {30, 15}, {90, 6}, {12, 30}} {
 			for _, remote := range []bool{false, true} {
-				p := Pane{Row: 3, Col: 3, Cols: size[0], Rows: size[1], Remote: remote}
+				p := cells.Pane{Row: 3, Col: 3, Cols: size[0], Rows: size[1], Remote: remote}
 				f := g.frameOf(p, "29fps RX 12ms", hud.Generate(seed, false))
 				x, y, w, h := float64(p.Col*g.cw), float64(p.Row*g.ch), float64(p.Cols*g.cw), float64(p.Rows*g.ch)
 				for _, q := range f.Inner {
@@ -56,7 +57,7 @@ func frameEdgesCross(a, b, c, d hud.Pt) bool {
 func TestFrameGeometryCacheTracksLayoutNotVideo(t *testing.T) {
 	seed := uint64(100)
 	g := &game{cw: 8, ch: 16, in: Input{Seeds: func() (uint64, uint64, uint64) { return seed, 2, 3 }}}
-	p := Pane{Row: 2, Col: 2, Cols: 30, Rows: 12, Caption: "30fps"}
+	p := cells.Pane{Row: 2, Col: 2, Cols: 30, Rows: 12, Caption: "30fps"}
 	a := g.paneFrame(p)
 	p.Frame++
 	b := g.paneFrame(p)
@@ -77,7 +78,7 @@ func TestFrameGeometryCacheTracksLayoutNotVideo(t *testing.T) {
 
 func BenchmarkCachedPaneFrame(b *testing.B) {
 	g := &game{cw: 16, ch: 32}
-	p := Pane{Row: 2, Col: 2, Cols: 44, Rows: 22, Caption: "30fps TX 12kBps"}
+	p := cells.Pane{Row: 2, Col: 2, Cols: 44, Rows: 22, Caption: "30fps TX 12kBps"}
 	g.paneFrame(p)
 	b.ReportAllocs()
 	b.ResetTimer()

@@ -3,6 +3,7 @@
 package gui
 
 import (
+	"github.com/svanichkin/say/cells"
 	"image"
 	"math"
 
@@ -37,11 +38,11 @@ func (g *game) dotImage() *ebiten.Image {
 // drawDots lays the dots on the text windows' cells of the background's
 // colour, inside each one's inner line's box (its cut corners are cut by
 // clipPanes), between the cells' backgrounds and their text.
-func (g *game) drawDots(dst *ebiten.Image, cols int, cells []Cell, panes []Pane) {
+func (g *game) drawDots(dst *ebiten.Image, cols int, cs []cells.Cell, panes []cells.Pane) {
 	if cols <= 0 {
 		return
 	}
-	rows := len(cells) / cols
+	rows := len(cs) / cols
 	var vs []ebiten.Vertex
 	var is []uint16
 	var k float32 // the pane's grey against the tile's
@@ -66,8 +67,8 @@ func (g *game) drawDots(dst *ebiten.Image, cols int, cells []Cell, panes []Pane)
 		r0, r1 := max(0, (box.Min.Y-g.oy)/g.ch), min(rows-1, (box.Max.Y-g.oy)/g.ch)
 		for row := r0; row <= r1; row++ {
 			for col := c0; col <= c1; col++ {
-				c := cells[row*cols+col]
-				if c.Video || c.Bg != defaultBg {
+				c := cs[row*cols+col]
+				if c.Video || c.Bg != cells.DefaultBg {
 					continue // a block's, a picture's
 				}
 				cell := image.Rect(g.ox+col*g.cw, g.oy+row*g.ch, g.ox+(col+1)*g.cw, g.oy+(row+1)*g.ch)

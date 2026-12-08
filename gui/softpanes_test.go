@@ -3,6 +3,7 @@ package gui
 import (
 	"flag"
 	"fmt"
+	"github.com/svanichkin/say/cells"
 	"image"
 	"image/color"
 	"image/png"
@@ -57,9 +58,9 @@ func TestSoftPixelsComposeTheWindow(t *testing.T) {
 	px := newSoftPixels(in, font, 8, 16)
 	var dirty []image.Rectangle
 	brackets := s.Brackets() // not under View: both take the screen's lock
-	s.View(func(cols, rows int, cells []Cell, panes []Pane, _ uint64) {
-		d := base.draw(cols, rows, cells)
-		dirty = px.update(base, append([]Pane(nil), panes...), brackets, nil, d)
+	s.View(func(cols, rows int, cs []cells.Cell, panes []cells.Pane, _ uint64) {
+		d := base.draw(cols, rows, cs)
+		dirty = px.update(base, append([]cells.Pane(nil), panes...), brackets, nil, d)
 	})
 	if len(dirty) == 0 || dirty[0] != image.Rect(0, 0, 96*8, 40*16) {
 		t.Fatalf("the first frame: %v, want the whole window", dirty)
@@ -80,9 +81,9 @@ func TestSoftPixelsComposeTheWindow(t *testing.T) {
 	}
 	// A new picture recomposes its pane only.
 	frames[1] = testFrame(80, 40, 30)
-	s.View(func(cols, rows int, cells []Cell, panes []Pane, _ uint64) {
-		d := base.draw(cols, rows, cells)
-		dirty = px.update(base, append([]Pane(nil), panes...), brackets, nil, d)
+	s.View(func(cols, rows int, cs []cells.Cell, panes []cells.Pane, _ uint64) {
+		d := base.draw(cols, rows, cs)
+		dirty = px.update(base, append([]cells.Pane(nil), panes...), brackets, nil, d)
 	})
 	if len(dirty) != 1 || dirty[0] != image.Rect(6*8, 3*16, 46*8, 23*16) {
 		t.Fatalf("a new picture redrew %v, want its pane", dirty)
@@ -113,8 +114,8 @@ func TestSoftPixelsDotTheTextWindows(t *testing.T) {
 	fmt.Fprint(s, "\x1b]5579;6;10;30;6;c\x07")
 	base := newSoftRenderer(font, 8, 16)
 	px := newSoftPixels(in, font, 8, 16)
-	s.View(func(cols, rows int, cells []Cell, panes []Pane, _ uint64) {
-		px.update(base, append([]Pane(nil), panes...), nil, nil, base.draw(cols, rows, cells))
+	s.View(func(cols, rows int, cs []cells.Cell, panes []cells.Pane, _ uint64) {
+		px.update(base, append([]cells.Pane(nil), panes...), nil, nil, base.draw(cols, rows, cs))
 	})
 	step, row, size := dotGrid(8)
 	count := func(r image.Rectangle) (n int) {
@@ -138,13 +139,13 @@ func TestSoftPixelsDotTheTextWindows(t *testing.T) {
 
 // A grey-framed menu column (inactive) has fainter dots than an active one.
 func TestFaintDotsInInactiveColumns(t *testing.T) {
-	if g := paneDotGrey(Pane{Menu: true, Colour: color.RGBA{70, 70, 76, 255}}); g != dotGreyFaint {
+	if g := paneDotGrey(cells.Pane{Menu: true, Colour: color.RGBA{70, 70, 76, 255}}); g != dotGreyFaint {
 		t.Fatalf("an inactive column's dots: %d", g)
 	}
-	if g := paneDotGrey(Pane{Menu: true, Colour: color.RGBA{255, 128, 0, 255}}); g != dotGrey {
+	if g := paneDotGrey(cells.Pane{Menu: true, Colour: color.RGBA{255, 128, 0, 255}}); g != dotGrey {
 		t.Fatalf("an active column's dots: %d", g)
 	}
-	if g := paneDotGrey(Pane{Chat: true}); g != dotGrey {
+	if g := paneDotGrey(cells.Pane{Chat: true}); g != dotGrey {
 		t.Fatalf("the status's dots: %d", g)
 	}
 }

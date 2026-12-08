@@ -68,14 +68,15 @@ func (s *softPixels) buildGlow(base *softRenderer) {
 	}
 	cols, rows := base.cols, base.rows
 	for i, c := range base.prev[:cols*rows] {
-		if (!c.Shape && c.Text == "") || !s.glowing(c.Fg) {
+		pattern, shape := shapeOf(c)
+		if (!shape && c.Text == "") || !s.glowing(c.Fg) {
 			continue
 		}
 		x0, y0 := (i%cols)*s.cw, (i/cols)*s.ch
-		if c.Shape {
+		if shape {
 			for y := 0; y < s.ch; y++ {
 				for x := 0; x < s.cw; x++ {
-					if c.Pattern&(1<<uint(31-(y*cellH/s.ch*cellW+x*cellW/s.cw))) != 0 {
+					if pattern&(1<<uint(31-(y*cellH/s.ch*cellW+x*cellW/s.cw))) != 0 {
 						put(x0+x, y0+y, 1, c.Fg)
 					}
 				}

@@ -2,6 +2,7 @@ package gui
 
 import (
 	"fmt"
+	"github.com/svanichkin/say/cells"
 	"image"
 	"image/color"
 	"math"
@@ -39,13 +40,13 @@ type softPixels struct {
 
 // softAvatar is an avatar drawn: where, and its picture (premultiplied).
 type softAvatar struct {
-	a   Avatar
+	a   cells.Avatar
 	box image.Rectangle
 	pic *image.RGBA
 }
 
 type softPane struct {
-	p       Pane
+	p       cells.Pane
 	bounds  image.Rectangle // the pane's cells, in pixels
 	mask    *image.Alpha    // inside the frame's inner line, over bounds
 	label   image.Rectangle // the caption's plate
@@ -65,7 +66,7 @@ func newSoftPixels(in Input, f *softFont, cw, ch int) *softPixels {
 
 // update composes the picture over base (whose changed rectangles are
 // baseDirty) and returns the rectangles of out that changed.
-func (s *softPixels) update(base *softRenderer, panes []Pane, brackets []Bracket, avatars []Avatar, baseDirty []image.Rectangle) []image.Rectangle {
+func (s *softPixels) update(base *softRenderer, panes []cells.Pane, brackets []cells.Bracket, avatars []cells.Avatar, baseDirty []image.Rectangle) []image.Rectangle {
 	full := false
 	if s.w != base.w || s.h != base.h {
 		s.w, s.h = base.w, base.h
@@ -171,7 +172,7 @@ func (s *softPixels) update(base *softRenderer, panes []Pane, brackets []Bracket
 }
 
 // layout finds each pane's place, inner line and caption plate.
-func (s *softPixels) layout(gr hud.Grid, scene hud.Scene, panes []Pane) {
+func (s *softPixels) layout(gr hud.Grid, scene hud.Scene, panes []cells.Pane) {
 	old := s.panes
 	s.panes = map[[2]int]*softPane{}
 	for i, p := range panes {
@@ -228,7 +229,7 @@ func (s *softPixels) compose(base *softRenderer, r image.Rectangle) {
 					continue
 				}
 				o := (y*s.w + x) * softBytes
-				if s.out[o] == defaultBg.B && s.out[o+1] == defaultBg.G && s.out[o+2] == defaultBg.R {
+				if s.out[o] == cells.DefaultBg.B && s.out[o+1] == cells.DefaultBg.G && s.out[o+2] == cells.DefaultBg.R {
 					g := paneDotGrey(sp.p)
 					s.out[o], s.out[o+1], s.out[o+2] = g, g, g
 				}
@@ -247,9 +248,9 @@ func (s *softPixels) compose(base *softRenderer, r image.Rectangle) {
 						continue
 					}
 					o := (y*s.w + x) * softBytes
-					s.out[o] = blend(defaultBg.B, s.out[o], m)
-					s.out[o+1] = blend(defaultBg.G, s.out[o+1], m)
-					s.out[o+2] = blend(defaultBg.R, s.out[o+2], m)
+					s.out[o] = blend(cells.DefaultBg.B, s.out[o], m)
+					s.out[o+1] = blend(cells.DefaultBg.G, s.out[o+1], m)
+					s.out[o+2] = blend(cells.DefaultBg.R, s.out[o+2], m)
 				}
 			}
 		}
@@ -393,7 +394,7 @@ func (s *softPixels) rowsOf(rect image.Rectangle) []byte {
 
 // newAvatars keeps the avatars on the screen, their pictures made again
 // only for new ones; it returns where they changed.
-func (s *softPixels) newAvatars(avatars []Avatar) []image.Rectangle {
+func (s *softPixels) newAvatars(avatars []cells.Avatar) []image.Rectangle {
 	sort.Slice(avatars, func(i, j int) bool {
 		return avatars[i].Row < avatars[j].Row || avatars[i].Row == avatars[j].Row && avatars[i].Col < avatars[j].Col
 	})
@@ -405,7 +406,7 @@ func (s *softPixels) newAvatars(avatars []Avatar) []image.Rectangle {
 		return nil
 	}
 	var dirty []image.Rectangle
-	old := map[Avatar]softAvatar{}
+	old := map[cells.Avatar]softAvatar{}
 	for _, sa := range s.avatars {
 		old[sa.a] = sa
 		dirty = append(dirty, sa.box)

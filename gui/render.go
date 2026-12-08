@@ -4,6 +4,7 @@ package gui
 
 import (
 	"fmt"
+	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/hud"
 	"image/color"
 	"log"
@@ -119,7 +120,7 @@ func (g *game) Draw(dst *ebiten.Image) {
 			r.release()
 			// One draw on the hidden screen: Ebiten carries out what was
 			// deallocated with the next commands it sends.
-			dst.Fill(defaultBg)
+			dst.Fill(cells.DefaultBg)
 			g.font = nil // the fonts too, and the memory Go keeps free goes back
 			dropUnifont()
 			debug.FreeOSMemory()
@@ -157,7 +158,7 @@ func (g *game) Draw(dst *ebiten.Image) {
 			log.Printf("[debug] window: a frame took %v to draw", d.Round(time.Millisecond))
 		}
 	}()
-	g.screen.View(func(cols, rows int, cells []Cell, panes []Pane, version uint64) {
+	g.screen.View(func(cols, rows int, cs []cells.Cell, panes []cells.Pane, version uint64) {
 		b := dst.Bounds()
 		same := !g.dirty && version == g.drawnVersion && b.Dx() == g.drawnW && b.Dy() == g.drawnH
 		// Nothing new: the window keeps its picture. With panes the bricks
@@ -181,9 +182,9 @@ func (g *game) Draw(dst *ebiten.Image) {
 		stencilFor(2*((b.Dx()+step-1)/step*step), 2*((b.Dy()+step-1)/step*step))
 		g.prepareGlow(b.Dx(), b.Dy())
 		if changed || g.r.static == nil {
-			g.drawStatic(b.Dx(), b.Dy(), cols, cells, panes)
+			g.drawStatic(b.Dx(), b.Dy(), cols, cs, panes)
 		}
-		dst.Fill(defaultBg)
+		dst.Fill(cells.DefaultBg)
 		g.drawPanes(dst, panes)
 		dst.DrawImage(g.r.static, nil)
 		op := &ebiten.DrawImageOptions{}
@@ -212,9 +213,9 @@ func (r *renderer) glows(c color.RGBA) bool {
 
 // drawCells draws the backgrounds (transparent over video) as one image of
 // a pixel per cell, then the shapes.
-func (g *game) drawCells(dst *ebiten.Image, cols int, cells []Cell) {
+func (g *game) drawCells(dst *ebiten.Image, cols int, cs []cells.Cell) {
 	r := &g.r
-	rows := len(cells) / max(1, cols)
+	rows := len(cs) / max(1, cols)
 	if r.bgImg == nil || r.bgImg.Bounds().Dx() != cols || r.bgImg.Bounds().Dy() != rows {
 		if r.bgImg != nil {
 			r.bgImg.Deallocate()
@@ -222,7 +223,7 @@ func (g *game) drawCells(dst *ebiten.Image, cols int, cells []Cell) {
 		r.bgImg = ebiten.NewImage(cols, rows)
 		r.bgPix = make([]byte, cols*rows*4)
 	}
-	for i, c := range cells {
+	for i, c := range cs {
 		p := r.bgPix[i*4 : i*4+4]
 		if c.Video {
 			p[0], p[1], p[2], p[3] = 0, 0, 0, 0
@@ -237,8 +238,9 @@ func (g *game) drawCells(dst *ebiten.Image, cols int, cells []Cell) {
 	op.GeoM.Translate(float64(g.ox), float64(g.oy))
 	dst.DrawImage(r.bgImg, op)
 
-	for i, c := range cells {
-		if !c.Shape || c.Pattern == 0 {
+	for i, c := range cs {
+		pattern, shape := shapeOf(c)
+		if !shape || pattern == 0 {
 			continue
 		}
 		op := &ebiten.DrawImageOptions{}
@@ -246,10 +248,10 @@ func (g *game) drawCells(dst *ebiten.Image, cols int, cells []Cell) {
 		op.GeoM.Scale(float64(g.cw)/cellW, float64(g.ch)/cellH)
 		op.GeoM.Translate(float64(g.ox+(i%cols)*g.cw), float64(g.oy+(i/cols)*g.ch))
 		op.ColorScale.ScaleWithColor(c.Fg)
-		dst.DrawImage(r.shape(c.Pattern), op)
+		dst.DrawImage(r.shape(pattern), op)
 		if r.glows(c.Fg) {
 			op.GeoM.Scale(glowScale, glowScale)
-			r.glow.DrawImage(r.shape(c.Pattern), op) // the cursor
+			r.glow.DrawImage(r.shape(pattern), op) // the cursor
 		}
 	}
 }
@@ -279,11 +281,11 @@ func (g *game) rasterize(f *codec.TextFrame, pix []byte, w int, tint color.RGBA)
 // drawText draws each cell's character in the window's font, centred in its
 // row: a character a cell, as in a terminal. Digits are bold; text in an
 // accent colour glows.
-func (g *game) drawText(dst *ebiten.Image, cols int, cells []Cell) {
+func (g *game) drawText(dst *ebiten.Image, cols int, cs []cells.Cell) {
 	m := g.font.Metrics()
 	top := (float64(g.ch) - (m.HAscent + m.HDescent)) / 2
-	for i, c := range cells {
-		if c.Text == "" || c.Video {
+	for i, c := range cs {
+		if _, shape := shapeOf(c); shape || c.Text == "" || c.Video {
 			continue
 		}
 		op := &text.DrawOptions{}
@@ -374,7 +376,7 @@ type glint struct {
 // outline, whiter towards the middle, with a round halo fading outwards.
 // All are drawn in two batches (the window and the glow layer), whatever
 // their number: every antialiased draw costs.
-func (g *game) drawBricks(dst *ebiten.Image, panes []Pane) {
+func (g *game) drawBricks(dst *ebiten.Image, panes []cells.Pane) {
 	r := &g.r
 	now := time.Now()
 	if r.glints == nil {
@@ -472,7 +474,7 @@ func randDuration(lo, hi time.Duration) time.Duration {
 
 // paneIndex tells the panes apart: ours, the peer's, the chat's, the
 // home screen's columns.
-func paneIndex(p Pane) int {
+func paneIndex(p cells.Pane) int {
 	switch {
 	case p.Menu: // the home screen's columns, by where they are
 		return 3 + p.Col
@@ -551,7 +553,7 @@ func alongOutline(ol []hud.Pt, at float64) (x, y, dx, dy float64, ok bool) {
 // drawStatic redraws the cells and the text into their own layer (and
 // their glow into its own): a frame where only the video changed just lays
 // it over the video.
-func (g *game) drawStatic(w, h, cols int, cells []Cell, panes []Pane) {
+func (g *game) drawStatic(w, h, cols int, cs []cells.Cell, panes []cells.Pane) {
 	r := &g.r
 	gw, gh := r.glow.Bounds().Dx(), r.glow.Bounds().Dy()
 	r.static = grown(r.static, w, h)
@@ -560,9 +562,9 @@ func (g *game) drawStatic(w, h, cols int, cells []Cell, panes []Pane) {
 	r.staticGlow.Clear()
 	glow := r.glow
 	r.glow = r.staticGlow // their glow goes to its own layer
-	g.drawCells(r.static, cols, cells)
-	g.drawDots(r.static, cols, cells, panes) // under the text (dots.go)
-	g.drawText(r.static, cols, cells)
+	g.drawCells(r.static, cols, cs)
+	g.drawDots(r.static, cols, cs, panes) // under the text (dots.go)
+	g.drawText(r.static, cols, cs)
 	r.glow = glow
 }
 
@@ -641,9 +643,10 @@ func (g *game) glowOver(dst *ebiten.Image) {
 
 // drawAvatars draws the people's pictures on the home screen's rows (each
 // made once for its key, size and colour). The screen's lock is held.
-func (g *game) drawAvatars(dst *ebiten.Image, panes []Pane) {
+func (g *game) drawAvatars(dst *ebiten.Image, panes []cells.Pane) {
 	r := &g.r
-	if len(g.screen.avatars) == 0 {
+	avatars := g.screen.g.Avatars()
+	if len(avatars) == 0 {
 		return
 	}
 	if r.avatars == nil || len(r.avatars) > 256 {
@@ -652,7 +655,7 @@ func (g *game) drawAvatars(dst *ebiten.Image, panes []Pane) {
 		}
 		r.avatars = map[string]*ebiten.Image{}
 	}
-	for _, a := range g.screen.avatars {
+	for _, a := range avatars {
 		b := avatarBox(a, g.cw, g.ch, g.ox, g.oy)
 		key := fmt.Sprintf("%s|%s|%dx%d|%v", a.Key, a.Initials, b.Dx(), b.Dy(), a.Colour)
 		im := r.avatars[key]
