@@ -129,20 +129,50 @@ func StartMenu(dir, contactsDir string) error {
 	if err != nil || a == nil {
 		return err
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	menuMu.Lock()
-	menuStop = cancel
-	menuMu.Unlock()
-	a.SetRelayDial(t.DialTCP)
-	a.SetNetCheck(func(ctx context.Context) error { return t.WaitReady(ctx, 10*time.Second) }) // Settings → Diagnostics
 	useDial(a)
-	tcp.SetCards(a.Store().MyCard, func(host string, card []byte) { a.Store().Received(host, card) })
-	go a.WatchPresence(ctx, func(host string, port int) bool {
-		return tcp.Probe(host, port, t.DialTCP, home.PresenceTimeout)
-	})
-	menu.Refresh() // the screens shown before the menu was made build it now
+	menuOnline()
 	return nil
 }
+
+// menuOnline puts the menu on the node, once both are there (StartMenu or
+// UseMenu, and Start, in either order): our address on it, the relay for
+// waking phones, Diagnostics' check, the cards given in calls, who of the
+// contacts is online asked now and then.
+func menuOnline() {
+	t, err := transport()
+	if err != nil {
+		return
+	}
+	menuMu.Lock()
+	a := menuApp
+	if a == nil || menuStop != nil {
+		menuMu.Unlock()
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	menuStop = cancel
+	menuMu.Unlock()
+	if self := t.LocalAddr(); self != "" {
+		a.SetSelf(self)
+	}
+	a.SetRelayDial(t.DialTCP)
+	a.SetNetCheck(func(ctx context.Context) error { return t.WaitReady(ctx, 10*time.Second) }) // Settings → Diagnostics
+	tcp.SetCards(a.Store().MyCard, func(host string, card []byte) { a.Store().Received(host, card) })
+	go func() {
+		// Asked once the node has found the network: before, every
+		// contact would look offline.
+		if t.WaitReady(ctx, onlineWait) != nil && ctx.Err() != nil {
+			return
+		}
+		a.WatchPresence(ctx, func(host string, port int) bool {
+			return tcp.Probe(host, port, t.DialTCP, home.PresenceTimeout)
+		})
+	}()
+	menu.Refresh() // the screens shown before the menu was made build it now
+}
+
+// onlineWait: who is online is asked once the node is up, or after so long.
+const onlineWait = 30 * time.Second
 
 // openMenu makes the menu (nil: it was made).
 func openMenu(dir, contactsDir, self string) (*home.App, error) {

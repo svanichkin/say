@@ -31,6 +31,10 @@ type Screen interface {
 	// SelfSlot is our own pane's size in cells (4x8 pixels each); false:
 	// none shown now.
 	SelfSlot() (cols, rows int, ok bool)
+	// View is the size the peer's video is shown at now, in cells (4x8
+	// pixels each): the peer is asked for it at a call's start, and again
+	// when it changes (api.ViewChanged); false: not known yet.
+	View() (cols, rows int, ok bool)
 	// SetLocal and SetRemote show our frame and the peer's; true: the
 	// screen wants to be drawn again (Redraw).
 	SetLocal(f *codec.TextFrame) bool
@@ -51,6 +55,7 @@ type none struct{}
 func (none) Pixels() bool                    { return false }
 func (none) Mono() bool                      { return false }
 func (none) SelfSlot() (int, int, bool)      { return 0, 0, false }
+func (none) View() (int, int, bool)          { return 0, 0, false }
 func (none) SetLocal(*codec.TextFrame) bool  { return false }
 func (none) SetRemote(*codec.TextFrame) bool { return false }
 func (none) ClearFrames()                    {}

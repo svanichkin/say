@@ -17,12 +17,10 @@ import (
 	"errors"
 	"log"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/svanichkin/say/core"
 	"github.com/svanichkin/say/network"
 	"github.com/svanichkin/say/network/relay"
 )
@@ -41,23 +39,28 @@ const (
 	registerFor  = 2 * time.Minute
 )
 
-// Start brings the Yggdrasil node up, its key kept in dir (the app's own
-// folder): the phone's address is for good.
-func Start(dir string) error {
+// Start brings the Yggdrasil node up, its key where Configure said (a
+// phone's: Configure(PhoneSettings(dir)) first): the address is for good.
+// The menu given before (UseMenu) goes online with it.
+func Start() error {
+	s := configured()
+	if s == nil {
+		return errors.New("say: not configured (Configure)")
+	}
 	mu.Lock()
-	defer mu.Unlock()
 	if tr != nil {
+		mu.Unlock()
 		return nil
 	}
-	t, err := network.SetupTransport(network.TransportYggdrasil, false, filepath.Join(dir, "ygg.json"))
+	t, err := network.SetupTransport(network.TransportYggdrasil, s.Verbose, s.Key)
 	if err != nil {
+		mu.Unlock()
 		return err
 	}
 	tr = t
-	// The settings (Local network, P2P), as Say keeps them: a call turns
-	// the links on for its time (package core), as on a computer.
-	core.LoadPrefs(filepath.Join(dir, "config-net.json"), false, false)
-	log.Printf("[api] core %s", Version)
+	mu.Unlock()
+	log.Printf("[api] core %s", s.Version)
+	menuOnline()
 	return nil
 }
 

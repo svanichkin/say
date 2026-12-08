@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"sync"
@@ -9,7 +10,8 @@ import (
 	"github.com/svanichkin/say/contacts"
 	"github.com/svanichkin/say/core"
 	"github.com/svanichkin/say/core/callmenu"
-	"github.com/svanichkin/say/core/callstate"
+	"github.com/svanichkin/say/core/screen"
+	"github.com/svanichkin/say/logs"
 	"github.com/svanichkin/say/network"
 	"github.com/svanichkin/say/network/tcp"
 	"github.com/svanichkin/say/network/udp"
@@ -60,10 +62,6 @@ type choice struct{ yes, ghost bool }
 // Listen takes calls on Say's port (7777) of a phone, telling ev of them:
 // the node must be started (Start). Once; later calls only change ev.
 func Listen(ev Events) error {
-	t, err := transport()
-	if err != nil {
-		return err
-	}
 	callMu.Lock()
 	taking := calls != nil
 	if taking {
@@ -73,39 +71,40 @@ func Listen(ev Events) error {
 	if taking {
 		return nil
 	}
-	setupMedia()
-	tcp.SetLocalInfo(Version, "amrnb")
-	tcp.SetPixelVideo(true)
-	tcp.SetOnPeerPixels(udp.SetPeerPixels)
-	// The size we show the peer's video at, told at each call's start; the
-	// one it shows ours at comes back (OnPeer).
-	size := tcp.TermSize{Cols: videoCols, Rows: videoRows}
-	sizes := &tcp.TermSizeSync{
-		Local:   make(chan tcp.TermSize), // never changes; without it nothing is told
-		Initial: &size,
-		Current: func() (tcp.TermSize, bool) { return size, true },
-		OnPeer:  callstate.SetPeerView,
-	}
-	if _, err := ListenOn(ev, t, contacts.DefaultPort, sizes); err != nil {
+	screen.Set(phone{}) // the phone's app shows the calls (SetVideo)
+	if err := ListenOn(ev, contacts.DefaultPort); err != nil {
 		stopCalls()
 		return err
 	}
 	return nil
 }
 
-// ListenOn takes calls on t's port, telling ev of them, as Listen does for
-// a phone: Say's window or terminal, its own node up (t), the size it shows
-// the peer's video at (view). It gives the calls, to make calls with too; a port
-// taken (another Say on the machine) gives them with the error, for calls
-// out only.
-func ListenOn(ev Events, t network.Transport, port int, view *tcp.TermSizeSync) (*core.Calls, error) {
+// ErrCallsOutOnly: the port is taken (another Say on the machine): calls
+// are made, none taken.
+var ErrCallsOutOnly = errors.New("say: not taking calls")
+
+// ListenOn takes calls on port, telling ev of them, as Listen does for a
+// phone: Say's window or terminal, the node started (Start), the screen set
+// (SetScreen; the peer's video asked for at its View, in pixels if it draws
+// them). Calls are made through it too; a port taken gives
+// ErrCallsOutOnly, for calls out only.
+func ListenOn(ev Events, port int) error {
+	t, err := transport()
+	if err != nil {
+		return err
+	}
+	s := configured()
+	sc := screen.Get()
+	tcp.SetPixelVideo(s.VideoCodec != "say" && sc.Pixels())
+	tcp.SetLocalMonoView(sc.Mono())
+	tcp.SetOnPeerPixels(udp.SetPeerPixels)
 	callMu.Lock()
 	events = ev
 	callMu.Unlock()
 	callmenu.SetHangup(HangUp) // the call views' menu: x hangs up
 	// Say's calls (package core): the media, the call's links and ghost
 	// state; the app hears when the sound runs and when it ends.
-	c, err := core.NewCalls(t, port, view, core.MediaHooks{
+	c, err := core.NewCalls(t, port, viewSync(), core.MediaHooks{
 		Before: func(peerHost string) {
 			if ev := currentEvents(); ev != nil {
 				ev.CallStarting(peerHost)
@@ -126,15 +125,20 @@ func ListenOn(ev Events, t network.Transport, port int, view *tcp.TermSizeSync) 
 		},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("say: %w", err)
+		return fmt.Errorf("say: %w", err)
 	}
 	callMu.Lock()
 	calls = c
 	callMu.Unlock()
-	if err := c.Serve(port, nameOf, ring); err != nil {
-		return c, fmt.Errorf("say: %w", err)
+	if addr := t.LocalAddr(); addr != "" {
+		logs.LogV("[p2p] UDP bound on %s", network.PrettyAddr(addr, port))
+	} else if a := c.LocalAddr(); a != nil {
+		logs.LogV("[p2p] UDP bound on %s", a.String())
 	}
-	return c, nil
+	if err := c.Serve(port, nameOf, ring); err != nil {
+		return fmt.Errorf("%w: %w", ErrCallsOutOnly, err)
+	}
+	return nil
 }
 
 // Answer answers the ringing call (yes: take it, in ghost mode or not; no:

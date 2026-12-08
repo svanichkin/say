@@ -222,17 +222,6 @@ func Noise(w, h int) []byte {
 	return rgba(p)
 }
 
-// setupMedia readies the calls' sound and picture for a phone: the
-// system's voice processing (its echo cancelling, as FaceTime's), video on,
-// in pixels (the smooth coder), the phone's app the screen.
-func setupMedia() {
-	screen.Set(phone{})
-	udp.Configure(true, true)
-	udp.SetMicrophone(true)
-	udp.SetSystemVoice(true)
-	_ = udp.SetVideoCodec("smooth", 0, 0)
-}
-
 // phone is the phone's app as the core's screen (core/screen): it draws
 // pixels, as Say's window does (the peer's video decoded to its pixels,
 // never to a terminal's cells); the frames go to its view as watched
@@ -242,6 +231,7 @@ type phone struct{}
 func (phone) Pixels() bool                    { return true }
 func (phone) Mono() bool                      { return false }
 func (phone) SelfSlot() (int, int, bool)      { return 0, 0, false }
+func (phone) View() (int, int, bool)          { return videoCols, videoRows, true }
 func (phone) SetLocal(*codec.TextFrame) bool  { return false }
 func (phone) SetRemote(*codec.TextFrame) bool { return false }
 func (phone) ClearFrames()                    {}

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/core"
-	"github.com/svanichkin/say/core/callstate"
 	"github.com/svanichkin/say/core/home"
 	"github.com/svanichkin/say/core/menu"
 	"github.com/svanichkin/say/lang"
@@ -24,12 +23,8 @@ import (
 	"github.com/svanichkin/say/conf"
 	"github.com/svanichkin/say/dbg"
 	"github.com/svanichkin/say/device"
-	"github.com/svanichkin/say/ghost"
 	"github.com/svanichkin/say/gui"
 	"github.com/svanichkin/say/logs"
-	"github.com/svanichkin/say/network"
-	"github.com/svanichkin/say/network/tcp"
-	"github.com/svanichkin/say/network/udp"
 	"github.com/svanichkin/say/tones"
 	"github.com/svanichkin/say/ui"
 	"golang.org/x/term"
@@ -225,10 +220,6 @@ func run() (err error) {
 	}
 	defer releaseConfig()
 
-	udp.SetMaxVideoFPS(opts.MaxVideoFPS)
-	if err := udp.SetAudioCodec(opts.AudioCodec); err != nil {
-		return err
-	}
 	switch {
 	case device.IsCameraFile(opts.Camera):
 		device.SetCameraFile(opts.Camera) // a clip as the camera
@@ -236,8 +227,6 @@ func run() (err error) {
 		// gocam opens this device only (Linux; e.g. a v4l2loopback node).
 		os.Setenv("GOCAM_DEVICE", opts.Camera)
 	}
-	// The handshake tells the peer our version and the codec we send.
-	tcp.SetLocalInfo(appVersion(), opts.AudioCodec)
 	ui.SetVideoFPSLimit(opts.MaxVideoFPS)
 	ui.SetVersion(appVersion())
 
@@ -269,72 +258,44 @@ func run() (err error) {
 	defer appCancel()
 	ui.SetInterrupt(appCancel) // Ctrl+C and the window's close button: no signal needed (Windows has none)
 
-	viewportFeed := ui.NewViewportFeed(appCtx)
-	defer viewportFeed.Stop()
-	termUpdates := make(chan tcp.TermSize, 4)
-	go func() {
-		defer close(termUpdates)
-		for ts := range viewportFeed.Updates {
-			termUpdates <- tcp.TermSize{Cols: ts.Cols, Rows: ts.Rows}
-		}
-	}()
-	var initialTerm *tcp.TermSize
-	if viewportFeed.Initial != nil {
-		initial := tcp.TermSize{Cols: viewportFeed.Initial.Cols, Rows: viewportFeed.Initial.Rows}
-		initialTerm = &initial
-	}
-	termSync := &tcp.TermSizeSync{
-		Local:   termUpdates,
-		Initial: initialTerm,
-		Current: func() (tcp.TermSize, bool) {
-			vs, ok := ui.CurrentViewport()
-			return tcp.TermSize{Cols: vs.Cols, Rows: vs.Rows}, ok
-		},
-		OnPeer: func(cols, rows int) {
-			callstate.SetPeerView(cols, rows)
-		},
-	}
-
 	initialStatus := lang.T(lang.BootServer)
 	if opts.Mode == conf.ModeClient {
 		initialStatus = lang.T(lang.BootClient)
 	}
 
-	udp.Configure(true, true)
-	udp.SetMicrophone(!opts.NoMic)
-	tcp.SetGhostAlways(opts.Ghost) // every call in ghost mode
-	tcp.SetGhostMemory(ghost.For, ghost.SetFor)
-	if opts.Ghost {
-		// Ghost mode hides who we are: no direct link, no peering in the
-		// local network, so the peer never learns our IP address, only
-		// our Yggdrasil one.
-		opts.NoDirect, opts.NoLAN = true, true
-	}
-	udp.SetSystemVoice(opts.SysAudio)
-	udp.SetVideoShapeHold(opts.VideoHold)
-	udp.SetVideoBandRows(opts.VideoBand)
-	if err := udp.SetVideoCodec(opts.VideoCodec, opts.VideoQ, opts.VideoQMax); err != nil {
+	// The core (api): the node's key in the configuration, the switches
+	// beside it (the command line's off over them), the calls' sound and
+	// picture.
+	err = api.Configure(&api.Settings{
+		Key:         opts.ConfigPath,
+		Prefs:       core.PrefsPath(os.Args[1:]),
+		Verbose:     conf.Verbose,
+		Version:     appVersion(),
+		AudioCodec:  opts.AudioCodec,
+		Microphone:  !opts.NoMic,
+		SystemVoice: opts.SysAudio,
+		VideoCodec:  opts.VideoCodec,
+		VideoQ:      opts.VideoQ,
+		VideoQMax:   opts.VideoQMax,
+		MaxVideoFPS: opts.MaxVideoFPS,
+		VideoHold:   opts.VideoHold,
+		VideoBand:   opts.VideoBand,
+		Ghost:       opts.Ghost,
+		NoLAN:       opts.NoLAN,
+		NoDirect:    opts.NoDirect,
+		NetSim:      opts.NetSim,
+		HoldDebug:   opts.HoldDebug,
+	})
+	if err != nil {
 		return err
 	}
-	// Smooth video in the window: the peer is asked for pixels, not cells;
-	// and told when it asks the same of us.
-	tcp.SetPixelVideo(opts.VideoCodec != "say" && ui.PixelMode())
-	tcp.SetOnPeerPixels(udp.SetPeerPixels)
 	if err := gui.SetVideoEffect(opts.VideoFX); err != nil {
 		return err
 	}
 	gui.SetVideoLight(opts.VideoLight)
 	gui.SetVideoSharp(opts.VideoSharp)
 	gui.SetVideoDelay(api.VideoLag)
-	if err := udp.SetNetSim(opts.NetSim); err != nil {
-		return err
-	}
-	udp.SetVideoHoldDebug(opts.HoldDebug)
-	// The settings' switches (netprefs.go), the command line's off over them.
-	// They take effect during calls (call_links.go); at rest both are off.
-	core.LoadPrefs(core.PrefsPath(os.Args[1:]), opts.NoLAN, opts.NoDirect)
 	ui.SetColorFilter(opts.ColorFilter)
-	tcp.SetLocalMonoView(ui.ColorFilterActive())
 	ui.SetColorMode(opts.Colors)
 	api.SetScreen(ui.Screen()) // calls are shown in Say's window or terminal
 	menu.Add(ui.Menu())        // and the menu (core/menu): the window, the first of its screens
@@ -379,44 +340,33 @@ func run() (err error) {
 		ui.ShowHome(true)
 	}
 
-	transport, err := network.SetupTransport(opts.Transport, conf.Verbose, opts.ConfigPath)
-	if err != nil {
+	// The node (its address on the home screen at once), the menu on it:
+	// our card to whoever we talk to, the relay, who is online (api).
+	if err := api.Start(); err != nil {
 		return err
 	}
-	if addr := strings.TrimSpace(transport.LocalAddr()); addr != "" {
+	defer api.Stop()
+	if addr := strings.TrimSpace(api.Address()); addr != "" {
 		api.SetAddresses(addr, "")
-		homeSide.SetSelf(addr)
-		ui.HomeRefresh()
 	}
-	defer transport.Close()
 	ui.SetStatusMessage(lang.T(lang.JackIn) + "\n" + lang.T(lang.YggMesh))
-	if err := transport.WaitReady(appCtx, 30*time.Second); err != nil {
+	if err := api.WaitOnline(appCtx, 30*time.Second); err != nil {
 		if errors.Is(err, context.Canceled) {
 			return nil
 		}
 		return err
 	}
-	localAddr := strings.TrimSpace(transport.LocalAddr())
+	localAddr := strings.TrimSpace(api.Address())
 	api.SetAddresses(localAddr, "")
-	if localAddr != "" {
-		logs.LogV("[p2p] online %s", network.PrettyAddr(localAddr, opts.ListenPort))
-	} else {
-		logs.LogV("[p2p] online (%s)", opts.Transport)
-	}
+	logs.LogV("[p2p] online %s", core.PeerAddr(localAddr, opts.ListenPort))
 	if opts.DialAddr == "" {
 		if localAddr != "" {
-			hint := formatSayHint(opts.Transport, localAddr, opts.ListenPort)
+			hint := formatSayHint(localAddr, opts.ListenPort)
 			ui.SetCopyableStatus(lang.T(lang.NodeOnline)+"\n"+hint+"\n"+lang.T(lang.HandOver), hint)
 		}
 	}
 
 	homeSide.SetSelf(localAddr)
-	// Our card goes to whoever we talk to, and theirs comes to us, into the
-	// book (a known address's additions written, an unknown one's card
-	// waiting to be confirmed). The chat is only what people write.
-	tcp.SetCards(homeSide.Store().MyCard, func(host string, card []byte) {
-		homeSide.Store().Received(host, card)
-	})
 	if opts.FriendName != "" {
 		d, ok := homeSide.Lookup(opts.FriendName)
 		if !ok {
@@ -433,30 +383,14 @@ func run() (err error) {
 	// One by an address on the command line redials while the line drops,
 	// until hung up; then the home screen. Its port may be taken (a server
 	// of the same machine): it calls out all the same.
-	calls, err := api.ListenOn(&windowCalls{home: homeSide, self: localAddr}, transport, opts.ListenPort, termSync)
-	if calls == nil {
-		return err
-	}
-	defer calls.Close()
-	if localAddr != "" {
-		logs.LogV("[p2p] UDP bound on %s", network.PrettyAddr(localAddr, opts.ListenPort))
-	} else if udpAddr := calls.LocalAddr(); udpAddr != nil {
-		logs.LogV("[p2p] UDP bound on %s", udpAddr.String())
-	}
-	if err != nil {
-		if opts.DialAddr == "" {
+	if err := api.ListenOn(&windowCalls{home: homeSide, self: localAddr}, opts.ListenPort); err != nil {
+		if !errors.Is(err, api.ErrCallsOutOnly) || opts.DialAddr == "" {
 			return err
 		}
-		log.Printf("[p2p] not taking calls: %v", err)
+		log.Printf("[p2p] %v", err)
 	} else if localAddr != "" {
-		log.Printf("[hint] %s", formatSayHint(opts.Transport, localAddr, opts.ListenPort))
+		log.Printf("[hint] %s", formatSayHint(localAddr, opts.ListenPort))
 	}
-	homeSide.SetRelayDial(transport.DialTCP)
-	homeSide.SetNetCheck(func(ctx context.Context) error { return transport.WaitReady(ctx, diagWait) }) // Settings → Diagnostics
-	// Who of the contacts is online: asked now and then (presence.go).
-	go homeSide.WatchPresence(appCtx, func(host string, port int) bool {
-		return tcp.Probe(host, port, transport.DialTCP, home.PresenceTimeout)
-	})
 	if opts.DialAddr != "" {
 		host, port, err := conf.ParseDialTarget(opts.DialAddr, opts.ListenPort)
 		if err != nil {
@@ -531,7 +465,7 @@ func resolveLogPath(configPath, role string, logEnabled bool) (string, error) {
 	return filepath.Join(dir, "say-"+role+".log"), nil
 }
 
-func formatSayHint(transport network.TransportKind, addr string, port int) string {
+func formatSayHint(addr string, port int) string {
 	target := core.PeerAddr(addr, port)
 	return fmt.Sprintf("say \"%s\"", target)
 }
@@ -598,6 +532,3 @@ func printDonateInfo() {
 func printSupportInfo() {
 	fmt.Println(support)
 }
-
-// diagWait is how long Diagnostics waits for the network.
-const diagWait = 10 * time.Second

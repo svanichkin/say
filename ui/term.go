@@ -445,8 +445,6 @@ var (
 	selfViewport viewportSlots
 
 	viewportMu      sync.Mutex
-	viewportSubs    = make(map[int]chan ViewportSize)
-	viewportNextID  int
 	viewportLast    ViewportSize
 	viewportLastSet bool
 )
@@ -594,25 +592,6 @@ func termSizeSnapshot() (TermSize, bool) {
 	return termSizeLast, true
 }
 
-// ViewportSizeFeed exposes a stream of viewport size requests learned from the local layout.
-type ViewportSizeFeed struct {
-	Updates <-chan ViewportSize
-	Initial *ViewportSize
-	Stop    func()
-}
-
-func subscribeViewportSize() (int, chan ViewportSize, ViewportSize, bool) {
-	ch := make(chan ViewportSize, 4)
-	viewportMu.Lock()
-	id := viewportNextID
-	viewportNextID++
-	viewportSubs[id] = ch
-	initial := viewportLast
-	hasInitial := viewportLastSet
-	viewportMu.Unlock()
-	return id, ch, initial, hasInitial
-}
-
 // CurrentViewport is the peer pane size for the terminal as it is now.
 func CurrentViewport() (ViewportSize, bool) {
 	if cols, rows, err := device.GetTermSize(); err == nil && cols > 0 && rows > 0 {
@@ -626,88 +605,6 @@ func CurrentViewport() (ViewportSize, bool) {
 	return viewportLast, viewportLastSet
 }
 
-func unsubscribeViewportSize(id int) {
-	viewportMu.Lock()
-	delete(viewportSubs, id)
-	viewportMu.Unlock()
-}
-
-// NewViewportFeed creates a ViewportSizeFeed bound to ctx.
-func NewViewportFeed(ctx context.Context) ViewportSizeFeed {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	id, ch, initial, hasInitial := subscribeViewportSize()
-	if !hasInitial {
-		if cols, rows, err := device.GetTermSize(); err == nil && cols > 0 && rows > 0 {
-			if slots, ok := calcViewportSlots(cols, rows); ok {
-				c, r := detailSize(slots.peerSlot.cols, slots.peerSlot.rows)
-				initial = ViewportSize{Cols: c, Rows: r}
-				hasInitial = true
-			}
-		}
-	}
-
-	out := make(chan ViewportSize, 4)
-	done := make(chan struct{})
-
-	stopOnce := sync.Once{}
-	stop := func() {
-		stopOnce.Do(func() {
-			close(done)
-			unsubscribeViewportSize(id)
-		})
-	}
-
-	forward := func(vs ViewportSize) bool {
-		select {
-		case out <- vs:
-			return true
-		default:
-			select {
-			case <-out:
-			default:
-			}
-			select {
-			case out <- vs:
-				return true
-			case <-ctx.Done():
-			case <-done:
-			}
-		}
-		return false
-	}
-
-	go func() {
-		defer close(out)
-		defer stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-done:
-				return
-			case vs := <-ch:
-				if !forward(vs) {
-					return
-				}
-			}
-		}
-	}()
-
-	var initialPtr *ViewportSize
-	if hasInitial {
-		initialCopy := initial
-		initialPtr = &initialCopy
-	}
-
-	return ViewportSizeFeed{
-		Updates: out,
-		Initial: initialPtr,
-		Stop:    stop,
-	}
-}
-
 func broadcastViewportSize(cols, rows int) {
 	if cols <= 0 || rows <= 0 {
 		return
@@ -715,24 +612,14 @@ func broadcastViewportSize(cols, rows int) {
 	vs := ViewportSize{Cols: cols, Rows: rows}
 
 	viewportMu.Lock()
-	if viewportLastSet && viewportLast.Cols == vs.Cols && viewportLast.Rows == vs.Rows {
+	if viewportLastSet && viewportLast == vs {
 		viewportMu.Unlock()
 		return
 	}
 	viewportLast = vs
 	viewportLastSet = true
-	subs := make([]chan ViewportSize, 0, len(viewportSubs))
-	for _, ch := range viewportSubs {
-		subs = append(subs, ch)
-	}
 	viewportMu.Unlock()
-
-	for _, ch := range subs {
-		select {
-		case ch <- vs:
-		default:
-		}
-	}
+	api.ViewChanged(cols, rows) // the peer is told in a call
 }
 
 // setSelfTermSize updates the cached viewport slot dimensions for the local terminal
