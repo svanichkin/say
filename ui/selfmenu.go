@@ -112,7 +112,7 @@ func writeMenu(cv *canvas, top, left int, slot slotSize, col []api.Item, cur int
 	n := homeSlot(col, len(col)-1) + 1 // rows, the line's among them in a terminal
 	first := top + max(min(homePadRows(), max(0, slot.rows-n)), (slot.rows-n)/2)
 	sepRow := 0
-	if sep := navFrom(col); sep >= 0 {
+	if sep := model.NavFrom(col); sep >= 0 {
 		sepRow = first + homeSlot(col, sep)
 		if !pixelMode {
 			sepRow-- // the line's own row, above

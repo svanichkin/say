@@ -42,12 +42,6 @@ func resolveConfigPath(cfg string) (string, error) {
 	return resolved, nil
 }
 
-// previewConfigPath resolves the config path without touching the filesystem.
-// It is used to test whether a profile already exists before finalizing the choice.
-func previewConfigPath(cfg string) (string, error) {
-	return resolveConfigPathRaw(cfg)
-}
-
 func resolveConfigPathRaw(cfg string) (string, error) {
 	raw := strings.TrimSpace(cfg)
 
@@ -366,16 +360,6 @@ func isLikelyDial(token string) bool {
 		return true
 	}
 	return strings.Contains(token, ".")
-}
-
-func fileExists(path string) bool {
-	if path == "" {
-		return false
-	}
-	if _, err := os.Stat(path); err == nil {
-		return true
-	}
-	return false
 }
 
 func collectDashPrefixedArgs(args []string) ([]string, map[int]struct{}) {
@@ -776,7 +760,7 @@ func ConfigPathFromArgs(args []string) string {
 		}
 		cfg = value
 	}
-	path, err := previewConfigPath(cfg)
+	path, err := resolveConfigPathRaw(cfg)
 	if err != nil {
 		return ""
 	}

@@ -22,7 +22,7 @@ func TestCallKeys(t *testing.T) {
 		updateNoiseAnimation(false)
 	}()
 	cols, rows := 120, 40
-	broadcastTermSize(cols, rows)
+	setTermSize(cols, rows)
 	callKey(keys.Right)
 	if !peerMenuOpen() {
 		t.Fatal("→ did not open the peer's menu")
@@ -55,7 +55,7 @@ func TestHoverMenus(t *testing.T) {
 	api.DemoCall(true)
 	defer func() { api.DemoCall(false); setSelfMenu(false); HoverAt(0, 0) }()
 	cols, rows := 120, 40
-	broadcastTermSize(cols, rows)
+	setTermSize(cols, rows)
 	chatANSI(cols, rows)
 	var self, peer [2]int
 	for r := 1; r <= rows; r++ {

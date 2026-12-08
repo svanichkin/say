@@ -19,10 +19,6 @@ import (
 // touched. The colour maps (duotones, thermal, posterisation) take each
 // pixel's luma alone; the others read its neighbours (edges, glow, shifts)
 // or the frame's count (flicker, glitch). Ported from Babe's cmd/babecam.
-type postFilter struct {
-	label string
-	apply func(f *filterState, src, dst *image.RGBA)
-}
 
 // filterState is what the filters keep between frames: the frame's
 // number, a generator, the glitch under way and scratch planes.

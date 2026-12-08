@@ -26,7 +26,7 @@ func TestSelfMenu(t *testing.T) {
 		updateNoiseAnimation(false)
 	}()
 	cols, rows := 120, 40
-	broadcastTermSize(cols, rows)
+	setTermSize(cols, rows)
 	vs, ok := calcViewportSlots(cols, rows)
 	if !ok || vs.orient != 'H' {
 		t.Fatal("no side by side layout")

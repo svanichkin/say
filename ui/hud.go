@@ -46,12 +46,10 @@ var (
 	hudFg     = [3]int{0xd0, 0xd0, 0xd0} // the window's text colour
 )
 
-// hudCell is a cell of the frames: a character in a colour, on black or
-// on a colour of its own.
+// hudCell is a cell of the frames: a character in a colour, on black.
 type hudCell struct {
-	r      rune
-	fg, bg [3]int
-	onBg   bool // on bg rather than black
+	r  rune
+	fg [3]int
 }
 
 // hudCanvas collects the frames' cells (by 1-based row and column) before
@@ -67,18 +65,9 @@ func (h *hudCanvas) set(row, col int, r rune, fg [3]int) {
 	h.cells[[2]int{row, col}] = hudCell{r: r, fg: fg}
 }
 
-// setOn sets a cell drawn on a background colour.
-func (h *hudCanvas) setOn(row, col int, r rune, fg, bg [3]int) {
-	h.cells[[2]int{row, col}] = hudCell{r: r, fg: fg, bg: bg, onBg: true}
-}
-
-// ink is the cell's colours: its own on black, or on its background.
+// ink is the cell's colours: its own on black.
 func (c hudCell) ink() ink {
-	bg := [3]int{}
-	if c.onBg {
-		bg = c.bg
-	}
-	return bgInk(bg).then(fgInk(c.fg))
+	return bgInk([3]int{}).then(fgInk(c.fg))
 }
 
 // has reports whether the frames take the cell: the video leaves it.
@@ -107,69 +96,6 @@ func (h *hudCanvas) draw(cv *canvas) {
 		cv.at(k[0], k[1]).ink(resetInk.then(c.ink())).text(string(c.r))
 	}
 	cv.ink(resetInk)
-}
-
-// quarters: the block character with the lit quarters of a cell, by bits
-// 1 top left, 2 top right, 4 bottom left, 8 bottom right.
-var quarters = [16]rune{' ', '▘', '▝', '▀', '▖', '▌', '▞', '▛', '▗', '▚', '▐', '▜', '▄', '▙', '▟', '█'}
-
-// hazardCell is the cell at (row, col) of a field of hazard stripes, in
-// quarter cells: stripes two quarters wide, a quarter further left on each
-// quarter row down, so that they slant as the window's do.
-func hazardCell(row, col int) rune {
-	q := 0
-	for i, d := range [4][2]int{{0, 0}, {1, 0}, {0, 1}, {1, 1}} {
-		x, y := 2*col+d[0], 2*row+d[1]
-		if ((x+y)/4)%2 == 0 {
-			q |= 1 << i
-		}
-	}
-	return quarters[q]
-}
-
-// mirrored is a character flipped left to right.
-func mirrored(r rune) rune {
-	switch r {
-	case '▘', '▝', '▖', '▗', '▛', '▜', '▙', '▟', '▌', '▐', '▚', '▞':
-		return flipQuarters(r, true)
-	case '╱':
-		return '╲'
-	case '╲':
-		return '╱'
-	}
-	return r
-}
-
-// flipped is a character flipped top to bottom.
-func flipped(r rune) rune {
-	switch r {
-	case '▘', '▝', '▖', '▗', '▛', '▜', '▙', '▟', '▀', '▄', '▚', '▞':
-		return flipQuarters(r, false)
-	}
-	return r
-}
-
-// flipQuarters flips a quarter block left to right (across) or top to
-// bottom.
-func flipQuarters(r rune, across bool) rune {
-	q := 0
-	for i, c := range quarters {
-		if c == r {
-			q = i
-		}
-	}
-	var f int
-	for i := range 4 {
-		if q&(1<<i) == 0 {
-			continue
-		}
-		j := i ^ 2 // top <-> bottom
-		if across {
-			j = i ^ 1 // left <-> right
-		}
-		f |= 1 << j
-	}
-	return quarters[f]
 }
 
 // hudWindowBorder draws the screen's border round the whole screen in

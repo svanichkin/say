@@ -18,12 +18,6 @@ import (
 	"time"
 )
 
-// Terminal cell aspect: one character cell is ~0.38 width of its height.
-// We use it to compare "visual" width vs height.
-// termCellWidthToHeight is the assumed width/height ratio of a terminal cell.
-// It must match the codec, which maps every cell to a 4×8 pixel block.
-const termCellWidthToHeight = 0.5
-
 // termBorder and termSeparator are the margins round the canvas and
 // between the video panes, in cells. The window (SetPixelMode) widens them:
 // its pane frames stick out with plates, brackets and circuit lines.
@@ -424,8 +418,6 @@ type slotSize struct {
 
 var (
 	termSizeMu      sync.Mutex
-	termSizeSubs    = make(map[int]chan TermSize)
-	termSizeNextID  int
 	termSizeLast    TermSize
 	termSizeLastSet bool
 
@@ -437,138 +429,14 @@ var (
 	viewportLastSet bool
 )
 
-// subscribeTermSize registers a subscriber for terminal size updates.
-// It returns a subscriber ID, a channel on which updates are delivered, the last
-// known terminal size (if any), and a flag indicating whether an initial value is available.
-func subscribeTermSize() (int, chan TermSize, TermSize, bool) {
-	ch := make(chan TermSize, 4)
-	termSizeMu.Lock()
-	id := termSizeNextID
-	termSizeNextID++
-	termSizeSubs[id] = ch
-	initial := termSizeLast
-	hasInitial := termSizeLastSet
-	termSizeMu.Unlock()
-	return id, ch, initial, hasInitial
-}
-
-// unsubscribeTermSize removes a previously registered terminal size subscriber.
-func unsubscribeTermSize(id int) {
-	termSizeMu.Lock()
-	delete(termSizeSubs, id)
-	termSizeMu.Unlock()
-}
-
-// TermSizeFeed exposes a stream of terminal size events along with the last known size.
-// Call Stop when the consumer no longer needs updates.
-type TermSizeFeed struct {
-	Updates <-chan TermSize
-	Initial *TermSize
-	Stop    func()
-}
-
-// NewTermSizeFeed creates a TermSizeFeed bound to ctx. When ctx is canceled or Stop is
-// invoked, the feed stops forwarding updates and the Updates channel is closed.
-func NewTermSizeFeed(ctx context.Context) TermSizeFeed {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	id, ch, initial, hasInitial := subscribeTermSize()
-	if !hasInitial {
-		if cols, rows, err := term.GetTermSize(); err == nil && cols > 0 && rows > 0 {
-			initial = TermSize{Cols: cols, Rows: rows}
-			hasInitial = true
-		}
-	}
-
-	out := make(chan TermSize, 4)
-	done := make(chan struct{})
-
-	stopOnce := sync.Once{}
-	stop := func() {
-		stopOnce.Do(func() {
-			close(done)
-			unsubscribeTermSize(id)
-		})
-	}
-
-	forward := func(ts TermSize) bool {
-		select {
-		case out <- ts:
-			return true
-		default:
-			// drop oldest buffered value to keep the latest geometry
-			select {
-			case <-out:
-			default:
-			}
-			select {
-			case out <- ts:
-				return true
-			case <-ctx.Done():
-			case <-done:
-			}
-		}
-		return false
-	}
-
-	go func() {
-		defer close(out)
-		defer stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-done:
-				return
-			case ts := <-ch:
-				if !forward(ts) {
-					return
-				}
-			}
-		}
-	}()
-
-	var initialPtr *TermSize
-	if hasInitial {
-		initialCopy := initial
-		initialPtr = &initialCopy
-	}
-
-	return TermSizeFeed{
-		Updates: out,
-		Initial: initialPtr,
-		Stop:    stop,
-	}
-}
-
-// broadcastTermSize updates the cached terminal size and notifies all subscribers
-// of the new dimensions, coalescing identical size updates.
-func broadcastTermSize(cols, rows int) {
+// setTermSize keeps the terminal's size, for the clicks (mouse.go).
+func setTermSize(cols, rows int) {
 	if cols <= 0 || rows <= 0 {
 		return
 	}
-	ts := TermSize{Cols: cols, Rows: rows}
-
 	termSizeMu.Lock()
-	if termSizeLastSet && termSizeLast.Cols == ts.Cols && termSizeLast.Rows == ts.Rows {
-		termSizeMu.Unlock()
-		return
-	}
-	termSizeLast = ts
-	termSizeLastSet = true
-	subs := make([]chan TermSize, 0, len(termSizeSubs))
-	for _, ch := range termSizeSubs {
-		subs = append(subs, ch)
-	}
+	termSizeLast, termSizeLastSet = TermSize{Cols: cols, Rows: rows}, true
 	termSizeMu.Unlock()
-
-	for _, ch := range subs {
-		select {
-		case ch <- ts:
-		default:
-		}
-	}
 }
 
 func termSizeSnapshot() (TermSize, bool) {
@@ -799,7 +667,7 @@ func renderTermFrames() {
 		return
 	}
 	peerCols, peerRows, havePeerViewport := setSelfTermSize(cols, rows)
-	broadcastTermSize(cols, rows)
+	setTermSize(cols, rows)
 	if havePeerViewport {
 		broadcastViewportSize(peerCols, peerRows)
 	}
@@ -1708,13 +1576,6 @@ func clampColor(v float64) int {
 		return 255
 	}
 	return int(v + 0.5)
-}
-
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }
 
 // writeLabelAt writes label across row at (from the frame's top), in the

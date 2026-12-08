@@ -4,7 +4,6 @@ import (
 	"math"
 	"runtime"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -203,28 +202,6 @@ func ansiIndex(c [3]int) int {
 		}
 	}
 	return -1
-}
-
-// appendANSIFg appends the SGR parameters for a palette foreground. The
-// intensity is always set, since SGR 1 would otherwise carry over.
-func appendANSIFg(b []byte, c [3]int) []byte {
-	i := max(ansiIndex(c), 0)
-	if i >= 8 {
-		b = append(b, "1;3"...)
-		i -= 8
-	} else {
-		b = append(b, "22;3"...)
-	}
-	return strconv.AppendInt(b, int64(i), 10)
-}
-
-// appendANSIBg appends the SGR parameters for a palette background.
-func appendANSIBg(b []byte, c [3]int) []byte {
-	i := max(ansiIndex(c), 0)
-	if i >= 8 {
-		i -= 8 // no bright backgrounds; quantizeCell does not produce them
-	}
-	return strconv.AppendInt(append(b, '4'), int64(i), 10)
 }
 
 // panelColors is the SGR sequence for captions and labels: light text on a

@@ -36,7 +36,7 @@ func homeAvatarWidth(it api.Item) int {
 	if !homeAvatarOn(it) {
 		return 0
 	}
-	if homeMark(it) == "" {
+	if model.Mark(it) == "" {
 		return homeAvatarCols + 2 // the name where a mark's would be
 	}
 	return homeAvatarCols
@@ -44,7 +44,7 @@ func homeAvatarWidth(it api.Item) int {
 
 // homeAvatarText is where the item's text begins in its block from l.
 func homeAvatarText(it api.Item, l int) int {
-	if homeMark(it) == "" {
+	if model.Mark(it) == "" {
 		return l + 2
 	}
 	return l
@@ -251,12 +251,9 @@ func homeIconCol(it api.Item, text string, left, width int) int {
 // at the left, > at the right (as < goes back), after a blank cell.
 const homeArrowCols = 2
 
-// homeArrowOn reports whether the item's row has its >.
-func homeArrowOn(it api.Item) bool { return model.OpensFurther(it) }
-
 // homeArrowWidth is the cells the > adds to the item's text.
 func homeArrowWidth(it api.Item) int {
-	if homeArrowOn(it) {
+	if model.OpensFurther(it) {
 		return homeArrowCols
 	}
 	return 0
@@ -280,7 +277,7 @@ func homeChoiceX(it api.Item, l int) (int, bool) {
 	if it.Field != nil || it.Back || it.Close || it.Bottom {
 		return 0, false
 	}
-	if homeMark(it) == "" {
+	if model.Mark(it) == "" {
 		return l + 2, true
 	}
 	return l, true

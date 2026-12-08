@@ -155,11 +155,6 @@ func TestShots(t *testing.T) {
 	shot("home", low)
 	pressKeys(t, '\r')
 	shot("contacts", low)
-	if img, err := gui.Shot(ui.Shot(150, 40), 150, 40, 16, 32, in, *shotsGUI); err == nil { // PROBE-TEMP
-		f, _ := os.Create(filepath.Join(*shotsDir, "probe-wide.png"))
-		png.Encode(f, img)
-		f.Close()
-	}
 	pressKeys(t, keys.Down, '\r')
 	shot("contact", low)
 	pressKeys(t, keys.Up, keys.Up, keys.Up, keys.Up, keys.Up, keys.Up) // up to the picture

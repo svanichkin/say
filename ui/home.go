@@ -360,7 +360,7 @@ func homeShiftLocked() int {
 // set apart from those above it, but the one under the line above + < x.
 func homeDashRows(items []api.Item, from int) []int {
 	var rows []int
-	sep := navFrom(items)
+	sep := model.NavFrom(items)
 	for i, it := range items {
 		if it.Apart && i > 0 && i != sep {
 			rows = append(rows, from+homeSlot(items, i))
@@ -368,10 +368,6 @@ func homeDashRows(items []api.Item, from int) []int {
 	}
 	return rows
 }
-
-// navFrom is where a column's last items, + and < and x, begin, a line
-// drawn above them; -1 when the column has none, or nothing else.
-func navFrom(items []api.Item) int { return model.NavFrom(items) }
 
 // homeSlot is where item i of a column is drawn, counted in rows from its
 // first: the line above + and < and x takes a row in a terminal; the window
@@ -389,7 +385,7 @@ func homeSlot(items []api.Item, i int) int {
 	}
 	// A terminal has no room between rows: the dashed line over a block set
 	// apart takes a row of its own, as the line above + < x does.
-	sep := navFrom(items)
+	sep := model.NavFrom(items)
 	for k := 1; k <= i && k < len(items); k++ {
 		if items[k].Apart && k != sep {
 			slot++
@@ -523,7 +519,7 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 		if homeAvatarOn(it) {
 			x = homeAvatarText(it, left)
 		}
-		if homeIconWidth(it) > 0 || homeArrowOn(it) {
+		if homeIconWidth(it) > 0 || model.OpensFurther(it) {
 			x = left
 		}
 		if cx, ok := homeChoiceX(it, left); ok && homeChoices(cur.items) && !homeAvatarOn(it) {
@@ -551,7 +547,7 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 			}
 			writeHomeIcon(cv, it, row, homeIconCol(it, text, left, width), cols, ic)
 		}
-		if homeArrowOn(it) {
+		if model.OpensFurther(it) {
 			ic := style
 			if i != cur.cur && framed() {
 				ic = homeFg(look.Brick(tint))
@@ -605,7 +601,7 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 					writeHomeIcon(cv, it, row, homeIconCol(it, text, right-w+1, w), cols, style)
 				}
 			}
-			if homeArrowOn(it) {
+			if model.OpensFurther(it) {
 				x = right - w + 1
 				if right >= 1 {
 					homePut(cv, row, right, cols, ">", style)
@@ -654,7 +650,7 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 			if homeAvatarOn(it) {
 				x = homeAvatarText(it, bl)
 			}
-			if homeIconWidth(it) > 0 || homeArrowOn(it) {
+			if homeIconWidth(it) > 0 || model.OpensFurther(it) {
 				x = bl
 			}
 			if cx, ok := homeChoiceX(it, bl); ok && homeChoices(next.items) && !homeAvatarOn(it) {
@@ -677,7 +673,7 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 			if homeIconWidth(it) > 0 && bl+w-1 <= cols {
 				writeHomeIcon(cv, it, row, homeIconCol(it, text, bl, w), cols, style)
 			}
-			if homeArrowOn(it) && bl+w-1 <= cols {
+			if model.OpensFurther(it) && bl+w-1 <= cols {
 				homePut(cv, row, bl+w-1, cols, ">", style)
 			}
 			home.clicks = append(home.clicks, homeClickArea{row, x + home.shift, x + hud.TextWidth(text) - 1 + home.shift, level + 1, i})
@@ -694,11 +690,6 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 		}
 	}
 }
-
-// homeMark is the mark before an item's text, a cell and a space: ✓ the
-// one chosen of its kind (as the call's menu marks what is on), ● a person
-// online; "" none.
-func homeMark(it api.Item) string { return model.Mark(it) }
 
 // homeMenuFrame frames a menu's column (the home screen's, a call view's):
 // its items' rows, the chosen one (cur) on row mid, and its block's cells
@@ -721,7 +712,7 @@ func homeMenuFrame(cv *canvas, items []api.Item, cur, l, r, mid, top, bottom, co
 		// The window draws the frame itself, as its panes' (the column marked on the grid),
 		// the line above + and < and x with it.
 		divider := 0
-		if sep := navFrom(items); sep >= 0 {
+		if sep := model.NavFrom(items); sep >= 0 {
 			divider = homePadRows() + homeSlot(items, sep) + 1
 		}
 		cv.g.MarkMenu(cells.Pane{Row: first - 1, Col: l + home.shift - 1, Cols: w, Rows: last - first + 1, Seed: seed, Colour: rgb(colour), Divider: divider, Dashes: homeDashRows(items, homePadRows()+1)})
@@ -753,7 +744,7 @@ func homeMenuFrame(cv *canvas, items []api.Item, cur, l, r, mid, top, bottom, co
 // keeps free above its item.
 func homeLines(items []api.Item, first, w int) map[int]string {
 	lines := map[int]string{}
-	sep := navFrom(items)
+	sep := model.NavFrom(items)
 	for i := 1; i < len(items); i++ {
 		switch {
 		case i == sep:
@@ -767,7 +758,7 @@ func homeLines(items []api.Item, first, w int) map[int]string {
 
 // homeText is an item's text as shown when not chosen (its mark before it).
 func homeText(it api.Item) string {
-	if m := homeMark(it); m != "" {
+	if m := model.Mark(it); m != "" {
 		return m + " " + homeTextPlain(it)
 	}
 	return homeTextPlain(it)
@@ -797,7 +788,7 @@ func putTick(cv *canvas, it api.Item, text string, row, x, cols int, style ink, 
 		put("+", look.Green)
 		return
 	}
-	if m := homeMark(it); m != "" && strings.HasPrefix(text, m+" ") {
+	if m := model.Mark(it); m != "" && strings.HasPrefix(text, m+" ") {
 		c := look.Green
 		switch {
 		case it.State == api.SwitchOff, it.Offline:
@@ -836,7 +827,7 @@ func homeLine(it api.Item, chosen, middle bool, tint [3]int) (string, ink) {
 	}
 	if middle && framed() {
 		// The active menu's text is its frame's colour inverted
-		// (BrickColour), as the status's in its frame; a field's
+		// (look.Brick), as the status's in its frame; a field's
 		// placeholder too: it reads as a menu item.
 		return text, homeFg(look.Brick(tint))
 	}
@@ -846,7 +837,7 @@ func homeLine(it api.Item, chosen, middle bool, tint [3]int) (string, ink) {
 // homePlate is the colour of the chosen line's block in an active menu:
 // its mark's colour where it has one (a red ● red, a green ✓ or ● green;
 // CLAUDE.md, Интерфейс 9), else its text's: x's and −'s red, +'s green, the other items'
-// their frame's colour inverted (BrickColour); a terminal without frames,
+// their frame's colour inverted (look.Brick); a terminal without frames,
 // whose text is its own colour, the frame's.
 func homePlate(it api.Item, tint [3]int) [3]int {
 	switch {
@@ -870,7 +861,7 @@ func homeColumnWidth(items []api.Item) int {
 			continue // as wide as the others make the column
 		}
 		extra := 0
-		if _, ok := homeChoiceX(it, 0); ok && homeMark(it) == "" && !homeAvatarOn(it) && homeChoices(items) {
+		if _, ok := homeChoiceX(it, 0); ok && model.Mark(it) == "" && !homeAvatarOn(it) && homeChoices(items) {
 			extra = 2 // where a tick would be
 		}
 		w = max(w, hud.TextWidth(homeText(it))+homeAvatarWidth(it)+homeIconWidth(it)+homeArrowWidth(it)+extra)

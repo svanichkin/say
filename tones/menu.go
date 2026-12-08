@@ -64,7 +64,7 @@ func MenuTick() []int16 {
 	buf := make([]float64, int(0.16*Rate))
 	blip(buf, 0, 0.15, 88, 0.5, 0.6)
 	blip(buf, 0, 0.15, 95, 0.25, 0.4)
-	triNote(buf, 0, 0.15, 76, 0.4)
+	tri(buf, 0, 0.15, 76, 0.4)
 	return pcm(buf, menuLevel*0.25)
 }
 
@@ -87,8 +87,8 @@ func MenuOff() []int16 {
 // MenuCopied is two soft ticks, 50 ms apart.
 func MenuCopied() []int16 {
 	buf := make([]float64, int(0.09*Rate))
-	triNote(buf, 0, 0.03, 95, 1)
-	triNote(buf, 0.05, 0.03, 95, 1)
+	tri(buf, 0, 0.03, 95, 1)
+	tri(buf, 0.05, 0.03, 95, 1)
 	return pcm(buf, menuLevel*0.16)
 }
 
@@ -137,8 +137,8 @@ func MenuDelete() []int16 {
 // MenuSet is a soft chime: E6 on a triangle, the fifth faint over it.
 func MenuSet() []int16 {
 	buf := make([]float64, int(0.18*Rate))
-	triNote(buf, 0, 0.17, 88, 0.8)
-	triNote(buf, 0.01, 0.15, 95, 0.3)
+	tri(buf, 0, 0.17, 88, 0.8)
+	tri(buf, 0.01, 0.15, 95, 0.3)
 	return pcm(buf, menuLevel*0.2)
 }
 
@@ -146,7 +146,7 @@ func MenuSet() []int16 {
 // them, a little different each time it is made (MenuTypes).
 func MenuType() []int16 {
 	buf := make([]float64, Rate*12/1000)
-	triNote(buf, 0, 0.008, 98, 1)
+	tri(buf, 0, 0.008, 98, 1)
 	return pcm(buf, menuLevel*0.1)
 }
 
@@ -164,9 +164,4 @@ var MenuSounds = []struct {
 // blip adds a short pulse note (duty d, level a) at s, dur long, no vibrato.
 func blip(buf []float64, s, dur, midi, d, a float64) {
 	note(buf, s, dur, midi, d, a, 0)
-}
-
-// triNote adds a triangle note (as tri, which is the bass's).
-func triNote(buf []float64, s, dur, midi, a float64) {
-	tri(buf, s, dur, midi, a)
 }

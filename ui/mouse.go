@@ -166,19 +166,6 @@ func mouseEventLoop() {
 	}
 }
 
-func parseSGRMouse(r *bufio.Reader) (mouseEvent, bool) {
-	var evt mouseEvent
-	next, err := r.ReadByte()
-	if err != nil || next != '[' {
-		return evt, false
-	}
-	next, err = r.ReadByte()
-	if err != nil || next != '<' {
-		return evt, false
-	}
-	return parseSGRMouseTail(r)
-}
-
 func parseSGRMouseTail(r *bufio.Reader) (mouseEvent, bool) {
 	var evt mouseEvent
 	btn, sep, err := readMouseComponent(r)
