@@ -48,6 +48,7 @@ terminal it quits.
 | ← or Esc | Go back a column |
 | Letters | Jump to a name that starts with them (in a list of names) |
 | Typing on a field | Edit it at once: no Enter needed to start |
+| ← → on a slider | Move it a step (Esc or `<` goes back); a click on its line puts it there |
 | Pasting an address | Open the two ways to call it |
 
 A click on a line does what Enter does. On a phone or a tablet, in a menu, a
@@ -87,7 +88,7 @@ At the right of a line:
 | --- | --- |
 | `>` | Opens a menu of its own (only where nothing else is at the right) |
 | 📞 / 👻 | Call / call in ghost mode (a terminal: `✆` / `⊘`) |
-| 📋 | Copies (a terminal: `⧉`) |
+| ⧉ | Copies |
 | a picture or initials | A person's card |
 
 A line that opens further, and every line of a menu of choices (ticks,
@@ -103,6 +104,7 @@ Under the line at the bottom of a menu:
 | Item | What it does |
 | --- | --- |
 | `+` (green) | Add (a contact, a device) |
+| ⧉ | Copy: a device's address; on your own card, Share (the phone: at the top) |
 | 🗑 (red) | Delete. The first press turns it into **Delete forever**; the second deletes. Moving off it, or leaving the menu, turns it back into 🗑 (a terminal: `−`; the phone: a trash can at the top) |
 | `<` | Back one column |
 | `x` (red) | Close: back to the first column (in the folders of the contacts' path: back to the path); there, hide the window or quit. In a call's menu it hangs up; on the dialling screen it cancels the call |
@@ -163,6 +165,15 @@ address being typed into **Call an address**:
 - **Interface** (macOS): what the tray's icon shows, **Classic** (Say's
   window, its menu in Say's own look) or **System** (the menu under the
   icon in macOS's own look). See [Window, tray and terminal](window.md).
+- **Face shape**: how people are shown wherever Say shows them: their pictures
+  and both views of a call. **Square** or **Rectangle** (by the golden ratio: a
+  third less video traffic, at times half, for the peer sends only what you
+  see), and **Rounding**, a slider from 0 to 100%: a square at 100% is a
+  circle. Your camera over them, on while the menu is open, shows the shape as
+  you change it. In a call the frames take the shape too,
+  their plates and lines bent round the corners (a menu open in a view: its
+  corners cut, as without rounding). Until one is chosen, each place has its
+  own shape. A terminal that shows no images keeps the video's corners.
 - **Diagnostics**: how Say is connected, asked again each time it is
   opened: **Network** (this device on the Yggdrasil network), **Relay** (the
   server that wakes phones answers; up to 25 seconds) and, on a phone,

@@ -229,8 +229,8 @@ const (
 )
 
 // Sign is what an item without words reads, in every menu: "<" back, "x"
-// close, "+" add, the trash can, the two squares of our card given away
-// ("": the item reads its text).
+// close, "+" add, the trash can, the two squares of what copies (our
+// card given away too; "": the item reads its text).
 func Sign(it api.Item) string {
 	switch {
 	case it.Back:
@@ -242,7 +242,7 @@ func Sign(it api.Item) string {
 		return "+"
 	case it.Act == api.ActDelete:
 		return Trash
-	case it.Act == api.ActShare:
+	case it.Act == api.ActShare, it.Act == api.ActCopy:
 		return Copy
 	}
 	return ""
@@ -254,6 +254,8 @@ func Reads(it api.Item) string {
 	switch {
 	case Sign(it) != "":
 		return Sign(it)
+	case Slides(it):
+		return SlideReads(it, "─", "●")
 	case it.Field != nil && it.Field.Value == "":
 		return it.Field.Placeholder
 	case it.Field != nil:
@@ -312,6 +314,19 @@ func (m *Menu) Next() (c Column, ok bool) {
 		c.Items, c.Cur = nil, 0
 	}
 	return c, true
+}
+
+// Whole reports whether the camera shown (Camera) is shown whole: a picture
+// is taken from it.
+func (m *Menu) Whole() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, c := range m.cols {
+		if c.Cur < len(c.Items) && c.Items[c.Cur].Whole {
+			return true
+		}
+	}
+	return false
 }
 
 // Camera reports whether a column opened from an item with Camera is open
@@ -601,6 +616,7 @@ func (m *Menu) Type(r rune) {
 	it, ok := m.currentLocked()
 	switch {
 	case !ok:
+	case Slides(it): // nothing is typed in it
 	case it.Field != nil:
 		if !m.editing {
 			m.editing, m.edit = true, it.Field.Value
@@ -621,7 +637,7 @@ func (m *Menu) Backspace() {
 	m.Use()
 	m.mu.Lock()
 	it, ok := m.currentLocked()
-	if !ok || it.Field == nil {
+	if !ok || !Types(it) {
 		m.mu.Unlock()
 		m.Back()
 		return
@@ -645,7 +661,7 @@ func (m *Menu) Paste(s string) {
 	m.Use()
 	m.mu.Lock()
 	it, ok := m.currentLocked()
-	field := ok && it.Field != nil
+	field := ok && Types(it)
 	if field {
 		if !m.editing {
 			m.editing, m.edit = true, it.Field.Value

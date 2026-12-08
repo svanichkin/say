@@ -229,7 +229,7 @@ func PixelFrame(id uint64) *codec.TextFrame {
 // writePixelPane marks a video pane on the grid: its rect
 // (1-based cells), the id of its frame and whose it is (L ours, R the
 // peer's), and, for a menu in it, the row a line goes across the top of.
-func writePixelPane(cv *canvas, frame *codec.TextFrame, top, left, cols, rows int, remote, menu bool, divider int, dashes []int) {
+func writePixelPane(cv *canvas, frame *codec.TextFrame, at hud.Rect, remote bool, round int, menu bool, divider int, dashes []int) {
 	pixelFrames.Lock()
 	if pixelFrames.frames == nil {
 		pixelFrames.frames = map[uint64]*codec.TextFrame{}
@@ -242,7 +242,7 @@ func writePixelPane(cv *canvas, frame *codec.TextFrame, top, left, cols, rows in
 	// Over: a menu in it, not video (the text windows' dots behind its
 	// items); lines across along the tops of rows (1-based): a menu's,
 	// + < x's and dashed over a block set apart.
-	cv.g.MarkPane(cells.Pane{Row: top - 1, Col: left - 1, Cols: cols, Rows: rows, Frame: id, Remote: remote, Over: menu, Divider: divider, Dashes: dashes})
+	cv.g.MarkPane(cells.Pane{Row: at.Row - 1, Col: at.Col - 1, Cols: at.Cols, Rows: at.Rows, Frame: id, Remote: remote, Round: round, Over: menu, Divider: divider, Dashes: dashes})
 }
 
 // writePixelBracket marks a row for brackets on the grid: 1-based row and

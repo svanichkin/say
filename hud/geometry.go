@@ -34,6 +34,7 @@ type Pt = [2]float64
 
 type Frame struct {
 	Inner   []Pt   // the video's edge (and where it shows), clockwise
+	Corners [][]Pt // what the pane loses to Inner, at each corner
 	Outer   []Pt   // the line just outside it, clockwise (the ping runs on it)
 	Plates  [][]Pt // armour plates and corner wedges, in the accent colour
 	Rails   [][]Pt // filled stretches between the two lines
@@ -367,18 +368,26 @@ func ContentFrameOf(gr Grid, p Rect, remote bool, caption string, st Style) Fram
 	g := gr
 	g.OY -= gr.CH / 2
 	p.Rows++
-	return FrameOf(g, p, remote, caption, st)
+	return FrameOf(g, p, remote, caption, st, 0)
 }
 
 // FrameOf lays out the frame of the pane (or chat) at p in device pixels;
-// remote mirrors it (the peer's), so that its caption faces outwards.
-func FrameOf(gr Grid, p Rect, remote bool, caption string, st Style) Frame {
+// remote mirrors it (the peer's), so that its caption faces outwards. round:
+// its corners are not cut but round, so much of 100 (Radius), and what is on
+// its sides bends round them.
+func FrameOf(gr Grid, p Rect, remote bool, caption string, st Style, round int) Frame {
 	u := float64(gr.CW)
 	x, y := float64(gr.OX+p.Col*gr.CW), float64(gr.OY+p.Row*gr.CH)
 	w, h := float64(p.Cols*gr.CW), float64(p.Rows*gr.CH)
 	gap, thick := 0.5*u, min(u, w/10, h/6)
 	var cin, cout [4]float64
+	if round > 0 {
+		st.cuts = [4]float64{}
+	}
 	for i, c := range st.cuts {
+		if c == 0 {
+			continue
+		}
 		cin[i] = min(c*u, min(w, h)*0.22)
 		cout[i] = cin[i] + gap*0.41 // the outer line keeps the cuts' width
 	}
@@ -550,6 +559,9 @@ func FrameOf(gr Grid, p Rect, remote bool, caption string, st Style) Frame {
 		f.LabelX = a + u
 		f.LabelY = yy + (lh-float64(gr.CH))/2
 	}
+	if round > 0 {
+		bend{x, y, w, h, Radius(w, h, round)}.frame(&f)
+	}
 	if remote { // mirrored, so the caption faces outwards
 		m := func(q Pt) Pt { return Pt{2*x + w - q[0], q[1]} }
 		mirror := func(ps []Pt) {
@@ -573,6 +585,7 @@ func FrameOf(gr Grid, p Rect, remote bool, caption string, st Style) Frame {
 			f.LabelX = 2*x + w - f.LabelX - float64(len([]rune(caption)))*u
 		}
 	}
+	f.Corners = cutOff(f.Inner, x, y, w, h)
 	return f
 }
 

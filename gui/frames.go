@@ -27,7 +27,7 @@ func (g *game) frameOf(p cells.Pane, caption string, st hud.Style) hud.Frame {
 	if p.Content { // half a row of room round what is in it
 		return hud.ContentFrameOf(g.grid(), r, p.Remote, caption, st)
 	}
-	return hud.FrameOf(g.grid(), r, p.Remote, caption, st)
+	return hud.FrameOf(g.grid(), r, p.Remote, caption, st, p.Round)
 }
 
 // grid is the window's cell grid.
@@ -83,6 +83,7 @@ type frameLayoutKey struct {
 	content              bool
 	divider              int
 	dashes               string // the dashed lines' rows
+	round                int    // how round its corners are
 }
 
 type cachedPaneFrame struct {
@@ -182,15 +183,9 @@ func (r *renderer) dropPaneImages(panes []cells.Pane) {
 func (g *game) clipPanes(panes []cells.Pane) {
 	var bg shapeBatch
 	for _, p := range panes {
-		in := g.paneFrame(p).Inner // chamfered: two points a corner, from the top left's lower one
-		if len(in) != 8 {
-			continue
+		for _, c := range g.paneFrame(p).Corners {
+			bg.add(c, 1)
 		}
-		x0, y0, x1, y1 := in[0][0], in[1][1], in[3][0], in[5][1]
-		bg.add([]hud.Pt{{x0, y0}, in[1], in[0]}, 1)
-		bg.add([]hud.Pt{{x1, y0}, in[3], in[2]}, 1)
-		bg.add([]hud.Pt{{x1, y1}, in[5], in[4]}, 1)
-		bg.add([]hud.Pt{{x0, y1}, in[7], in[6]}, 1)
 	}
 	bg.draw(g.r.frameLayer, cells.DefaultBg, g.r.white)
 }
@@ -460,7 +455,7 @@ func (b *shapeBatch) draw(img *ebiten.Image, c color.RGBA, white *ebiten.Image) 
 
 // paneFrameKey is what a pane's frame geometry follows from.
 func (g *game) paneFrameKey(p cells.Pane) frameLayoutKey {
-	return frameLayoutKey{p.Row, p.Col, p.Cols, p.Rows, g.cw, g.ch, g.ox, g.oy, p.Caption, g.paneSeed(p), p.Remote, p.Chat, p.Menu, p.Content, p.Divider, fmt.Sprint(p.Dashes)}
+	return frameLayoutKey{p.Row, p.Col, p.Cols, p.Rows, g.cw, g.ch, g.ox, g.oy, p.Caption, g.paneSeed(p), p.Remote, p.Chat, p.Menu, p.Content, p.Divider, fmt.Sprint(p.Dashes), p.Round}
 }
 
 // drawCaptions writes the captions on their plates: with glow, in their

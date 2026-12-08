@@ -159,7 +159,7 @@ func homeFieldChosen() bool {
 		return false
 	}
 	it, ok := homeCurrent(homeModel())
-	return ok && it.Field != nil
+	return ok && model.Types(it)
 }
 
 // HomeShown reports whether the home screen is what the screen shows.
@@ -198,13 +198,20 @@ func homeKey(r rune) {
 		m.Up()
 	case keys.Down:
 		m.Down()
-	case keys.Left, keys.Esc:
+	case keys.Left:
+		if !m.Slide(-1) {
+			m.Back()
+		}
+	case keys.Esc:
 		m.Back()
 	case 0x7f, 0x08:
 		m.Backspace()
 	case '\r', '\n':
 		m.Enter()
 	case keys.Right:
+		if m.Slide(1) {
+			return
+		}
 		if it, ok := homeCurrent(m); ok && it.Field == nil {
 			m.Enter()
 		}
@@ -231,7 +238,7 @@ func TapMenu(typing bool) (keyboard bool) {
 	}
 	field := func() bool {
 		it, ok := homeCurrent(homeModel())
-		return ok && it.Field != nil && !homeChooses(it)
+		return ok && model.Types(it) && !homeChooses(it)
 	}
 	if field() && !typing {
 		return true
@@ -254,10 +261,10 @@ func homePaste(s string) {
 // left.
 func homeClick(col, row int) {
 	home.Lock()
-	m, level, item := home.m, -1, -1
+	m, level, item, from := home.m, -1, -1, 0
 	for _, a := range home.clicks {
 		if a.row == row && col >= a.c0 && col <= a.c1 {
-			level, item = a.level, a.item
+			level, item, from = a.level, a.item, a.c0
 			break
 		}
 	}
@@ -267,6 +274,15 @@ func homeClick(col, row int) {
 	}
 	if level < 0 {
 		m.Away()
+		return
+	}
+	if cs := m.Columns(); level == len(cs)-1 && item < len(cs[level].Items) && model.Slides(cs[level].Items[item]) {
+		// A slider: where its bar is clicked; its name or its number, chosen.
+		if at := col - from - hud.TextWidth(cs[level].Items[item].Field.Placeholder) - 1; at >= 0 && at < model.SlideCells {
+			m.SlideAt(item, at)
+		} else {
+			m.Choose(item)
+		}
 		return
 	}
 	m.ClickIn(level, item)
@@ -513,9 +529,10 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 	width := homeColumnWidth(cur.items)
 	left := centre - width/2
 	if home.m.Camera() {
-		if cc, cr, m, ok := homeCamPlace(cur.items, cur.cur, width, top, bottom); ok {
+		ratio, round := homeCamShape(home.m.Whole())
+		if cc, cr, m, ok := homeCamPlace(cur.items, cur.cur, width, top, bottom, ratio); ok {
 			mid = m
-			writeHomeCam(cv, mid-homeSlot(cur.items, cur.cur), left+width/2, cc, cr, cols)
+			writeHomeCam(cv, mid-homeSlot(cur.items, cur.cur), left+width/2, cc, cr, cols, round)
 		}
 	}
 	for i, it := range cur.items {
@@ -828,6 +845,9 @@ func putTick(cv *canvas, it api.Item, text string, row, x, cols int, style ink, 
 }
 
 func homeTextPlain(it api.Item) string {
+	if model.Slides(it) && ansiColors() {
+		return model.SlideReads(it, "-", "o") // an old terminal's font
+	}
 	if text := model.Reads(it); text != model.Trash || pixelMode {
 		return text
 	}
@@ -839,7 +859,7 @@ func homeTextPlain(it api.Item) string {
 // the chat's blinking cursor, no placeholder.
 func homeLine(it api.Item, chosen, middle bool, tint [3]int) (string, ink) {
 	text := homeText(it)
-	if chosen && middle && it.Field != nil && !(homeChooses(it) && !home.editing) { // no placeholder: what is typed and the cursor
+	if chosen && middle && model.Types(it) && !(homeChooses(it) && !home.editing) { // no placeholder: what is typed and the cursor
 		value := it.Field.Value + it.Field.Suffix
 		if home.editing {
 			value = home.edit
@@ -852,7 +872,7 @@ func homeLine(it api.Item, chosen, middle bool, tint [3]int) (string, ink) {
 	if chosen {
 		return text, homeChosen(tint)
 	}
-	if middle && it.Field != nil && it.Field.Value == "" && !homeChooses(it) { // to fill in: its placeholder
+	if middle && model.Types(it) && it.Field.Value == "" && !homeChooses(it) { // to fill in: its placeholder
 		if !framed() {
 			return text, dimInk
 		}
@@ -899,7 +919,7 @@ func homeColumnWidth(items []api.Item) int {
 		w = max(w, hud.TextWidth(homeText(it))+homeAvatarWidth(it)+homeIconWidth(it)+homeArrowWidth(it)+extra)
 	}
 	for _, it := range items {
-		if it.Field != nil { // a field's cursor, chosen
+		if model.Types(it) { // a field's cursor, chosen
 			w = max(w, hud.TextWidth(homeText(it))+1)
 		}
 	}

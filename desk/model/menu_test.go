@@ -340,3 +340,54 @@ func TestMenuPassesWhatDoesNothing(t *testing.T) {
 		t.Fatalf("nearest to the end: %d", got)
 	}
 }
+
+// A slider moves a step by the arrows, within its ends, and where its bar is
+// clicked; nothing is typed in it; it reads its name, its bar and the number.
+func TestSlider(t *testing.T) {
+	value := 50
+	api.SetSettings(func() []api.Own {
+		return []api.Own{{Key: "s", Text: "Round", Slide: &api.Slide{Value: value, Max: 100, Step: 5, Suffix: "%", Set: func(v int) { value = v }}}}
+	})
+	defer api.SetSettings(nil)
+	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "c.json"), Contacts: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := api.StartMenu(); err != nil {
+		t.Fatal(err)
+	}
+	m := NewMenu(nil)
+	m.Listen()
+	defer m.Stop()
+	m.Go([]string{"settings"})
+	if m.Slide(1) {
+		t.Fatal("an item that is no slider slid")
+	}
+	at := -1
+	for i, it := range m.Columns()[1].Items {
+		if it.Key == "s" {
+			at = i
+		}
+	}
+	m.Choose(at)
+	read := func() string { return Reads(m.Columns()[1].Items[at]) }
+	if got := read(); got != "Round ──────●──────  50%" {
+		t.Errorf("it reads %q", got)
+	}
+	m.Slide(1)
+	m.Type('7')
+	m.Backspace() // not in a field typed in: back
+	if value != 55 || len(m.Columns()) != 1 {
+		t.Fatalf("→: %d; after Backspace %d columns", value, len(m.Columns()))
+	}
+	m.Go([]string{"settings"})
+	m.SlideAt(at, 0)
+	m.Slide(-1)
+	if value != 0 || read() != "Round ●────────────   0%" {
+		t.Errorf("at its beginning: %d, %q", value, read())
+	}
+	m.SlideAt(at, SlideCells-1)
+	m.Slide(1)
+	if value != 100 || read() != "Round ────────────● 100%" {
+		t.Errorf("at its end: %d, %q", value, read())
+	}
+}

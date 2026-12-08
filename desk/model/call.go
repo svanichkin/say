@@ -10,6 +10,7 @@ import (
 	"sync"
 	"unicode"
 
+	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/saycore/api"
 )
 
@@ -371,16 +372,18 @@ type Layout struct {
 	Stops  []int   // the scroll's resting offsets; one: no scroll
 }
 
-// LayoutCall lays a call's panes out on a screen w x h: each view square
-// (as a window's views are, at most), the chat at least chatMin long, gap
-// between them. pair: a tablet's, as Say's window: the views side by side
+// LayoutCall lays a call's panes out on a screen w x h: each view in the
+// shape people are shown in (look.FaceShape; its own: a square, as a window's
+// views are, at most), the chat at least chatMin long, gap between them.
+// pair: a tablet's, as Say's window: the views side by side
 // on top, the chat across both under them, one screen.
 func LayoutCall(w, h, chatMin, gap int, pair bool) Layout {
+	ratio, _ := look.FaceShape(1, 0)
 	if pair {
-		video := min((w-gap)/2, h-gap-chatMin)
-		left := (w - 2*video - gap) / 2
+		video := min((w-gap)/2, int(float64(h-gap-chatMin)*ratio))
+		left, tall := (w-2*video-gap)/2, int(float64(video)/ratio)
 		return Layout{
-			Panes:  [3]Rect{{left, 0, video, video}, {left + video + gap, 0, video, video}, {left, video + gap, 2*video + gap, h - video - gap}},
+			Panes:  [3]Rect{{left, 0, video, tall}, {left + video + gap, 0, video, tall}, {left, tall + gap, 2*video + gap, h - tall - gap}},
 			Length: h,
 			Stops:  []int{0},
 		}
@@ -390,7 +393,10 @@ func LayoutCall(w, h, chatMin, gap int, pair bool) Layout {
 	if l.Across {
 		long, cross = w, h
 	}
-	video := cross
+	video := int(float64(cross) / ratio) // a view along the way they stand
+	if l.Across {
+		video = min(int(float64(cross)*ratio), long)
+	}
 	chat := long - 2*video - 2*gap
 	if chat < chatMin { // no room for all: one view leaves
 		chat = long - video - gap

@@ -89,7 +89,8 @@ card, ready to call.
   has a name and an address; otherwise the empty fields blink the first time.
 - A person opens to their card: the names and the nickname are fields, each
   saved as you leave it; each device opens to its label and address, fields
-  too. `−` under the person deletes them, `−` under a device removes it.
+  too. `⧉` under a device copies its address. `−` under the person deletes
+  them, `−` under a device removes it.
 - A device is also removed by erasing its address. `−` asks twice: the first
   press turns it into **Delete forever**.
 - Deleting a person deletes a card Say made. A card made elsewhere (the

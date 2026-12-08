@@ -106,7 +106,7 @@ func (s *softPixels) update(base *softRenderer, panes []cells.Pane, brackets []c
 			Rect: hud.Rect{Row: p.Row, Col: p.Col, Cols: p.Cols, Rows: p.Rows}, Remote: p.Remote, Chat: p.Chat,
 			Colour: color.RGBA{uint8(c[0]), uint8(c[1]), uint8(c[2]), 255}, Seed: seed,
 			Caption: strings.Repeat("0", utf8.RuneCountInString(p.Caption)), // the plate follows the length
-			Divider: p.Divider, Dashes: p.Dashes, Content: p.Content,
+			Divider: p.Divider, Dashes: p.Dashes, Content: p.Content, Round: p.Round,
 		})
 	}
 	for _, b := range brackets {
@@ -177,19 +177,14 @@ func (s *softPixels) layout(gr hud.Grid, scene hud.Scene, panes []cells.Pane) {
 	s.panes = map[[2]int]*softPane{}
 	for i, p := range panes {
 		hp := scene.Panes[i]
-		fr := hud.FrameOf(gr, hp.Rect, p.Remote, hp.Caption, hud.StyleOf(hp.Seed, p.Chat))
-		if p.Content {
-			fr = hud.ContentFrameOf(gr, hp.Rect, p.Remote, hp.Caption, hud.StyleOf(hp.Seed, p.Chat))
-		}
+		fr := hp.Frame(gr)
 		sp := &softPane{p: p, colour: hp.Colour,
 			bounds: image.Rect(p.Col*s.cw, p.Row*s.ch, (p.Col+p.Cols)*s.cw, (p.Row+p.Rows)*s.ch)}
 		if o := old[[2]int{p.Row, p.Col}]; o != nil && o.bounds == sp.bounds {
 			sp.frame, sp.video, sp.vw, sp.vh, sp.place = o.frame, o.video, o.vw, o.vh, o.place
 		}
-		{ // what is inside is cut to the inner line (the video, a menu's cells)
-			sp.mask = polygonMask(fr.Inner, sp.bounds)
-		}
-		if textPane(p) { // the dots behind the text, to the inner line
+		sp.mask = polygonMask(fr.Inner, sp.bounds) // what is inside is cut to the inner line (the video, a menu's cells)
+		if textPane(p) {                           // the dots behind the text, to the inner line
 			sp.dotBox = polyBounds(fr.Inner).Intersect(image.Rect(0, 0, s.w, s.h))
 			sp.dotMask = polygonMask(fr.Inner, sp.dotBox)
 		}

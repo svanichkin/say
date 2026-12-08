@@ -74,8 +74,8 @@ var gfxScene hud.Scene
 func gfxBegin() { gfxScene = hud.Scene{} }
 
 // gfxPane frames a video pane (1-based cells, without its frame) in the
-// scene.
-func gfxPane(in hud.Rect, remote bool) {
+// scene, its corners round of 100 round.
+func gfxPane(in hud.Rect, remote bool, round int) {
 	self, peer := look.Self(), look.Peer()
 	selfSeed, peerSeed, _ := look.Seeds()
 	c, seed := self, selfSeed
@@ -84,7 +84,7 @@ func gfxPane(in hud.Rect, remote bool) {
 	}
 	gfxScene.Panes = append(gfxScene.Panes, hud.Pane{
 		Rect: hud.Rect{Row: in.Row - 1, Col: in.Col - 1, Cols: in.Cols, Rows: in.Rows}, Remote: remote,
-		Colour: rgba(c), Seed: seed,
+		Colour: rgba(c), Seed: seed, Round: round,
 	})
 }
 
@@ -123,19 +123,23 @@ func gfxGrid(cols, rows int) hud.Grid {
 	return hud.Grid{CW: cw, CH: ch}
 }
 
-// gfxVideoMask is the cells of the video panes outside their frames' inner
-// line (the cut corners), which the video leaves to the HUD.
+// gfxVideoMask is the cells of the video panes wholly outside their frames'
+// inner line (their corners), which the video leaves to the HUD; of those the
+// line goes through, the image covers what is outside.
 func gfxVideoMask(gr hud.Grid) *hudCanvas {
 	mask := newHUDCanvas()
 	for _, p := range gfxScene.Panes {
 		if p.Chat {
 			continue
 		}
-		inner := p.Inner(gr)
+		inner := p.Frame(gr).Inner
 		for r := p.Row; r < p.Row+p.Rows; r++ {
 			for c := p.Col; c < p.Col+p.Cols; c++ {
-				x, y := float64(c*gr.CW)+float64(gr.CW)/2, float64(r*gr.CH)+float64(gr.CH)/2
-				if !insidePolygon(inner, x, y) {
+				in := false
+				for _, q := range [4][2]float64{{0.02, 0.02}, {0.98, 0.02}, {0.02, 0.98}, {0.98, 0.98}} { // its corners
+					in = in || insidePolygon(inner, (float64(c)+q[0])*float64(gr.CW), (float64(r)+q[1])*float64(gr.CH))
+				}
+				if !in {
 					mask.set(r+1, c+1, ' ', hudFg)
 				}
 			}

@@ -538,7 +538,7 @@ func (g *game) drawAvatars(dst *ebiten.Image, panes []cells.Pane) {
 	}
 	for _, a := range avatars {
 		b := avatarBox(a, g.cw, g.ch, g.ox, g.oy)
-		key := fmt.Sprintf("%s|%s|%dx%d|%v", a.Key, a.Initials, b.Dx(), b.Dy(), a.Colour)
+		key := fmt.Sprintf("%s|%s|%dx%d|%d|%v", a.Key, a.Initials, b.Dx(), b.Dy(), a.Round, a.Colour)
 		im := r.avatars[key]
 		if im == nil {
 			im = ebiten.NewImageFromImage(avatarPicture(g.in, a, b.Dx(), b.Dy(), g.ch))

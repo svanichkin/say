@@ -18,7 +18,7 @@ var portraits struct {
 
 type portrait struct {
 	a    *api.Avatar
-	side int
+	w, h int
 	img  image.Image
 }
 
@@ -34,17 +34,17 @@ func SetPortraits(peer, self *api.Avatar) {
 // portraitOf is the peer's picture (peer) or ours for a pane's picture
 // w x h, loaded once a size (nil: none).
 func portraitOf(peer bool, w, h int) image.Image {
-	side := portraitSide(w, h)
+	pw, ph := portraitSize(w, h)
 	portraits.Lock()
 	defer portraits.Unlock()
 	i, a := 1, portraits.self
 	if peer {
 		i, a = 0, portraits.peer
 	}
-	if k := portraits.kept[i]; k.a == a && k.side == side && a != nil {
+	if k := portraits.kept[i]; k.a == a && k.w == pw && k.h == ph && a != nil {
 		return k.img
 	}
-	img := photo.Of(a, side, side)
-	portraits.kept[i] = portrait{a: a, side: side, img: img}
+	img := photo.Of(a, pw, ph)
+	portraits.kept[i] = portrait{a: a, w: pw, h: ph, img: img}
 	return img
 }

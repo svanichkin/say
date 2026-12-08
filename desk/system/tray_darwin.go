@@ -44,20 +44,22 @@ type row struct {
 	Gone        bool   `json:"g,omitempty"`
 	Line        bool   `json:"l,omitempty"`
 	Centre      bool   `json:"ctr,omitempty"`
-	// A person's picture at the row's right (by the golden ratio, its
-	// corners round): Photo, its PNG
+	// A person's picture at the row's right, Ratio as wide as tall, its
+	// corners Round of 100 round (look.FaceShape): Photo, its PNG
 	// (named by PhotoKey: the same picture, the same key), else Initials.
-	Photo    []byte `json:"av,omitempty"`
-	PhotoKey string `json:"ak,omitempty"`
-	Initials string `json:"in,omitempty"`
-	Icon     string `json:"ic,omitempty"`  // "phone", "video", "ghost": a call's icon at the row's right
-	Arrow    bool   `json:"ar,omitempty"`  // it opens a column of its own: > at the right
-	Picture  bool   `json:"pic,omitempty"` // the row is the person's picture alone, a circle the column's width
+	Photo    []byte  `json:"av,omitempty"`
+	PhotoKey string  `json:"ak,omitempty"`
+	Initials string  `json:"in,omitempty"`
+	Ratio    float64 `json:"ra,omitempty"`
+	Round    int     `json:"rd,omitempty"`
+	Icon     string  `json:"ic,omitempty"`  // "phone", "video", "ghost": a call's icon at the row's right
+	Arrow    bool    `json:"ar,omitempty"`  // it opens a column of its own: > at the right
+	Picture  bool    `json:"pic,omitempty"` // the row is the person's picture alone, the column's width
 }
 
 // avatarPt is an avatar's height in the panel, in points (the row's, less
-// a gap above and below); its width by the golden ratio. picturePt: a
-// picture row's circle at most (the column's width less its padding).
+// a gap above and below). picturePt: a picture row's width at most (the
+// column's less its padding).
 const (
 	avatarPt  = 18
 	picturePt = 240
@@ -67,6 +69,9 @@ type column struct {
 	Rows  []row `json:"rows"`
 	Cur   int   `json:"cur"`
 	Video bool  `json:"video,omitempty"` // our video over the rows
+	// its width to its height, how round its corners are (-1: the panel's own)
+	Ratio float64 `json:"ra,omitempty"`
+	Round int     `json:"rd"`
 }
 
 // videoWidth is how wide our video goes to AppKit at most, in pixels: the
@@ -106,15 +111,22 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 		if it.Act == api.ActDelete && text == model.Sign(it) { // the delete: the system's trash can (pressed once: its Confirm's text)
 			r.Text, r.Icon = "", "trash"
 		}
+		if it.Act == api.ActCopy && text == model.Sign(it) { // the system's too ("Copied" for a moment after)
+			r.Text, r.Icon = "", "copy"
+		}
 		if it.Share { // our card given away: the system's share icon
 			r.Text, r.Icon = "", "share"
 		}
 		if a := it.Avatar; a != nil {
-			pw, ph := int(avatarPt*look.Golden*scale+0.5), int(avatarPt*scale+0.5)
+			ratio, round := look.FaceShape(look.Golden, 50)
+			w, h := avatarPt*ratio, float64(avatarPt)
 			if it.Picture {
 				r.Text, r.Picture = "", true
-				pw, ph = int(picturePt*scale+0.5), int(picturePt*scale+0.5)
+				ratio, round = look.FaceShape(1, 100)
+				w, h = picturePt, picturePt/ratio
 			}
+			r.Ratio, r.Round = ratio, round
+			pw, ph := int(w*scale+0.5), int(h*scale+0.5)
 			key := a.UID + "/" + a.Tag + "/" + strconv.Itoa(pw) + "x" + strconv.Itoa(ph)
 			if a.Tag != "" {
 				r.Photo, r.PhotoKey = photoPNG(a, key, pw, ph), key
@@ -131,7 +143,7 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 		}
 		if it.Field != nil && it.Field.Choose != "" { // a file chosen by the system's chooser: a row, not typed in
 			r.Text = it.Field.Placeholder
-		} else if it.Field != nil {
+		} else if model.Types(it) {
 			r.Field, r.Value, r.Placeholder = true, it.Field.Value, it.Field.Placeholder
 			if i == c.Cur {
 				r.Value = m.Typed(it)
@@ -144,6 +156,9 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 	}
 	pw, ph, px, want, ok := m.Picture()
 	out.Video = want
+	if out.Ratio, out.Round = 352.0/288, -1; !m.Whole() { // whole: a picture is taken from it
+		out.Ratio, out.Round = look.FaceShape(out.Ratio, -1)
+	}
 	var pic *image.RGBA
 	if ok {
 		pic = shrunk(pw, ph, px, videoWidth)

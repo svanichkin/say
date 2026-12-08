@@ -8,19 +8,21 @@ import (
 
 	"github.com/svanichkin/say/cells"
 	sayfonts "github.com/svanichkin/say/fonts"
+	"github.com/svanichkin/say/hud"
 )
 
 // avatarBox is where an avatar's picture goes in pixels, cells cw x ch from
 // ox, oy.
 func avatarBox(a cells.Avatar, cw, ch, ox, oy int) image.Rectangle {
-	if a.Rows > 1 { // a circle in the middle of its cells, half a row's gap above and below
-		d := min(a.Cols*cw, (a.Rows-1)*ch)
-		x := ox + a.Col*cw + (a.Cols*cw-d)/2
-		y := oy + a.Row*ch + (a.Rows*ch-d)/2
-		return image.Rect(x, y, x+d, y+d)
+	if a.Rows > 1 { // in the middle of its cells, half a row's gap above and below
+		w := min(float64(a.Cols*cw), float64((a.Rows-1)*ch)*a.Ratio)
+		pw, ph := int(w), int(w/a.Ratio)
+		x := ox + a.Col*cw + (a.Cols*cw-pw)/2
+		y := oy + a.Row*ch + (a.Rows*ch-ph)/2
+		return image.Rect(x, y, x+pw, y+ph)
 	}
 	h := ch - 2*ch/16
-	w := int(float64(h)*1.618 + 0.5)
+	w := int(float64(h)*a.Ratio + 0.5)
 	right := ox + (a.Col+a.Cols)*cw
 	top := oy + a.Row*ch + (ch-h)/2
 	return image.Rect(right-w, top, right, top+h)
@@ -32,13 +34,12 @@ var avatarFonts struct {
 }
 
 // avatarPicture is an avatar drawn w x h, premultiplied, its corners round
-// (a quarter of its height; a picture of its own, Rows: a circle): the
-// picture, or the initials on a dim box (Unifont for cells ch tall, a
-// circle's a third of its height; their ink centred).
+// as a says: the picture, or the initials on a dim box (Unifont for cells ch
+// tall, a picture's of its own a third of its height; their ink centred).
 func avatarPicture(in Input, a cells.Avatar, w, h, ch int) *image.RGBA {
-	r := float64(h) / 4
+	r := hud.Radius(float64(w), float64(h), a.Round)
 	if a.Rows > 1 {
-		r, ch = float64(h)/2, max(ch, h/3)
+		ch = max(ch, h/3)
 	}
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	var pic image.Image

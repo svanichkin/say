@@ -767,8 +767,15 @@ func renderChatScreen(cv *canvas, cols, rows int) bool {
 			// The frames go as an image: their cells stay blank, and
 			// so do the video's cells outside the frames' inner line.
 			gfxBegin()
-			gfxPane(places.Self, false)
-			gfxPane(places.Peer, true)
+			_, round := look.FaceShape(1, 0)
+			shape := func(menu bool) int { // a menu keeps the cut corners: round ones would cut its items
+				if menu {
+					return 0
+				}
+				return round
+			}
+			gfxPane(places.Self, false, shape(selfMenuOpen()))
+			gfxPane(places.Peer, true, shape(peerMenuOpen()))
 			gfxBorder()
 			canvas.blank()
 			for k, c := range gfxVideoMask(gfxGrid(cols, rows)).cells {
@@ -1016,6 +1023,13 @@ func writeVideoCaption(cv *canvas, at hud.Rect, caption string, remote bool) (sp
 // api.FreezeAfter, it shows animated noise and, after testCardDelay, the
 // TV test card, labelled NO SIGNAL. It reports whether the pane has no signal.
 func writeChatPane(cv *canvas, frame *codec.TextFrame, updatedAt time.Time, frameType, label string, now time.Time, slot hud.Rect) bool {
+	_, round := look.FaceShape(1, 0)
+	return writeVideo(cv, frame, updatedAt, frameType, label, now, slot, round)
+}
+
+// writeVideo is writeChatPane with the pane's corners round of 100 round (in
+// the window: the frame's, the video cut to them).
+func writeVideo(cv *canvas, frame *codec.TextFrame, updatedAt time.Time, frameType, label string, now time.Time, slot hud.Rect, round int) bool {
 	top, left := slot.Row, slot.Col
 	idle := frame == nil || (!updatedAt.IsZero() && now.Sub(updatedAt) > api.FreezeAfter)
 	card := false // the TV's test card, not the snow with the person's picture
@@ -1038,7 +1052,7 @@ func writeChatPane(cv *canvas, frame *codec.TextFrame, updatedAt time.Time, fram
 	}
 	if pixelMode {
 		// The window draws the frame itself, fitted to the pane.
-		writePixelPane(cv, frame, top, left, slot.Cols, slot.Rows, frameType == remoteFrameType, false, 0, nil)
+		writePixelPane(cv, frame, slot, frameType == remoteFrameType, round, false, 0, nil)
 	} else if frame != nil && frame.Cols == slot.Cols && frame.Rows == slot.Rows {
 		writeTextFrameRegion(cv, frame, top, left, 0, 0, frame.Cols, frame.Rows)
 	} else {
@@ -1060,7 +1074,8 @@ func writeChatPane(cv *canvas, frame *codec.TextFrame, updatedAt time.Time, fram
 		// card), under it.
 		at := slot.Rows / 2
 		if !card {
-			at = slot.Rows/2 + (portraitSide(slot.Cols*4, slot.Rows*8)/8+1)/2 + 1 // the picture's side in rows (a cell 4 x 8)
+			_, ph := portraitSize(slot.Cols*4, slot.Rows*8)
+			at = slot.Rows/2 + (ph/8+1)/2 + 1 // the picture's height in rows (a cell 4 x 8)
 		}
 		writeLabelAt(cv, label, top, left, slot.Cols, slot.Rows, at)
 	}
@@ -1619,9 +1634,10 @@ func CallRows(cols, shown int) int {
 // callMargins are the call screen's margins as they are now (the window's,
 // a terminal's with frames or without), for hud.CallLayout.
 func callMargins() hud.CallMargins {
+	ratio, _ := look.FaceShape(1, 0)
 	if stackedCall.Load() {
-		return hud.CallMargins{Stacked: true, Shown: int(shownRows.Load())}
+		return hud.CallMargins{Stacked: true, Shown: int(shownRows.Load()), Ratio: ratio}
 	}
-	return hud.CallMargins{Border: termBorder, Side: termSide, Gap: termGap, Separator: termSeparator, Framed: framed(),
+	return hud.CallMargins{Border: termBorder, Side: termSide, Gap: termGap, Separator: termSeparator, Framed: framed(), Ratio: ratio,
 		MaxCols: codec.MaxFrameCols, MaxRows: codec.MaxFrameRows}
 }

@@ -120,10 +120,14 @@ func (t *Tray) key(code int, text string) {
 	case keyReturn, keyEnter:
 		t.m.Enter()
 	case keyRight:
-		if !t.onField() {
+		if !t.m.Slide(1) && !t.onField() {
 			t.m.Enter()
 		}
-	case keyLeft, keyEsc:
+	case keyLeft:
+		if !t.m.Slide(-1) {
+			t.back()
+		}
+	case keyEsc:
 		t.back()
 	case keyDelete:
 		t.m.Backspace() // not in a field: back, as the window's

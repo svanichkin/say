@@ -8,6 +8,8 @@ import "testing"
 func TestCallLayoutPlaces(t *testing.T) {
 	for name, m := range map[string]CallMargins{
 		"window":             WindowCall,
+		"window, golden":     {Border: 2, Side: 4, Gap: 5, Separator: 2, Framed: true, Ratio: 1.618},
+		"terminal, golden":   {Border: 1, Side: 1, Gap: 1, Separator: 1, MaxCols: 160, MaxRows: 80, Ratio: 1.618},
 		"terminal, framed":   {Border: 2, Side: 4, Gap: 4, Separator: 1, Framed: true, MaxCols: 160, MaxRows: 80},
 		"terminal, unframed": {Border: 1, Side: 1, Gap: 1, Separator: 1, MaxCols: 160, MaxRows: 80},
 	} {
@@ -63,6 +65,27 @@ func TestCallLayoutChoosesTheColumn(t *testing.T) {
 	}{{120, 40, false}, {83, 57, false}, {82, 50, false}, {200, 60, false}, {80, 80, false}, {500, 230, false}, {50, 70, true}, {60, 90, true}} {
 		if p, ok := CallLayout(c.cols, c.rows, m); !ok || p.Stacked != c.stacked {
 			t.Errorf("%dx%d: stacked %v (ok %v), want %v", c.cols, c.rows, p.Stacked, ok, c.stacked)
+		}
+	}
+}
+
+// The views are in the shape asked where there is room, on a phone too, and
+// leave the chat more.
+func TestCallLayoutRatio(t *testing.T) {
+	for _, c := range []struct {
+		cols, rows int
+		stacked    bool
+	}{{120, 90, false}, {50, 72, false}, {42, 60, true}} {
+		square := CallMargins{Border: 2, Side: 4, Gap: 5, Separator: 2, Framed: true, Stacked: c.stacked}
+		wide := square
+		wide.Ratio = 1.618
+		p, ok := CallLayout(c.cols, c.rows, wide)
+		q, _ := CallLayout(c.cols, c.rows, square)
+		if got := float64(p.Self.Cols) * CellWidthToHeight / float64(p.Self.Rows); !ok || got < 1.5 || got > 1.75 {
+			t.Errorf("%dx%d: a view %dx%d cells, %.2f as wide as tall", c.cols, c.rows, p.Self.Cols, p.Self.Rows, got)
+		}
+		if p.Self.Rows >= q.Self.Rows && p.Self.Cols <= q.Self.Cols {
+			t.Errorf("%dx%d: no smaller than a square: %+v, %+v", c.cols, c.rows, p.Self, q.Self)
 		}
 	}
 }

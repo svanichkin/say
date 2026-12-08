@@ -24,16 +24,17 @@ type Pane struct {
 	Caption      string // the caption's plate is drawn for it (its text is not)
 	Divider      int    // a line across it along the top of row Divider-1 of its rect (0: none)
 	Dashes       []int  // dashed lines across it, as Divider's (Dashes), along the tops of these rows (1-based as Divider): a block set apart
+	Round        int    // how round its corners are, 0 (cut) to 100 (FrameOf)
 	Content      bool   // its rect is content's (a menu, the status, the chat): ContentFrameOf
 }
 
-// paneFrame lays out a pane's frame: content's with half a row round it.
-func paneFrame(gr Grid, p Pane) Frame {
+// Frame lays out a pane's frame: content's with half a row round it.
+func (p Pane) Frame(gr Grid) Frame {
 	st := StyleOf(p.Seed, p.Chat)
 	if p.Content {
 		return ContentFrameOf(gr, p.Rect, p.Remote, p.Caption, st)
 	}
-	return FrameOf(gr, p.Rect, p.Remote, p.Caption, st)
+	return FrameOf(gr, p.Rect, p.Remote, p.Caption, st, p.Round)
 }
 
 // Scene is what the HUD draws on a screen.
@@ -43,13 +44,6 @@ type Scene struct {
 	// Border draws the window's own border, its plates placed by BorderSeed.
 	Border     bool
 	BorderSeed uint64
-}
-
-// Inner is the outline of a pane's video (its frame's inner line).
-func (p Pane) Inner(gr Grid) []Pt {
-	q := p
-	q.Caption = ""
-	return paneFrame(gr, q).Inner
 }
 
 const (
@@ -217,7 +211,7 @@ func (r *raster) fill(dst *image.RGBA, polys [][]Pt, scale float64, p paint) {
 
 // frame draws a pane's frame as the window's frameShapes does.
 func (r *raster) frame(gr Grid, p Pane) {
-	fr := paneFrame(gr, p)
+	fr := p.Frame(gr)
 	c := p.Colour
 	u := float64(gr.CW)
 	inner, outer, trace := Widths(u)
@@ -265,6 +259,7 @@ func (r *raster) frame(gr Grid, p Pane) {
 		glow = append(glow, Loop(fr.Label, outer*2)...)
 	}
 	dimmer := Dimmer(c)
+	r.fill(r.img, fr.Corners, 1, solid(Background)) // the cells there are cut to the line
 	r.fill(r.img, dim, 1, solid(dimmer))
 	r.fill(r.img, label, 1, solid(LabelFill(c)))
 	r.fill(r.img, bright, 1, solid(c))

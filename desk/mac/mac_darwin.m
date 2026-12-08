@@ -232,17 +232,37 @@ void deskTray(int on) {
 // "f": a field ("v" its value, "ph" its placeholder; not highlighted: its
 // focus shows), "g": gone this moment (blinking), "l": a line above it,
 // "ctr": centred, "av": a person's picture (PNG, base64; "ak" names it),
-// "in": their initials without one, "pic": the row is that picture alone,
-// a circle as wide as the column}, ...], "cur": the chosen row}.
+// "in": their initials without one, "ra": its width to its height, "rd": how
+// round its corners are (0 to 100), "pic": the row is that picture alone, as
+// wide as the column}, ...], "cur": the chosen row}.
 
-static const CGFloat deskRowH = 22, deskLineH = 11, deskPadV = 5, deskPadH = 5, deskMarkW = 22, deskAvatarH = 18, deskAvatarW = 29; // the avatar: by the golden ratio
-static const CGFloat deskPicPad = 12; // round a picture row's circle, each side
+static const CGFloat deskRowH = 22, deskLineH = 11, deskPadV = 5, deskPadH = 5, deskMarkW = 22, deskAvatarH = 18;
+static const CGFloat deskPicPad = 12; // round a picture row's picture, each side
 
-// deskRowHeight is row d's height in a column width wide: a picture's, its
-// circle (the row's width less deskPicPad each side) and deskPicPad above
-// and below.
+// deskRatio is a row's picture's width to its height; deskRadius the radius
+// of its corners, w x h.
+static CGFloat deskRatio(NSDictionary *d) {
+	CGFloat r = [d[@"ra"] doubleValue];
+	return r > 0 ? r : 1;
+}
+
+static CGFloat deskRadius(NSDictionary *d, CGFloat w, CGFloat h) {
+	return MIN(w, h) / 2 * [d[@"rd"] doubleValue] / 100;
+}
+
+// deskAvatarW is the width of a row's picture at its right.
+static CGFloat deskAvatarW(NSDictionary *d) {
+	return round(deskAvatarH * deskRatio(d));
+}
+
+// deskRowHeight is row d's height in a column width wide: a picture's, as
+// tall as its shape makes it (the row's width less deskPicPad each side) and
+// deskPicPad above and below.
 static CGFloat deskRowHeight(NSDictionary *d, CGFloat width) {
-	return [d[@"pic"] boolValue] ? MAX(deskRowH, width - 2 * deskPadH) : deskRowH;
+	if (![d[@"pic"] boolValue]) {
+		return deskRowH;
+	}
+	return MAX(deskRowH, (width - 2 * deskPadH - 2 * deskPicPad) / deskRatio(d) + 2 * deskPicPad);
 }
 
 // deskPhoto is a row's picture, made once for its key.
@@ -269,7 +289,8 @@ static NSImage *deskPhoto(NSDictionary *d) {
 static void deskPortrait(NSDictionary *d, NSRect a, CGFloat radius, CGFloat size);
 
 static void deskAvatarAt(NSDictionary *d, NSRect r, CGFloat x) {
-	deskPortrait(d, NSMakeRect(x, NSMidY(r) - deskAvatarH / 2, deskAvatarW, deskAvatarH), deskAvatarH / 4, 11);
+	CGFloat w = deskAvatarW(d);
+	deskPortrait(d, NSMakeRect(x, NSMidY(r) - deskAvatarH / 2, w, deskAvatarH), deskRadius(d, w, deskAvatarH), 11);
 }
 
 // deskPortrait draws a person in a, its corners radius round: their
@@ -421,9 +442,9 @@ static NSFont *deskFont(void) { return [NSFont menuFontOfSize:0]; }
 		if ([d[@"g"] boolValue] || [d[@"f"] boolValue]) {
 			continue; // blinking: gone; a field: its own view
 		}
-		if ([d[@"pic"] boolValue]) { // the picture alone, a circle in the middle
-			CGFloat side = r.size.width - 2 * deskPicPad;
-			deskPortrait(d, NSMakeRect(NSMidX(r) - side / 2, NSMidY(r) - side / 2, side, side), side / 2, round(side * 0.35));
+		if ([d[@"pic"] boolValue]) { // the picture alone, in the middle
+			CGFloat w = r.size.width - 2 * deskPicPad, h = w / deskRatio(d);
+			deskPortrait(d, NSMakeRect(NSMidX(r) - w / 2, NSMidY(r) - h / 2, w, h), deskRadius(d, w, h), round(h * 0.35));
 			continue;
 		}
 		NSColor *text = on ? [NSColor labelColor] : [NSColor tertiaryLabelColor];
@@ -440,7 +461,7 @@ static NSFont *deskFont(void) { return [NSFont menuFontOfSize:0]; }
 		}
 		CGFloat tx = r.origin.x + deskMarkW;
 		if (d[@"ak"] != nil || d[@"in"] != nil) { // at the row's right
-			deskAvatarAt(d, r, NSMaxX(r) - 6 - deskAvatarW);
+			deskAvatarAt(d, r, NSMaxX(r) - 6 - deskAvatarW(d));
 		}
 		if ([d[@"ar"] boolValue]) { // it opens further: a chevron at the right
 			NSImage *sym = [[NSImage imageWithSystemSymbolName:@"chevron.right" accessibilityDescription:nil]
@@ -615,7 +636,7 @@ static NSSize deskListSize(NSArray *rows, CGFloat pad, CGFloat wide) {
 			tw = MAX(tw, 200);
 		}
 		if (d[@"ak"] != nil || d[@"in"] != nil) {
-			tw += deskAvatarW + 6;
+			tw += deskAvatarW(d) + 6;
 		}
 		if ([(NSString *)d[@"ic"] length] > 0 || [d[@"ar"] boolValue]) {
 			tw += 24;
@@ -714,7 +735,7 @@ void deskListShow(const char *json, const void *pix, int pw, int ph, int place) 
 		CGFloat w = MAX(us.width, ls.width);
 		us = deskListSize(upper, deskPadV, w);
 		BOOL video = [col[@"video"] boolValue];
-		CGFloat vh = video ? round((w - 2 * deskPadH) * 288 / 352) + deskPadV : 0; // our video over the rows, in the camera's shape
+		CGFloat vh = video ? round((w - 2 * deskPadH) / deskRatio(col)) + deskPadV : 0; // our video over the rows, in its shape
 		CGFloat uh = MAX(MIN(us.height, deskRoom() - ls.height - vh), deskRowH + deskPadV);
 		deskList.rows = upper;
 		deskList.first = 0;
@@ -729,6 +750,7 @@ void deskListShow(const char *json, const void *pix, int pw, int ph, int place) 
 		deskVideo.hidden = !video;
 		if (video) {
 			deskVideo.frame = NSMakeRect(deskPadH, ls.height + uh, w - 2 * deskPadH, vh - deskPadV);
+			deskVideo.layer.cornerRadius = [col[@"rd"] intValue] < 0 ? 6 : deskRadius(col, w - 2 * deskPadH, vh - deskPadV);
 			if (picture != nil) {
 				CGDataProviderRef dp = CGDataProviderCreateWithCFData((__bridge CFDataRef)picture);
 				CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();

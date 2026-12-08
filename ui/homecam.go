@@ -12,9 +12,10 @@ import (
 )
 
 // The home screen's camera: while a column opened from an item with Camera
-// is open (ghost mode's Appearance, and the choices opened from it), our
+// is open (ghost mode's Appearance, and the choices opened from it; Face
+// shape), our
 // picture stands over the middle column, as wide as its frame, in the
-// camera's shape, framed as our video is in a call (our accent, our seed);
+// shape people are shown in (homeCamShape), framed as our video is in a call (our accent, our seed);
 // the columns move down so that both stand centred. Without frames yet, as
 // a call's pane: the noise, then the test card. Who feeds it starts the
 // camera when the picture is drawn and stops it when it no longer is.
@@ -59,21 +60,31 @@ func HomeCameraSlot() (cols, rows int, ok bool) {
 	return homeCam.cols, homeCam.rows, !homeCam.drawn.IsZero() && time.Since(homeCam.drawn) < homeCamStale
 }
 
+// homeCamShape is the picture's width to its height and how round its
+// corners are: the shape people are shown in; whole (a picture is taken from
+// it), the camera's.
+func homeCamShape(whole bool) (ratio float64, round int) {
+	if whole {
+		return float64(homeCamW) / homeCamH, 0
+	}
+	return look.FaceShape(float64(homeCamW)/homeCamH, 0)
+}
+
 // homeCamPlace is the picture over the middle column (width cells of items,
-// the chosen one cur): its size, and the screen's middle row moved so that
+// the chosen one cur), ratio as wide as tall: its size, and the screen's middle row moved so that
 // the picture and the column, with their frames and a blank row between,
 // stand centred between top and bottom; ok false: no room.
-func homeCamPlace(items []api.Item, cur, width, top, bottom int) (cols, rows, mid int, ok bool) {
+func homeCamPlace(items []api.Item, cur, width, top, bottom int, ratio float64) (cols, rows, mid int, ok bool) {
 	if len(items) == 0 {
 		return 0, 0, 0, false
 	}
 	above := homeSlot(items, cur)
 	below := homeSlot(items, len(items)-1) - above
-	cols = width + 2*homePadCols()                     // the column's frame's inner width
-	rows = (cols*homeCamH + homeCamW) / (2 * homeCamW) // a cell twice as tall as wide
+	cols = width + 2*homePadCols()            // the column's frame's inner width
+	rows = int(float64(cols)/(2*ratio) + 0.5) // a cell twice as tall as wide
 	if most := bottom - top - 5 - above - below; rows > most {
 		rows = most
-		cols = rows * 2 * homeCamW / homeCamH
+		cols = int(float64(rows) * 2 * ratio)
 	}
 	if rows < homeCamMinRows {
 		return 0, 0, 0, false
@@ -87,7 +98,7 @@ func homeCamPlace(items []api.Item, cur, width, top, bottom int) (cols, rows, mi
 
 // writeHomeCam draws the picture, its bottom row 4 rows over first (the
 // column's first item's), centred on the column (centre).
-func writeHomeCam(cv *canvas, first, centre, cols, rows, screenCols int) {
+func writeHomeCam(cv *canvas, first, centre, cols, rows, screenCols, round int) {
 	top := first - 3 - rows
 	left := centre - cols/2 + home.shift
 	if left-1 < 1 || left+cols > screenCols {
@@ -112,5 +123,5 @@ func writeHomeCam(cv *canvas, first, centre, cols, rows, screenCols int) {
 	if frame != nil && !pixelMode && (frame.Cols != cols || frame.Rows != rows) {
 		frame = nil // made for a size gone
 	}
-	writeChatPane(cv, frame, at, localFrameType, lang.T(lang.NoSignal)+" CAM", time.Now(), place)
+	writeVideo(cv, frame, at, localFrameType, lang.T(lang.NoSignal)+" CAM", time.Now(), place, round)
 }

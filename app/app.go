@@ -25,6 +25,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/tones"
 	"github.com/svanichkin/say/ui"
@@ -32,6 +33,7 @@ import (
 	"github.com/svanichkin/saycore/conf"
 	"github.com/svanichkin/saycore/device"
 	"github.com/svanichkin/saycore/logs"
+	"path/filepath"
 )
 
 // pushPart and pushKey: Say's part of the push keys, sealed into an official
@@ -175,11 +177,13 @@ func Open(opts *AppOptions, hidden func() bool) (s *Session, err error) {
 	}
 	ui.EnsureRenderer(s.ctx)
 	ui.SetStatusMessage(initialStatus)
-	tones.Warm()                    // a call's ring starts at once
-	api.SetGhostColour(look.Self)   // ghost mode's cover in our colour: Say's accent
-	api.SetSounds(&tones.Caller{})  // what the caller hears: the ring, the fail sound
-	ui.SetMenuSound(tones.Menu)     // the menus' sounds, over whatever plays
-	api.SetClipboard(clip.System{}) // what the menu copies: the system's clipboard
+	tones.Warm()                   // a call's ring starts at once
+	api.SetGhostColour(look.Self)  // ghost mode's cover in our colour: Say's accent
+	api.SetSounds(&tones.Caller{}) // what the caller hears: the ring, the fail sound
+	ui.SetMenuSound(tones.Menu)    // the menus' sounds, over whatever plays
+	look.KeepFace(strings.TrimSuffix(opts.ConfigPath, filepath.Ext(opts.ConfigPath)) + "-face.json")
+	api.SetSettings(model.FaceSettings) // the shape people are shown in
+	api.SetClipboard(clip.System{})     // what the menu copies: the system's clipboard
 	ui.SetHomeCamera(ghostLook(hidden))
 
 	// The address book: the home screen's, and callers' names. Waiting for

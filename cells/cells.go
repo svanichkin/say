@@ -53,6 +53,9 @@ type Pane struct {
 	// Over: a video pane showing a menu, not video: the text windows' dots
 	// behind its items.
 	Over bool
+	// Round: how round the frame's corners are, the video cut to them: 0 (cut
+	// straight, the frame's own way) to 100 (half its shorter side).
+	Round int
 	// Dashes: dashed lines across it, as Divider's, along the tops of these
 	// rows (1-based as Divider): a menu's blocks set apart.
 	Dashes []int
@@ -63,7 +66,7 @@ func (p Pane) Same(q Pane) bool {
 	return p.Row == q.Row && p.Col == q.Col && p.Cols == q.Cols && p.Rows == q.Rows && p.Frame == q.Frame &&
 		p.Remote == q.Remote && p.Caption == q.Caption && p.Chat == q.Chat && p.Menu == q.Menu &&
 		p.Content == q.Content && p.Seed == q.Seed && p.Colour == q.Colour && p.Divider == q.Divider &&
-		p.Over == q.Over && slices.Equal(p.Dashes, q.Dashes)
+		p.Over == q.Over && p.Round == q.Round && slices.Equal(p.Dashes, q.Dashes)
 }
 
 // Bracket is a row bracketed in the window: a block at each end and a
@@ -81,12 +84,14 @@ func (b Bracket) Equal(o Bracket) bool {
 }
 
 // Avatar is a person's picture on a row of the home screen: its cells (the
-// picture at their right, by the golden ratio, a gap above and below), the
+// picture at their right, in its shape, a gap above and below), the
 // picture's key ("": none), the initials shown without one, on a dim box of
 // Colour, in Colour.
 type Avatar struct {
 	Row, Col, Cols int
-	Rows           int // more than one: the picture alone, a circle in its cells (an item of its own)
+	Rows           int     // more than one: the picture alone, in its cells (an item of its own)
+	Ratio          float64 // its width to its height
+	Round          int     // how round its corners are, 0 to 100 (half its shorter side)
 	Key, Initials  string
 	Colour         color.RGBA
 }

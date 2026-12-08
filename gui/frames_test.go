@@ -13,13 +13,14 @@ import (
 func TestFrameContoursFitSmallAndWidePanes(t *testing.T) {
 	g := &game{cw: 8, ch: 16}
 	for seed := uint64(0); seed < 200; seed++ {
+		round := []int{0, 0, 5, 50, 100}[seed%5]
 		for _, size := range [][2]int{{4, 2}, {10, 3}, {30, 15}, {90, 6}, {12, 30}} {
 			for _, remote := range []bool{false, true} {
-				p := cells.Pane{Row: 3, Col: 3, Cols: size[0], Rows: size[1], Remote: remote}
+				p := cells.Pane{Row: 3, Col: 3, Cols: size[0], Rows: size[1], Remote: remote, Round: round}
 				f := g.frameOf(p, "29fps RX 12ms", hud.Generate(seed, false))
 				x, y, w, h := float64(p.Col*g.cw), float64(p.Row*g.ch), float64(p.Cols*g.cw), float64(p.Rows*g.ch)
 				for _, q := range f.Inner {
-					if q[0] < x || q[0] > x+w || q[1] < y || q[1] > y+h {
+					if q[0] < x-1e-6 || q[0] > x+w+1e-6 || q[1] < y-1e-6 || q[1] > y+h+1e-6 {
 						t.Fatalf("seed %d size %v: inner contour outside pane: %v", seed, size, q)
 					}
 				}

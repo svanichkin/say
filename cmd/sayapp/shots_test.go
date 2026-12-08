@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/say/gui"
 	"github.com/svanichkin/say/keys"
 	"github.com/svanichkin/say/lang"
@@ -179,22 +180,51 @@ func TestShots(t *testing.T) {
 	pressKeys(t, keys.Down, keys.Down, '\r') // the settings, at Contacts
 	shot("settings", low)
 
+	// Our camera over a column (none started): a still of its size there.
+	ui.SetHomeCamera(nil)
+	camera := func(cols, rows int) {
+		ui.Shot(cols, rows) // laid out: the picture's size
+		face := *shotsFace
+		if face == "" {
+			face = *shotsSelf
+		}
+		if c, r, ok := ui.HomeCameraSlot(); ok {
+			ui.SetHomeCameraFrame(shotCovered(t, shotImage(t, face), c, r))
+		}
+	}
+	// The shape people are shown in: its slider, then each place in it.
+	shape := func(name string, f look.Face) {
+		look.SetFace(f)
+		ui.HomeGo("settings", "face")
+		if pressKeys(t, keys.Down); !f.Wide {
+			pressKeys(t, keys.Down)
+		}
+		camera(cols, rows)
+		shot("face-"+name, rows)
+		if *shotsGUI {
+			camera(42, 46)
+			shotAt("face-"+name+"-phone", 42, 46)
+		}
+		ui.HomeGo("contacts", "p:JORDANJordan Lee")
+		pressKeys(t, keys.Up, keys.Up, keys.Up, keys.Up, keys.Up, keys.Up)
+		shot("face-"+name+"-card", rows)
+	}
+	ui.HomeGo("contacts", "p:JORDANJordan Lee", "dev:0")
+	shot("device", low)
+	api.SetSettings(model.FaceSettings)
+	shape("wide", look.Face{Wide: true, Round: 45})
+	shape("circle", look.Face{Round: 100})
+	look.KeepFace("") // none chosen again
+	api.SetSettings(nil)
+
 	// Ghost mode: a voice and its settings (heard nowhere), and Appearance
 	// with the camera's picture covered (no camera started).
 	api.DemoGhostSound(func(func([]int16), int) func() { return func() {} })
 	defer api.DemoGhostSound(nil)
-	ui.SetHomeCamera(nil)
 	ui.HomeGo("settings", "ghost", "voices", "v:ghost")
 	shot("ghost-voice", rows)
 	ui.HomeGo("settings", "ghost", "look")
-	ui.Shot(cols, rows) // laid out: the picture's size
-	face := *shotsFace
-	if face == "" {
-		face = *shotsSelf
-	}
-	if c, r, ok := ui.HomeCameraSlot(); ok {
-		ui.SetHomeCameraFrame(shotCovered(t, shotImage(t, face), c, r))
-	}
+	camera(cols, rows)
 	shot("ghost-look", rows)
 	ui.HomeGo()
 	ui.ShowHome(false)
@@ -235,6 +265,15 @@ func TestShots(t *testing.T) {
 		ui.Shot(cols, rows)
 		ui.ShotVideo(self, peer, cols, rows)
 	}
+	for name, f := range map[string]look.Face{"wide": {Wide: true, Round: 50}, "circle": {Round: 100}} {
+		look.SetFace(f)
+		ui.Shot(cols, rows)
+		ui.ShotVideo(self, peer, cols, rows)
+		shot("call-"+name, rows)
+	}
+	look.KeepFace("")
+	ui.Shot(cols, rows)
+	ui.ShotVideo(self, peer, cols, rows)
 	// A narrow and tall window: the views one under the other, the chat
 	// under them.
 	ui.Shot(50, 72)

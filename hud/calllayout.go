@@ -20,6 +20,23 @@ type CallMargins struct {
 	MaxCols, MaxRows             int
 	Stacked                      bool
 	Shown                        int
+	Ratio                        float64 // a view's width to its height (0: 1, a square)
+}
+
+// view is the rows of a view cols wide, in its shape.
+func (m CallMargins) view(cols int) float64 {
+	if m.Ratio > 0 {
+		return float64(cols) * CellWidthToHeight / m.Ratio
+	}
+	return float64(cols) * CellWidthToHeight
+}
+
+// across is the columns of a view rows tall, in its shape.
+func (m CallMargins) across(rows int) int {
+	if m.Ratio > 0 {
+		return int(float64(rows) / CellWidthToHeight * m.Ratio)
+	}
+	return int(float64(rows) / CellWidthToHeight)
 }
 
 // WindowCall is Say's window's (a computer's, a tablet's): the views side
@@ -46,7 +63,8 @@ type CallPlaces struct {
 const chatLeast = 5
 
 // CallLayout lays a call screen of cols x rows cells out with the margins
-// m: the views squares (as near as cells go), the chat in the rows left.
+// m: the views squares, or as m.Ratio says (as near as cells go), the chat
+// in the rows left.
 // The views are side by side, the chat across under them; on a screen so
 // narrow and tall that they go one under the other at its full width, with
 // the chat under them, they do. false: no room for it.
@@ -55,7 +73,7 @@ func CallLayout(cols, rows int, m CallMargins) (CallPlaces, bool) {
 		if m.Shown > 0 {
 			rows = m.Shown
 		}
-		return phoneLayout(cols, rows)
+		return phoneLayout(cols, rows, m)
 	}
 	side, ok := sideLayout(cols, rows, m)
 	if col, fits := columnLayout(cols, rows, m); fits && col.Self.Cols > side.Self.Cols {
@@ -71,9 +89,9 @@ func sideLayout(cols, rows int, m CallMargins) (CallPlaces, bool) {
 	if width <= 0 || height <= 0 || width-m.Gap < 4 {
 		return p, false
 	}
-	// Panes are at most square: with cells twice as tall as wide, a pane
-	// has twice as many columns as rows. A short screen makes them wider
-	// than square.
+	// Panes are at most as tall as their shape (a square: with cells twice
+	// as tall as wide, twice as many columns as rows). A short screen makes
+	// them wider.
 	paneCols := (width - m.Gap) / 2
 	if m.MaxCols > 0 {
 		paneCols = min(paneCols, m.MaxCols)
@@ -83,7 +101,7 @@ func sideLayout(cols, rows int, m CallMargins) (CallPlaces, bool) {
 	if m.MaxRows > 0 {
 		paneRows = min(paneRows, m.MaxRows)
 	}
-	paneRows = min(paneRows, int(math.Round(float64(paneCols)*CellWidthToHeight)))
+	paneRows = min(paneRows, int(math.Round(m.view(paneCols))))
 	if paneRows < 1 || paneCols < 1 {
 		return p, false
 	}
@@ -108,10 +126,10 @@ func columnLayout(cols, rows int, m CallMargins) (CallPlaces, bool) {
 	if m.MaxCols > 0 {
 		width = min(width, m.MaxCols)
 	}
-	vrows := int(math.Round(float64(width) * CellWidthToHeight))
+	vrows := int(math.Round(m.view(width)))
 	if m.MaxRows > 0 && vrows > m.MaxRows {
 		vrows = m.MaxRows
-		width = int(float64(vrows) / CellWidthToHeight)
+		width = m.across(vrows)
 	}
 	if width < 1 || vrows < 1 {
 		return CallPlaces{}, false
@@ -147,22 +165,22 @@ func column(top, left, cols, rows, separator, frame int) CallPlaces {
 	return p
 }
 
-// phoneLayout is a phone's: a column, the views squares as wide as the
-// screen less a frame's room each side; the chat a square as the views,
-// smaller only to fit; no room for three rows of it, under the screen, as
+// phoneLayout is a phone's: a column, the views as wide as the screen less a
+// frame's room each side; the chat a square as wide, smaller only to fit; no room for three rows of it, under the screen, as
 // far from the views as they are apart. All in the screen's middle.
-func phoneLayout(cols, rows int) (CallPlaces, bool) {
+func phoneLayout(cols, rows int, m CallMargins) (CallPlaces, bool) {
 	side := cols - 2
-	vrows := min(int(float64(side)*CellWidthToHeight), (rows-7)/2)
-	side = min(side, int(float64(vrows)/CellWidthToHeight))
+	vrows := min(int(m.view(side)), (rows-7)/2)
+	side = min(side, m.across(vrows))
 	if side < 1 || vrows < 1 {
 		return CallPlaces{}, false
 	}
 	used := 2*vrows + 7 // each view, its caption two rows under it, the ping between
-	chatRows := min(vrows, rows-used-4)
+	square := int(float64(side) * CellWidthToHeight)
+	chatRows := min(square, rows-used-4)
 	below := chatRows < 3
 	if below {
-		chatRows = min(vrows, rows-4)
+		chatRows = min(square, rows-4)
 	} else {
 		used += chatRows + 3
 	}
