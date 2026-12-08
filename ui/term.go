@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/codec"
-	"github.com/svanichkin/say/core/callstate"
 	"github.com/svanichkin/say/device"
 	"github.com/svanichkin/say/hud"
 	"github.com/svanichkin/say/lang"
@@ -186,7 +185,7 @@ var noiseAnimator struct {
 }
 
 func init() {
-	callstate.OnPathChange(RequestRedraw) // the route shown next to the ping
+	api.OnPingChange(RequestRedraw) // the route shown next to the ping
 	glyphIndexLookup = make(map[int]int, len(glyphCodepoints))
 	for i, cp := range glyphCodepoints {
 		glyphIndexLookup[cp] = i

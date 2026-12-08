@@ -104,6 +104,17 @@ func PeerLatency() time.Duration { return callstate.PeerLatencySnapshot() }
 // VideoLag is how far the peer's video runs behind now (0: not known).
 func VideoLag() time.Duration { return callstate.VideoLagSnapshot() }
 
+// OnPingChange tells f when the route the call takes changes (a screen
+// draws the ping anew); one f at a time.
+func OnPingChange(f func()) { callstate.OnPathChange(f) }
+
+// ShotRates makes the call's figures n frames a second, ours sent and the
+// peer's shown, as a picture made for a shot has them.
+func ShotRates(n int) {
+	callstate.UpdateTxVideoFPS(n)
+	caption.SetReceived(n)
+}
+
 // PingOf is the call's Ping now.
 func PingOf() Ping {
 	path, short := caption.Ping()

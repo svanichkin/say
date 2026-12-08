@@ -1,12 +1,11 @@
 package ui
 
 import (
-	"github.com/svanichkin/say/core/caption"
 	"image"
 	"time"
 
+	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/codec"
-	"github.com/svanichkin/say/core/callstate"
 )
 
 // The documentation's screenshots (shots_test.go in package main): the
@@ -51,8 +50,7 @@ func ShotVideo(self, peer image.Image, cols, rows int) {
 		remoteFrameMu.Unlock()
 	}
 	// Their rates: 30 frames a second, as a camera's.
-	callstate.UpdateTxVideoFPS(30)
-	caption.SetReceived(30)
+	api.ShotRates(30)
 }
 
 // shotFrame is img as a frame of cols x rows cells: cut to their shape
