@@ -9,8 +9,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/svanichkin/say/codec"
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/saycore/codec"
 	xdraw "golang.org/x/image/draw"
 	"golang.org/x/image/vector"
 )

@@ -20,8 +20,8 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/svanichkin/say/device"
-	"github.com/svanichkin/say/face"
+	"github.com/svanichkin/saycore/device"
+	"github.com/svanichkin/saycore/face"
 )
 
 func main() {

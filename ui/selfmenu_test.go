@@ -1,12 +1,12 @@
 package ui
 
 import (
-	"github.com/svanichkin/say/api"
+	"github.com/svanichkin/saycore/api"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/svanichkin/say/lang"
+	"github.com/svanichkin/saycore/lang"
 )
 
 // A click on the self view opens the menu in its place; an item switches

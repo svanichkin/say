@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/svanichkin/say/api"
-	"github.com/svanichkin/say/lang"
+	"github.com/svanichkin/saycore/api"
+	"github.com/svanichkin/saycore/lang"
 	"io"
 	"log"
 	"os"
@@ -17,18 +17,22 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/svanichkin/say/conf"
-	"github.com/svanichkin/say/dbg"
 	"github.com/svanichkin/say/desk"
-	"github.com/svanichkin/say/device"
 	"github.com/svanichkin/say/gui"
-	"github.com/svanichkin/say/logs"
-	"github.com/svanichkin/say/tones"
 	"github.com/svanichkin/say/ui"
+	"github.com/svanichkin/saycore/conf"
+	"github.com/svanichkin/saycore/dbg"
+	"github.com/svanichkin/saycore/device"
+	"github.com/svanichkin/saycore/logs"
+	"github.com/svanichkin/saycore/tones"
 	"golang.org/x/term"
 )
 
 var version = "dev"
+
+// pushPart and pushKey: Say's part of the push keys, sealed into an official
+// build by cmd/sealpart (part_gen.go, never in git; "": none), for the core.
+var pushPart, pushKey string
 
 const donateMonero = "Monero: 41uoDd1PNKm7j4LaBHHZ77ZPbEwEJzaRHhjEqFtKLZeWjd4sNfs3mtpbw1mcQrnNLBKWSJgui9ELEUz217Ui6kF13SmF4t5"
 const support = "Say support: https://github.com/svanichkin/say"
@@ -285,6 +289,8 @@ func run() (err error) {
 		Menu:        opts.ConfigPath,
 		Contacts:    opts.ContactsDir,
 		Port:        opts.ListenPort,
+		PushPart:    pushPart,
+		PushKey:     pushKey,
 	})
 	if err != nil {
 		return err
@@ -369,9 +375,9 @@ func run() (err error) {
 	}
 
 	if opts.FriendName != "" {
-		addr, ok := api.LookupName(opts.FriendName)
-		if !ok {
-			return fmt.Errorf("%q is not in the contacts", opts.FriendName)
+		addr, err := api.LookupName(opts.FriendName)
+		if err != nil {
+			return err
 		}
 		if opts.DialAddr == "" {
 			opts.DialAddr = addr

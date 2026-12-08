@@ -24,7 +24,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/svanichkin/say/device"
+	"github.com/svanichkin/saycore/device"
 )
 
 // The live bench: a page of this computer's own (127.0.0.1, a secret in its

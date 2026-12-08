@@ -1,8 +1,8 @@
 package gui
 
 import (
-	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/ui"
+	"github.com/svanichkin/saycore/api"
 )
 
 // SayInput is the window connected to Say: what the user does to say/ui,

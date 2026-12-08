@@ -1,7 +1,7 @@
 package ui
 
 import (
-	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/saycore/codec"
 	"sync"
 	"time"
 )

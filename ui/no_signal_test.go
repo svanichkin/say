@@ -1,8 +1,8 @@
 package ui
 
 import (
-	"github.com/svanichkin/say/api"
-	"github.com/svanichkin/say/lang"
+	"github.com/svanichkin/saycore/api"
+	"github.com/svanichkin/saycore/lang"
 	"math/rand"
 	"strings"
 	"testing"

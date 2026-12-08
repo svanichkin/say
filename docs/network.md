@@ -92,7 +92,7 @@ saves it to `~/Downloads` and confirms; the sender shows **Sent** only then.
 
 ## Protocol versions
 
-The protocol's history is in `network/tcp/hello.go`; the main steps:
+The protocol's history is in [saycore](https://github.com/svanichkin/saycore)'s `network/tcp/hello.go`; the main steps:
 
 | Version | |
 | --- | --- |

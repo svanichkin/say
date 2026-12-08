@@ -10,8 +10,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/desk/model"
+	"github.com/svanichkin/saycore/api"
 )
 
 // A person's row on the home screen (an item with an Avatar) runs across

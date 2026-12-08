@@ -3,7 +3,7 @@ package gui
 import (
 	"image/color"
 
-	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/saycore/codec"
 )
 
 // rasterizeFrame draws a frame's cells into pix (stride w pixels): each cell's

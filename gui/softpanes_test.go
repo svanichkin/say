@@ -9,7 +9,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/saycore/codec"
 )
 
 var softPreview = flag.String("softpreview", "", "write the software-rendered window to this PNG")

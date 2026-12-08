@@ -4,15 +4,15 @@ import (
 	"bytes"
 	"encoding/base64"
 	"fmt"
-	"github.com/svanichkin/say/api"
+	"github.com/svanichkin/saycore/api"
 	"image/color"
 	"image/png"
 	"os"
 	"strings"
 	"sync"
 
-	"github.com/svanichkin/say/device"
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/saycore/device"
 )
 
 // The HUD as an image, in terminals that show images over their text (the

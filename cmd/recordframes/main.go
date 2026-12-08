@@ -15,7 +15,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/svanichkin/say/device"
+	"github.com/svanichkin/saycore/device"
 )
 
 func main() {

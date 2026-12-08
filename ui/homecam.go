@@ -1,13 +1,13 @@
 package ui
 
 import (
-	"github.com/svanichkin/say/api"
-	"github.com/svanichkin/say/lang"
+	"github.com/svanichkin/saycore/api"
+	"github.com/svanichkin/saycore/lang"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/saycore/codec"
 )
 
 // The home screen's camera: while a column opened from an item with Camera

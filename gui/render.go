@@ -14,7 +14,7 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
-	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/saycore/codec"
 )
 
 // Drawing the window, back to front:

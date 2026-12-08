@@ -34,7 +34,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/saycore/codec"
 )
 
 // request is the receiver's message to the sender: a keyframe request,

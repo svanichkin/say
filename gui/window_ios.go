@@ -5,7 +5,7 @@ package gui
 import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/mobile"
-	"github.com/svanichkin/say/device"
+	"github.com/svanichkin/saycore/device"
 )
 
 // Available reports whether Say opens a window of its own here: no, the

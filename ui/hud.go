@@ -2,7 +2,7 @@ package ui
 
 import (
 	"fmt"
-	"github.com/svanichkin/say/api"
+	"github.com/svanichkin/saycore/api"
 	"slices"
 	"strings"
 )

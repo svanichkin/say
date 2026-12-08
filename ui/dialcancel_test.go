@@ -1,13 +1,13 @@
 package ui
 
 import (
-	"github.com/svanichkin/say/lang"
+	"github.com/svanichkin/saycore/lang"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/keys"
+	"github.com/svanichkin/saycore/api"
 )
 
 func drawnItems() []statusItemAt {

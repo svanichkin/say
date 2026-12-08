@@ -4,7 +4,7 @@ import (
 	"image"
 	"sync"
 
-	"github.com/svanichkin/say/api"
+	"github.com/svanichkin/saycore/api"
 )
 
 // The people in the call, for a pane with no video: the snow with their

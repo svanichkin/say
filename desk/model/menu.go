@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/svanichkin/say/api"
+	"github.com/svanichkin/saycore/api"
 )
 
 // Menu is Say's menu: the columns opened from the first one down, the item

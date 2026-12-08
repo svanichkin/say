@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/rivo/uniseg"
-	"github.com/svanichkin/say/device"
+	"github.com/svanichkin/saycore/device"
 )
 
 // The window is a terminal for the interface: it draws into it exactly as

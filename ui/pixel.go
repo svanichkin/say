@@ -2,8 +2,8 @@ package ui
 
 import (
 	"fmt"
-	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/saycore/api"
 	"image/color"
 	"strconv"
 	"strings"
@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/saycore/codec"
 )
 
 // The pixel window (package gui) shows this interface instead of a

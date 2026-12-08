@@ -4,7 +4,7 @@ import (
 	"image"
 	"time"
 
-	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/saycore/codec"
 )
 
 // Input connects the window to the interface: what the user does goes out,

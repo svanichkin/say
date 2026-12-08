@@ -13,7 +13,7 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
-	"github.com/svanichkin/say/device"
+	"github.com/svanichkin/saycore/device"
 )
 
 // The window works as a terminal does: the cell size follows the text

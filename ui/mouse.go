@@ -4,15 +4,15 @@ import (
 	"bufio"
 	"context"
 	"fmt"
-	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/keys"
+	"github.com/svanichkin/saycore/api"
 	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"unicode/utf8"
 
-	"github.com/svanichkin/say/device"
+	"github.com/svanichkin/saycore/device"
 	"golang.org/x/term"
 )
 

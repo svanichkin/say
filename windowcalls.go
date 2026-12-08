@@ -3,10 +3,10 @@ package main
 import (
 	"sync"
 
-	"github.com/svanichkin/say/api"
-	"github.com/svanichkin/say/device"
-	"github.com/svanichkin/say/tones"
 	"github.com/svanichkin/say/ui"
+	"github.com/svanichkin/saycore/api"
+	"github.com/svanichkin/saycore/device"
+	"github.com/svanichkin/saycore/tones"
 )
 
 // windowCalls is Say's window or terminal as the app hearing of calls

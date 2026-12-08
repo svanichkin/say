@@ -6,7 +6,7 @@ import (
 	"errors"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/svanichkin/say/device"
+	"github.com/svanichkin/saycore/device"
 )
 
 // Available reports whether this system has the window.

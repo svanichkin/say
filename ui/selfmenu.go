@@ -2,8 +2,8 @@ package ui
 
 import (
 	"fmt"
-	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/saycore/api"
 	"strings"
 	"sync"
 

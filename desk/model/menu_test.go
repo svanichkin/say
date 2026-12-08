@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/svanichkin/say/api"
-	"github.com/svanichkin/say/core"
+	"github.com/svanichkin/saycore/api"
+	"github.com/svanichkin/saycore/core"
 )
 
 func keysOf(c Column) string {

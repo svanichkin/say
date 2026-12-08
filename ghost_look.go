@@ -4,9 +4,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/gui"
 	"github.com/svanichkin/say/ui"
+	"github.com/svanichkin/saycore/api"
 )
 
 // Ghost mode's Appearance shows our camera over its column (ui/homecam.go):

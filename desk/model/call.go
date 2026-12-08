@@ -9,7 +9,7 @@ import (
 	"sync"
 	"unicode"
 
-	"github.com/svanichkin/say/api"
+	"github.com/svanichkin/saycore/api"
 )
 
 // Call is a call's screen: our view and the peer's, each with its caption

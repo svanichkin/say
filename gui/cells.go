@@ -3,7 +3,7 @@ package gui
 import (
 	"sync"
 
-	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/saycore/codec"
 )
 
 // Characters drawn on the 4x8 cell grid rather than from the font: the

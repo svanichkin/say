@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/svanichkin/say/core/callmenu"
-	"github.com/svanichkin/say/mediactrl"
+	"github.com/svanichkin/saycore/core/callmenu"
+	"github.com/svanichkin/saycore/mediactrl"
 )
 
 // All three fit: the screen is theirs, the chat's what the views leave,

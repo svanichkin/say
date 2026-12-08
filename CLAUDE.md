@@ -6,7 +6,8 @@
 
 - Go — в `/opt/homebrew/bin` (`export PATH=/opt/homebrew/bin:$PATH`).
 - После каждой правки: `bash scripts/check.sh` (gofmt, vet, зелёные тесты, сборки под Windows, Plan 9, Linux; одна строка «ок» или первые ошибки), затем `make build` и `make app` в `bin/`. Для пробного звонка, чьи логи будем читать, — `make debug` (и сказать, что сборка отладочная). Windows: `make build-windows/amd64 CC=x86_64-w64-mingw32-gcc CXX=x86_64-w64-mingw32-g++` и архив `bin/windows-amd64.zip`.
-- Красные на HEAD до этой работы и не наши: тесты `codec`, `network/udp`, `ui` TestSelfMenu; vet в `ui/term.go` (cancel). `check.sh` их не показывает.
+- Ядро — отдельный модуль и репозиторий `github.com/svanichkin/saycore` (папка `../saycore`): `api`, `core/...`, `network/...`, `codec`, `device`, `contacts`, `lang`, `face`, `ghost`, `look`, `tones`, `mediactrl`, `conf`, `logs`, `dbg`, копия `malgo`. Свой `bash scripts/check.sh` там же. say и mobile берут его только по тегу: правка ядра → коммит и тег в saycore (vX.Y.Z), push, затем `go get github.com/svanichkin/saycore@vX.Y.Z` в say и mobile.
+- Красные до этой работы и не наши: тесты `codec`, `network/udp` (в saycore), `ui` TestSelfMenu; vet в `ui/term.go` (cancel). `check.sh` их не показывает.
 - Переборы и переменные из нескольких слов — только через `bash` (zsh не разбивает `$v`; хук `.claude/hooks/zsh_words.py` не пустит иначе).
 
 ## Запуски и замеры
@@ -21,8 +22,8 @@
 
 ## Формат и совместимость
 
-- Изменение того, что идёт по сети (рукопожатие, управляющие кадры, формат видео или голоса), — новая версия протокола: `ProtocolVersion` в `network/tcp/hello.go`, строка в истории версий там же, README.
-- Новый текст интерфейса — во все 40 языков (`lang/texts/<код>.json`, ключ в `lang/lang.go`), неиспользуемые ключи убирать. Эти файлы — единственное место текстов: приложения и тексты магазина берут их отсюда.
+- Изменение того, что идёт по сети (рукопожатие, управляющие кадры, формат видео или голоса), — новая версия протокола: `ProtocolVersion` в `network/tcp/hello.go` saycore, строка в истории версий там же, README.
+- Новый текст интерфейса — во все 40 языков (`lang/texts/<код>.json`, ключ в `lang/lang.go` — в saycore), неиспользуемые ключи убирать. Эти файлы — единственное место текстов: приложения и тексты магазина берут их отсюда.
 - Контакты: хранилище `contacts.Store` читает и пишет; меню (`ui/home.go`, `home.go`) только рисует снимок и отдаёт команды. Снимок не менять на месте: `Clone` и `Store.Update`. Своя карточка в папке — файл с атрибутом `me`. Метки устройств — только из карточки.
 - gvisor обновлять через ветку `go` (`go get gvisor.dev/gvisor@go`), не `@latest`.
 

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/svanichkin/say/device"
+	"github.com/svanichkin/saycore/device"
 )
 
 // A recording keeps the frames as the camera gave them, byte for byte, and a

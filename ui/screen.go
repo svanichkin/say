@@ -2,9 +2,9 @@ package ui
 
 import (
 	"context"
-	"github.com/svanichkin/say/api"
+	"github.com/svanichkin/saycore/api"
 
-	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/saycore/codec"
 )
 
 // Screen is Say's window or terminal as the screen calls are shown on

@@ -1,14 +1,14 @@
 package ui
 
 import (
-	"github.com/svanichkin/say/api"
+	"github.com/svanichkin/saycore/api"
 	"math/rand"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/saycore/codec"
 )
 
 // vterm is a minimal terminal: cursor moves, 24-bit colours, reset, text.

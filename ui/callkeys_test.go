@@ -1,7 +1,7 @@
 package ui
 
 import (
-	"github.com/svanichkin/say/api"
+	"github.com/svanichkin/saycore/api"
 	"testing"
 	"time"
 

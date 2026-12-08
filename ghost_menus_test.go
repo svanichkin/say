@@ -3,7 +3,7 @@
 package main
 
 import (
-	"github.com/svanichkin/say/api"
+	"github.com/svanichkin/saycore/api"
 	"image/png"
 	"math"
 	"os"
@@ -14,8 +14,8 @@ import (
 
 	"github.com/svanichkin/say/gui"
 	"github.com/svanichkin/say/keys"
-	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/ui"
+	"github.com/svanichkin/saycore/lang"
 )
 
 // The ghost voices' menus: moving onto a voice plays it, entering one

@@ -12,6 +12,10 @@
   `GOCAM_SENSOR=ov5640` picks a sensor. The user needs the `video` group, and
   for SoC cameras `/dev/media*` and `/dev/v4l-subdev*`. Raw Bayer sensors are
   not supported.
+- The core ([`github.com/svanichkin/saycore`](https://github.com/svanichkin/saycore):
+  the node, the calls, the media, the contacts, the texts, through its `api`)
+  is a module of its own, taken by its tag; a change to it is tagged there,
+  then `go get github.com/svanichkin/saycore@<tag>` here.
 - Babe, the video coder (`github.com/svanichkin/Babe`), is an ordinary public
   module, fetched as any other. Working on both, a `go.work` beside `go.mod`
   (ignored by git) builds against a Babe checkout: `go work init . ../Babe`.

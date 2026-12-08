@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/svanichkin/say/codec"
 	"github.com/svanichkin/say/ui"
+	"github.com/svanichkin/saycore/codec"
 )
 
 // The video in pixels drawn by the GPU (Kage: Metal on macOS, DirectX on

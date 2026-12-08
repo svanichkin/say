@@ -1,8 +1,8 @@
 package ui
 
 import (
-	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/keys"
+	"github.com/svanichkin/saycore/api"
 	"strings"
 	"sync"
 	"time"

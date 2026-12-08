@@ -6,7 +6,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"flag"
-	"github.com/svanichkin/say/api"
+	"github.com/svanichkin/saycore/api"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/svanichkin/say/codec"
 	"github.com/svanichkin/say/gui"
 	"github.com/svanichkin/say/keys"
-	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/ui"
+	"github.com/svanichkin/saycore/codec"
+	"github.com/svanichkin/saycore/lang"
 	"golang.org/x/image/draw"
 )
 

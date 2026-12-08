@@ -4,13 +4,13 @@ import (
 	"bufio"
 	"encoding/binary"
 	"fmt"
-	"github.com/svanichkin/say/look"
+	"github.com/svanichkin/saycore/look"
 	"io"
 	"log"
 	"os"
 	"time"
 
-	"github.com/svanichkin/say/ghost"
+	"github.com/svanichkin/saycore/ghost"
 )
 
 // ghostRun gives a recording's frames (recordframes' format, 28.3 a second)

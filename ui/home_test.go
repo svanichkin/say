@@ -9,9 +9,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/keys"
-	"github.com/svanichkin/say/lang"
+	"github.com/svanichkin/saycore/api"
+	"github.com/svanichkin/saycore/lang"
 )
 
 var sgr = regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`)

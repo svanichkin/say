@@ -3,7 +3,7 @@ package ui
 import (
 	"testing"
 
-	"github.com/svanichkin/say/api"
+	"github.com/svanichkin/saycore/api"
 )
 
 // The camera's picture over a column: as wide as the column's frame, in

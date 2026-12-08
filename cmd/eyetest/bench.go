@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/svanichkin/say/face"
+	"github.com/svanichkin/saycore/face"
 )
 
 // bench runs the eye finders on a recording (recordframes' format) and

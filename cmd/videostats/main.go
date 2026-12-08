@@ -14,7 +14,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/saycore/codec"
 )
 
 type cell [7]byte // glyph, fg Y Cb Cr, bg Y Cb Cr

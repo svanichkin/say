@@ -6,8 +6,8 @@ import (
 	"math"
 	"sync"
 
-	"github.com/svanichkin/say/api"
-	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/saycore/api"
+	"github.com/svanichkin/saycore/codec"
 )
 
 // PortraitSide is the side of the portrait put on a picture w x h

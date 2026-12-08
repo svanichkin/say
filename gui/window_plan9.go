@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/svanichkin/say/device"
+	"github.com/svanichkin/saycore/device"
 )
 
 // Plan 9: Say in a rio window of its own (not in vt), drawn through

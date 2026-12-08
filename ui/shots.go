@@ -4,8 +4,8 @@ import (
 	"image"
 	"time"
 
-	"github.com/svanichkin/say/api"
-	"github.com/svanichkin/say/codec"
+	"github.com/svanichkin/saycore/api"
+	"github.com/svanichkin/saycore/codec"
 )
 
 // The documentation's screenshots (shots_test.go in package main): the

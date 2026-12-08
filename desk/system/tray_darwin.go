@@ -14,10 +14,10 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/desk/mac"
 	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/say/desk/tray"
+	"github.com/svanichkin/saycore/api"
 )
 
 // NewTray is the system skin's tray of m.
