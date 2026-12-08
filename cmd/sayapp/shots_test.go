@@ -270,6 +270,10 @@ func TestShots(t *testing.T) {
 		ui.Shot(cols, rows)
 		ui.ShotVideo(self, peer, cols, rows)
 		shot("call-"+name, rows)
+		pressKeys(t, keys.Left)
+		ui.ShotVideo(self, peer, cols, rows)
+		shot("call-"+name+"-menu", rows)
+		pressKeys(t, keys.Esc)
 	}
 	look.KeepFace("")
 	ui.Shot(cols, rows)

@@ -89,3 +89,23 @@ func TestCallLayoutRatio(t *testing.T) {
 		}
 	}
 }
+
+// A phone keeps the window's margins round its views.
+func TestPhoneMargins(t *testing.T) {
+	for _, ratio := range []float64{1, 1.618} {
+		for cols := 40; cols <= 47; cols++ {
+			for rows := 40; rows <= 52; rows++ {
+				m := WindowCall
+				m.Stacked, m.Ratio = true, ratio
+				p, ok := CallLayout(cols, rows, m)
+				last := p.Captions[1].Row
+				if p.Chat.Row != last+1+m.Separator {
+					t.Errorf("%dx%d: the chat on row %d, the caption over it on %d", cols, rows, p.Chat.Row, last)
+				}
+				if !ok || p.Self.Col <= m.Side || p.Self.Col+p.Self.Cols-1 > cols-m.Side || p.Self.Row <= m.Border || last > rows-m.Border {
+					t.Errorf("%dx%d, %.2f as wide as tall: over the margins: %+v", cols, rows, ratio, p)
+				}
+			}
+		}
+	}
+}

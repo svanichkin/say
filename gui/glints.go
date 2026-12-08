@@ -91,7 +91,7 @@ func (g *game) drawGlints(dst *ebiten.Image, panes []cells.Pane) {
 				op := &ebiten.DrawImageOptions{Filter: ebiten.FilterLinear, Blend: glintBlends[i]}
 				op.GeoM.Translate(-float64(img.Bounds().Dx())/2, -float64(img.Bounds().Dy())/2)
 				op.GeoM.Rotate(math.Atan2(dy, dx))
-				op.GeoM.Translate(x, y)
+				op.GeoM.Translate(x, y-float64(g.shift))
 				op.ColorScale.ScaleAlpha(float32(a * glintSteps / float64(step)))
 				dst.DrawImage(img, op)
 			}

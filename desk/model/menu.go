@@ -194,7 +194,7 @@ func (m *Menu) shownLocked(key string, it api.Item) (text string, gone bool) {
 	switch {
 	case it.Back, it.Close:
 		text = Sign(it)
-	case it.Confirm != "" && m.armed == key:
+	case it.Confirm != "" && key != "" && m.armed == key: // no key: a column not open, shown beside
 		text = it.Confirm
 	case flashing && time.Now().Before(f.until):
 		text = f.text

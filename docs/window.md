@@ -4,7 +4,8 @@
 
 Say is two programs with the same interface: **Say**, the window, and
 **say**, the terminal utility. The window shows the video as a picture with
-an effect over it, neon frames and a glow; the terminal draws the video in
+an effect over it, neon frames and a glow, faint waves behind them; the
+terminal draws the video in
 text cells and the frames in lines.
 
 ## Two programs

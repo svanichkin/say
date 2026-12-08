@@ -11,7 +11,7 @@ const CellWidthToHeight = 0.5
 // by side, Separator rows between their captions and the chat; Framed: the
 // parts have frames (a row above and below each for its frame's line);
 // MaxCols, MaxRows: a view at most (0: no limit). Stacked: a phone's, the
-// views always one under the other (the rest is not used then); Shown: its
+// views always one under the other; Shown: its
 // rows shown of a screen taller than them (the chat under them, scrolled
 // to; 0: all of them).
 type CallMargins struct {
@@ -48,8 +48,8 @@ var WindowCall = CallMargins{Border: 2, Side: 4, Gap: 5, Separator: 2, Framed: t
 // counts: the views, their captions under them, the route and the ping, the
 // chat (from its first row to the line typed in), as wide as the views
 // together. Whoever draws a part fills its place; no one works places out
-// for itself. A chat whose Row is past the screen's rows is under the
-// screen (a phone's: scrolled to).
+// for itself. A phone's chat may go past the screen's rows: it is scrolled
+// to.
 type CallPlaces struct {
 	Self, Peer Rect
 	Captions   [2]Rect // a row under each view, as wide as it
@@ -165,29 +165,29 @@ func column(top, left, cols, rows, separator, frame int) CallPlaces {
 	return p
 }
 
-// phoneLayout is a phone's: a column, the views as wide as the screen less a
-// frame's room each side; the chat a square as wide, smaller only to fit; no room for three rows of it, under the screen, as
-// far from the views as they are apart. All in the screen's middle.
+// phoneLayout is a phone's: a column with the window's margins, in the
+// screen's middle with the chat on it; the chat as wide as the views, a square at most, as tall
+// as there is room for; none for three rows of it: past the screen's end,
+// scrolled to.
 func phoneLayout(cols, rows int, m CallMargins) (CallPlaces, bool) {
-	side := cols - 2
-	vrows := min(int(m.view(side)), (rows-7)/2)
-	side = min(side, m.across(vrows))
-	if side < 1 || vrows < 1 {
+	frame := m.frame()
+	width, room := cols-2*m.Side, rows-2*m.Border
+	around := 3*frame + 3 // the views' frames between, their captions, the ping
+	vrows := min(int(math.Round(m.view(width))), (room-around)/2)
+	width = min(width, m.across(vrows))
+	if width < 1 || vrows < 1 {
 		return CallPlaces{}, false
 	}
-	used := 2*vrows + 7 // each view, its caption two rows under it, the ping between
-	square := int(float64(side) * CellWidthToHeight)
-	chatRows := min(square, rows-used-4)
-	below := chatRows < 3
-	if below {
-		chatRows = min(square, rows-4)
+	used := 2*vrows + around
+	square := int(float64(width) * CellWidthToHeight)
+	chatRows := min(square, room-used-m.Separator-frame)
+	top := m.Border + 1
+	if chatRows < 3 {
+		chatRows = min(square, room)
 	} else {
-		used += chatRows + 3
+		top += max(0, (room-used-m.Separator-chatRows-frame)/2)
 	}
-	p := column(max(1, (rows-used)/2+1)+1, (cols-side)/2+1, side, vrows, WindowCall.Separator, 1)
+	p := column(top, (cols-width)/2+1, width, vrows, m.Separator, frame)
 	p.Chat.Rows = chatRows
-	if below {
-		p.Chat.Row = max(rows+1, p.Chat.Row)
-	}
 	return p, true
 }

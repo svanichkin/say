@@ -768,14 +768,8 @@ func renderChatScreen(cv *canvas, cols, rows int) bool {
 			// so do the video's cells outside the frames' inner line.
 			gfxBegin()
 			_, round := look.FaceShape(1, 0)
-			shape := func(menu bool) int { // a menu keeps the cut corners: round ones would cut its items
-				if menu {
-					return 0
-				}
-				return round
-			}
-			gfxPane(places.Self, false, shape(selfMenuOpen()))
-			gfxPane(places.Peer, true, shape(peerMenuOpen()))
+			gfxPane(places.Self, false, round)
+			gfxPane(places.Peer, true, round)
 			gfxBorder()
 			canvas.blank()
 			for k, c := range gfxVideoMask(gfxGrid(cols, rows)).cells {
@@ -1618,7 +1612,7 @@ func SetStacked(on bool) {
 
 // CallRows is how many rows the screen has with shown rows of it in view,
 // cols wide (gui.Input.Rows): a phone's call more, its chat under the
-// views; the call's frames' glow under the chat's frame.
+// views, the window's margin under it.
 func CallRows(cols, shown int) int {
 	shownRows.Store(int32(shown))
 	if !stackedCall.Load() || !api.ChatConnected() {
@@ -1628,7 +1622,7 @@ func CallRows(cols, shown int) int {
 	if !ok {
 		return shown
 	}
-	return max(shown, p.Chat.Row+p.Chat.Rows+3)
+	return max(shown, p.Chat.Row+p.Chat.Rows+hud.WindowCall.Border) // its last row and its frame, the margin
 }
 
 // callMargins are the call screen's margins as they are now (the window's,
@@ -1636,7 +1630,9 @@ func CallRows(cols, shown int) int {
 func callMargins() hud.CallMargins {
 	ratio, _ := look.FaceShape(1, 0)
 	if stackedCall.Load() {
-		return hud.CallMargins{Stacked: true, Shown: int(shownRows.Load()), Ratio: ratio}
+		m := hud.WindowCall // the window's, whatever its shape
+		m.Stacked, m.Shown, m.Ratio = true, int(shownRows.Load()), ratio
+		return m
 	}
 	return hud.CallMargins{Border: termBorder, Side: termSide, Gap: termGap, Separator: termSeparator, Framed: framed(), Ratio: ratio,
 		MaxCols: codec.MaxFrameCols, MaxRows: codec.MaxFrameRows}

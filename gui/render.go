@@ -42,6 +42,9 @@ type renderer struct {
 	frames [3]cachedPaneFrame // geometry changes only with layout, seed or caption
 	// menuFrames are the home screen's columns' frames, by their layout.
 	menuFrames map[frameLayoutKey]hud.Frame
+	ground     *ebiten.Image // behind everything: the waves, black inside the frames (waves.go)
+	waves      *ebiten.Image // a tile of them, for cells wavesOf wide
+	wavesOf    int
 	bgImg      *ebiten.Image // a pixel per cell: the backgrounds
 	bgPix      []byte
 	shapes     map[uint32]*ebiten.Image
@@ -57,8 +60,11 @@ type renderer struct {
 	static     *ebiten.Image // the cells and the text, redrawn when they change
 	staticGlow *ebiten.Image // their glow
 
-	base  *ebiten.Image // with no video: the whole window but the glints
-	drawn stillScreen   // what the layers were drawn for
+	// The screen but the glints, all of it: with no video, or where not all
+	// of it is seen (scrolled). baseDrawn: it is as drawn last.
+	base      *ebiten.Image
+	baseDrawn bool
+	drawn     stillScreen // what the layers were drawn for
 
 	glints      map[int]*glintSet // by paneIndex
 	glintImgs   map[glintKey][][2]*ebiten.Image
@@ -97,7 +103,7 @@ func (pi *paneImage) free() {
 // is hidden, and its layers, the panes' pictures and the caches would hold
 // GPU memory all the while. Each is made again when next drawn.
 func (r *renderer) release() {
-	for _, im := range []**ebiten.Image{&r.bgImg, &r.scan, &r.dots, &r.static, &r.staticGlow,
+	for _, im := range []**ebiten.Image{&r.ground, &r.waves, &r.bgImg, &r.scan, &r.dots, &r.static, &r.staticGlow,
 		&r.hazard, &r.hazardH, &r.frameLayer, &r.frameGlow, &r.glow, &r.blurTmp, &r.blurred, &r.base} {
 		if *im != nil {
 			(*im).Deallocate()
@@ -117,10 +123,10 @@ func (r *renderer) release() {
 	}
 	r.avatars = nil
 	r.freeGlints()
-	r.drawn = stillScreen{}
+	r.drawn, r.baseDrawn = stillScreen{}, false
 	stencilRelease()
 	r.framesDrawn = framesKey{}
-	r.dotsOf, r.scanOf, r.scanCW = 0, effectScan{}, 0
+	r.wavesOf, r.dotsOf, r.scanOf, r.scanCW = 0, 0, effectScan{}, 0
 }
 
 func (g *game) Draw(dst *ebiten.Image) {
@@ -177,39 +183,54 @@ func (g *game) Draw(dst *ebiten.Image) {
 	}
 	g.shown = true
 	g.screen.View(func(cols, rows int, cs []cells.Cell, panes []cells.Pane, version uint64) {
-		b := dst.Bounds()
-		same := !g.dirty && version == g.drawnVersion && b.Dx() == g.drawnW && b.Dy() == g.drawnH
+		// The screen's picture is w x h, the view's height of it seen, from
+		// shift on.
+		view := dst.Bounds()
+		w, h := view.Dx(), view.Dy()+g.over
+		hurry := g.dirty || w != g.drawnW || view.Dy() != g.drawnH || g.over != g.drawnOver
+		moved := g.shift != g.drawnShift
 		// Nothing new: the window keeps its picture. With panes the bricks
 		// move, but animateEvery is plenty for them. Something new waits
 		// for animateEvery too (a resize does not): the panes' frames come
 		// apart, each pane's some 30 a second, and each redrew the whole
-		// window (60 a second, and the window server with it).
-		if (same || !g.dirty && b.Dx() == g.drawnW && b.Dy() == g.drawnH) && time.Since(g.drawnAt) < animateEvery-animateSlack {
+		// window (60 a second, and the window server with it). A finger's
+		// scroll does not wait: it moves the picture there is.
+		wait := time.Since(g.drawnAt) < animateEvery-animateSlack
+		if !hurry && !moved && (wait || version == g.drawnVersion && len(panes) == 0) {
 			return
 		}
-		if same && len(panes) == 0 {
-			return
-		}
-		g.drawnAt = time.Now()
-		w, h := b.Dx(), b.Dy()
-		now := g.stillScreen(cs, panes)
-		still := !g.dirty && w == g.drawnW && h == g.drawnH && r.static != nil && now.equal(r.drawn)
-		g.dirty = false
-		g.drawnVersion, g.drawnW, g.drawnH = version, w, h
-		if !still {
-			r.drawn = now
-			g.drawLayers(w, h, cols, cs, panes)
-		}
-		if slices.ContainsFunc(panes, func(p cells.Pane) bool { return !p.Chat && !p.Menu }) {
-			g.compose(dst, panes) // video: it changes under the rest
-		} else {
-			if !still || r.base == nil {
+		g.drawnShift = g.shift
+		video := slices.ContainsFunc(panes, func(p cells.Pane) bool { return !p.Chat && !p.Menu })
+		direct := video && g.over == 0 && g.shift == 0 // the whole of it is seen: no picture kept
+		if hurry || !wait || direct || !r.baseDrawn {
+			g.drawnAt = time.Now()
+			now := g.stillScreen(cs, panes)
+			still := !hurry && r.static != nil && now.equal(r.drawn)
+			g.dirty = false
+			g.drawnVersion, g.drawnW, g.drawnH, g.drawnOver = version, w, view.Dy(), g.over
+			if !still {
+				r.drawn = now
+				g.drawLayers(w, h, cols, cs, panes)
+			}
+			switch {
+			case direct:
+				g.compose(dst, panes)
+				r.baseDrawn = false
+			case video || !still || !r.baseDrawn: // video: it changes under the rest
 				r.base = grown(r.base, w, h)
 				g.compose(r.base.SubImage(image.Rect(0, 0, w, h)).(*ebiten.Image), panes)
+				r.baseDrawn = true
 			}
-			op := &ebiten.DrawImageOptions{}
-			op.Blend = ebiten.BlendCopy
-			dst.DrawImage(r.base.SubImage(image.Rect(0, 0, w, h)).(*ebiten.Image), op)
+		}
+		if !direct {
+			if g.shift > g.over { // under the screen's end: the keyboard's
+				dst.Fill(cells.DefaultBg)
+			}
+			op := &ebiten.DrawImageOptions{Blend: ebiten.BlendCopy}
+			seen := image.Rect(0, g.shift, w, g.shift+view.Dy()).Intersect(image.Rect(0, 0, w, h))
+			if !seen.Empty() {
+				dst.DrawImage(r.base.SubImage(seen).(*ebiten.Image), op)
+			}
 		}
 		g.drawGlints(dst, panes)
 	})
@@ -224,6 +245,7 @@ func (g *game) drawLayers(w, h, cols int, cs []cells.Cell, panes []cells.Pane) {
 	const step = 256
 	stencilFor(2*((w+step-1)/step*step), 2*((h+step-1)/step*step))
 	g.prepareGlow(w, h)
+	g.drawGround(w, h, panes)
 	g.drawStatic(w, h, cols, cs, panes)
 	g.drawFrames(w, h, panes)
 	r.glow.DrawImage(r.staticGlow, nil)
@@ -234,10 +256,12 @@ func (g *game) drawLayers(w, h, cols int, cs []cells.Cell, panes []cells.Pane) {
 
 // compose draws the window but the glints: the video, the layers over it.
 func (g *game) compose(dst *ebiten.Image, panes []cells.Pane) {
-	dst.Fill(cells.DefaultBg)
+	b := dst.Bounds()
+	ground := g.r.ground.SubImage(image.Rect(0, 0, b.Dx(), b.Dy())).(*ebiten.Image)
+	dst.DrawImage(ground, &ebiten.DrawImageOptions{Blend: ebiten.BlendCopy})
 	g.drawPanes(dst, panes)
 	dst.DrawImage(g.r.static, nil)
-	g.drawAvatars(dst, panes) // before the corners are cut
+	g.drawAvatars(dst, panes)
 	dst.DrawImage(g.r.frameLayer, nil)
 	g.glowOver(dst)
 	g.drawCaptions(dst, panes, false)
@@ -279,9 +303,10 @@ func (r *renderer) glows(c color.RGBA) bool {
 	return c == r.accent[0] || c == r.accent[1] || c == r.chatAccent || c == r.chatBrick || c == hud.HazardOrange
 }
 
-// drawCells draws the backgrounds (transparent over video) as one image of
-// a pixel per cell, then the shapes.
-func (g *game) drawCells(dst *ebiten.Image, cols int, cs []cells.Cell) {
+// drawCells draws the backgrounds (transparent over video, and where they
+// are the window's own: drawGround) as one image of a pixel per cell, then
+// the shapes.
+func (g *game) drawCells(dst *ebiten.Image, cols int, cs []cells.Cell, panes []cells.Pane) {
 	r := &g.r
 	rows := len(cs) / max(1, cols)
 	if r.bgImg == nil || r.bgImg.Bounds().Dx() != cols || r.bgImg.Bounds().Dy() != rows {
@@ -293,11 +318,23 @@ func (g *game) drawCells(dst *ebiten.Image, cols int, cs []cells.Cell) {
 	}
 	for i, c := range cs {
 		p := r.bgPix[i*4 : i*4+4]
-		if c.Video {
+		if c.Video || c.Bg == cells.DefaultBg {
 			p[0], p[1], p[2], p[3] = 0, 0, 0, 0
 			continue
 		}
 		p[0], p[1], p[2], p[3] = c.Bg.R, c.Bg.G, c.Bg.B, 255
+	}
+	for _, v := range panes { // words over a video: on black
+		if textPane(v) {
+			continue
+		}
+		for row := max(0, v.Row); row < min(rows, v.Row+v.Rows); row++ {
+			for col := max(0, v.Col); col < min(cols, v.Col+v.Cols); col++ {
+				if i := row*cols + col; !cs[i].Video {
+					r.bgPix[i*4+3] = 255
+				}
+			}
+		}
 	}
 	r.bgImg.WritePixels(r.bgPix)
 	op := &ebiten.DrawImageOptions{}
@@ -436,9 +473,10 @@ func (g *game) drawStatic(w, h, cols int, cs []cells.Cell, panes []cells.Pane) {
 	r.staticGlow.Clear()
 	glow := r.glow
 	r.glow = r.staticGlow // their glow goes to its own layer
-	g.drawCells(r.static, cols, cs)
+	g.drawCells(r.static, cols, cs, panes)
 	g.drawDots(r.static, cols, cs, panes) // under the text (dots.go)
 	g.drawText(r.static, cols, cs)
+	g.clipPanes(panes)
 	g.drawBrackets(r.static)
 	r.glow = glow
 }

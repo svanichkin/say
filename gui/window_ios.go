@@ -18,9 +18,10 @@ type Phone struct{ g *game }
 
 // Mobile makes the window for a phone's app: the screen Say draws into
 // (term.SetWindow: its size; Set: the screens drawn), drawn by Ebitengine's view once the app shows
-// it; keyboard: the app brings its keyboard up (the chat's line tapped).
+// it; keyboard: the app brings its keyboard up (the chat's line
+// tapped) or puts it away (a tap elsewhere, the screen dragged).
 // Once.
-func Mobile(in Input, keyboard func()) *Phone {
+func Mobile(in Input, keyboard func(up bool)) *Phone {
 	screen := NewScreen(Cols, Rows)
 	term.SetWindow(screen.Size) // its size; the screens drawn come to Set
 	if in.Screens != nil {

@@ -179,15 +179,15 @@ func (r *renderer) dropPaneImages(panes []cells.Pane) {
 
 // clipPanes cuts what is inside each frame to its inner line, as the video
 // is: what of the cells is past it (a menu's chosen line's block, text at a
-// cut corner) is the background's. Under the frames, in their layer.
+// cut corner) goes from their layer.
 func (g *game) clipPanes(panes []cells.Pane) {
-	var bg shapeBatch
+	var out shapeBatch
 	for _, p := range panes {
 		for _, c := range g.paneFrame(p).Corners {
-			bg.add(c, 1)
+			out.add(c, 1)
 		}
 	}
-	bg.draw(g.r.frameLayer, cells.DefaultBg, g.r.white)
+	out.erase(g.r.static, g.r.white)
 }
 
 // scanImage is a tile of the effect's pattern: the grid of dots, or a
@@ -247,7 +247,6 @@ func (g *game) drawFrames(w, h int, panes []cells.Pane) {
 		r.frameGlow = grown(r.frameGlow, gw, gh)
 		r.frameLayer.Clear()
 		r.frameGlow.Clear()
-		g.clipPanes(panes)
 		g.drawBorder(w, h)
 		for _, p := range panes {
 			g.frameShapes(p)
@@ -451,6 +450,18 @@ func (b *shapeBatch) draw(img *ebiten.Image, c color.RGBA, white *ebiten.Image) 
 		b.vs[i].ColorR, b.vs[i].ColorG, b.vs[i].ColorB, b.vs[i].ColorA = float32(c.R)/255*a, float32(c.G)/255*a, float32(c.B)/255*a, a
 	}
 	img.DrawTriangles(b.vs, b.is, white, &ebiten.DrawTrianglesOptions{AntiAlias: true, FillRule: ebiten.FillRuleNonZero})
+}
+
+// erase takes the shapes out of img.
+func (b *shapeBatch) erase(img, white *ebiten.Image) {
+	if len(b.is) == 0 {
+		return
+	}
+	for i := range b.vs {
+		b.vs[i].SrcX, b.vs[i].SrcY = 0, 0
+		b.vs[i].ColorR, b.vs[i].ColorG, b.vs[i].ColorB, b.vs[i].ColorA = 1, 1, 1, 1
+	}
+	img.DrawTriangles(b.vs, b.is, white, &ebiten.DrawTrianglesOptions{AntiAlias: true, FillRule: ebiten.FillRuleNonZero, Blend: ebiten.BlendDestinationOut})
 }
 
 // paneFrameKey is what a pane's frame geometry follows from.

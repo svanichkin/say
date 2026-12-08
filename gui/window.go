@@ -56,6 +56,8 @@ type game struct {
 	drawnVersion   uint64
 	hovered        [2]int // the cell under the pointer (hover)
 	drawnW, drawnH int
+	drawnOver      int
+	drawnShift     int
 	dirty          bool
 	shown          bool // a screen was drawn since the start
 	hidden         bool // the window off the screen (Update): Draw draws nothing
@@ -65,11 +67,12 @@ type game struct {
 
 	held     map[ebiten.Key]*press // the keys down that repeat
 	touches  []ebiten.TouchID
-	finger   finger       // the finger on the screen (a phone's, a tablet's)
-	top      int          // where the grid starts in the view, unscrolled (oy: scrolled)
-	scroll   int          // the screen moved up this many pixels (a phone's chat under the views)
-	lift     atomic.Int32 // a phone's keyboard's height over the view, pixels (0: down)
-	keyboard func()       // a phone's: its keyboard comes up (nil: none)
+	finger   finger        // the finger on the screen (a phone's, a tablet's)
+	over     int           // how much taller the screen is than the view, pixels (a phone's chat under the views)
+	scroll   int           // the screen moved up this many pixels, 0 to over
+	shift    int           // and with the keyboard up (settle): the screen's picture is drawn so much higher
+	lift     atomic.Int32  // a phone's keyboard's height over the view, pixels (0: down)
+	keyboard func(up bool) // a phone's: its keyboard comes up, or goes (nil: none)
 }
 
 // setMetrics sizes the cells and the font for a device scale factor. A cell
@@ -297,7 +300,7 @@ func (g *game) mouse() {
 		g.finger.on = false
 		if g.finger.menu {
 			if !g.finger.moved && g.in.Tap != nil && g.in.Tap(g.lift.Load() > 0) && g.keyboard != nil {
-				g.keyboard()
+				g.keyboard(true)
 			}
 			return
 		}
@@ -306,10 +309,10 @@ func (g *game) mouse() {
 			return
 		}
 		// At rest at the top or at the end, whichever is nearer.
-		if g.scroll*2 < g.scrollMax() {
+		if g.scroll*2 < g.over {
 			g.scroll = 0
 		} else {
-			g.scroll = g.scrollMax()
+			g.scroll = g.over
 		}
 		return
 	}
@@ -319,8 +322,11 @@ func (g *game) mouse() {
 		return
 	}
 	if d := g.finger.y - y; g.finger.moved || d > g.ch/2 || -d > g.ch/2 {
+		if !g.finger.moved && g.hideKeyboard() {
+			g.finger.from = g.over // where the keyboard had it: the screen's end
+		}
 		g.finger.moved = true
-		g.scroll = min(max(0, g.finger.from+d), g.scrollMax())
+		g.scroll = min(max(0, g.finger.from+d), g.over)
 	}
 }
 
@@ -331,7 +337,9 @@ func (g *game) swipe(x, y int) {
 	f := &g.finger
 	if !f.moved {
 		f.arrow = swipeKey(x-f.x, y-f.y, g.ch)
-		f.moved = f.arrow != 0
+		if f.moved = f.arrow != 0; f.moved {
+			g.hideKeyboard() // off the field
+		}
 	}
 	if !f.moved {
 		return
@@ -339,6 +347,16 @@ func (g *game) swipe(x, y int) {
 	if f.held.now(time.Now()) && g.in.Key != nil {
 		g.in.Key(f.arrow)
 	}
+}
+
+// hideKeyboard puts a phone's keyboard away: the screen dragged, a menu
+// swiped, a tap past the line typed in; false: it is not up.
+func (g *game) hideKeyboard() bool {
+	if g.keyboard == nil || g.lift.Load() == 0 {
+		return false
+	}
+	g.keyboard(false)
+	return true
 }
 
 // swipeKey is the arrow of a finger moved dx, dy pixels (0: less than
@@ -371,38 +389,34 @@ type finger struct {
 	held      press
 }
 
-// scrollMax is how far up the screen goes: its rows past the view's.
-func (g *game) scrollMax() int {
-	_, rows := g.screen.Size()
-	return max(0, g.top+rows*g.ch-g.outH)
-}
-
-// settle puts the grid where the scroll and the keyboard leave it: with
-// the keyboard up, the screen's end just over it.
+// settle finds how far up the screen's picture is drawn: scrolled, or with
+// the keyboard up its end just over it. The picture itself stays as it is.
 func (g *game) settle() {
-	oy := g.top - g.scroll
+	g.shift = g.scroll
 	if lift := int(g.lift.Load()); lift > 0 {
-		oy = g.top - max(0, g.scrollMax()+lift)
-	}
-	if oy != g.oy {
-		g.oy, g.dirty = oy, true
+		g.shift = g.over + lift
 	}
 }
 
 // click is a click at pixel x, y: on its cell; on a line typed in, a
-// phone's keyboard comes up.
+// phone's keyboard comes up, elsewhere it goes.
 func (g *game) click(x, y int) {
+	y += g.shift
 	if g.in.Click == nil || x < g.ox || y < g.oy {
+		g.hideKeyboard()
 		return
 	}
 	col, row := (x-g.ox)/g.cw, (y-g.oy)/g.ch
 	cols, rows := g.screen.Size()
 	if col >= cols || row >= rows {
+		g.hideKeyboard()
 		return
 	}
 	g.in.Click(col+1, row+1)
 	if g.keyboard != nil && g.in.Typed != nil && g.in.Typed(col+1, row+1) {
-		g.keyboard()
+		g.keyboard(true)
+	} else {
+		g.hideKeyboard()
 	}
 }
 
@@ -413,6 +427,7 @@ func (g *game) hover() {
 		return
 	}
 	x, y := ebiten.CursorPosition()
+	y += g.shift
 	cols, rows := g.screen.Size()
 	at := [2]int{}
 	if x >= g.ox && y >= g.oy {
@@ -465,15 +480,15 @@ func (g *game) Layout(w, h int) (int, int) {
 		// more room above and below than the side bars do at the sides.
 		rows := max(minRows, dh/g.ch+1)
 		g.ox = max(0, (dw-cols*g.cw)/2)
-		g.top = (dh - rows*g.ch) / 2
+		g.oy, g.over = (dh-rows*g.ch)/2, 0
 		if g.in.Rows != nil { // the screen taller than the view: its rows past it scrolled to
-			rows = max(rows, g.in.Rows(cols, rows))
+			all := max(rows, g.in.Rows(cols, rows))
+			rows, g.over = all, (all-rows)*g.ch
 		}
 		if g.screen.Resize(cols, rows) && g.in.Resized != nil {
 			g.in.Resized()
 		}
-		g.scroll = min(g.scroll, g.scrollMax())
-		g.oy = g.top - g.scroll
+		g.scroll = min(g.scroll, g.over)
 		g.settle()
 		g.dirty = true
 	}

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -140,6 +141,22 @@ func TestHomeClicks(t *testing.T) {
 	homeANSI(cols, rows)
 	if n := len(homeModel().Columns()); n != 1 {
 		t.Fatalf("a click on the column to the left left %d columns", n)
+	}
+}
+
+// Where the menu is, and the menu taken there (the look changed).
+func TestHomeAt(t *testing.T) {
+	startMenu(t)
+	if at := HomeAt(); len(at) != 0 {
+		t.Fatalf("at first: %v", at)
+	}
+	HomeGo("settings", "ghost")
+	if at := HomeAt(); !slices.Equal(at, []string{"settings", "ghost"}) {
+		t.Fatalf("taken to ghost mode's settings: %v", at)
+	}
+	homeKey(keys.Esc)
+	if at := HomeAt(); !slices.Equal(at, []string{"settings"}) {
+		t.Fatalf("back from there: %v", at)
 	}
 }
 

@@ -97,6 +97,9 @@ func TestMenuForm(t *testing.T) {
 		t.Fatal("− pressed once does not read its Confirm")
 	}
 	m.Up() // moving off takes the first press back
+	if text, _ := m.Shown(len(m.Columns()), api.Item{Act: api.ActDelete, Does: true, Confirm: "sure"}); text != Trash {
+		t.Fatalf("in a column not open, shown beside, it reads %q", text)
+	}
 	at(t, m, "del")
 	if text, _ := m.Shown(len(m.Columns())-1, top(m).Items[top(m).Cur]); text != Trash {
 		t.Fatalf("after moving off it reads %q", text)

@@ -134,6 +134,17 @@ func HomeGo(keys ...string) {
 	}
 }
 
+// HomeAt is the keys of the menu's column on top, from the first column down
+// (none: the first).
+func HomeAt() []string {
+	m := homeModel()
+	if m == nil {
+		return nil
+	}
+	cs := m.Columns()
+	return cs[len(cs)-1].Keys
+}
+
 // HomeHoversDone waits for what the cursor's moves told the core to be
 // done (a voice heard as it is chosen).
 func HomeHoversDone() {

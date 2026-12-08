@@ -71,6 +71,7 @@ func Render(sc Scene, gr Grid, w, h int) *image.RGBA {
 		r.border(gr, w, h, sc.BorderSeed)
 	}
 	for _, p := range sc.Panes {
+		r.fill(r.img, p.Frame(gr).Corners, 1, solid(Background)) // a terminal's cells past the line covered: the window cuts its own
 		r.frame(gr, p)
 	}
 	for _, b := range sc.Brackets {
@@ -259,7 +260,6 @@ func (r *raster) frame(gr Grid, p Pane) {
 		glow = append(glow, Loop(fr.Label, outer*2)...)
 	}
 	dimmer := Dimmer(c)
-	r.fill(r.img, fr.Corners, 1, solid(Background)) // the cells there are cut to the line
 	r.fill(r.img, dim, 1, solid(dimmer))
 	r.fill(r.img, label, 1, solid(LabelFill(c)))
 	r.fill(r.img, bright, 1, solid(c))

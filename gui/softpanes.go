@@ -31,6 +31,7 @@ type softPixels struct {
 	w, h    int
 	out     []byte // as softRenderer's pixels: blue, green, red
 	key     string
+	ground  []uint8     // behind everything, a grey a pixel (waveGround)
 	overlay *image.RGBA // the HUD, premultiplied, transparent elsewhere
 	light   []byte      // its glow, added as light (red, green, blue)
 	glow    softGlow    // the text's glow
@@ -116,6 +117,11 @@ func (s *softPixels) update(base *softRenderer, panes []cells.Pane, brackets []c
 		s.key = key
 		s.overlay, s.light = hud.RenderLight(scene, gr, s.w, s.h, hud.WindowGlow)
 		s.layout(gr, scene, panes)
+		var frames []hud.Frame
+		for _, p := range scene.Panes {
+			frames = append(frames, p.Frame(gr))
+		}
+		s.ground = waveGround(s.w, s.h, s.cw, frames)
 		full = true
 	}
 
@@ -211,6 +217,11 @@ func (s *softPixels) compose(base *softRenderer, r image.Rectangle) {
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		o := (y*s.w + r.Min.X) * softBytes
 		copy(s.out[o:o+r.Dx()*softBytes], base.pix[o:o+r.Dx()*softBytes])
+		for x := r.Min.X; x < r.Max.X; x, o = x+1, o+softBytes {
+			if v := s.ground[y*s.w+x]; v != 0 && s.out[o] == cells.DefaultBg.B && s.out[o+1] == cells.DefaultBg.G && s.out[o+2] == cells.DefaultBg.R {
+				s.out[o], s.out[o+1], s.out[o+2] = v, v, v
+			}
+		}
 	}
 	step, row, size := dotGrid(s.cw)
 	for _, sp := range s.panes { // the text windows' dots, on the background only
@@ -243,9 +254,10 @@ func (s *softPixels) compose(base *softRenderer, r image.Rectangle) {
 						continue
 					}
 					o := (y*s.w + x) * softBytes
-					s.out[o] = blend(cells.DefaultBg.B, s.out[o], m)
-					s.out[o+1] = blend(cells.DefaultBg.G, s.out[o+1], m)
-					s.out[o+2] = blend(cells.DefaultBg.R, s.out[o+2], m)
+					v := s.ground[y*s.w+x]
+					s.out[o] = blend(v, s.out[o], m)
+					s.out[o+1] = blend(v, s.out[o+1], m)
+					s.out[o+2] = blend(v, s.out[o+2], m)
 				}
 			}
 		}

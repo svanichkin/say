@@ -171,8 +171,8 @@ address being typed into **Call an address**:
   see), and **Rounding**, a slider from 0 to 100%: a square at 100% is a
   circle. Your camera over them, on while the menu is open, shows the shape as
   you change it. In a call the frames take the shape too,
-  their plates and lines bent round the corners (a menu open in a view: its
-  corners cut, as without rounding). Until one is chosen, each place has its
+  their plates and lines bent round the corners, with a menu open in a view
+  too. Until one is chosen, each place has its
   own shape. A terminal that shows no images keeps the video's corners.
 - **Diagnostics**: how Say is connected, asked again each time it is
   opened: **Network** (this device on the Yggdrasil network), **Relay** (the
