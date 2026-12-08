@@ -1089,9 +1089,7 @@ func renderChatScreen(cols, rows int) string {
 	}
 
 	messages := api.Messages()
-	chatState.RLock()
-	input := chatState.input
-	chatState.RUnlock()
+	input, _ := callView().Input()
 	// Our messages sit on the left, the peer's on the right; long messages wrap.
 	type chatLine struct {
 		text  string

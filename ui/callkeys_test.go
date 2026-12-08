@@ -1,25 +1,22 @@
 package ui
 
 import (
-	"github.com/svanichkin/say/core/chat"
+	"github.com/svanichkin/say/api"
 	"testing"
 	"time"
 
 	"github.com/svanichkin/say/keys"
-	"github.com/svanichkin/say/mediactrl"
 )
 
 // The arrows choose a video and work its menu: → opens the peer's, ← ours,
 // ↓ chooses the camera, Enter switches it off and closes the menu; typing
 // is the chat's and closes a menu.
 func TestCallKeys(t *testing.T) {
-	chat.SetActions(func(string) {}, func(string) {})
+	api.DemoCall(true)
 	defer func() {
-		chat.SetActions(nil, nil)
+		api.DemoCall(false)
 		setSelfMenu(false)
-		if !mediactrl.VideoEnabled() {
-			mediactrl.ToggleVideo()
-		}
+		api.SetCamera(true)
 		updateIdlePatternSlot(localFrameType, false, time.Now())
 		updateIdlePatternSlot(remoteFrameType, false, time.Now())
 		updateNoiseAnimation(false)
@@ -40,8 +37,8 @@ func TestCallKeys(t *testing.T) {
 		t.Fatalf("↓ chose item %d", cur)
 	}
 	callKey('\r')
-	if menuOpen() || mediactrl.VideoEnabled() {
-		t.Fatalf("Enter on the camera: menu open %v, camera on %v", menuOpen(), mediactrl.VideoEnabled())
+	if menuOpen() || api.CallSwitchOn(api.CallCamera) {
+		t.Fatalf("Enter on the camera: menu open %v, camera on %v", menuOpen(), api.CallSwitchOn(api.CallCamera))
 	}
 	if callKey('\r') {
 		t.Fatal("Enter with no menu is not the chat's")
@@ -55,8 +52,8 @@ func TestCallKeys(t *testing.T) {
 // The pointer over a video view shows its menu, leaving it hides the menu
 // it showed; a menu opened by keys stays.
 func TestHoverMenus(t *testing.T) {
-	chat.SetActions(func(string) {}, func(string) {})
-	defer func() { chat.SetActions(nil, nil); setSelfMenu(false); HoverAt(0, 0) }()
+	api.DemoCall(true)
+	defer func() { api.DemoCall(false); setSelfMenu(false); HoverAt(0, 0) }()
 	cols, rows := 120, 40
 	broadcastTermSize(cols, rows)
 	renderChatScreen(cols, rows)

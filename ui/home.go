@@ -792,13 +792,6 @@ func homeText(it api.Item) string {
 	return homeTextPlain(it)
 }
 
-// homeCloseColour is a lone x's orange in every menu (it closes, hangs up,
-// cancels; x with words, Decline, is red); homeRedColour, what deletes and who is not there.
-var (
-	homeCloseColour = api.Orange
-	homeRedColour   = api.Red
-)
-
 // putTick colours the mark of an item of the active menu (the middle
 // column, a call view's) drawn at row, x with style (its block's background
 // kept): green; and x, red. The side columns' marks are as grey as their
@@ -812,11 +805,11 @@ func putTick(out *strings.Builder, it api.Item, text string, row, x, cols int, s
 		homePut(out, row, x, cols, m, style+homeFg(c))
 	}
 	if it.Close && text == "x" {
-		put("x", homeCloseColour)
+		put("x", api.Orange)
 		return
 	}
 	if it.Danger {
-		put(text, homeRedColour)
+		put(text, api.Red)
 		return
 	}
 	if it.Bottom && text == "+" { // adds: green
@@ -829,7 +822,7 @@ func putTick(out *strings.Builder, it api.Item, text string, row, x, cols int, s
 		case it.Mark != "":
 			c = markColour(it)
 		case it.Offline:
-			c = homeRedColour
+			c = api.Red
 		case it.Here:
 			c = homeHereColour // this device's grey
 		}
@@ -888,9 +881,9 @@ func homeLine(it api.Item, chosen, middle bool, tint [3]int) (string, string) {
 func homePlate(it api.Item, tint [3]int) [3]int {
 	switch {
 	case it.Close:
-		return homeCloseColour
+		return api.Orange
 	case it.Danger, it.Offline:
-		return homeRedColour
+		return api.Red
 	case it.Bottom && it.Text == "+":
 		return api.Green
 	case it.Mark != "":

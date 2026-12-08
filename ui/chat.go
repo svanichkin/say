@@ -3,23 +3,17 @@ package ui
 import (
 	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/keys"
-	"github.com/svanichkin/say/lang"
-	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 )
 
-// The chat's input line (what is typed, its cursor) and the keys that
-// write it. The conversation itself, sending and the files' progress are
-// the core's (core/chat): drawn from chat.Messages.
+// The chat's input line is the call's model's (callView: what is typed,
+// sending it, a file's path or one pasted sending the file); here only its
+// cursor's blink. The conversation itself, sending and the files' progress
+// are the core's (api.Messages).
 var chatState struct {
 	sync.RWMutex
-	input   string
 	typedAt time.Time // last edit; the cursor stays solid right after typing
 }
 
@@ -37,11 +31,7 @@ func (chatWatch) Call(on bool) {
 		if f := showWindow.get(); f != nil {
 			f() // a call begins: a hidden window comes back (a peer of 14-16 does not ring)
 		}
-		return
 	}
-	chatState.Lock()
-	chatState.input = ""
-	chatState.Unlock()
 }
 
 // cursorBlinkPeriod is one on or off phase of the input cursor.
@@ -99,41 +89,15 @@ func chatKey(r rune) {
 	if !api.ChatConnected() {
 		return
 	}
-	chatState.Lock()
-	chatState.typedAt = time.Now()
+	noteTyped()
 	switch r {
 	case '\r', '\n':
-		line := strings.TrimSpace(chatState.input)
-		chatState.input = ""
-		if line != "" {
-			if info, ok := droppedFile(line); ok {
-				chatState.Unlock()
-				if !api.ChatSendFile(info) {
-					chatState.Lock()
-					chatState.input = line // keep it to send later
-					chatState.Unlock()
-				}
-				RequestRedraw()
-				return
-			}
-			chatState.Unlock()
-			if !api.ChatSend(line) {
-				api.ChatNote(lang.T(lang.NotConnected))
-			}
-			return
-		}
+		callView().Send()
 	case 0x7f, 0x08:
-		if chatState.input != "" {
-			_, n := utf8.DecodeLastRuneInString(chatState.input)
-			chatState.input = chatState.input[:len(chatState.input)-n]
-		}
+		callView().Backspace()
 	default:
-		if r >= 0x20 && !unicode.IsControl(r) {
-			chatState.input += string(r)
-		}
+		callView().Type(r)
 	}
-	chatState.Unlock()
-	RequestRedraw()
 }
 
 func chatPaste(s string) {
@@ -145,65 +109,8 @@ func chatPaste(s string) {
 		homePaste(s)
 		return
 	}
-	if !api.ChatConnected() {
-		return
-	}
-	if abs, ok := droppedFile(s); ok && api.ChatSendFile(abs) {
-		RequestRedraw()
-		return
-	}
-	chatState.Lock()
-	chatState.typedAt = time.Now()
-	chatState.input += strings.ReplaceAll(s, "\n", " ")
-	chatState.Unlock()
-	RequestRedraw()
-}
-
-// droppedFile resolves text that a terminal inserts when a file is dragged
-// onto it, or that is typed or pasted as a path, to an existing regular file.
-// Terminals differ: macOS Terminal and iTerm2 escape spaces and special
-// characters with backslashes ("My\ File.txt") and append a space, others
-// quote the path or paste a file:// URI.
-func droppedFile(text string) (string, bool) {
-	path := strings.TrimSpace(text)
-	if len(path) >= 2 && (path[0] == '"' || path[0] == '\'') && path[len(path)-1] == path[0] {
-		path = path[1 : len(path)-1]
-	} else if strings.Contains(path, "\\") {
-		var b strings.Builder
-		escaped := false
-		for _, r := range path {
-			if r == '\\' && !escaped {
-				escaped = true
-				continue
-			}
-			escaped = false
-			b.WriteRune(r)
-		}
-		path = b.String()
-	}
-	if strings.HasPrefix(path, "file://") {
-		if parsed, err := url.Parse(path); err == nil {
-			if decoded, err := url.PathUnescape(parsed.Path); err == nil {
-				path = decoded
-			}
-		}
-	}
-	if path == "~" || strings.HasPrefix(path, "~/") {
-		if home, err := os.UserHomeDir(); err == nil {
-			path = filepath.Join(home, strings.TrimPrefix(path, "~"))
-		}
-	}
-	if path == "" {
-		return "", false
-	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return "", false
-	}
-	if st, err := os.Stat(abs); err != nil || !st.Mode().IsRegular() {
-		return "", false
-	}
-	return abs, true
+	noteTyped()
+	callView().Paste(s)
 }
 
 // chatAttachAt is where the window's paperclip is (its row, first column
@@ -260,9 +167,6 @@ func chatAttachClick(col, row int) bool {
 	if !on || choose == nil {
 		return false
 	}
-	choose("", func(path string) {
-		api.ChatSendFile(path)
-		RequestRedraw()
-	})
+	choose("", func(path string) { callView().SendFile(path) })
 	return true
 }

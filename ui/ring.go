@@ -132,11 +132,11 @@ func statusActions() ([]statusAction, int) {
 		return []statusAction{
 			{"✓", api.Green, lang.T(lang.AnswerPlain), func() { ringAnswer(true, false) }},
 			{"✓", api.Green, ghostText, func() { ringAnswer(true, true) }},
-			{"x", homeRedColour, lang.T(lang.Decline), func() { ringAnswer(false, false) }}, // x with words: red; alone, orange
+			{"x", api.Red, lang.T(lang.Decline), func() { ringAnswer(false, false) }}, // x with words: red; alone, orange
 		}, sel
 	}
 	if dialing() {
-		return []statusAction{{"x", homeCloseColour, "", cancelDial}}, 0
+		return []statusAction{{"x", api.Orange, "", cancelDial}}, 0
 	}
 	return nil, 0
 }

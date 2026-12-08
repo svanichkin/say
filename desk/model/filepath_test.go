@@ -1,4 +1,4 @@
-package ui
+package model
 
 import (
 	"net/url"
@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestDroppedFileFormats(t *testing.T) {
+func TestFilePathFormats(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "My File (1).txt")
 	if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
@@ -22,13 +22,13 @@ func TestDroppedFileFormats(t *testing.T) {
 		"single quoted":                   "'" + path + "'",
 		"file URI":                        uri,
 	} {
-		got, ok := droppedFile(text)
+		got, ok := FilePath(text)
 		if !ok || got != path {
 			t.Errorf("%s: %q -> %q, %v; want %q", name, text, got, ok, path)
 		}
 	}
 	for _, text := range []string{"hello world", filepath.Join(dir, "missing.txt"), dir} {
-		if _, ok := droppedFile(text); ok {
+		if _, ok := FilePath(text); ok {
 			t.Errorf("%q treated as a file", text)
 		}
 	}

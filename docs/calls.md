@@ -113,6 +113,7 @@ Hanging up, on either side, takes both back to the home screen.
 
 Type a message and press Enter: yours appear on the left, the peer's on the
 right. Typing goes to the chat even while a menu is open, and closes it.
+If the line cannot be sent (no peer yet), it stays in the input until a peer is there.
 
 To send a file, type, paste or drag its path (dropping a file into a terminal
 pastes a `file://` address) and press Enter; in the window, drop the file on

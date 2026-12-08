@@ -12,8 +12,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/svanichkin/say/core/home"
-	"github.com/svanichkin/say/ghost"
 	"github.com/svanichkin/say/gui"
 	"github.com/svanichkin/say/keys"
 	"github.com/svanichkin/say/lang"
@@ -30,20 +28,16 @@ func TestGhostMenus(t *testing.T) {
 	var mu sync.Mutex
 	plays, stops := 0, 0
 	var gen func([]int16)
-	was := home.GhostPlayStream
-	defer func() { home.GhostPlayStream = was }()
-	home.GhostPlayStream = func(g func([]int16), rate int) func() {
+	defer api.DemoGhostSound(nil)
+	api.DemoGhostSound(func(g func([]int16), rate int) func() {
 		mu.Lock()
 		plays++
 		gen = g
 		mu.Unlock()
 		return func() { mu.Lock(); stops++; mu.Unlock() }
-	}
+	})
 	count := func() (int, int) { ui.HomeHoversDone(); mu.Lock(); defer mu.Unlock(); return plays, stops }
 
-	if err := ghost.Load(filepath.Join(t.TempDir(), "say-ghost.json")); err != nil {
-		t.Fatal(err)
-	}
 	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "c.json"), Contacts: t.TempDir(), Port: 7777}); err != nil {
 		t.Fatal(err)
 	}
@@ -98,8 +92,8 @@ func TestGhostMenus(t *testing.T) {
 		t.Fatalf("moving onto Робот: %d plays, want 2", p)
 	}
 	pressKeys(t, '\r') // into Робот: chosen, the sample looped
-	if ghost.Chosen() != "robot" {
-		t.Fatalf("entering Робот chose %q", ghost.Chosen())
+	if api.GhostChosen() != "robot" {
+		t.Fatalf("entering Робот chose %q", api.GhostChosen())
 	}
 	if p, _ := count(); p != 3 {
 		t.Fatalf("entering Робот: %d plays, want 3", p)
@@ -116,18 +110,18 @@ func TestGhostMenus(t *testing.T) {
 	pressKeys(t, '\r') // Тон: its values
 	shot("pitch")
 	pressKeys(t, keys.Up, keys.Up, '\r') // two lower, kept
-	v, _ := ghost.Get("robot")
+	v, _ := api.GhostVoiceOf("robot")
 	if v.Values["pitch"] != 65 {
 		t.Fatalf("robot's pitch %v after choosing, want 65", v.Values["pitch"])
 	}
 	pressKeys(t, keys.Esc) // back to the knobs
 	shot("robot-changed")
 	// Ресет: back to the values on entering
-	for i := 0; i < len(ghost.Knobs)+1; i++ {
+	for i := 0; i < api.GhostKnobs()+1; i++ {
 		pressKeys(t, keys.Down)
 	}
 	pressKeys(t, '\r')
-	v, _ = ghost.Get("robot")
+	v, _ = api.GhostVoiceOf("robot")
 	if v.Values["pitch"] != 100 {
 		t.Fatalf("robot's pitch %v after Ресет, want 100", v.Values["pitch"])
 	}
@@ -153,15 +147,15 @@ func TestGhostMenus(t *testing.T) {
 	}
 	// + makes «Голос 2» and opens it, its name first, typed in at once
 	pressKeys(t, keys.Down, '\r')
-	if ghost.Chosen() != "u2" {
-		t.Fatalf("+ chose %q, want u2", ghost.Chosen())
+	if api.GhostChosen() != "u2" {
+		t.Fatalf("+ chose %q, want u2", api.GhostChosen())
 	}
 	for _, r := range "Тьма" {
 		ui.KeyInput(r)
 	}
 	shot("new-voice")
 	pressKeys(t, keys.Down) // leaving the field sets it
-	if v, _ := ghost.Get("u2"); v.Name != "Тьма" {
+	if v, _ := api.GhostVoiceOf("u2"); v.Name != "Тьма" {
 		t.Fatalf("the new voice named %q, want Тьма", v.Name)
 	}
 }

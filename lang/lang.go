@@ -61,7 +61,6 @@ const (
 	UnknownCodec        Key = "UnknownCodec"
 	Codecs              Key = "Codecs"
 	MsgFailed           Key = "MsgFailed"
-	NotConnected        Key = "NotConnected"
 	WaitFile            Key = "WaitFile"
 	Sending             Key = "Sending"
 	ChatMessage         Key = "ChatMessage"

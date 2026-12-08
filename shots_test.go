@@ -7,9 +7,6 @@ import (
 	"encoding/base64"
 	"flag"
 	"github.com/svanichkin/say/api"
-	"github.com/svanichkin/say/core/callstate"
-	"github.com/svanichkin/say/core/chat"
-	"github.com/svanichkin/say/core/home"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -21,11 +18,9 @@ import (
 	"time"
 
 	"github.com/svanichkin/say/codec"
-	"github.com/svanichkin/say/ghost"
 	"github.com/svanichkin/say/gui"
 	"github.com/svanichkin/say/keys"
 	"github.com/svanichkin/say/lang"
-	"github.com/svanichkin/say/network/udp"
 	"github.com/svanichkin/say/ui"
 	"golang.org/x/image/draw"
 )
@@ -179,9 +174,8 @@ func TestShots(t *testing.T) {
 
 	// Ghost mode: a voice and its settings (heard nowhere), and Appearance
 	// with the camera's picture covered (no camera started).
-	wasPlay := home.GhostPlayStream
-	home.GhostPlayStream = func(func([]int16), int) func() { return func() {} }
-	defer func() { home.GhostPlayStream = wasPlay }()
+	api.DemoGhostSound(func(func([]int16), int) func() { return func() {} })
+	defer api.DemoGhostSound(nil)
 	ui.SetHomeCamera(nil)
 	ui.HomeGo("settings", "ghost", "voices", "v:ghost")
 	shot("ghost-voice", rows)
@@ -208,17 +202,13 @@ func TestShots(t *testing.T) {
 	ui.RingingOver()
 
 	api.SetAddresses(shotSelf, shotPeer)
-	chat.SetActions(func(string) {}, func(string) {})
+	api.DemoCall(true)
 	ui.Shot(cols, rows) // the panes laid out: their sizes
 	ui.ShotVideo(self, peer, cols, rows)
-	callstate.UpdateTxAudioRate(1.6)
-	callstate.UpdateTxVideoRate(11.8)
-	callstate.UpdateRxAudioRate(1.6)
-	callstate.UpdateRxVideoRate(13.2)
-	callstate.UpdatePeerLatency(38 * time.Millisecond)
-	chat.Add("Hi Sam! Can you hear me?", false)
-	chat.Add("Loud and clear. No servers in between, right?", true)
-	chat.Add("Just the two of us over Yggdrasil.", false)
+	api.DemoRates(1.6, 11.8, 1.6, 13.2, 38*time.Millisecond)
+	api.ChatNote("Hi Sam! Can you hear me?")
+	api.ChatSend("Loud and clear. No servers in between, right?")
+	api.ChatNote("Just the two of us over Yggdrasil.")
 	ui.ShotVideo(self, peer, cols, rows)
 	shot("call", rows)
 	pressKeys(t, keys.Left)
@@ -243,7 +233,7 @@ func TestShots(t *testing.T) {
 	ui.ClearLocalFrame()
 	ui.ClearRemoteFrame()
 	shot("call-voice", rows)
-	chat.SetActions(nil, nil)
+	api.DemoCall(false)
 }
 
 // shotCovered is img as our camera's frame (352x288, its middle) covered as
@@ -264,18 +254,9 @@ func shotCovered(t *testing.T, img image.Image, cols, rows int) *codec.TextFrame
 	for i := range w * h {
 		ycc[3*i], ycc[3*i+1], ycc[3*i+2] = color.RGBToYCbCr(rgb.Pix[4*i], rgb.Pix[4*i+1], rgb.Pix[4*i+2])
 	}
-	e := ghost.NewEyes()
-	var out []byte
-	shown := false
-	for i := range 12 { // found, and sure of
-		out, shown = e.Frame(ycc, w, h, time.Duration(i)*time.Second/30)
-	}
-	if !shown {
-		t.Fatalf("no face found in the ghost mode's picture: -face an open one")
-	}
-	f, err := udp.SelfView(codec.Frame{Data: out, Width: w, Height: h}, cols, rows, udp.NewSelfViewEncoder())
+	f, err := api.GhostStill(codec.Frame{Data: ycc, Width: w, Height: h}, cols, rows)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("the ghost mode's picture: %v (-face an open one)", err)
 	}
 	return f
 }

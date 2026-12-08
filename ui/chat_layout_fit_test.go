@@ -1,10 +1,10 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/api"
 	"strings"
 	"testing"
 
-	"github.com/svanichkin/say/core/chat"
 	"time"
 )
 
@@ -12,9 +12,9 @@ import (
 // when it was not, the screen kept what it showed before the call (the
 // status) while the call went on.
 func TestChatScreenDrawsAtEverySize(t *testing.T) {
-	chat.SetActions(func(string) {}, func(string) {})
+	api.DemoCall(true)
 	defer func() {
-		chat.SetActions(nil, nil)
+		api.DemoCall(false)
 		// Drawing the panes started their no-signal clocks: leave them as
 		// other tests expect them.
 		updateIdlePatternSlot(localFrameType, false, time.Now())
@@ -45,25 +45,21 @@ func TestChatScreenDrawsAtEverySize(t *testing.T) {
 // A file on its way: its progress is on the chat's screen, and typing is
 // not blocked meanwhile.
 func TestFileProgressOnTheChatScreen(t *testing.T) {
-	chat.SetActions(func(string) {}, func(string) {})
-	defer chat.SetActions(nil, nil)
-	if !chat.SendFile("/tmp/report.pdf") {
+	api.DemoCall(true)
+	defer api.DemoCall(false)
+	if !api.ChatSendFile("/tmp/report.pdf") {
 		t.Fatal("file refused")
 	}
-	chat.SetTransferProgress("/tmp/report.pdf", 3<<20, 10<<20)
-	chat.SetReceiveProgress("photo.jpg", 1<<20, 4<<20)
+	api.DemoSending("/tmp/report.pdf", 3<<20, 10<<20)
+	api.DemoReceiving("photo.jpg", 1<<20, 4<<20)
 	out := renderChatScreen(120, 40)
 	if !strings.Contains(out, "Sending report.pdf") || !strings.Contains(out, "Receiving photo.jpg") {
 		t.Fatal("progress not on screen")
 	}
 	chatKey('o')
 	chatKey('k')
-	chatState.RLock()
-	input := chatState.input
-	chatState.RUnlock()
+	input, _ := callView().Input()
 	if input != "ok" {
 		t.Fatalf("input %q while sending", input)
 	}
-	chat.FinishTransfer("done")
-	chat.FinishReceive("done")
 }

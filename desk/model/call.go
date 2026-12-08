@@ -2,8 +2,12 @@ package model
 
 import (
 	"encoding/json"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/svanichkin/say/api"
 )
@@ -54,8 +58,15 @@ func (c *Call) Stop() {
 
 type chatEvents struct{ c *Call }
 
-func (e chatEvents) Changed()     { e.c.changed() }
-func (e chatEvents) Call(on bool) { e.c.changed() }
+func (e chatEvents) Changed() { e.c.changed() }
+func (e chatEvents) Call(on bool) {
+	if !on {
+		e.c.mu.Lock()
+		e.c.input = "" // the line goes with its call
+		e.c.mu.Unlock()
+	}
+	e.c.changed()
+}
 
 func (c *Call) changed() {
 	if f := c.Changed; f != nil {
@@ -215,8 +226,12 @@ func (c *Call) SetInput(s string) {
 	c.changed()
 }
 
-// Type adds a letter to the line, Backspace takes the last away.
+// Type adds a letter to the line (not a control: no letter), Backspace
+// takes the last away.
 func (c *Call) Type(r rune) {
+	if r < 0x20 || unicode.IsControl(r) {
+		return
+	}
 	c.mu.Lock()
 	c.input += string(r)
 	c.mu.Unlock()
@@ -232,18 +247,92 @@ func (c *Call) Backspace() {
 	c.changed()
 }
 
-// Send sends the line, which is then empty; nothing is sent while there is
-// no peer, or nothing but spaces.
+// Send sends the line, which is then empty: a file's path (FilePath) sends
+// the file. Nothing is sent while there is no peer (or a file is on its
+// way), the line kept; nor nothing but spaces.
 func (c *Call) Send() {
 	c.mu.Lock()
 	text := strings.TrimSpace(c.input)
-	if text == "" || !api.ChatSend(text) {
-		c.mu.Unlock()
+	c.mu.Unlock()
+	if text == "" {
 		return
 	}
+	if path, ok := FilePath(text); ok {
+		if !api.ChatSendFile(path) {
+			return
+		}
+	} else if !api.ChatSend(text) {
+		return
+	}
+	c.mu.Lock()
 	c.input = ""
 	c.mu.Unlock()
 	c.changed()
+}
+
+// Paste: text pasted (or a file dropped) on the line. A file's path sends
+// the file; other text joins the line, its line breaks spaces. Nothing
+// while there is no peer.
+func (c *Call) Paste(text string) {
+	text = strings.TrimSpace(text)
+	if text == "" || !api.ChatConnected() {
+		return
+	}
+	if path, ok := FilePath(text); ok && api.ChatSendFile(path) {
+		c.changed()
+		return
+	}
+	c.mu.Lock()
+	c.input += strings.ReplaceAll(text, "\n", " ")
+	c.mu.Unlock()
+	c.changed()
+}
+
+// FilePath resolves text that a terminal inserts when a file is dragged
+// onto it, or that is typed or pasted as a path, to an existing regular
+// file (its absolute path). Terminals differ: macOS Terminal and iTerm2
+// escape spaces and special characters with backslashes ("My\ File.txt")
+// and append a space, others quote the path or paste a file:// URI.
+func FilePath(text string) (string, bool) {
+	path := strings.TrimSpace(text)
+	if len(path) >= 2 && (path[0] == '"' || path[0] == '\'') && path[len(path)-1] == path[0] {
+		path = path[1 : len(path)-1]
+	} else if strings.Contains(path, "\\") {
+		var b strings.Builder
+		escaped := false
+		for _, r := range path {
+			if r == '\\' && !escaped {
+				escaped = true
+				continue
+			}
+			escaped = false
+			b.WriteRune(r)
+		}
+		path = b.String()
+	}
+	if strings.HasPrefix(path, "file://") {
+		if parsed, err := url.Parse(path); err == nil {
+			if decoded, err := url.PathUnescape(parsed.Path); err == nil {
+				path = decoded
+			}
+		}
+	}
+	if path == "~" || strings.HasPrefix(path, "~/") {
+		if home, err := os.UserHomeDir(); err == nil {
+			path = filepath.Join(home, strings.TrimPrefix(path, "~"))
+		}
+	}
+	if path == "" {
+		return "", false
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", false
+	}
+	if st, err := os.Stat(abs); err != nil || !st.Mode().IsRegular() {
+		return "", false
+	}
+	return abs, true
 }
 
 // SendFile sends the file at path (absolute), its progress and its end in

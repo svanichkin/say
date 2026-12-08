@@ -1,9 +1,9 @@
 package ui
 
 import (
-	"github.com/svanichkin/say/core/screen"
+	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/lang"
-	"github.com/svanichkin/say/look"
+	"math/rand"
 	"strings"
 	"testing"
 	"time"
@@ -30,7 +30,7 @@ func TestPanesShowNoSignalNoiseThenTestCard(t *testing.T) {
 		t.Fatal("no test card after testCardDelay")
 	}
 	// A live frame clears the idle state.
-	frame := look.NoiseTextFrame(vs.peerSlot.cols, vs.peerSlot.rows)
+	frame := randomTextFrame(rand.New(rand.NewSource(1)), vs.peerSlot.cols, vs.peerSlot.rows)
 	out.Reset()
 	if writeChatPane(&out, frame, start.Add(4*time.Second), remoteFrameType, "NO SIGNAL NET", start.Add(4*time.Second), 2, 2, vs.peerSlot) {
 		t.Fatal("pane with a fresh frame is idle")
@@ -38,8 +38,8 @@ func TestPanesShowNoSignalNoiseThenTestCard(t *testing.T) {
 	if strings.Contains(out.String(), lang.T(lang.NoSignal)) {
 		t.Fatal("NO SIGNAL shown over a live frame")
 	}
-	// Frames stop: idle again after screen.FreezeAfter.
-	if !writeChatPane(&out, frame, start.Add(4*time.Second), remoteFrameType, "NO SIGNAL NET", start.Add(4*time.Second+screen.FreezeAfter+time.Millisecond), 2, 2, vs.peerSlot) {
+	// Frames stop: idle again after api.FreezeAfter.
+	if !writeChatPane(&out, frame, start.Add(4*time.Second), remoteFrameType, "NO SIGNAL NET", start.Add(4*time.Second+api.FreezeAfter+time.Millisecond), 2, 2, vs.peerSlot) {
 		t.Fatal("frozen pane is not idle")
 	}
 }
