@@ -79,3 +79,10 @@ func (p *Phone) Lift(px int) {
 	p.g.lift.Store(int32(max(0, px)))
 	ebiten.ScheduleFrame()
 }
+
+// Safe is what the system covers at the top of the view, pixels: its clock,
+// the camera.
+func (p *Phone) Safe(px int) {
+	p.g.safe.Store(int32(max(0, px)))
+	ebiten.ScheduleFrame()
+}

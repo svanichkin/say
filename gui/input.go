@@ -29,6 +29,9 @@ type Input struct {
 	// view, cols wide (more: a phone's call, its chat under the views,
 	// scrolled to); nil: shown.
 	Rows func(cols, shown int) int
+	// Covered is told how many rows at the top the system covers (a phone's
+	// clock and camera): nothing is to be there.
+	Covered func(rows int)
 	// Screens is where the window is given each screen drawn (its Set).
 	Screens func(show func(*cells.Grid))
 

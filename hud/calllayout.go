@@ -13,13 +13,15 @@ const CellWidthToHeight = 0.5
 // MaxCols, MaxRows: a view at most (0: no limit). Stacked: a phone's, the
 // views always one under the other; Shown: its
 // rows shown of a screen taller than them (the chat under them, scrolled
-// to; 0: all of them).
+// to; 0: all of them); Top: its rows at the top the system covers (the clock,
+// the camera), the views under them.
 type CallMargins struct {
 	Border, Side, Gap, Separator int
 	Framed                       bool
 	MaxCols, MaxRows             int
 	Stacked                      bool
 	Shown                        int
+	Top                          int
 	Ratio                        float64 // a view's width to its height (0: 1, a square)
 }
 
@@ -171,7 +173,8 @@ func column(top, left, cols, rows, separator, frame int) CallPlaces {
 // scrolled to.
 func phoneLayout(cols, rows int, m CallMargins) (CallPlaces, bool) {
 	frame := m.frame()
-	width, room := cols-2*m.Side, rows-2*m.Border
+	above := max(m.Border, m.Top)
+	width, room := cols-2*m.Side, rows-above-m.Border
 	around := 3*frame + 3 // the views' frames between, their captions, the ping
 	vrows := min(int(math.Round(m.view(width))), (room-around)/2)
 	width = min(width, m.across(vrows))
@@ -181,7 +184,7 @@ func phoneLayout(cols, rows int, m CallMargins) (CallPlaces, bool) {
 	used := 2*vrows + around
 	square := int(float64(width) * CellWidthToHeight)
 	chatRows := min(square, room-used-m.Separator-frame)
-	top := m.Border + 1
+	top := above + 1
 	if chatRows < 3 {
 		chatRows = min(square, room)
 	} else {

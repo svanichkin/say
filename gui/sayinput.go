@@ -13,7 +13,7 @@ import (
 func SayInput() Input {
 	return Input{
 		Key: ui.KeyInput, Paste: ui.PasteInput, Click: ui.ClickAt, Hover: ui.HoverAt, Interrupt: ui.Interrupt, Closed: ui.WindowClosed,
-		Resized: ui.RequestRedraw, Detail: ui.StepVideoDetail, Typed: ui.TypedAt, Menu: ui.MenuTakesKeys, Tap: ui.TapMenu, Rows: ui.CallRows, Screens: ui.SetWindow,
+		Resized: ui.RequestRedraw, Detail: ui.StepVideoDetail, Typed: ui.TypedAt, Menu: ui.MenuTakesKeys, Tap: ui.TapMenu, Rows: ui.CallRows, Covered: ui.SetCovered, Screens: ui.SetWindow,
 		Frame: ui.PixelFrame, Photo: ui.PixelPhoto, FrameRGB: ui.FrameRGB, FrameRGBRow: ui.FrameRGBRow, FrameY: ui.FrameY,
 		Self: look.Self, Peer: look.Peer, Chat: look.Chat, Brick: look.Brick, Mono: ui.AccentMono, Seeds: look.Seeds, Latency: api.PeerLatency,
 	}

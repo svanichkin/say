@@ -1622,6 +1622,7 @@ func callPlaces(cols, rows int) (hud.CallPlaces, bool) {
 var (
 	stackedCall atomic.Bool
 	shownRows   atomic.Int32
+	coveredRows atomic.Int32 // at the top, the system's (SetCovered)
 )
 
 // SetStacked lays the call out as a phone's: the views one under the
@@ -1630,6 +1631,14 @@ var (
 func SetStacked(on bool) {
 	stackedCall.Store(on)
 	RequestRedraw()
+}
+
+// SetCovered: so many rows at the screen's top are covered by the system (a
+// phone's clock and camera): a call's views begin under them.
+func SetCovered(rows int) {
+	if coveredRows.Swap(int32(rows)) != int32(rows) {
+		RequestRedraw()
+	}
 }
 
 // CallRows is how many rows the screen has with shown rows of it in view,
@@ -1653,7 +1662,7 @@ func callMargins() hud.CallMargins {
 	ratio, _ := look.FaceShape(1, 0)
 	if stackedCall.Load() {
 		m := hud.WindowCall // the window's, whatever its shape
-		m.Stacked, m.Shown, m.Ratio = true, int(shownRows.Load()), ratio
+		m.Stacked, m.Shown, m.Ratio, m.Top = true, int(shownRows.Load()), ratio, int(coveredRows.Load())
 		return m
 	}
 	return hud.CallMargins{Border: termBorder, Side: termSide, Gap: termGap, Separator: termSeparator, Framed: framed(), Ratio: ratio,

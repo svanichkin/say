@@ -72,6 +72,8 @@ type game struct {
 	touches  []ebiten.TouchID
 	finger   finger        // the finger on the screen (a phone's, a tablet's)
 	over     int           // how much taller the screen is than the view, pixels (a phone's chat under the views)
+	safe     atomic.Int32  // what the system covers at the top of the view, pixels (a phone's clock and camera)
+	covered  int           // the rows that is, told (Input.Covered)
 	scroll   int           // the screen moved up this many pixels, 0 to over
 	shift    int           // and with the keyboard up (settle): the screen's picture is drawn so much higher
 	lift     atomic.Int32  // a phone's keyboard's height over the view, pixels (0: down)
@@ -482,6 +484,16 @@ func (g *game) Layout(w, h int) (int, int) {
 	// The screen taller than the view (a phone's call, its chat under the
 	// views): asked each time, it changes as a call starts and ends.
 	tall := false
+	if g.in.Covered != nil && g.ch > 0 {
+		n := 0
+		if safe := int(g.safe.Load()); safe > 0 { // a frame's line and plates too, 1.5 cells out
+			n = (safe - g.oy + 3*g.cw/2 + g.ch - 1) / g.ch
+		}
+		if n != g.covered {
+			g.covered, g.dirty = n, true
+			g.in.Covered(n)
+		}
+	}
 	if g.in.Rows != nil && g.cw > 0 {
 		cols, shown := max(minCols, dw/g.cw), max(minRows, dh/g.ch+1)
 		_, now := g.screen.Size()
