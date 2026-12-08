@@ -3,6 +3,7 @@
 package gui
 
 import (
+	"github.com/svanichkin/say/clip"
 	"github.com/svanichkin/say/keys"
 	"io/fs"
 	"log"
@@ -13,7 +14,6 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
-	"github.com/svanichkin/saycore/device"
 )
 
 // The window works as a terminal does: the cell size follows the text
@@ -171,7 +171,7 @@ func (g *game) keys() {
 		return
 	}
 	if cmd && inpututil.IsKeyJustPressed(ebiten.KeyV) {
-		if s := device.ReadClipboard(); s != "" && g.in.Paste != nil {
+		if s := clip.Read(); s != "" && g.in.Paste != nil {
 			g.in.Paste(s)
 		}
 		return

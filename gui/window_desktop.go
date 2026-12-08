@@ -4,10 +4,9 @@ package gui
 
 import (
 	"errors"
-	"io"
+	"github.com/svanichkin/say/term"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/svanichkin/saycore/device"
 )
 
 // Available reports whether this system has the window.
@@ -24,7 +23,7 @@ const (
 // the main thread).
 func Run(app func() error, in Input) error {
 	screen := NewScreen(Cols, Rows)
-	device.SetScreen(io.Discard, screen.Size) // its size: the screens drawn come to Set
+	term.SetWindow(screen.Size) // its size; the screens drawn come to Set
 	if in.Screens != nil {
 		in.Screens(screen.Set)
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"fmt"
+	"github.com/svanichkin/say/term"
 	"github.com/svanichkin/saycore/api"
 	"image/color"
 	"image/png"
@@ -12,7 +13,6 @@ import (
 	"sync"
 
 	"github.com/svanichkin/say/hud"
-	"github.com/svanichkin/saycore/device"
 )
 
 // The HUD as an image, in terminals that show images over their text (the
@@ -56,7 +56,7 @@ func setGraphics(on bool) {
 	gfxHUD = on && termHUD
 	if gfxHUD {
 		// Leaving, the image goes: the terminal might keep it.
-		device.SetExitSequence(kittyDelete())
+		term.SetExitSequence(kittyDelete())
 	}
 }
 
@@ -109,7 +109,7 @@ func rgba(c [3]int) color.RGBA { return color.RGBA{uint8(c[0]), uint8(c[1]), uin
 // it reports, or a guess (the terminal scales the image to the cells it is
 // laid on anyway).
 func gfxGrid(cols, rows int) hud.Grid {
-	w, h := device.TermPixelSize()
+	w, h := term.TermPixelSize()
 	cw, ch := 10, 20
 	if w > 0 && h > 0 && cols > 0 && rows > 0 {
 		cw, ch = max(4, w/cols), max(8, h/rows)

@@ -5,15 +5,13 @@ package gui
 import (
 	"bufio"
 	"github.com/svanichkin/say/keys"
+	"github.com/svanichkin/say/term"
 	"image"
-	"io"
 	"os"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
-
-	"github.com/svanichkin/saycore/device"
 )
 
 // Plan 9: Say in a rio window of its own (not in vt), drawn through
@@ -61,7 +59,7 @@ func Run(app func() error, in Input) error {
 		return err
 	}
 	screen := sw.Screen
-	device.SetScreen(io.Discard, screen.Size) // its size: the screens drawn come to Set
+	term.SetWindow(screen.Size) // its size; the screens drawn come to Set
 	if in.Screens != nil {
 		in.Screens(screen.Set)
 	}

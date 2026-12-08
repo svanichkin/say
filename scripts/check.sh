@@ -17,7 +17,7 @@ export PATH=/opt/homebrew/bin:$PATH
 export GOFLAGS=-tags=nobignum
 pkgs=("$@")
 if [ ${#pkgs[@]} -eq 0 ]; then
-	pkgs=(./app ./cmd/say ./cmd/sayapp ./cells ./ui ./keys ./gui ./hud ./fonts ./desk/...)
+	pkgs=(./app ./cmd/say ./cmd/sayapp ./cells ./term ./clip ./ui ./keys ./gui ./hud ./fonts ./desk/...)
 fi
 failed=0
 step() { # name, then the command; shows its first lines on failure
@@ -55,7 +55,7 @@ fi
 # the terminal's types (codec, device), the texts (lang), the fonts and
 # keys; on every system they build for; their tests too.
 for os in darwin windows plan9 linux; do
-	uiout=$(GOOS=$os go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./ui ./gui 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|lang|codec|device)|say/(cells|hud|fonts|keys|ui|gui|desk/model)):?$')
+	uiout=$(GOOS=$os go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./ui ./gui 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|lang|codec|device)|say/(cells|term|clip|hud|fonts|keys|ui|gui|desk/model)):?$')
 	if [ -n "$uiout" ]; then
 		echo "✗ boundary: ui or gui ($os) reaches $uiout"
 		failed=1
@@ -66,7 +66,7 @@ done
 # through api too: the windows (ui, gui, the desk), the drawing and the
 # texts, and the start its own (conf, dbg, logs, tones); their tests too
 # (a call with no network: api.DemoCall).
-mainout=$(go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./app ./cmd/say ./cmd/sayapp 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|conf|dbg|logs|tones|device|codec|lang)|say/(app|cmd/say|cmd/sayapp|cells|gui|ui|hud|keys|fonts|desk(/[a-z]+)*)):?$')
+mainout=$(go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./app ./cmd/say ./cmd/sayapp 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|conf|dbg|logs|tones|device|codec|lang)|say/(app|cmd/say|cmd/sayapp|cells|term|clip|gui|ui|hud|keys|fonts|desk(/[a-z]+)*)):?$')
 if [ -n "$mainout" ]; then
 	echo "✗ boundary: the programs reach $mainout"
 	failed=1

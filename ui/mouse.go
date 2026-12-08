@@ -5,15 +5,14 @@ import (
 	"context"
 	"fmt"
 	"github.com/svanichkin/say/keys"
+	"github.com/svanichkin/say/term"
 	"github.com/svanichkin/saycore/api"
+	xterm "golang.org/x/term"
 	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"unicode/utf8"
-
-	"github.com/svanichkin/saycore/device"
-	"golang.org/x/term"
 )
 
 type mouseEvent struct {
@@ -32,7 +31,7 @@ func startMouseTracker(ctx context.Context) {
 	mouseTrackerOnce.Do(func() {
 		stdinFD := int(os.Stdin.Fd())
 		stdoutFD := int(os.Stdout.Fd())
-		if !term.IsTerminal(stdinFD) || !term.IsTerminal(stdoutFD) {
+		if !xterm.IsTerminal(stdinFD) || !xterm.IsTerminal(stdoutFD) {
 			api.LogV("[term] mouse tracker disabled: stdio is not a TTY")
 			return
 		}
@@ -125,7 +124,7 @@ func mouseEventLoop() {
 		switch kind {
 		case '0': // ESC[0n, the answer to the status query after a frame
 			if c, e := reader.ReadByte(); e == nil && c == 'n' {
-				device.TerminalAck()
+				term.TerminalAck()
 			}
 		case '<':
 			if evt, ok := parseSGRMouseTail(reader); ok {

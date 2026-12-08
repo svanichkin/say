@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/svanichkin/say/clip"
 	"io"
 	"log"
 	"os"
@@ -174,8 +175,9 @@ func Open(opts *conf.AppOptions, hidden func() bool) (s *Session, err error) {
 		log.SetOutput(logs.Tap(io.Discard))
 	}
 	ui.SetStatusMessage(initialStatus)
-	device.WarmTones(tones.Rate)   // a call's ring starts at once
-	ui.SetMenuSound(api.MenuSound) // the menus' sounds, over whatever plays
+	device.WarmTones(tones.Rate)    // a call's ring starts at once
+	ui.SetMenuSound(api.MenuSound)  // the menus' sounds, over whatever plays
+	api.SetClipboard(clip.System{}) // what the menu copies: the system's clipboard
 	ui.SetHomeCamera(ghostLook(hidden))
 
 	// The address book: the home screen's, and callers' names. Waiting for

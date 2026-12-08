@@ -5,8 +5,7 @@ package gui
 import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/mobile"
-	"github.com/svanichkin/saycore/device"
-	"io"
+	"github.com/svanichkin/say/term"
 )
 
 // Available reports whether Say opens a window of its own here: no, the
@@ -18,12 +17,12 @@ func Available() bool { return false }
 type Phone struct{ g *game }
 
 // Mobile makes the window for a phone's app: the screen Say draws into
-// (device.SetScreen), in drawn by Ebitengine's view once the app shows
+// (term.SetWindow: its size; Set: the screens drawn), drawn by Ebitengine's view once the app shows
 // it; keyboard: the app brings its keyboard up (the chat's line tapped).
 // Once.
 func Mobile(in Input, keyboard func()) *Phone {
 	screen := NewScreen(Cols, Rows)
-	device.SetScreen(io.Discard, screen.Size) // its size: the screens drawn come to Set
+	term.SetWindow(screen.Size) // its size; the screens drawn come to Set
 	if in.Screens != nil {
 		in.Screens(screen.Set)
 	}

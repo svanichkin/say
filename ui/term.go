@@ -3,10 +3,11 @@ package ui
 import (
 	"context"
 	"github.com/svanichkin/say/cells"
+	"github.com/svanichkin/say/clip"
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/say/term"
 	"github.com/svanichkin/saycore/api"
 	"github.com/svanichkin/saycore/codec"
-	"github.com/svanichkin/saycore/device"
 	"github.com/svanichkin/saycore/lang"
 	"log"
 	"math"
@@ -123,7 +124,7 @@ var activeColorFilter atomic.Pointer[colorFilterSpec]
 
 var (
 	frameFeedMu sync.RWMutex
-	frameFeed   chan *device.TerminalFrame
+	frameFeed   chan *term.TerminalFrame
 
 	glyphCodepoints  = codec.GlyphCodepoints()
 	glyphIndexLookup map[int]int
@@ -319,19 +320,19 @@ func statusClickHandlePoint(col, row int) bool {
 	statusClickState.Unlock()
 
 	if clipboard != "" {
-		device.CopyToClipboard(clipboard)
+		clip.Copy(clipboard)
 	}
 	RequestRedraw()
 	return true
 }
 
-func setFrameFeed(ch chan *device.TerminalFrame) {
+func setFrameFeed(ch chan *term.TerminalFrame) {
 	frameFeedMu.Lock()
 	frameFeed = ch
 	frameFeedMu.Unlock()
 }
 
-func enqueueFrame(tf *device.TerminalFrame) {
+func enqueueFrame(tf *term.TerminalFrame) {
 	if tf == nil {
 		return
 	}
@@ -473,7 +474,7 @@ func NewTermSizeFeed(ctx context.Context) TermSizeFeed {
 	}
 	id, ch, initial, hasInitial := subscribeTermSize()
 	if !hasInitial {
-		if cols, rows, err := device.GetTermSize(); err == nil && cols > 0 && rows > 0 {
+		if cols, rows, err := term.GetTermSize(); err == nil && cols > 0 && rows > 0 {
 			initial = TermSize{Cols: cols, Rows: rows}
 			hasInitial = true
 		}
@@ -580,7 +581,7 @@ func termSizeSnapshot() (TermSize, bool) {
 
 // CurrentViewport is the peer pane size for the terminal as it is now.
 func CurrentViewport() (ViewportSize, bool) {
-	if cols, rows, err := device.GetTermSize(); err == nil && cols > 0 && rows > 0 {
+	if cols, rows, err := term.GetTermSize(); err == nil && cols > 0 && rows > 0 {
 		if slots, ok := calcViewportSlots(cols, rows); ok {
 			c, r := detailSize(slots.peerSlot.cols, slots.peerSlot.rows)
 			return ViewportSize{Cols: c, Rows: r}, true
@@ -674,10 +675,10 @@ func SelfSlot() (cols, rows int, ok bool) {
 func startTermImgRenderer(parent context.Context) (func(), <-chan struct{}) {
 	ctx, cancel := context.WithCancel(parent)
 	done := make(chan struct{})
-	frameCh := make(chan *device.TerminalFrame, 2)
+	frameCh := make(chan *term.TerminalFrame, 2)
 	setFrameFeed(frameCh)
 
-	terminal, err := device.StartTerminal(frameCh, ctx.Done(), nil)
+	terminal, err := term.StartTerminal(frameCh, ctx.Done(), nil)
 	if err != nil {
 		setFrameFeed(nil)
 		close(frameCh)
@@ -706,24 +707,24 @@ func startTermImgRenderer(parent context.Context) (func(), <-chan struct{}) {
 		var lastRender time.Time
 		var deferred <-chan time.Time
 		// While the terminal has not processed the previous frame, rendering
-		// waits for its answer (see device.TerminalBusy) and then draws the
+		// waits for its answer (see term.TerminalBusy) and then draws the
 		// latest state once, instead of queueing frames inside the terminal.
 		var waiting atomic.Bool
 		var renders, waits int
 		statsAt := time.Now()
-		device.SetTerminalAckHandler(func() {
+		term.SetTerminalAckHandler(func() {
 			if waiting.Swap(false) {
 				RequestRedraw()
 			}
 		})
-		defer device.SetTerminalAckHandler(nil)
+		defer term.SetTerminalAckHandler(nil)
 		render := func() {
 			deferred = nil
-			if device.TerminalBusy() {
+			if term.TerminalBusy() {
 				waits++
 				waiting.Store(true)
 				// The answer may have arrived just before waiting was set.
-				if device.TerminalBusy() || !waiting.Swap(false) {
+				if term.TerminalBusy() || !waiting.Swap(false) {
 					return
 				}
 			}
@@ -731,7 +732,7 @@ func startTermImgRenderer(parent context.Context) (func(), <-chan struct{}) {
 			lastRender = time.Now()
 			renders++
 			if now := lastRender; now.Sub(statsAt) >= time.Second {
-				acks, mean := device.TerminalAckStats()
+				acks, mean := term.TerminalAckStats()
 				api.LogV("[term] %d frames/s to the terminal, %d answered, mean answer %v, waited %d times",
 					renders, acks, mean.Round(time.Millisecond), waits)
 				renders, waits, statsAt = 0, 0, now
@@ -770,7 +771,7 @@ func startTermImgRenderer(parent context.Context) (func(), <-chan struct{}) {
 				render()
 
 			case <-tick.C:
-				cols, rows, err := device.GetTermSize()
+				cols, rows, err := term.GetTermSize()
 				if err != nil {
 					continue
 				}
@@ -792,7 +793,7 @@ func startTermImgRenderer(parent context.Context) (func(), <-chan struct{}) {
 const renderMinInterval = 25 * time.Millisecond
 
 func renderTermFrames() {
-	cols, rows, err := device.GetTermSize()
+	cols, rows, err := term.GetTermSize()
 	if err != nil {
 		return
 	}
@@ -814,7 +815,7 @@ func renderTermFrames() {
 	data, full := terminal.frame(cv.g, time.Now())
 	data += gfxOutput(cols, rows, full)
 	if data != "" {
-		enqueueFrame(&device.TerminalFrame{Data: data})
+		enqueueFrame(&term.TerminalFrame{Data: data})
 	}
 }
 
