@@ -81,18 +81,18 @@ func selfMenuClick(col, row int) {
 	callView().Close()
 }
 
-// writeSelfMenu draws our menu over the self pane (1-based top, left), in
+// writeSelfMenu draws our menu over the self pane (its cells, 1-based), in
 // place of its video, and keeps where its items are for clicks.
-func writeSelfMenu(cv *canvas, top, left int, slot slotSize) {
+func writeSelfMenu(cv *canvas, slot hud.Rect) {
 	if p, items, cur := callView().Menu(); p == model.Self {
-		writeMenu(cv, top, left, slot, items, cur, look.Self(), false)
+		writeMenu(cv, slot, items, cur, look.Self(), false)
 	}
 }
 
 // writePeerMenu draws the peer view's menu over its pane.
-func writePeerMenu(cv *canvas, top, left int, slot slotSize) {
+func writePeerMenu(cv *canvas, slot hud.Rect) {
 	if p, items, cur := callView().Menu(); p == model.Peer {
-		writeMenu(cv, top, left, slot, items, cur, look.Peer(), true)
+		writeMenu(cv, slot, items, cur, look.Peer(), true)
 	}
 }
 
@@ -104,13 +104,14 @@ func writePeerMenu(cv *canvas, top, left int, slot slotSize) {
 // colour from side to side; each item's mark before it; hanging up (x, in
 // red, as every menu's) under a line across, joined to the frame's sides. It keeps where the items are
 // for clicks.
-func writeMenu(cv *canvas, top, left int, slot slotSize, col []api.Item, cur int, accent [3]int, peer bool) {
-	if slot.cols <= 0 || slot.rows <= 0 || len(col) == 0 {
+func writeMenu(cv *canvas, slot hud.Rect, col []api.Item, cur int, accent [3]int, peer bool) {
+	if slot.Cols <= 0 || slot.Rows <= 0 || len(col) == 0 {
 		return
 	}
-	right, bottom := left+slot.cols-1, top+slot.rows-1
+	top, left := slot.Row, slot.Col
+	right, bottom := left+slot.Cols-1, top+slot.Rows-1
 	n := homeSlot(col, len(col)-1) + 1 // rows, the line's among them in a terminal
-	first := top + max(min(homePadRows(), max(0, slot.rows-n)), (slot.rows-n)/2)
+	first := top + max(min(homePadRows(), max(0, slot.Rows-n)), (slot.Rows-n)/2)
 	sepRow := 0
 	if sep := model.NavFrom(col); sep >= 0 {
 		sepRow = first + homeSlot(col, sep)
@@ -125,14 +126,14 @@ func writeMenu(cv *canvas, top, left int, slot slotSize, col []api.Item, cur int
 		if sepRow > 0 {
 			divider = sepRow - top + 1
 		}
-		writePixelPane(cv, nil, top, left, slot.cols, slot.rows, peer, true, divider, homeDashRows(col, first-top+1))
+		writePixelPane(cv, nil, top, left, slot.Cols, slot.Rows, peer, true, divider, homeDashRows(col, first-top+1))
 	}
-	blank := strings.Repeat(" ", slot.cols)
-	for r := 0; r < slot.rows; r++ {
+	blank := strings.Repeat(" ", slot.Cols)
+	for r := 0; r < slot.Rows; r++ {
 		cv.at(top+r, left).ink(resetInk).text(blank)
 	}
 	if !pixelMode {
-		for row, line := range homeLines(col, first, slot.cols) { // above hanging up, over a block set apart
+		for row, line := range homeLines(col, first, slot.Cols) { // above hanging up, over a block set apart
 			if row > bottom {
 				continue
 			}
@@ -150,14 +151,14 @@ func writeMenu(cv *canvas, top, left int, slot slotSize, col []api.Item, cur int
 			break
 		}
 		text, style := homeLine(it, i == cur, true, accent)
-		text = hud.TextTruncate(text, max(1, slot.cols-2*homePadCols()))
-		x := left + (slot.cols-hud.TextWidth(text))/2
+		text = hud.TextTruncate(text, max(1, slot.Cols-2*homePadCols()))
+		x := left + (slot.Cols-hud.TextWidth(text))/2
 		if i == cur {
 			homePut(cv, row, left, right, blank, homeChosen(homePlate(it, accent)))
 		}
 		homePut(cv, row, x, right, text, style)
 		putTick(cv, it, text, row, x, right, style, i == cur)
-		hits = append(hits, menuHit{row: row, left: left, cols: slot.cols, do: func() { callView().Do(i) }})
+		hits = append(hits, menuHit{row: row, left: left, cols: slot.Cols, do: func() { callView().Do(i) }})
 	}
 	cv.ink(resetInk)
 	menuHits.Lock()

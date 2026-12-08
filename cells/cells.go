@@ -6,6 +6,7 @@
 package cells
 
 import (
+	"cmp"
 	"image/color"
 	"slices"
 	"unicode"
@@ -178,6 +179,16 @@ func (g *Grid) Put(row, col int, r rune, pen Cell) int {
 	return w
 }
 
+// Set writes c at row, col as it is: a character one column wide. For what
+// is drawn by the thousand, a video's cells, which Put would measure each.
+func (g *Grid) Set(row, col int, c Cell) {
+	if row < 0 || row >= g.Rows || col < 0 || col >= g.Cols {
+		return
+	}
+	g.Cells[row*g.Cols+col] = c
+	g.Version++
+}
+
 // Join adds a combining mark r to the character at row, col.
 func (g *Grid) Join(row, col int, r rune) {
 	if row < 0 || row >= g.Rows || col < 0 || col >= g.Cols {
@@ -302,5 +313,6 @@ func (g *Grid) Avatars() []Avatar {
 	for _, a := range g.avatars {
 		out = append(out, a)
 	}
+	slices.SortFunc(out, func(a, b Avatar) int { return cmp.Or(a.Row-b.Row, a.Col-b.Col) })
 	return out
 }

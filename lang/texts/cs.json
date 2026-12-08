@@ -4,6 +4,7 @@
   "Failure": "SELHÁNÍ SYSTÉMU",
   "JackIn": "PŘIPOJENÍ DO SÍTĚ",
   "YggMesh": "Síť mesh Yggdrasil",
+  "Peers": "Peery: %d",
   "NodeOnline": "UZEL ONLINE",
   "HandOver": "Předej tento řádek tomu, kdo ti bude volat",
   "IncomingCall": "PŘICHÁZEJÍCÍ HOVOR",

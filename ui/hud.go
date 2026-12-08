@@ -1,8 +1,8 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/hud"
 	"github.com/svanichkin/say/look"
-	"slices"
 	"strings"
 )
 
@@ -31,9 +31,9 @@ func setTermHUD(on bool) {
 	}
 	termHUD = on
 	if on {
-		// A row less under the captions than the window has: the terminal
-		// shows no glow there, and two blank rows read as a gap.
-		termBorder, termSeparator = 2, 2
+		// The chat's frame right under the captions: the terminal shows no
+		// glow there, a blank row reads as a gap.
+		termBorder, termSeparator = 2, 1
 		termSide, termGap = 4, 4 // the frames' lines a column out of the panes: two blank between
 	} else {
 		termBorder, termSeparator = 1, 1
@@ -81,18 +81,7 @@ func (h *hudCanvas) has(row, col int) bool {
 
 // draw writes the cells.
 func (h *hudCanvas) draw(cv *canvas) {
-	keys := make([][2]int, 0, len(h.cells))
-	for k := range h.cells {
-		keys = append(keys, k)
-	}
-	slices.SortFunc(keys, func(a, b [2]int) int {
-		if a[0] != b[0] {
-			return a[0] - b[0]
-		}
-		return a[1] - b[1]
-	})
-	for _, k := range keys {
-		c := h.cells[k]
+	for k, c := range h.cells { // each its own cell: in any order
 		cv.at(k[0], k[1]).ink(resetInk.then(c.ink())).text(string(c.r))
 	}
 	cv.ink(resetInk)
@@ -108,15 +97,23 @@ func hudWindowBorder(h *hudCanvas, cols, rows int) {
 	borderLines(self).draw(h, 1, 1, cols, rows, hudOrange)
 }
 
-// hudBox frames the rect of cells top, left, cols x rows (its outermost
-// cells are the frame) in colour c, as the window frames it from seed
-// (frameLines: mirrored on the peer's pane, the chat's with its small
-// cuts).
-func hudBox(h *hudCanvas, top, left, cols, rows int, c [3]int, seed uint64, mirror, chat bool) {
-	if cols < 6 || rows < 4 {
+// hudBox frames in (1-based cells, without the frame: its lines go a cell
+// out) in colour c, as the window frames it from seed (frameLines: mirrored
+// on the peer's pane, the chat's with its small cuts).
+func hudBox(h *hudCanvas, in hud.Rect, c [3]int, seed uint64, mirror, chat bool) {
+	if in.Cols < 4 || in.Rows < 2 {
 		return
 	}
-	frameLinesOf(seed, chat, mirror).draw(h, top, left, cols, rows, c)
+	frameLinesOf(seed, chat, mirror).draw(h, in.Row-1, in.Col-1, in.Cols+2, in.Rows+2, c)
+}
+
+// frameCols is in as wide as its frame in a terminal's lines, a column out
+// each side; in the window, and in the image, in itself.
+func frameCols(in hud.Rect) hud.Rect {
+	if termHUD && !gfxHUD && !pixelMode {
+		in.Col, in.Cols = in.Col-1, in.Cols+2
+	}
+	return in
 }
 
 // hudBracket draws a bracketed row in orange, as the window draws its

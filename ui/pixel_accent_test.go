@@ -37,7 +37,7 @@ func TestDetailSteps(t *testing.T) {
 	pixelMode = true
 	selfSlotMu.Lock()
 	oldViewport := selfViewport
-	selfViewport.peerSlot = slotSize{cols: 40, rows: 20}
+	selfViewport.Peer = hud.Rect{Cols: 40, Rows: 20}
 	selfSlotMu.Unlock()
 	defer func() {
 		SetVideoDetail(0)
@@ -151,9 +151,9 @@ func TestCaptionRowIsOneBracketedLine(t *testing.T) {
 	if len(marks) != 1 {
 		t.Fatalf("%d bracketed rows, want one for the whole row", len(marks))
 	}
-	vs, _ := calcViewportSlots(cols, rows)
+	vs, _ := callPlaces(cols, rows)
 	width := marks[0].Cols
-	if want := vs.selfSlot.cols + termGap + vs.peerSlot.cols; width != want {
+	if want := vs.Self.Cols + termGap + vs.Peer.Cols; width != want {
 		t.Fatalf("the bracketed line is %d wide, want %d (both panes and the gap)", width, want)
 	}
 	spans := marks[0].Spans

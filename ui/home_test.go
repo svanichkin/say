@@ -143,6 +143,37 @@ func TestHomeClicks(t *testing.T) {
 	}
 }
 
+// A finger's tap in a menu is on the chosen item, wherever it is: a field's
+// brings the keyboard up, with it up Enter; another's does it.
+func TestTapMenu(t *testing.T) {
+	startMenu(t)
+	if !MenuTakesKeys() {
+		t.Fatal("the home menu does not take the keys")
+	}
+	homeKey(keys.Down) // the address to call
+	if !TapMenu(false) || len(homeModel().Columns()) != 1 {
+		t.Fatal("a tap with a field chosen: no keyboard")
+	}
+	homeKey(keys.Up)
+	if TapMenu(false) || len(homeModel().Columns()) != 2 {
+		t.Fatal("a tap with Contacts chosen did not open them")
+	}
+}
+
+// An empty field's placeholder is grey, what is filled in as the items.
+func TestPlaceholderIsGrey(t *testing.T) {
+	setTermHUD(true)
+	defer setTermHUD(false)
+	tint := [3]int{200, 40, 40}
+	if _, got := homeLine(api.Item{Field: &api.Field{Placeholder: "Name"}}, false, true, tint); got != homeFg(homeGrey) {
+		t.Fatalf("a placeholder's ink: %+v", got)
+	}
+	_, item := homeLine(api.Item{Text: "Contacts"}, false, true, tint)
+	if _, got := homeLine(api.Item{Field: &api.Field{Value: "Bob", Placeholder: "Name"}}, false, true, tint); got != item {
+		t.Fatalf("a field filled in: %+v, want an item's %+v", got, item)
+	}
+}
+
 // cellIndex is where sub starts in a screen row, in cells (the frames'
 // lines and the arrows are a cell each, more bytes); -1 if not there.
 func cellIndex(row, sub string) int {

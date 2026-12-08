@@ -2,6 +2,7 @@ package ui
 
 import (
 	"github.com/svanichkin/say/cells"
+	"github.com/svanichkin/say/desk/model"
 	"image"
 	"time"
 
@@ -23,7 +24,7 @@ func Shot(cols, rows int) *cells.Grid {
 // is now, drawn on a clean one.
 func ShotTerminal(cols, rows int) string {
 	var t termOut
-	data, _ := t.frame(Shot(cols, rows), time.Now())
+	data, _ := t.frame(Shot(cols, rows))
 	return data
 }
 
@@ -32,12 +33,12 @@ func ShotTerminal(cols, rows int) string {
 // (its middle; nothing stretched), as a call's frames are, in cells for a
 // terminal and in pixels as well for the window.
 func ShotVideo(self, peer image.Image, cols, rows int) {
-	slots, ok := calcViewportSlots(cols, rows)
+	places, ok := callPlaces(cols, rows)
 	if !ok {
 		return
 	}
-	sc, sr := detailSize(slots.selfSlot.cols, slots.selfSlot.rows)
-	pc, pr := detailSize(slots.peerSlot.cols, slots.peerSlot.rows)
+	sc, sr := detailSize(places.Self.Cols, places.Self.Rows)
+	pc, pr := detailSize(places.Peer.Cols, places.Peer.Rows)
 	if f := shotFrame(self, sc, sr); f != nil {
 		localFrameMu.Lock()
 		localFrame.frame = f
@@ -111,4 +112,15 @@ func rgbToYCbCr(r, g, b byte) (byte, byte, byte) {
 		return byte(v)
 	}
 	return clamp(y), clamp(cb), clamp(cr)
+}
+
+// ShotJoining shows Say coming into the network as it is at n, at addr
+// (on), or no more.
+func ShotJoining(on bool, addr string, n *api.Net) {
+	if JoinOver(); !on {
+		return
+	}
+	joining.Lock()
+	joining.done, joining.text = make(chan struct{}), model.Joining(addr, n)
+	joining.Unlock()
 }

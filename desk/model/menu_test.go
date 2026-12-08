@@ -147,7 +147,7 @@ func TestFolderPathDescends(t *testing.T) {
 // A column opened under the pointer keeps its Start item chosen until the
 // pointer goes onto another item.
 func TestPointKeepsStart(t *testing.T) {
-	m := &Menu{cols: []Column{{Keys: []string{"a"}, Items: []api.Item{{Key: "x"}, {Key: "y"}, {Key: "z"}}, Cur: 0}}}
+	m := &Menu{cols: []Column{{Keys: []string{"a"}, Items: []api.Item{{Key: "x", Does: true}, {Key: "y", Does: true}, {Key: "z", Does: true}}, Cur: 0}}}
 	m.Point(1) // the pointer as the column came: on y
 	if m.cols[0].Cur != 0 {
 		t.Fatalf("chosen %d as the column came, want 0", m.cols[0].Cur)
@@ -270,7 +270,7 @@ func TestMenuSounds(t *testing.T) {
 // Letters typed outside a field jump to the item they begin: within a
 // second a word, one letter again the next with it.
 func TestMenuJump(t *testing.T) {
-	m := &Menu{cols: []Column{{Items: []api.Item{{Key: "a", Text: "Anna"}, {Key: "b", Text: "Bob"}, {Key: "c", Text: "Boris"}, {Key: "d", Text: "Carol"}}}}}
+	m := &Menu{cols: []Column{{Items: []api.Item{{Key: "a", Text: "Anna", Does: true}, {Key: "b", Text: "Bob", Does: true}, {Key: "c", Text: "Boris", Does: true}, {Key: "d", Text: "Carol", Does: true}}}}}
 	m.jumpLocked('b')
 	if m.cols[0].Cur != 1 {
 		t.Fatalf("b: at %d", m.cols[0].Cur)
@@ -294,5 +294,49 @@ func TestMenuOff(t *testing.T) {
 	m.Enter()
 	if _, ok := m.blink[`["dev"]`]; !ok {
 		t.Fatal("an item off did not blink")
+	}
+}
+
+// Only what can be done is chosen: a line that only tells something, or
+// cannot be done now, is passed by the arrows, the pointer and the letters,
+// and a click on it does nothing.
+func TestMenuPassesWhatDoesNothing(t *testing.T) {
+	items := []api.Item{
+		{Key: "net", Text: "Network", Here: true},
+		{Key: "a", Text: "a", Does: true},
+		{Key: "off", Text: "off", Does: true, Off: true},
+		{Key: "note", Text: "note"},
+		{Key: "b", Text: "b", Opens: true},
+		{Key: "end", Text: "end"},
+	}
+	m := &Menu{flashes: map[string]flash{}, blink: map[string]time.Time{}, cols: []Column{{Items: items, Cur: nearest(items, 0)}}}
+	at := func(want int, after string) {
+		t.Helper()
+		if got := m.cols[0].Cur; got != want {
+			t.Fatalf("%s: at %d, want %d", after, got, want)
+		}
+	}
+	at(1, "at first")
+	m.Up()
+	at(1, "up")
+	m.Down()
+	at(4, "down")
+	m.Down()
+	at(4, "down at the end")
+	m.Choose(3)
+	m.Choose(2)
+	at(4, "the pointer on what does nothing")
+	m.mu.Lock()
+	m.jumpLocked('n')
+	m.mu.Unlock()
+	at(4, "n typed")
+	m.Click(0)
+	if at(4, "a click on what does nothing"); len(m.cols) != 1 {
+		t.Fatal("a click on what does nothing entered the item chosen")
+	}
+	m.Up()
+	at(1, "up again")
+	if got := nearest(items, 5); got != 4 {
+		t.Fatalf("nearest to the end: %d", got)
 	}
 }

@@ -4,6 +4,7 @@
   "Failure": "КВАР СИСТЕМА",
   "JackIn": "УЛАЗ У МРЕЖУ",
   "YggMesh": "Yggdrasil mesh мрежа",
+  "Peers": "Пирови: %d",
   "NodeOnline": "ЧВОР НА МРЕЖИ",
   "HandOver": "Дај овај ред ономе ко ће те звати",
   "IncomingCall": "ДОЛАЗНИ ПОЗИВ",

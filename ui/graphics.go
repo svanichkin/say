@@ -51,10 +51,14 @@ func kittyGraphics() bool {
 		strings.EqualFold(os.Getenv("TERM_PROGRAM"), "ghostty")
 }
 
-// setGraphics turns the HUD image on or off (with the frames' layout only).
+// setGraphics turns the HUD image on or off (with the frames' layout only:
+// after setTermHUD, which sets the lines' margins).
 func setGraphics(on bool) {
 	gfxHUD = on && termHUD
 	if gfxHUD {
+		// A row more under the captions than the lines take: the chat's
+		// frame has plates over its line, as in the window.
+		termSeparator = hud.WindowCall.Separator
 		// Leaving, the image goes: the terminal might keep it.
 		term.SetExitSequence(kittyDelete())
 	}
@@ -69,8 +73,9 @@ var gfxScene hud.Scene
 // gfxBegin starts collecting a screen's scene.
 func gfxBegin() { gfxScene = hud.Scene{} }
 
-// gfxPane frames a video pane (1-based cells) in the scene.
-func gfxPane(top, left, cols, rows int, remote bool) {
+// gfxPane frames a video pane (1-based cells, without its frame) in the
+// scene.
+func gfxPane(in hud.Rect, remote bool) {
 	self, peer := look.Self(), look.Peer()
 	selfSeed, peerSeed, _ := look.Seeds()
 	c, seed := self, selfSeed
@@ -78,16 +83,17 @@ func gfxPane(top, left, cols, rows int, remote bool) {
 		c, seed = peer, peerSeed
 	}
 	gfxScene.Panes = append(gfxScene.Panes, hud.Pane{
-		Rect: hud.Rect{Row: top - 1, Col: left - 1, Cols: cols, Rows: rows}, Remote: remote,
+		Rect: hud.Rect{Row: in.Row - 1, Col: in.Col - 1, Cols: in.Cols, Rows: in.Rows}, Remote: remote,
 		Colour: rgba(c), Seed: seed,
 	})
 }
 
-// gfxChat frames the chat (or the status) at its rect (1-based cells).
-func gfxChat(top, left, cols, rows int) {
+// gfxChat frames the chat (or the status) round its content (1-based cells,
+// without its frame), half a row out, as the window.
+func gfxChat(in hud.Rect) {
 	_, _, seed := look.Seeds()
 	gfxScene.Panes = append(gfxScene.Panes, hud.Pane{
-		Rect: hud.Rect{Row: top - 1, Col: left - 1, Cols: cols, Rows: rows}, Chat: true,
+		Rect: hud.Rect{Row: in.Row - 1, Col: in.Col - 1, Cols: in.Cols, Rows: in.Rows}, Chat: true, Content: true,
 		Colour: rgba(look.Chat()), Seed: seed,
 	})
 }

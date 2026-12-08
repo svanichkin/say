@@ -120,7 +120,7 @@ func (c *Call) Menu() (p Pane, items []api.Item, cur int) {
 		return None, nil, 0
 	}
 	items = callMenu(p == Peer)
-	return p, items, min(cur, max(0, len(items)-1))
+	return p, items, nearest(items, min(cur, max(0, len(items)-1)))
 }
 
 func callMenu(peer bool) []api.Item {
@@ -142,7 +142,7 @@ func (c *Call) move(d int) {
 		return
 	}
 	c.mu.Lock()
-	c.cur = min(max(0, cur+d), len(items)-1) // as every menu's: no further than its ends
+	c.cur = step(items, cur, d) // as every menu's: no further than its ends
 	c.mu.Unlock()
 	c.changed()
 }

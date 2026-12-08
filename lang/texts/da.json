@@ -4,6 +4,7 @@
   "Failure": "SYSTEMFEJL",
   "JackIn": "KOBLER IND I NETTET",
   "YggMesh": "Yggdrasil-meshet",
+  "Peers": "Peers: %d",
   "NodeOnline": "NODE ONLINE",
   "HandOver": "Giv denne linje til den, der skal ringe til dig",
   "IncomingCall": "INDGÅENDE OPKALD",

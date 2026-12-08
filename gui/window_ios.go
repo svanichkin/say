@@ -26,7 +26,7 @@ func Mobile(in Input, keyboard func()) *Phone {
 	if in.Screens != nil {
 		in.Screens(screen.Set)
 	}
-	g := &game{screen: screen, in: in, keyboard: keyboard}
+	g := &game{screen: screen, in: in, keyboard: keyboard, phone: true}
 	// As Run: Draw draws only what changed, the rest of the picture kept.
 	ebiten.SetScreenClearedEveryFrame(false)
 	mobile.SetGame(g)

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/svanichkin/saycore/codec"
+	"maps"
 )
 
 // The pixel window (package gui) shows this interface instead of a
@@ -39,29 +40,27 @@ func SetPixelMode() {
 	termSide, termGap = hud.WindowCall.Side, hud.WindowCall.Gap
 }
 
-// writeChatFrame frames the chat's rect (1-based cells): marked for the
-// window, or drawn in characters in a terminal (at).
-func writeChatFrame(cv *canvas, h *hudCanvas, top, left, cols, rows, divider int) {
+// writeChatFrame frames the chat, or the status, round its content in
+// (1-based cells, without the frame): marked for the window, which frames
+// it half a row out, as every frame round content (hud.ContentFrameOf);
+// divider: the content's row (1-based) a line goes across the top of. In a
+// terminal the lines go a cell out (hudBox), or into the image, as the
+// window's.
+func writeChatFrame(cv *canvas, h *hudCanvas, in hud.Rect, divider int) {
 	if pixelMode {
-		// The content's rows: the window frames them half a row out, as
-		// every frame round content (hud.ContentFrameOf); divider: the
-		// content's row (1-based) a line goes across the top of.
-		cv.g.MarkChat(cells.Pane{Row: top, Col: left - 1, Cols: cols, Rows: rows - 2, Content: true, Divider: divider})
+		cv.g.MarkChat(cells.Pane{Row: in.Row - 1, Col: in.Col - 1, Cols: in.Cols, Rows: in.Rows, Content: true, Divider: divider})
 		return
 	}
 	_, _, seed := look.Seeds()
-	if gfxHUD {
-		gfxChat(top, left, cols, rows)
-		var cells hudCanvas
-		cells.cells = map[[2]int]hudCell{}
-		hudBox(&cells, top, left, cols, rows, look.Chat(), seed, false, true)
-		cells.blank()
-		for k, c := range cells.cells {
-			h.cells[k] = c
-		}
+	if !gfxHUD {
+		hudBox(h, in, look.Chat(), seed, false, true)
 		return
 	}
-	hudBox(h, top, left, cols, rows, look.Chat(), seed, false, true)
+	gfxChat(in)
+	frame := newHUDCanvas() // its lines' cells blank
+	hudBox(frame, in, look.Chat(), seed, false, true)
+	frame.blank()
+	maps.Copy(h.cells, frame.cells)
 }
 
 // statusHeading puts what comes after the first ": " of the first line on
@@ -86,20 +85,21 @@ const statusPadCols = 3
 // writePixelStatusFrame puts the status lines (say "…", connecting and the
 // like), nLines of them width wide from startRow, in a frame of the chat's
 // kind: some room round the text, and no wider or taller than the window.
-// It returns the frame's rect (its lines' cells in a terminal, the content's
-// columns in the window); divider is the line (0-based) a line goes across
-// the top of in the window (-1 none; a terminal draws its own).
-func writePixelStatusFrame(cv *canvas, h *hudCanvas, width, nLines, startRow, cols, rows, divider int) (top, left, frameCols, frameRows int) {
-	const padCols, padRows, minCols = statusPadCols, 1, 30
-	frameCols = min(max(minCols, width+2*padCols), cols-2*termSide)
-	frameRows = min(nLines+2*padRows, rows-2*termBorder)
-	if frameCols < 4 || frameRows < 1 {
-		return 0, 0, 0, 0
+// It returns the content's place, inside the frame; divider is the line
+// (0-based) a line goes across the top of in the window (-1 none; a terminal
+// draws its own).
+func writePixelStatusFrame(cv *canvas, h *hudCanvas, width, nLines, startRow, cols, rows, divider int) hud.Rect {
+	const padCols, minCols = statusPadCols, 30
+	in := hud.Rect{Cols: min(max(minCols, width+2*padCols), cols-2*termSide), Rows: min(nLines, rows-2*termBorder-2)}
+	if in.Cols < 4 || in.Rows < 1 {
+		return hud.Rect{}
 	}
-	left = 1 + (cols-frameCols)/2
-	top = max(1, startRow-padRows)
-	writeChatFrame(cv, h, top, left, frameCols, frameRows, divider+1)
-	return top, left, frameCols, frameRows
+	in.Row, in.Col = max(2, startRow), 1+(cols-in.Cols)/2
+	if !pixelMode { // the lines inside its width
+		in.Col, in.Cols = in.Col+1, in.Cols-2
+	}
+	writeChatFrame(cv, h, in, divider+1)
+	return in
 }
 
 // KeyInput types r, as a key in the terminal would ('\r' sends, 0x7f
@@ -172,7 +172,7 @@ func StepVideoDetail(delta int) {
 // steps. The window has not reported a pane before a call.
 func currentDetailLimit() int {
 	selfSlotMu.RLock()
-	cols, rows := selfViewport.peerSlot.cols, selfViewport.peerSlot.rows
+	cols, rows := selfViewport.Peer.Cols, selfViewport.Peer.Rows
 	selfSlotMu.RUnlock()
 	return detailLimit(cols, rows)
 }
@@ -255,6 +255,18 @@ func writePixelBracket(cv *canvas, row, left, width int, spans ...[2]int) {
 		return
 	}
 	cv.g.MarkBracket(cells.Bracket{Row: row - 1, Col: left - 1, Cols: width, Spans: append([][2]int(nil), spans...)})
+}
+
+// bracketRow brackets the row at (a caption's, or all of them): its ends at
+// the frames' lines; texts are where its pieces of text start and end, in
+// the screen's columns.
+func bracketRow(cv *canvas, at hud.Rect, texts ...[2]int) {
+	at = frameCols(at)
+	for i := range texts {
+		texts[i][0] -= at.Col
+		texts[i][1] -= at.Col
+	}
+	writePixelBracket(cv, at.Row, at.Col, at.Cols, texts...)
 }
 
 // AccentMono reports whether the window tints each pane in its owner's

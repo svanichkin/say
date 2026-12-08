@@ -4,6 +4,7 @@
   "Failure": "SISTEMSKA NAPAKA",
   "JackIn": "VSTOP V OMREŽJE",
   "YggMesh": "Omrežje mesh Yggdrasil",
+  "Peers": "Soležniki: %d",
   "NodeOnline": "VOZLIŠČE NA SPLETU",
   "HandOver": "To vrstico daj tistemu, ki te bo poklical",
   "IncomingCall": "DOHODNI KLIC",

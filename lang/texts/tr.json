@@ -4,6 +4,7 @@
   "Failure": "SİSTEM ARIZASI",
   "JackIn": "AĞA GİRİLİYOR",
   "YggMesh": "Yggdrasil mesh ağı",
+  "Peers": "Eşler: %d",
   "NodeOnline": "DÜĞÜM ÇEVRİMİÇİ",
   "HandOver": "Bu satırı seni arayacak kişiye ver",
   "IncomingCall": "GELEN ARAMA",

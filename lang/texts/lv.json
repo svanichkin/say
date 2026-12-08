@@ -4,6 +4,7 @@
   "Failure": "SISTĒMAS KĻŪME",
   "JackIn": "IEEJA TĪKLĀ",
   "YggMesh": "Yggdrasil mesh tīkls",
+  "Peers": "Vienādranga mezgli: %d",
   "NodeOnline": "MEZGLS TĪKLĀ",
   "HandOver": "Iedod šo rindu tam, kurš tev zvanīs",
   "IncomingCall": "IENĀKOŠS ZVANS",

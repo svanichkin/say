@@ -4,6 +4,7 @@
   "Failure": "СИСТЕМНИЙ ЗБІЙ",
   "JackIn": "ВХІД У МЕРЕЖУ",
   "YggMesh": "Mesh-мережа Yggdrasil",
+  "Peers": "Піри: %d",
   "NodeOnline": "ВУЗОЛ У МЕРЕЖІ",
   "HandOver": "Передайте цей рядок тому, хто телефонуватиме",
   "IncomingCall": "ВХІДНИЙ ВИКЛИК",

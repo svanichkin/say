@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/svanichkin/say/hud"
 	"github.com/svanichkin/saycore/codec"
 )
 
@@ -92,6 +93,7 @@ func writeHomeCam(cv *canvas, first, centre, cols, rows, screenCols int) {
 	if left-1 < 1 || left+cols > screenCols {
 		return // sliding off the screen
 	}
+	place := hud.Rect{Row: top, Col: left, Cols: cols, Rows: rows}
 	homeCam.Lock()
 	homeCam.cols, homeCam.rows, homeCam.drawn = cols, rows, time.Now()
 	frame, at, start := homeCam.frame, homeCam.at, homeCam.start
@@ -104,11 +106,11 @@ func writeHomeCam(cv *canvas, first, centre, cols, rows, screenCols int) {
 		h := newHUDCanvas()
 		selfSeed, _, _ := look.Seeds()
 		self, _ := look.Self(), look.Peer()
-		hudBox(h, top-1, left-1, cols+2, rows+2, self, selfSeed, false, false)
+		hudBox(h, place, self, selfSeed, false, false)
 		h.draw(cv)
 	}
 	if frame != nil && !pixelMode && (frame.Cols != cols || frame.Rows != rows) {
 		frame = nil // made for a size gone
 	}
-	writeChatPane(cv, frame, at, localFrameType, lang.T(lang.NoSignal)+" CAM", time.Now(), top, left, slotSize{cols: cols, rows: rows})
+	writeChatPane(cv, frame, at, localFrameType, lang.T(lang.NoSignal)+" CAM", time.Now(), place)
 }

@@ -5,57 +5,36 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"github.com/svanichkin/say/cells"
 )
 
 // termOut is what a terminal is sent of the screen (a canvas's grid): only
 // the cells that changed since the last frame; all of them after a resize
-// or a frame dropped on the way, and each row again in turn
-// (screenRepaintEvery), so that stray output (a log line, a glitch) does
-// not stay. A full frame of a 200x60 terminal is ~140 KB of escape codes;
-// at 30 fps the terminal spent more CPU parsing it than Say spent making
-// the video.
+// or a frame dropped on the way. Nothing else writes on the screen: what the
+// libraries print goes to a file meanwhile (app.Open). A full frame of a
+// 200x60 terminal is ~140 KB of escape codes; at 30 fps the terminal spent
+// more CPU parsing it than Say spent making the video.
 type termOut struct {
-	prev  []cells.Cell // what the terminal shows
-	known []bool       // per row: prev's row is on the terminal
-	cols  int
-
-	lastPrepare  time.Time
-	refreshCarry float64
-	refreshRow   int
+	prev []cells.Cell // what the terminal shows
+	cols int
 }
 
 // screenDirty is set when a frame was dropped before reaching the terminal:
 // what it shows is no longer known.
 var screenDirty atomic.Bool
 
-// screenRepaintEvery bounds how long stray output can stay on the screen.
-const screenRepaintEvery = 2 * time.Second
-
 // forget makes the next frame a full one.
 func (t *termOut) forget() { t.prev = nil }
 
 // frame is what turns the terminal's screen into g; full when all of it is
 // drawn anew (the screen cleared first).
-func (t *termOut) frame(g *cells.Grid, now time.Time) (data string, full bool) {
+func (t *termOut) frame(g *cells.Grid) (data string, full bool) {
 	var b strings.Builder
 	full = t.prev == nil || len(t.prev) != len(g.Cells) || t.cols != g.Cols || screenDirty.Swap(false)
 	if full {
 		t.prev = make([]cells.Cell, len(g.Cells))
-		t.known = make([]bool, g.Rows)
 		t.cols = g.Cols
-		t.lastPrepare, t.refreshCarry, t.refreshRow = now, 0, 0
-	} else if elapsed := now.Sub(t.lastPrepare); elapsed > 0 && g.Rows > 0 {
-		t.lastPrepare = now
-		t.refreshCarry += float64(elapsed) / float64(screenRepaintEvery) * float64(g.Rows)
-		n := min(int(t.refreshCarry), g.Rows)
-		t.refreshCarry -= float64(int(t.refreshCarry))
-		for ; n > 0; n-- {
-			t.known[t.refreshRow] = false
-			t.refreshRow = (t.refreshRow + 1) % g.Rows
-		}
 	}
 	w := termWriter{b: &b, hud: termHUD, ansi: ansiColors(), row: -1}
 	w.reset()
@@ -70,13 +49,12 @@ func (t *termOut) frame(g *cells.Grid, now time.Time) (data string, full bool) {
 				continue
 			}
 			cell := g.Cells[i]
-			if t.known[r] && cell == t.prev[i] {
+			if !full && cell == t.prev[i] {
 				continue
 			}
 			t.prev[i] = cell
 			w.put(r, c, cell, g.Cols)
 		}
-		t.known[r] = true
 	}
 	if b.Len() == len(w.start) && !full {
 		return "", false // nothing changed

@@ -4,6 +4,8 @@ package gui
 
 import (
 	"errors"
+	"time"
+
 	"github.com/svanichkin/say/term"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -18,6 +20,22 @@ const (
 	marginH = 160
 )
 
+// hiddenEvery is how often the window, hidden, looks whether it is shown.
+const hiddenEvery = 200 * time.Millisecond
+
+// tick asks for the window's frames: as often as what moves in it is drawn;
+// hidden, now and then.
+func (g *game) tick() {
+	for {
+		every := animateEvery
+		if windowHidden.Load() {
+			every = hiddenEvery
+		}
+		time.Sleep(every)
+		ebiten.ScheduleFrame()
+	}
+}
+
 // Run shows the window and runs app meanwhile; the window closes when app
 // returns. It must be called on the main goroutine (macOS wants windows on
 // the main thread).
@@ -31,7 +49,7 @@ func Run(app func() error, in Input) error {
 
 	g := &game{screen: screen, in: in}
 	s := ebiten.Monitor().DeviceScaleFactor()
-	g.setMetrics(s)
+	g.setMetrics(s, 0)
 
 	var appErr error
 	go func() {
@@ -58,6 +76,11 @@ func Run(app func() error, in Input) error {
 	ebiten.SetWindowClosingHandled(true)
 	ebiten.SetRunnableOnUnfocused(true)
 	ebiten.SetScreenClearedEveryFrame(false)
+	// A frame when asked for (tick) or on input, not with every refresh of
+	// the display: Ebitengine shows the window anew each time while anything
+	// in it moves, drawn or not.
+	ebiten.SetFPSMode(ebiten.FPSModeVsyncOffMinimum)
+	go g.tick()
 	catchQuit() // runs once the window's run loop does: its menu is there by then
 	if err := ebiten.RunGame(g); err != nil && !errors.Is(err, ebiten.Termination) {
 		return err

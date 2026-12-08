@@ -4,6 +4,7 @@
   "Failure": "SYSTEMFEL",
   "JackIn": "KOPPLAR IN I NÄTET",
   "YggMesh": "Yggdrasil-meshen",
+  "Peers": "Peers: %d",
   "NodeOnline": "NOD ONLINE",
   "HandOver": "Ge den här raden till den som ska ringa dig",
   "IncomingCall": "INKOMMANDE SAMTAL",

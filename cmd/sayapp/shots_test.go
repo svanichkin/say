@@ -152,11 +152,23 @@ func TestShots(t *testing.T) {
 
 	ui.StartHome(func() {})
 	ui.ShowHome(true)
+	ui.ShotJoining(true, shotSelf, &api.Net{Peers: 16, Nodes: 1})
+	shot("joining", low)
+	if *shotsGUI {
+		shotAt("joining-phone", 42, 46)
+	}
+	ui.ShotJoining(false, "", nil)
 	shot("home", low)
+	if *shotsGUI {
+		shotAt("home-phone", 42, 46)
+	}
 	pressKeys(t, '\r')
 	shot("contacts", low)
 	pressKeys(t, keys.Down, '\r')
 	shot("contact", low)
+	if *shotsGUI {
+		shotAt("contact-phone", 42, 46)
+	}
 	pressKeys(t, keys.Up, keys.Up, keys.Up, keys.Up, keys.Up, keys.Up) // up to the picture
 	shot("contact-photo", low)
 	pressKeys(t, keys.Esc, keys.Esc, keys.Down) // the address field: typed in at once
@@ -211,10 +223,10 @@ func TestShots(t *testing.T) {
 	shot("call-menu", rows)
 	pressKeys(t, keys.Esc)
 	if *shotsGUI {
-		// A phone's (an iPhone's 1170 x 2532 pixels in cells of 16 x 32):
+		// A phone's (an iPhone's 1179 x 2556 pixels in cells of 28 x 56):
 		// the views one under the other, the chat under them, scrolled to.
 		ui.SetStacked(true)
-		pc, pr := 73, 79
+		pc, pr := 42, 46
 		pr = ui.CallRows(pc, pr)
 		ui.Shot(pc, pr)
 		ui.ShotVideo(self, peer, pc, pr)
@@ -223,6 +235,13 @@ func TestShots(t *testing.T) {
 		ui.Shot(cols, rows)
 		ui.ShotVideo(self, peer, cols, rows)
 	}
+	// A narrow and tall window: the views one under the other, the chat
+	// under them.
+	ui.Shot(50, 72)
+	ui.ShotVideo(self, peer, 50, 72)
+	shotAt("call-narrow", 50, 72)
+	ui.Shot(cols, rows)
+	ui.ShotVideo(self, peer, cols, rows)
 	// A voice call: no video either way, each pane the snow with its
 	// person's picture (none in the address book here: a figure's outline).
 	ui.ClearLocalFrame()

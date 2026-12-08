@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"github.com/svanichkin/say/hud"
 	"github.com/svanichkin/say/keys"
 	"github.com/svanichkin/say/term"
 	"github.com/svanichkin/saycore/api"
@@ -210,6 +211,10 @@ func handleMouseEvent(evt mouseEvent) {
 		return
 	}
 
+	if _, on := joinShown(); on {
+		JoinOver()
+		return
+	}
 	if HomeShown() {
 		homeClick(evt.col, evt.row)
 		return
@@ -306,52 +311,19 @@ const (
 
 func viewportForPoint(col, row int) viewportID {
 	ts, ok := termSizeSnapshot()
-	if !ok {
+	if !ok || !api.ChatConnected() { // no call on the screen
 		return viewportNone
 	}
-	canvasCols := ts.Cols - 2*termSide
-	canvasRows := ts.Rows - 2*termBorder
-	if canvasCols <= 0 || canvasRows <= 0 {
+	p, ok := callPlaces(ts.Cols, ts.Rows)
+	in := func(r hud.Rect) bool {
+		return col >= r.Col && col < r.Col+r.Cols && row >= r.Row && row < r.Row+r.Rows
+	}
+	switch {
+	case !ok:
 		return viewportNone
-	}
-	canvasTop := termBorder + 1
-
-	if col < termSide+1 || col >= termSide+1+canvasCols || row < canvasTop || row >= canvasTop+canvasRows {
-		return viewportNone
-	}
-
-	if !api.ChatConnected() {
-		return viewportNone // no call on the screen
-	}
-
-	slots, ok := calcViewportSlots(ts.Cols, ts.Rows)
-	if !ok {
-		return viewportNone
-	}
-
-	if slots.orient == 'V' {
-		slotHeight := slots.selfSlot.rows
-		if slotHeight <= 0 {
-			return viewportNone
-		}
-		if row < canvasTop+slotHeight {
-			return viewportSelf
-		}
-		return viewportPeer
-	}
-	if row >= canvasTop+slots.selfSlot.rows {
-		return viewportNone
-	}
-	groupCols := slots.selfSlot.cols + slots.gap + slots.peerSlot.cols
-	videoLeft := termSide + 1 + max(0, (ts.Cols-2*termSide-groupCols)/2)
-	if slots.selfSlot.cols <= 0 || slots.peerSlot.cols <= 0 {
-		return viewportNone
-	}
-	if col >= videoLeft && col < videoLeft+slots.selfSlot.cols {
+	case in(p.Self):
 		return viewportSelf
-	}
-	peerLeft := videoLeft + slots.selfSlot.cols + slots.gap
-	if col >= peerLeft && col < peerLeft+slots.peerSlot.cols {
+	case in(p.Peer):
 		return viewportPeer
 	}
 	return viewportNone

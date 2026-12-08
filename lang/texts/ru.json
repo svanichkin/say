@@ -4,6 +4,7 @@
   "Failure": "СИСТЕМНЫЙ СБОЙ",
   "JackIn": "ВХОД В СЕТЬ",
   "YggMesh": "Mesh-сеть Yggdrasil",
+  "Peers": "Пиры: %d",
   "NodeOnline": "УЗЕЛ В СЕТИ",
   "HandOver": "Передайте эту строку тому, кто будет звонить",
   "IncomingCall": "ВХОДЯЩИЙ ВЫЗОВ",

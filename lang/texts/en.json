@@ -4,6 +4,7 @@
   "Failure": "SYSTEM FAILURE",
   "JackIn": "JACKING IN",
   "YggMesh": "Yggdrasil mesh",
+  "Peers": "Peers: %d",
   "NodeOnline": "NODE ONLINE",
   "HandOver": "Hand this line to whoever calls in",
   "IncomingCall": "INCOMING CALL",

@@ -4,6 +4,7 @@
   "Failure": "SÜSTEEMIRIKE",
   "JackIn": "VÕRKU SISENEMINE",
   "YggMesh": "Yggdrasili mesh-võrk",
+  "Peers": "Partnersõlmed: %d",
   "NodeOnline": "SÕLM ON VÕRGUS",
   "HandOver": "Anna see rida sellele, kes sulle helistab",
   "IncomingCall": "SISSETULEV KÕNE",

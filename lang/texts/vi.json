@@ -4,6 +4,7 @@
   "Failure": "LỖI HỆ THỐNG",
   "JackIn": "ĐANG VÀO MẠNG",
   "YggMesh": "Mạng mesh Yggdrasil",
+  "Peers": "Nút ngang hàng: %d",
   "NodeOnline": "NÚT TRỰC TUYẾN",
   "HandOver": "Đưa dòng này cho người sẽ gọi cho bạn",
   "IncomingCall": "CUỘC GỌI ĐẾN",

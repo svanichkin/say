@@ -4,6 +4,7 @@
   "Failure": "ЖҮЙЕЛІК АҚАУ",
   "JackIn": "ЖЕЛІГЕ КІРУ",
   "YggMesh": "Yggdrasil mesh-желісі",
+  "Peers": "Пирлер: %d",
   "NodeOnline": "ТҮЙІН ЖЕЛІДЕ",
   "HandOver": "Бұл жолды қоңырау шалатын адамға беріңіз",
   "IncomingCall": "КІРІС ШАҚЫРУ",

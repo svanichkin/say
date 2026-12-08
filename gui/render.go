@@ -8,14 +8,14 @@ import (
 	"github.com/svanichkin/say/hud"
 	"image/color"
 	"log"
-	"math"
-	"math/rand/v2"
 	"runtime/debug"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/svanichkin/saycore/codec"
+	"image"
+	"slices"
 )
 
 // Drawing the window, back to front:
@@ -24,14 +24,19 @@ import (
 //     their owner's accent colour and the caption in a tab;
 //  2. the cells' backgrounds (transparent over video) and shapes;
 //  3. the text, digits in bold;
-//  4. glints on each frame's outline, in a colour of their own, born at
-//     random, running and fading (drawBricks);
-//  5. glow: what glows (outlines, the cursor, accent text, the bricks) is
-//     also drawn into a glow layer, which is blurred a little (a Gaussian,
-//     glowShader) and added on top: a soft halo close round it.
+//  4. glow: what glows (outlines, the cursor, accent text) is also drawn
+//     into a glow layer, which is blurred a little (a Gaussian, glowShader)
+//     and added on top: a soft halo close round it;
+//  5. glints on each frame's outline, in a colour of their own, born at
+//     random, running and fading, with their halo (glints.go).
 //
 // With panes on the screen the window is drawn 30 times a second (the
-// glints move); otherwise only when the screen changed.
+// glints move); otherwise only when the screen changed. What each of those
+// frames costs is the commands sent to the GPU, above all the images drawn
+// into one after another: so the layers (the cells and the text, the frames,
+// the glow blurred) are drawn again only when what is in them changed
+// (still), with no video all of it is one picture (base), and the glints are
+// small pictures made once (glintPictures).
 
 type renderer struct {
 	frames [3]cachedPaneFrame // geometry changes only with layout, seed or caption
@@ -52,11 +57,16 @@ type renderer struct {
 	static     *ebiten.Image // the cells and the text, redrawn when they change
 	staticGlow *ebiten.Image // their glow
 
+	base  *ebiten.Image // with no video: the whole window but the glints
+	drawn stillScreen   // what the layers were drawn for
+
 	glints      map[int]*glintSet // by paneIndex
-	hazard      *ebiten.Image     // the border's stripes: the side bars'
-	hazardH     *ebiten.Image     // and the top and bottom plates'
-	frameLayer  *ebiten.Image     // the frames, drawn when they change
-	frameGlow   *ebiten.Image     // their glow
+	glintImgs   map[glintKey][][2]*ebiten.Image
+	glintsMade  map[glintKey]chan [][2]*image.RGBA // being made
+	hazard      *ebiten.Image                      // the border's stripes: the side bars'
+	hazardH     *ebiten.Image                      // and the top and bottom plates'
+	frameLayer  *ebiten.Image                      // the frames, drawn when they change
+	frameGlow   *ebiten.Image                      // their glow
 	framesDrawn framesKey
 
 	glow       *ebiten.Image // what glows, at glowScale
@@ -88,7 +98,7 @@ func (pi *paneImage) free() {
 // GPU memory all the while. Each is made again when next drawn.
 func (r *renderer) release() {
 	for _, im := range []**ebiten.Image{&r.bgImg, &r.scan, &r.dots, &r.static, &r.staticGlow,
-		&r.hazard, &r.hazardH, &r.frameLayer, &r.frameGlow, &r.glow, &r.blurTmp, &r.blurred} {
+		&r.hazard, &r.hazardH, &r.frameLayer, &r.frameGlow, &r.glow, &r.blurTmp, &r.blurred, &r.base} {
 		if *im != nil {
 			(*im).Deallocate()
 			*im = nil
@@ -106,6 +116,8 @@ func (r *renderer) release() {
 		im.Deallocate()
 	}
 	r.avatars = nil
+	r.freeGlints()
+	r.drawn = stillScreen{}
 	stencilRelease()
 	r.framesDrawn = framesKey{}
 	r.dotsOf, r.scanOf, r.scanCW = 0, effectScan{}, 0
@@ -152,6 +164,18 @@ func (g *game) Draw(dst *ebiten.Image) {
 		r.chatAccent = rgb(g.in.Chat())
 		r.chatBrick = g.brickColour(r.chatAccent)
 	}
+	// A screen drawn for another size stands off its place. A computer's
+	// window shows it all the same while it is dragged (Screen.Resize); not
+	// as Say starts (the size is known after the first screen is drawn), nor
+	// on a phone or a tablet (turned): what was there stays, or black, until
+	// the interface has drawn it for this size.
+	if !g.screen.Fits() && (g.phone || !g.shown) {
+		if b := dst.Bounds(); b.Dx() != g.drawnW || b.Dy() != g.drawnH {
+			dst.Fill(cells.DefaultBg)
+		}
+		return
+	}
+	g.shown = true
 	g.screen.View(func(cols, rows int, cs []cells.Cell, panes []cells.Pane, version uint64) {
 		b := dst.Bounds()
 		same := !g.dirty && version == g.drawnVersion && b.Dx() == g.drawnW && b.Dy() == g.drawnH
@@ -160,38 +184,88 @@ func (g *game) Draw(dst *ebiten.Image) {
 		// for animateEvery too (a resize does not): the panes' frames come
 		// apart, each pane's some 30 a second, and each redrew the whole
 		// window (60 a second, and the window server with it).
-		if (same || !g.dirty && b.Dx() == g.drawnW && b.Dy() == g.drawnH) && time.Since(g.drawnAt) < animateEvery {
+		if (same || !g.dirty && b.Dx() == g.drawnW && b.Dy() == g.drawnH) && time.Since(g.drawnAt) < animateEvery-animateSlack {
 			return
 		}
 		if same && len(panes) == 0 {
 			return
 		}
 		g.drawnAt = time.Now()
-		changed := !same
+		w, h := b.Dx(), b.Dy()
+		now := g.stillScreen(cs, panes)
+		still := !g.dirty && w == g.drawnW && h == g.drawnH && r.static != nil && now.equal(r.drawn)
 		g.dirty = false
-		g.drawnVersion, g.drawnW, g.drawnH = version, b.Dx(), b.Dy()
-		// Ebiten's images for antialiased draws: ours, twice the largest
-		// layer drawn so (grown rounds the window's size up).
-		const step = 256
-		stencilFor(2*((b.Dx()+step-1)/step*step), 2*((b.Dy()+step-1)/step*step))
-		g.prepareGlow(b.Dx(), b.Dy())
-		if changed || g.r.static == nil {
-			g.drawStatic(b.Dx(), b.Dy(), cols, cs, panes)
+		g.drawnVersion, g.drawnW, g.drawnH = version, w, h
+		if !still {
+			r.drawn = now
+			g.drawLayers(w, h, cols, cs, panes)
 		}
-		dst.Fill(cells.DefaultBg)
-		g.drawPanes(dst, panes)
-		dst.DrawImage(g.r.static, nil)
-		op := &ebiten.DrawImageOptions{}
-		g.r.glow.DrawImage(g.r.staticGlow, op)
-		g.drawAvatars(dst, panes) // before the corners are cut
-		g.clipPanes(dst, panes)
-		g.drawFrames(dst, panes)
-		g.drawBricks(dst, panes)
-		g.drawBrackets(dst)
-		g.drawCaptions(dst, panes, true)
-		g.glowOver(dst)
-		g.drawCaptions(dst, panes, false)
+		if slices.ContainsFunc(panes, func(p cells.Pane) bool { return !p.Chat && !p.Menu }) {
+			g.compose(dst, panes) // video: it changes under the rest
+		} else {
+			if !still || r.base == nil {
+				r.base = grown(r.base, w, h)
+				g.compose(r.base.SubImage(image.Rect(0, 0, w, h)).(*ebiten.Image), panes)
+			}
+			op := &ebiten.DrawImageOptions{}
+			op.Blend = ebiten.BlendCopy
+			dst.DrawImage(r.base.SubImage(image.Rect(0, 0, w, h)).(*ebiten.Image), op)
+		}
+		g.drawGlints(dst, panes)
 	})
+}
+
+// drawLayers draws what stays over the video, or with none of it, until it
+// changes: the cells and the text, the frames, and the glow of both, blurred.
+func (g *game) drawLayers(w, h, cols int, cs []cells.Cell, panes []cells.Pane) {
+	r := &g.r
+	// Ebiten's images for antialiased draws: ours, twice the largest
+	// layer drawn so (grown rounds the window's size up).
+	const step = 256
+	stencilFor(2*((w+step-1)/step*step), 2*((h+step-1)/step*step))
+	g.prepareGlow(w, h)
+	g.drawStatic(w, h, cols, cs, panes)
+	g.drawFrames(w, h, panes)
+	r.glow.DrawImage(r.staticGlow, nil)
+	r.glow.DrawImage(r.frameGlow, nil)
+	g.drawCaptions(nil, panes, true)
+	g.blurGlow()
+}
+
+// compose draws the window but the glints: the video, the layers over it.
+func (g *game) compose(dst *ebiten.Image, panes []cells.Pane) {
+	dst.Fill(cells.DefaultBg)
+	g.drawPanes(dst, panes)
+	dst.DrawImage(g.r.static, nil)
+	g.drawAvatars(dst, panes) // before the corners are cut
+	dst.DrawImage(g.r.frameLayer, nil)
+	g.glowOver(dst)
+	g.drawCaptions(dst, panes, false)
+}
+
+// stillScreen is all the layers are drawn from: a screen that differs only
+// in its video's frames needs none of them again.
+type stillScreen struct {
+	cells    []cells.Cell
+	panes    []cells.Pane
+	brackets []cells.Bracket
+	avatars  []cells.Avatar
+	colours  [4]color.RGBA
+}
+
+func (g *game) stillScreen(cs []cells.Cell, panes []cells.Pane) stillScreen {
+	r := &g.r
+	s := stillScreen{cells: cs, panes: slices.Clone(panes), brackets: g.screen.g.Brackets(), avatars: g.screen.g.Avatars(),
+		colours: [4]color.RGBA{r.accent[0], r.accent[1], r.chatAccent, r.chatBrick}}
+	for i := range s.panes {
+		s.panes[i].Frame = 0
+	}
+	return s
+}
+
+func (s stillScreen) equal(o stillScreen) bool {
+	return s.colours == o.colours && slices.EqualFunc(s.panes, o.panes, cells.Pane.Same) &&
+		slices.EqualFunc(s.brackets, o.brackets, cells.Bracket.Equal) && slices.Equal(s.avatars, o.avatars) && slices.Equal(s.cells, o.cells)
 }
 
 func rgb(c [3]int) color.RGBA {
@@ -346,203 +420,9 @@ func (g *game) brickColour(c color.RGBA) color.RGBA {
 // bricks (30 per second).
 const animateEvery = 33 * time.Millisecond
 
-// Glints run along the frames' outlines: each is born at a random place
-// and time, runs one way or the other at a speed of its own, some
-// flickering, and fades from its birth to nothing.
-const (
-	glintEvery    = 900 * time.Millisecond // on average, between two on a frame
-	glintMax      = 4                      // at most at once on a frame
-	glintSpeedMin = 6.0                    // in cell widths a second
-	glintSpeedMax = 22.0
-	glintLifeMin  = 400 * time.Millisecond
-	glintLifeMax  = 1600 * time.Millisecond
-	glintFadeIn   = 60 * time.Millisecond
-)
-
-type glint struct {
-	at, dir, speed float64 // where it was born (0..1 round), which way, how fast
-	born           time.Time
-	life           time.Duration
-	flicker        float64 // flickers this many times a second (0: steady)
-}
-
-// drawBricks draws the glints of each frame: a little thicker than the
-// outline, whiter towards the middle, with a round halo fading outwards.
-// All are drawn in two batches (the window and the glow layer), whatever
-// their number: every antialiased draw costs.
-func (g *game) drawBricks(dst *ebiten.Image, panes []cells.Pane) {
-	r := &g.r
-	now := time.Now()
-	if r.glints == nil {
-		r.glints = map[int]*glintSet{}
-	}
-	u := float64(g.cw)
-	var lit, halo shapeBatch
-	for _, p := range panes {
-		ol := g.paneFrame(p).Outer
-		length := outlineLength(ol)
-		if length == 0 {
-			continue
-		}
-		set := r.glints[paneIndex(p)]
-		if set == nil {
-			set = &glintSet{next: now.Add(randDuration(0, glintEvery))}
-			r.glints[paneIndex(p)] = set
-		}
-		set.spawn(now)
-		bc := g.brickColour(g.paneColour(p))
-		for _, gl := range set.live {
-			age := now.Sub(gl.born)
-			a := 1 - float64(age)/float64(gl.life) // fading from birth
-			if age < glintFadeIn {
-				a *= float64(age) / float64(glintFadeIn)
-			}
-			if gl.flicker > 0 && math.Sin(2*math.Pi*gl.flicker*age.Seconds()) < 0 {
-				a *= 0.15
-			}
-			if a <= 0.01 {
-				continue
-			}
-			at := math.Mod(gl.at+gl.dir*gl.speed*u*age.Seconds()/length, 1)
-			if at < 0 {
-				at++
-			}
-			fade := func(c color.RGBA, k float64) color.RGBA {
-				return color.RGBA{c.R, c.G, c.B, uint8(255 * k * a)}
-			}
-			halo.tinted(brickHalo(ol, at, 1.6*u, 0.7*u), glowScale, fade(bc, 0.27))
-			halo.tinted(brickHalo(ol, at, 1.1*u, 0.4*u), glowScale, fade(bc, 0.47))
-			halo.tinted(brickHalo(ol, at, 0.75*u, 0.2*u), glowScale, fade(whiter(bc, 0.6), 1))
-			lit.tinted(brickShape(ol, at, u, 1, 1), 1, fade(bc, 1))
-			lit.tinted(brickShape(ol, at, u, 0.75, 0.7), 1, fade(whiter(bc, 0.5), 1))
-			lit.tinted(brickShape(ol, at, u, 0.45, 0.45), 1, fade(whiter(bc, 0.85), 1))
-		}
-	}
-	lit.drawTinted(dst, r.white)
-	halo.drawTinted(r.glow, r.white)
-}
-
-// glintSet is a frame's glints and when the next is born.
-type glintSet struct {
-	live []glint
-	next time.Time
-}
-
-// spawn drops the glints that have faded and gives birth to new ones when
-// their time comes.
-func (s *glintSet) spawn(now time.Time) {
-	kept := s.live[:0]
-	for _, gl := range s.live {
-		if now.Sub(gl.born) < gl.life {
-			kept = append(kept, gl)
-		}
-	}
-	s.live = kept
-	for !now.Before(s.next) {
-		if len(s.live) < glintMax {
-			gl := glint{
-				at:    rand.Float64(),
-				dir:   1,
-				speed: glintSpeedMin + rand.Float64()*(glintSpeedMax-glintSpeedMin),
-				born:  s.next,
-				life:  randDuration(glintLifeMin, glintLifeMax),
-			}
-			if rand.IntN(2) == 0 {
-				gl.dir = -1
-			}
-			if rand.IntN(3) == 0 {
-				gl.flicker = 8 + rand.Float64()*10
-			}
-			s.live = append(s.live, gl)
-		}
-		s.next = s.next.Add(randDuration(glintEvery/4, glintEvery*7/4))
-		if now.Sub(s.next) > glintEvery { // after a pause (no frames drawn)
-			s.next = now
-		}
-	}
-}
-
-func randDuration(lo, hi time.Duration) time.Duration {
-	return lo + time.Duration(rand.Int64N(int64(hi-lo)+1))
-}
-
-// paneIndex tells the panes apart: ours, the peer's, the chat's, the
-// home screen's columns.
-func paneIndex(p cells.Pane) int {
-	switch {
-	case p.Menu: // the home screen's columns, by where they are
-		return 3 + p.Col
-	case p.Chat:
-		return 2
-	case p.Remote:
-		return 1
-	}
-	return 0
-}
-
-// outlineLength is the length round a closed outline.
-func outlineLength(ol []hud.Pt) float64 {
-	total := 0.0
-	for i := range ol {
-		total += math.Hypot(ol[(i+1)%len(ol)][0]-ol[i][0], ol[(i+1)%len(ol)][1]-ol[i][1])
-	}
-	return total
-}
-
-// brickShape is a brick on the outline, at of its length round, lying
-// along it; u is the cell's width, kl and kt scale its length and its
-// thickness about its centre.
-func brickShape(ol []hud.Pt, at, u, kl, kt float64) []hud.Pt {
-	x, y, dx, dy, ok := alongOutline(ol, at)
-	if !ok {
-		return nil
-	}
-	// A glint: short, a little thicker than the outline (u/7).
-	half, thick := u*0.7*kl, max(1.2, u*0.11)*kt // half its length, half its thickness
-	return []hud.Pt{
-		{x - dx*half - dy*thick, y - dy*half + dx*thick},
-		{x + dx*half - dy*thick, y + dy*half + dx*thick},
-		{x + dx*half + dy*thick, y + dy*half - dx*thick},
-		{x - dx*half + dy*thick, y - dy*half - dx*thick},
-	}
-}
-
-// brickHalo is an ellipse round a brick, rx along the outline and ry
-// across it: the glow's source, round so that the blurred halo is too.
-func brickHalo(ol []hud.Pt, at, rx, ry float64) []hud.Pt {
-	x, y, dx, dy, ok := alongOutline(ol, at)
-	if !ok {
-		return nil
-	}
-	const n = 20
-	ps := make([]hud.Pt, n)
-	for i := range ps {
-		a := 2 * math.Pi * float64(i) / n
-		c, s := math.Cos(a)*rx, math.Sin(a)*ry
-		ps[i] = hud.Pt{x + dx*c - dy*s, y + dy*c + dx*s}
-	}
-	return ps
-}
-
-// alongOutline finds the point at of the way round a closed outline and the
-// direction of the outline there.
-func alongOutline(ol []hud.Pt, at float64) (x, y, dx, dy float64, ok bool) {
-	d := at * outlineLength(ol)
-	for i := range ol {
-		a, b := ol[i], ol[(i+1)%len(ol)]
-		n := math.Hypot(b[0]-a[0], b[1]-a[1])
-		if d > n {
-			d -= n
-			continue
-		}
-		if n == 0 {
-			return 0, 0, 0, 0, false
-		}
-		dx, dy = (b[0]-a[0])/n, (b[1]-a[1])/n
-		return a[0] + dx*d, a[1] + dy*d, dx, dy, true
-	}
-	return 0, 0, 0, 0, false
-}
+// animateSlack: a tick as much early draws all the same, else the next one
+// would, and every other be lost.
+const animateSlack = 5 * time.Millisecond
 
 // drawStatic redraws the cells and the text into their own layer (and
 // their glow into its own): a frame where only the video changed just lays
@@ -559,6 +439,7 @@ func (g *game) drawStatic(w, h, cols int, cs []cells.Cell, panes []cells.Pane) {
 	g.drawCells(r.static, cols, cs)
 	g.drawDots(r.static, cols, cs, panes) // under the text (dots.go)
 	g.drawText(r.static, cols, cs)
+	g.drawBrackets(r.static)
 	r.glow = glow
 }
 
@@ -608,8 +489,8 @@ const glowStrength = 1.6
 
 var glowShader *ebiten.Shader
 
-// glowOver blurs the glow layer across and down and adds it on top of dst.
-func (g *game) glowOver(dst *ebiten.Image) {
+// blurGlow blurs the glow layer across and down.
+func (g *game) blurGlow() {
 	r := &g.r
 	if glowShader == nil {
 		sh, err := ebiten.NewShader([]byte(glowSource))
@@ -627,6 +508,12 @@ func (g *game) glowOver(dst *ebiten.Image) {
 	}
 	pass(r.blurTmp, r.glow, 1, 0)
 	pass(r.blurred, r.blurTmp, 0, 1)
+}
+
+// glowOver adds the glow, blurred, on top of dst.
+func (g *game) glowOver(dst *ebiten.Image) {
+	r := &g.r
+	w, h := r.blurred.Bounds().Dx(), r.blurred.Bounds().Dy()
 	op := &ebiten.DrawImageOptions{}
 	op.Filter = ebiten.FilterLinear
 	op.Blend = ebiten.BlendLighter

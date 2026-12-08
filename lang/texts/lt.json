@@ -4,6 +4,7 @@
   "Failure": "SISTEMOS GEDIMAS",
   "JackIn": "JUNGIAMASI PRIE TINKLO",
   "YggMesh": "Yggdrasil mesh tinklas",
+  "Peers": "Lygiaverčiai mazgai: %d",
   "NodeOnline": "MAZGAS TINKLE",
   "HandOver": "Duok šią eilutę tam, kas tau skambins",
   "IncomingCall": "ATEINANTIS SKAMBUTIS",

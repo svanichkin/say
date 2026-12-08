@@ -4,6 +4,7 @@
   "Failure": "KEGAGALAN SISTEM",
   "JackIn": "MEMASUKI RANGKAIAN",
   "YggMesh": "Rangkaian mesh Yggdrasil",
+  "Peers": "Rakan setara: %d",
   "NodeOnline": "NOD DALAM TALIAN",
   "HandOver": "Berikan baris ini kepada orang yang akan menghubungi anda",
   "IncomingCall": "PANGGILAN MASUK",

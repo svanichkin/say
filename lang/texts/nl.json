@@ -4,6 +4,7 @@
   "Failure": "SYSTEEMSTORING",
   "JackIn": "INPLUGGEN IN HET NET",
   "YggMesh": "Yggdrasil-mesh",
+  "Peers": "Peers: %d",
   "NodeOnline": "KNOOPPUNT ONLINE",
   "HandOver": "Geef deze regel aan wie je gaat bellen",
   "IncomingCall": "INKOMEND GESPREK",

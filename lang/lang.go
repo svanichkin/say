@@ -19,6 +19,7 @@ const (
 	Failure          core.Key = "Failure"
 	JackIn           core.Key = "JackIn"
 	YggMesh          core.Key = "YggMesh"
+	Peers            core.Key = "Peers"
 	NodeOnline       core.Key = "NodeOnline"
 	HandOver         core.Key = "HandOver"
 	IncomingCall     core.Key = "IncomingCall"

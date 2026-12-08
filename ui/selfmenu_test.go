@@ -27,13 +27,13 @@ func TestSelfMenu(t *testing.T) {
 	}()
 	cols, rows := 120, 40
 	setTermSize(cols, rows)
-	vs, ok := calcViewportSlots(cols, rows)
-	if !ok || vs.orient != 'H' {
+	vs, ok := callPlaces(cols, rows)
+	if !ok || vs.Stacked {
 		t.Fatal("no side by side layout")
 	}
 	canvasLeft, canvasCols, top := termSide+1, cols-2*termSide, termBorder+1
-	videoLeft := canvasLeft + max(0, (canvasCols-(vs.selfSlot.cols+termGap+vs.peerSlot.cols))/2)
-	peerLeft := videoLeft + vs.selfSlot.cols + termGap
+	videoLeft := canvasLeft + max(0, (canvasCols-(vs.Self.Cols+termGap+vs.Peer.Cols))/2)
+	peerLeft := videoLeft + vs.Self.Cols + termGap
 
 	ClickAt(videoLeft+1, top+1)
 	if !selfMenuOpen() {

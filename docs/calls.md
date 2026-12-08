@@ -77,7 +77,9 @@ The way chosen is kept per address. `-ghost` puts every call in ghost mode.
 Our camera is on the left, the peer's on the right. Under each pane is a
 caption: frames per second, our sending rate (TX) or the peer's (RX) for
 audio (A) and video (V), and between them the round trip to the peer. Below
-the panes is the chat.
+the panes is the chat, as wide as both. In a narrow and tall window or
+terminal the panes go one under the other, the chat under them, all as wide
+as it lets them be.
 
 | Window | Terminal |
 | --- | --- |

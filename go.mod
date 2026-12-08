@@ -6,7 +6,7 @@ require (
 	github.com/hajimehoshi/ebiten/v2 v2.10.5
 	github.com/klauspost/compress v1.20.3
 	github.com/rivo/uniseg v0.4.7
-	github.com/svanichkin/saycore v0.2.2
+	github.com/svanichkin/saycore v0.2.6
 	golang.org/x/image v0.45.0
 	golang.org/x/sys v0.50.0
 	golang.org/x/term v0.48.0
@@ -40,7 +40,7 @@ require (
 	github.com/svanichkin/Babe v0.5.0 // indirect
 	github.com/svanichkin/gocam v0.6.3 // indirect
 	github.com/svanichkin/keyvault v0.1.0 // indirect
-	github.com/svanichkin/ygg v0.7.0 // indirect
+	github.com/svanichkin/ygg v0.7.1 // indirect
 	github.com/thesyncim/gopus v0.2.2 // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
 	github.com/x448/float16 v0.8.4 // indirect

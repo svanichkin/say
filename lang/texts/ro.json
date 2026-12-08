@@ -4,6 +4,7 @@
   "Failure": "DEFECȚIUNE DE SISTEM",
   "JackIn": "INTRARE ÎN REȚEA",
   "YggMesh": "Rețeaua mesh Yggdrasil",
+  "Peers": "Noduri pereche: %d",
   "NodeOnline": "NOD ONLINE",
   "HandOver": "Dă acest rând celui care te va suna",
   "IncomingCall": "APEL PRIMIT",

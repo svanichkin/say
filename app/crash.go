@@ -11,12 +11,8 @@ import (
 // Explorer with the window there is no console to show it. It returns the
 // file's path.
 func KeepCrashes() string {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return ""
-	}
-	path := filepath.Join(dir, "say", "say-crash.log")
-	if os.MkdirAll(filepath.Dir(path), 0o755) != nil {
+	path := crashLog()
+	if path == "" {
 		return ""
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
@@ -28,5 +24,18 @@ func KeepCrashes() string {
 		return ""
 	}
 	f.Close() // SetCrashOutput keeps its own handle
+	return path
+}
+
+// crashLog is the crash log's path, its folder made ("": none).
+func crashLog() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return ""
+	}
+	path := filepath.Join(dir, "say", "say-crash.log")
+	if os.MkdirAll(filepath.Dir(path), 0o755) != nil {
+		return ""
+	}
 	return path
 }

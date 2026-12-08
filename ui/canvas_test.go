@@ -2,7 +2,6 @@ package ui
 
 import (
 	"strings"
-	"time"
 
 	"github.com/svanichkin/say/cells"
 )
@@ -12,7 +11,7 @@ import (
 
 func ansiOf(cv *canvas) string {
 	var t termOut
-	data, _ := t.frame(cv.g, time.Now())
+	data, _ := t.frame(cv.g)
 	return data
 }
 

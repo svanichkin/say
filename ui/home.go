@@ -167,6 +167,9 @@ func HomeShown() bool {
 	if api.ChatConnected() || ringingOn() {
 		return false
 	}
+	if _, on := joinShown(); on {
+		return false // the menu once Say is in the network
+	}
 	home.Lock()
 	defer home.Unlock()
 	return home.shown && home.m != nil
@@ -211,6 +214,30 @@ func homeKey(r rune) {
 		}
 		m.Type(r)
 	}
+}
+
+// MenuTakesKeys reports whether a menu is what the keys move in: the home
+// screen's, or a call view's. A finger's swipes are its arrows then, and a
+// tap is on its chosen item (TapMenu).
+func MenuTakesKeys() bool { return HomeShown() || api.ChatConnected() && menuOpen() }
+
+// TapMenu is a finger's tap anywhere while a menu takes the keys: on its
+// chosen item. keyboard: that is a line typed in, the phone's keyboard comes
+// up for it; with it up already (typing), the tap is Enter.
+func TapMenu(typing bool) (keyboard bool) {
+	if !HomeShown() {
+		KeyInput('\r')
+		return false
+	}
+	field := func() bool {
+		it, ok := homeCurrent(homeModel())
+		return ok && it.Field != nil && !homeChooses(it)
+	}
+	if field() && !typing {
+		return true
+	}
+	KeyInput('\r')
+	return HomeShown() && field()
 }
 
 // homePaste is a paste while the home screen is shown: into the field
@@ -793,8 +820,8 @@ func putTick(cv *canvas, it api.Item, text string, row, x, cols int, style ink, 
 		switch {
 		case it.State == api.SwitchOff, it.Offline:
 			c = look.Red
-		case it.Here:
-			c = homeHereColour // this device's grey
+		case it.Asking, it.Here:
+			c = homeGrey // not known yet; this device
 		}
 		put(m, c)
 	}
@@ -825,10 +852,15 @@ func homeLine(it api.Item, chosen, middle bool, tint [3]int) (string, ink) {
 	if chosen {
 		return text, homeChosen(tint)
 	}
+	if middle && it.Field != nil && it.Field.Value == "" && !homeChooses(it) { // to fill in: its placeholder
+		if !framed() {
+			return text, dimInk
+		}
+		return text, homeFg(homeGrey)
+	}
 	if middle && framed() {
 		// The active menu's text is its frame's colour inverted
-		// (look.Brick), as the status's in its frame; a field's
-		// placeholder too: it reads as a menu item.
+		// (look.Brick), as the status's in its frame.
 		return text, homeFg(look.Brick(tint))
 	}
 	return text, homeNormal()
@@ -1001,5 +1033,6 @@ func playMenuSound(name string) {
 	}
 }
 
-// homeHereColour is this device's ● (it is not called).
-var homeHereColour = [3]int{128, 128, 128}
+// homeGrey is the ● of one being asked and of this device, and an empty field's
+// placeholder.
+var homeGrey = [3]int{128, 128, 128}

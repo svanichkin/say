@@ -4,6 +4,7 @@
   "Failure": "系统故障",
   "JackIn": "正在接入网络",
   "YggMesh": "Yggdrasil 网状网络",
+  "Peers": "对等节点：%d",
   "NodeOnline": "节点已上线",
   "HandOver": "把这一行发给要呼叫你的人",
   "IncomingCall": "来电",

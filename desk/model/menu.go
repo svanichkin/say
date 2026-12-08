@@ -263,14 +263,14 @@ func Reads(it api.Item) string {
 }
 
 // Mark is the mark before an item's text: ✓ for a switch on, x for one off,
-// ✓ for a tick and what saves, ● for one online or not ("": none).
+// ✓ for a tick and what saves, ● for one online, not, or being asked ("": none).
 func Mark(it api.Item) string {
 	switch {
 	case it.State == api.SwitchOff:
 		return "x"
 	case it.State == api.SwitchOn, it.Act == api.ActSave, it.Tick:
 		return "✓"
-	case it.Online, it.Offline, it.Here:
+	case it.Online, it.Offline, it.Asking, it.Here:
 		return "●"
 	}
 	return ""
@@ -344,9 +344,7 @@ func (m *Menu) move(d int) {
 	set := m.setFieldLocked()
 	top := &m.cols[len(m.cols)-1]
 	from := top.Cur
-	if n := top.Cur + d; n >= 0 && n < len(top.Items) {
-		top.Cur = n
-	}
+	top.Cur = step(top.Items, top.Cur, d)
 	m.armed = ""
 	moved := top.Cur != from
 	if moved {
@@ -367,7 +365,7 @@ func (m *Menu) Choose(i int) {
 	m.Use()
 	m.mu.Lock()
 	top := &m.cols[len(m.cols)-1]
-	if i < 0 || i >= len(top.Items) || i == top.Cur {
+	if i == top.Cur || !choosable(top.Items, i) {
 		m.mu.Unlock()
 		return
 	}
@@ -408,8 +406,15 @@ func (m *Menu) Point(i int) {
 	}
 }
 
-// Click is a click on item i of the column on top: chosen and entered.
+// Click is a click on item i of the column on top: chosen and entered (one
+// not to be chosen: nothing).
 func (m *Menu) Click(i int) {
+	m.mu.Lock()
+	ok := choosable(m.cols[len(m.cols)-1].Items, i)
+	m.mu.Unlock()
+	if !ok {
+		return
+	}
 	m.Choose(i)
 	m.Enter()
 }
@@ -443,7 +448,7 @@ func (m *Menu) ClickIn(col, i int) {
 	case col == n:
 		m.Enter()
 		m.mu.Lock()
-		if len(m.cols) == n+1 && i >= 0 && i < len(m.cols[n].Items) {
+		if len(m.cols) == n+1 && choosable(m.cols[n].Items, i) {
 			m.cols[n].Cur = i
 		}
 		m.mu.Unlock()
@@ -458,7 +463,7 @@ func (m *Menu) ClickIn(col, i int) {
 			for len(m.cols) > col+1 {
 				leave = append(leave, m.popLocked())
 			}
-			if i >= 0 && i < len(m.cols[col].Items) {
+			if choosable(m.cols[col].Items, i) {
 				m.cols[col].Cur = i
 			}
 			m.soundLocked("back")
@@ -513,9 +518,7 @@ func (m *Menu) Enter() {
 		m.soundLocked("set")
 	case it.Field != nil: // set, and on to the next line
 		act = m.setFieldLocked()
-		if top.Cur < len(top.Items)-1 {
-			top.Cur++
-		}
+		top.Cur = step(top.Items, top.Cur, 1)
 		m.soundLocked("set")
 	case it.Back:
 		if m.mayLeaveLocked() {
@@ -853,6 +856,7 @@ func (m *Menu) columnAt(keys []string, at string) Column {
 			break
 		}
 	}
+	c.Cur = nearest(items, c.Cur)
 	return c
 }
 
@@ -873,8 +877,8 @@ func (m *Menu) refresh() {
 			}
 		}
 		n := m.columnAt(c.Keys, key)
-		if key != "" && n.Cur == 0 && (len(n.Items) == 0 || n.Items[0].Key != key) {
-			n.Cur = min(c.Cur, max(0, len(n.Items)-1))
+		if key != "" && !hasItem(n.Items, key) {
+			n.Cur = nearest(n.Items, min(c.Cur, max(0, len(n.Items)-1)))
 		}
 		cols = append(cols, n)
 	}
@@ -1075,7 +1079,7 @@ func (m *Menu) jumpLocked(r rune) {
 	}
 	for d := 0; d < n; d++ {
 		i := (from + d) % n
-		if strings.HasPrefix(strings.ToLower(top.Items[i].Text), m.typed) {
+		if choosable(top.Items, i) && strings.HasPrefix(strings.ToLower(top.Items[i].Text), m.typed) {
 			if top.Cur != i {
 				m.soundLocked("move")
 			}
@@ -1264,6 +1268,38 @@ func firstOr(keys []string, def string) string {
 		return keys[0]
 	}
 	return def
+}
+
+// Acts reports whether there is anything to do with the item: only such
+// are chosen. A line that only tells something (Diagnostics'), or cannot be
+// done now (Off: a call to a device not there), is not.
+func Acts(it api.Item) bool {
+	return it.Back || it.Close || it.Field != nil || !it.Off && (it.Opens || it.Does || it.Share || it.Hovers)
+}
+
+func choosable(items []api.Item, i int) bool { return i >= 0 && i < len(items) && Acts(items[i]) }
+
+// step is the next item to be chosen from i on, down (d 1) or up (-1); i
+// when there is none.
+func step(items []api.Item, i, d int) int {
+	for n := i + d; n >= 0 && n < len(items); n += d {
+		if Acts(items[n]) {
+			return n
+		}
+	}
+	return i
+}
+
+// nearest is i, or where i is not to be chosen, the next below it that is,
+// or above.
+func nearest(items []api.Item, i int) int {
+	if choosable(items, i) {
+		return i
+	}
+	if n := step(items, i, 1); n != i {
+		return n
+	}
+	return step(items, i, -1)
 }
 
 // OpensFurther reports whether the item opens a column of its own (not a

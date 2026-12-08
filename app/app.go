@@ -165,12 +165,15 @@ func Open(opts *AppOptions, hidden func() bool) (s *Session, err error) {
 	ui.SetColorFilter(opts.ColorFilter)
 	ui.SetColorMode(opts.Colors)
 	api.SetScreen(ui.Screen()) // calls are shown in Say's window or terminal
-	ui.EnsureRenderer(s.ctx)
 	if logWriter != nil {
 		log.SetOutput(logs.Writer(logWriter))
 	} else {
 		log.SetOutput(io.Discard)
 	}
+	if hidden == nil { // a terminal: its screen is Say's alone from here
+		s.closes = append(s.closes, keepStderr())
+	}
+	ui.EnsureRenderer(s.ctx)
 	ui.SetStatusMessage(initialStatus)
 	tones.Warm()                    // a call's ring starts at once
 	api.SetGhostColour(look.Self)   // ghost mode's cover in our colour: Say's accent
@@ -201,6 +204,7 @@ func (s *Session) Close() {
 
 // failed shows why Say stopped on its screen (the reason, not the menu).
 func (s *Session) failed(err error) error {
+	ui.JoinOver()
 	ui.ShowHome(false)
 	ui.SetStatusMessage(lang.T(lang.Failure) + "\n" + err.Error())
 	return err
@@ -213,6 +217,7 @@ func (s *Session) Serve() error {
 	if opts.Mode != ModeClient {
 		ui.ShowHome(true)
 	}
+	ui.Join() // first its way into the network, then the home screen
 	// The node, the menu on it: our card to whoever we talk to, the relay,
 	// who is online (api).
 	if err := api.Start(); err != nil {
@@ -262,6 +267,7 @@ func (s *Session) Serve() error {
 		if err != nil {
 			return s.failed(fmt.Errorf("dial target: %w", err))
 		}
+		ui.JoinOver()
 		if err := api.Redial(host, port); err != nil {
 			return s.failed(err)
 		}

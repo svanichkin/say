@@ -73,6 +73,12 @@ func inputCursorVisible(now time.Time) bool {
 }
 
 func chatKey(r rune) {
+	if _, on := joinShown(); on { // Enter: the menu at once
+		if r == '\r' || r == '\n' {
+			JoinOver()
+		}
+		return
+	}
 	if HomeShown() {
 		homeKey(r)
 		return

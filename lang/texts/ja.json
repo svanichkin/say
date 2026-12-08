@@ -4,6 +4,7 @@
   "Failure": "システム障害",
   "JackIn": "ネットワークに接続中",
   "YggMesh": "Yggdrasil メッシュ",
+  "Peers": "ピア: %d",
   "NodeOnline": "ノード オンライン",
   "HandOver": "この行を、かけてくる相手に渡してください",
   "IncomingCall": "着信中",

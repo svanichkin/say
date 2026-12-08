@@ -78,4 +78,4 @@ named by `-config`. Beside it:
 | `config-contacts-pending/` | Cards received in calls from unknown addresses |
 | `config-window.json` | The window's place and size |
 | `config-tray.json` | Dock or tray (macOS) |
-| `say-crash.log` | What the Go runtime printed when Say crashed |
+| `say-crash.log` | What the Go runtime printed when Say crashed; in a terminal on macOS, Linux and the BSDs also what the system's libraries print while Say is on the screen |

@@ -30,6 +30,7 @@ const (
 type Screen struct {
 	mu      sync.Mutex
 	g       *cells.Grid
+	fits    bool // g was drawn for this size, not for one before it
 	changed chan struct{}
 }
 
@@ -45,7 +46,19 @@ func NewScreen(cols, rows int) *Screen {
 func (s *Screen) Resize(cols, rows int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.g.Resize(cols, rows)
+	if !s.g.Resize(cols, rows) {
+		return false
+	}
+	s.fits = false
+	return true
+}
+
+// Fits reports whether the interface has drawn the screen for the size it
+// is now.
+func (s *Screen) Fits() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.fits
 }
 
 // Size returns the screen's size in cells.
@@ -56,10 +69,16 @@ func (s *Screen) Size() (cols, rows int) {
 }
 
 // Set shows g, the screen the interface drew (kept, never changed after).
+// One begun before the size changed is let go: the interface, told of the
+// new size (Input.Resized), draws another.
 func (s *Screen) Set(g *cells.Grid) {
 	s.mu.Lock()
+	if g.Cols != s.g.Cols || g.Rows != s.g.Rows {
+		s.mu.Unlock()
+		return
+	}
 	g.Version = s.g.Version + 1
-	s.g = g
+	s.g, s.fits = g, true
 	s.mu.Unlock()
 	select {
 	case s.changed <- struct{}{}:

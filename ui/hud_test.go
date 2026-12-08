@@ -26,7 +26,7 @@ func TestTermHUDDrawsTheWindowsFrames(t *testing.T) {
 		if strings.Contains(out, "\x1b]") {
 			t.Fatalf("%dx%d: marks for the window written to a terminal", cols, rows)
 		}
-		vs, ok := calcViewportSlots(cols, rows)
+		vs, ok := callPlaces(cols, rows)
 		if !ok {
 			t.Fatalf("%dx%d: no layout", cols, rows)
 		}
@@ -34,12 +34,12 @@ func TestTermHUDDrawsTheWindowsFrames(t *testing.T) {
 		v.apply(out)
 		at := func(row, col int) rune { return v.cells[(row-1)*cols+col-1].r }
 		canvasLeft, canvasTop := termSide+1, termBorder+1
-		groupCols := vs.selfSlot.cols + vs.gap + vs.peerSlot.cols
+		groupCols := vs.Self.Cols + vs.Ping.Cols + vs.Peer.Cols
 		videoLeft := canvasLeft + max(0, (cols-2*termSide-groupCols)/2)
-		peerLeft := videoLeft + vs.selfSlot.cols + vs.gap
+		peerLeft := videoLeft + vs.Self.Cols + vs.Ping.Cols
 		for _, left := range []int{videoLeft, peerLeft} {
-			top, bottom := canvasTop-1, canvasTop+vs.selfSlot.rows
-			right := left + vs.selfSlot.cols
+			top, bottom := canvasTop-1, canvasTop+vs.Self.Rows
+			right := left + vs.Self.Cols
 			// A box of lines, its corners rounded where the window cuts
 			// them deep, square where shallow.
 			corner := func(r rune, round, square rune) bool { return r == round || r == square }
@@ -47,8 +47,8 @@ func TestTermHUDDrawsTheWindowsFrames(t *testing.T) {
 				!corner(at(bottom, left-1), '╰', '└') || !corner(at(bottom, right), '╯', '┘') {
 				t.Fatalf("%dx%d: no corners on the pane at column %d", cols, rows, left)
 			}
-			mid := left + vs.selfSlot.cols/2
-			if at(top, mid) == 0 || at(bottom, mid) == 0 || at(canvasTop+vs.selfSlot.rows/2, left-1) == 0 {
+			mid := left + vs.Self.Cols/2
+			if at(top, mid) == 0 || at(bottom, mid) == 0 || at(canvasTop+vs.Self.Rows/2, left-1) == 0 {
 				t.Fatalf("%dx%d: no frame round the pane at column %d", cols, rows, left)
 			}
 		}
@@ -56,7 +56,7 @@ func TestTermHUDDrawsTheWindowsFrames(t *testing.T) {
 		// ends under their lines (frameRight: the column after them).
 		frameLeft := videoLeft - 1
 		frameRight := videoLeft + groupCols + 1
-		captionRow := canvasTop + vs.selfSlot.rows + 1
+		captionRow := canvasTop + vs.Self.Rows + 1
 		if at(captionRow, frameLeft) != '├' || at(captionRow, frameRight-1) != '┤' || at(captionRow, frameLeft+1) != '─' {
 			t.Fatalf("%dx%d: the captions' row is not bracketed under the frames' lines", cols, rows)
 		}

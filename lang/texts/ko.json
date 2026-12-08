@@ -4,6 +4,7 @@
   "Failure": "시스템 장애",
   "JackIn": "네트워크 접속 중",
   "YggMesh": "Yggdrasil 메시",
+  "Peers": "피어: %d",
   "NodeOnline": "노드 온라인",
   "HandOver": "이 줄을 전화를 걸 사람에게 전달하세요",
   "IncomingCall": "수신 전화",

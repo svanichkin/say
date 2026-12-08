@@ -8,9 +8,16 @@ all of them.
 
 ## The home screen
 
+As it starts, Say shows its node coming into the Yggdrasil network: your
+address, the peers it has, the network itself, each with `✓` once it is there.
+The home screen comes as soon as there are peers and the network is found;
+Enter, a click or a tap brings it at once, and without a network it comes
+after 15 seconds.
+
 While no call is on, Say shows its home screen: a menu in columns. The column
 you are in stands in the middle, with its chosen line on the middle row. The
-arrows move the list under it. To its left is the column you came from, with
+arrows move the list under it, past the lines that only tell something or
+cannot be done now: those are never chosen. To its left is the column you came from, with
 the line you took. To its right is a preview of what the chosen line opens.
 
 | Window | Terminal |
@@ -43,7 +50,9 @@ terminal it quits.
 | Typing on a field | Edit it at once: no Enter needed to start |
 | Pasting an address | Open the two ways to call it |
 
-A click on a line does what Enter does. In the window, hovering over a video
+A click on a line does what Enter does. On a phone or a tablet, in a menu, a
+swipe anywhere is the arrow that way (keep the finger down to go on), and a
+tap anywhere is Enter on the chosen line. In the window, hovering over a video
 pane during a call shows that pane's menu.
 
 ## Lines and marks
@@ -54,8 +63,9 @@ all their devices at once (the first to answer is the call; the others stop
 ringing), then their devices by label. A device opens to its label and
 address (fields) and a call to it alone, plain or in ghost mode. A green dot
 means the device answered the last time Say asked; a red dot means it did
-not, and its calls only blink. This device has a grey dot: it is never
-called. People in the list show the picture on their card at the right, or
+not, and its calls cannot be chosen; a grey one that Say is still asking (as it
+starts: some seconds), and it can be called. This device has a grey dot too: it
+is never called. People in the list show the picture on their card at the right, or
 their initials.
 
 | Window | Terminal |
@@ -69,7 +79,7 @@ Each mark sits to the left of its text:
 | --- | --- |
 | ✓ (green) | On, or chosen |
 | `x` (red) | Off |
-| ● green / red / grey | Online / not online / this device (never called) |
+| ● green / red / grey | Online / not online / being asked, or this device (never called) |
 
 At the right of a line:
 
@@ -99,7 +109,7 @@ Under the line at the bottom of a menu:
 
 ## Fields
 
-A field shows what it holds. When it is chosen, a blinking cursor appears,
+A field shows what it holds; an empty one its name, in grey. When it is chosen, a blinking cursor appears,
 as in the chat. Type to change it; it is saved as you leave it. Below, an
 address being typed into **Call an address**:
 

@@ -4,6 +4,7 @@
   "Failure": "GUASTO DI SISTEMA",
   "JackIn": "INGRESSO NELLA RETE",
   "YggMesh": "Rete mesh Yggdrasil",
+  "Peers": "Peer: %d",
   "NodeOnline": "NODO ONLINE",
   "HandOver": "Passa questa riga a chi deve chiamarti",
   "IncomingCall": "CHIAMATA IN ARRIVO",

@@ -131,14 +131,13 @@ func TestTermOutDiffShowsTheSameAsFullFrames(t *testing.T) {
 	const cols, rows, top, left = 50, 20, 3, 5
 	rng := rand.New(rand.NewSource(1))
 	var out termOut
-	now := time.Now()
 	diffTerm := newVterm(80, 30)
 	frame := randomTextFrame(rng, cols, rows)
 	for step := 0; step < 30; step++ {
 		g := paneGrid(80, 30, top, left, frame).g
-		diff, _ := out.frame(g, now)
+		diff, _ := out.frame(g)
 		var fresh termOut
-		full, _ := fresh.frame(g, now)
+		full, _ := fresh.frame(g)
 		diffTerm.apply(diff)
 		fullTerm := newVterm(80, 30)
 		fullTerm.apply(full)
@@ -153,8 +152,8 @@ func TestTermOutDiffShowsTheSameAsFullFrames(t *testing.T) {
 		frame = changeCells(rng, frame, 10)
 	}
 	// An unchanged screen sends nothing at all.
-	out.frame(paneGrid(80, 30, top, left, frame).g, now)
-	if same, _ := out.frame(paneGrid(80, 30, top, left, frame).g, now); same != "" {
+	out.frame(paneGrid(80, 30, top, left, frame).g)
+	if same, _ := out.frame(paneGrid(80, 30, top, left, frame).g); same != "" {
 		t.Fatalf("unchanged screen sent: %d bytes", len(same))
 	}
 }
@@ -162,19 +161,14 @@ func TestTermOutDiffShowsTheSameAsFullFrames(t *testing.T) {
 func TestTermOutRepaintsAfterADroppedFrame(t *testing.T) {
 	rng := rand.New(rand.NewSource(2))
 	var out termOut
-	now := time.Now()
 	g := paneGrid(40, 20, 1, 1, randomTextFrame(rng, 10, 5)).g
-	first, full := out.frame(g, now)
+	first, full := out.frame(g)
 	if !full {
 		t.Fatal("the first frame is not a full one")
 	}
 	screenDirty.Store(true) // the first frame never reached the terminal
-	if again, full := out.frame(g, now); !full || len(again) != len(first) {
+	if again, full := out.frame(g); !full || len(again) != len(first) {
 		t.Fatalf("after a dropped frame: %d bytes (full %v), want the full %d", len(again), full, len(first))
-	}
-	// And row by row in time, in case something else wrote over the screen.
-	if periodic, _ := out.frame(g, now.Add(screenRepaintEvery)); len(periodic) < len(first)*9/10 {
-		t.Fatalf("periodic repaint: %d bytes, want about the full %d", len(periodic), len(first))
 	}
 }
 
@@ -193,7 +187,7 @@ func TestFramedChatScreenIncrementalMatchesFullRedraw(t *testing.T) {
 
 func checkIncrementalMatchesFull(t *testing.T) {
 	const cols, rows = 120, 40
-	vs, ok := calcViewportSlots(cols, rows)
+	vs, ok := callPlaces(cols, rows)
 	if !ok {
 		t.Fatal("no layout")
 	}
@@ -201,13 +195,12 @@ func checkIncrementalMatchesFull(t *testing.T) {
 	api.DemoCall(true) // the chat's lines: ours sent, the peer's
 	defer api.DemoCall(false)
 	rng := rand.New(rand.NewSource(4))
-	local := randomTextFrame(rng, vs.selfSlot.cols, vs.selfSlot.rows)
-	remote := randomTextFrame(rng, vs.peerSlot.cols, vs.peerSlot.rows)
+	local := randomTextFrame(rng, vs.Self.Cols, vs.Self.Rows)
+	remote := randomTextFrame(rng, vs.Peer.Cols, vs.Peer.Rows)
 	api.ChatSend("hello")
 	api.ChatNote("привет, это ответ")
 
 	var out termOut
-	now := time.Now()
 	draw := func() *cells.Grid {
 		cv := newCanvas(cols, rows)
 		if !renderChatScreen(cv, cols, rows) {
@@ -222,18 +215,18 @@ func checkIncrementalMatchesFull(t *testing.T) {
 		if step == 4 {
 			api.ChatSend("new message")
 		}
-		d, _ := out.frame(draw(), now)
+		d, _ := out.frame(draw())
 		incremental.apply(d)
 		local, remote = changeCells(rng, local, 30), changeCells(rng, remote, 30)
 	}
 	SetLocalFrame(local)
 	SetRemoteFrame(remote)
 	g := draw()
-	d, _ := out.frame(g, now)
+	d, _ := out.frame(g)
 	incremental.apply(d)
 
 	var fresh termOut
-	f, _ := fresh.frame(g, now)
+	f, _ := fresh.frame(g)
 	full := newVterm(cols, rows)
 	full.apply(f)
 	for i := range full.cells {

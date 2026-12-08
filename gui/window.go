@@ -23,6 +23,10 @@ const (
 	rowPoints = 16 // the height of a row of text, in points
 	minCols   = 40
 	minRows   = 16
+
+	// phoneRowPoints is a row's on a phone or a tablet, held closer and
+	// tapped with a finger: a little larger.
+	phoneRowPoints = 19
 )
 
 // closeWait is how long the window waits for Say to stop after its close
@@ -38,6 +42,7 @@ type game struct {
 	place     placeKeeper // the window's place, kept for the next start
 
 	// Cell size and font, in device pixels, for the monitor's scale.
+	phone  bool // a phone's or a tablet's (phoneCell)
 	scale  float64
 	cw, ch int
 	font   *fonts
@@ -52,11 +57,13 @@ type game struct {
 	hovered        [2]int // the cell under the pointer (hover)
 	drawnW, drawnH int
 	dirty          bool
+	shown          bool // a screen was drawn since the start
 	hidden         bool // the window off the screen (Update): Draw draws nothing
 	released       bool // and its images were freed
 
 	r renderer
 
+	held     map[ebiten.Key]*press // the keys down that repeat
 	touches  []ebiten.TouchID
 	finger   finger       // the finger on the screen (a phone's, a tablet's)
 	top      int          // where the grid starts in the view, unscrolled (oy: scrolled)
@@ -68,12 +75,17 @@ type game struct {
 // setMetrics sizes the cells and the font for a device scale factor. A cell
 // is a multiple of 8x16 device pixels, so box drawing stays sharp and a
 // Unifont pixel is a whole number of device pixels: rows come out nearest to
-// rowPoints, the smaller size when two are as near (at 150%, say).
-func (g *game) setMetrics(scale float64) {
+// rowPoints, the smaller size when two are as near (at 150%, say). A phone's
+// (width pixels wide): phoneCell.
+func (g *game) setMetrics(scale float64, width int) {
 	if scale <= 0 {
 		scale = 1
 	}
-	if scale == g.scale {
+	k := 2 * max(1, int(math.Ceil(rowPoints*scale/(2*cellH)-0.5)))
+	if g.phone {
+		k = phoneCell(scale, width)
+	}
+	if scale == g.scale && g.cw == cellW*k {
 		// The font goes while the window is hidden (Draw) and comes back
 		// when it is drawn again.
 		if g.font == nil && !g.hidden {
@@ -83,7 +95,6 @@ func (g *game) setMetrics(scale float64) {
 		return
 	}
 	g.scale = scale
-	k := 2 * max(1, int(math.Ceil(rowPoints*scale/(2*cellH)-0.5)))
 	g.cw, g.ch = cellW*k, cellH*k
 	g.font = newFonts(float64(g.cw))
 	g.r.shapes = map[uint32]*ebiten.Image{}
@@ -91,6 +102,18 @@ func (g *game) setMetrics(scale float64) {
 	if g.in.Resized != nil {
 		g.in.Resized() // text widths changed
 	}
+}
+
+// phoneCell is a phone's cell, in steps of cellW x cellH device pixels: the
+// rows nearest to phoneRowPoints, as long as minCols columns fit the width
+// (an address in its frame). Its pixels are too small for half a one at a
+// character's edge to be seen: not only the even steps a computer's takes.
+func phoneCell(scale float64, width int) int {
+	k := int(math.Round(phoneRowPoints * scale / cellH))
+	if width > 0 {
+		k = min(k, width/(minCols*cellW))
+	}
+	return max(1, k)
 }
 
 func (g *game) Update() error {
@@ -189,14 +212,14 @@ func (g *game) keys() {
 			g.in.Key(r)
 		}
 	}
-	if repeated(ebiten.KeyEnter) || repeated(ebiten.KeyNumpadEnter) {
+	if g.repeated(ebiten.KeyEnter) || g.repeated(ebiten.KeyNumpadEnter) {
 		g.in.Key('\r')
 	}
-	if repeated(ebiten.KeyBackspace) {
+	if g.repeated(ebiten.KeyBackspace) {
 		g.in.Key(0x7f)
 	}
 	for _, k := range arrowKeys {
-		if repeated(k.key) {
+		if g.repeated(k.key) {
 			g.in.Key(k.r)
 		}
 	}
@@ -212,14 +235,51 @@ var arrowKeys = []struct {
 }{{ebiten.KeyArrowUp, keys.Up}, {ebiten.KeyArrowDown, keys.Down}, {ebiten.KeyArrowLeft, keys.Left}, {ebiten.KeyArrowRight, keys.Right}}
 
 // repeated reports a key press and its auto-repeat while held.
-func repeated(k ebiten.Key) bool {
-	d := inpututil.KeyPressDuration(k)
-	return d == 1 || (d >= 30 && (d-30)%3 == 0)
+func (g *game) repeated(k ebiten.Key) bool {
+	if !ebiten.IsKeyPressed(k) {
+		delete(g.held, k)
+		return false
+	}
+	if g.held == nil {
+		g.held = map[ebiten.Key]*press{}
+	}
+	if g.held[k] == nil {
+		g.held[k] = &press{}
+	}
+	return g.held[k].now(time.Now())
+}
+
+// A key held is pressed at once, again after repeatAfter and from then on
+// every repeatEvery: by the clock, for the window's ticks come as it is
+// drawn, not at a steady rate.
+const (
+	repeatAfter = 500 * time.Millisecond
+	repeatEvery = 50 * time.Millisecond
+)
+
+// press is a key (or a finger's swipe) held: when it is pressed next.
+type press struct{ next time.Time }
+
+func (p *press) now(t time.Time) bool {
+	switch {
+	case p.next.IsZero():
+		p.next = t.Add(repeatAfter)
+	case t.Before(p.next):
+		return false
+	default:
+		p.next = p.next.Add(repeatEvery)
+		if p.next.Before(t) { // the window did not tick for a while
+			p.next = t.Add(repeatEvery)
+		}
+	}
+	return true
 }
 
 // mouse clicks where the mouse is pressed; a finger (a phone's, a
 // tablet's) clicks where it is lifted, unless it moved: then it dragged
-// the screen (taller than the view: a phone's chat under the views).
+// the screen (taller than the view: a phone's chat under the views). In a
+// menu a finger is its keys, wherever on the screen: a swipe the arrow that
+// way, held the arrow held, a tap Enter on the chosen item.
 func (g *game) mouse() {
 	g.hover()
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
@@ -228,13 +288,19 @@ func (g *game) mouse() {
 	g.touches = inpututil.AppendJustPressedTouchIDs(g.touches[:0])
 	if len(g.touches) > 0 && !g.finger.on {
 		x, y := ebiten.TouchPosition(g.touches[0])
-		g.finger = finger{on: true, id: g.touches[0], x: x, y: y, from: g.scroll}
+		g.finger = finger{on: true, id: g.touches[0], x: x, y: y, from: g.scroll, menu: g.in.Menu != nil && g.in.Menu()}
 	}
 	if !g.finger.on {
 		return
 	}
 	if inpututil.IsTouchJustReleased(g.finger.id) {
 		g.finger.on = false
+		if g.finger.menu {
+			if !g.finger.moved && g.in.Tap != nil && g.in.Tap(g.lift.Load() > 0) && g.keyboard != nil {
+				g.keyboard()
+			}
+			return
+		}
 		if !g.finger.moved {
 			g.click(g.finger.x, g.finger.y)
 			return
@@ -247,20 +313,62 @@ func (g *game) mouse() {
 		}
 		return
 	}
-	_, y := ebiten.TouchPosition(g.finger.id)
+	x, y := ebiten.TouchPosition(g.finger.id)
+	if g.finger.menu {
+		g.swipe(x, y)
+		return
+	}
 	if d := g.finger.y - y; g.finger.moved || d > g.ch/2 || -d > g.ch/2 {
 		g.finger.moved = true
 		g.scroll = min(max(0, g.finger.from+d), g.scrollMax())
 	}
 }
 
+// swipe is the finger at x, y in a menu: moved far enough, the arrow that
+// way is pressed, once a swipe; the finger kept down then, again and again,
+// as a key held.
+func (g *game) swipe(x, y int) {
+	f := &g.finger
+	if !f.moved {
+		f.arrow = swipeKey(x-f.x, y-f.y, g.ch)
+		f.moved = f.arrow != 0
+	}
+	if !f.moved {
+		return
+	}
+	if f.held.now(time.Now()) && g.in.Key != nil {
+		g.in.Key(f.arrow)
+	}
+}
+
+// swipeKey is the arrow of a finger moved dx, dy pixels (0: less than
+// least, no swipe).
+func swipeKey(dx, dy, least int) rune {
+	ax, ay := max(dx, -dx), max(dy, -dy)
+	switch {
+	case max(ax, ay) < least:
+		return 0
+	case ay >= ax && dy < 0:
+		return keys.Up
+	case ay >= ax:
+		return keys.Down
+	case dx < 0:
+		return keys.Left
+	}
+	return keys.Right
+}
+
 // finger is a finger on the screen: where it touched, the screen's scroll
-// then, whether it has moved since (a drag, not a tap).
+// then, whether it has moved since (a drag or a swipe, not a tap); in a
+// menu, the arrow it swiped, held since.
 type finger struct {
 	on, moved bool
 	id        ebiten.TouchID
 	x, y      int
 	from      int
+	menu      bool
+	arrow     rune
+	held      press
 }
 
 // scrollMax is how far up the screen goes: its rows past the view's.
@@ -339,8 +447,8 @@ func ShowWindow() {
 // cell grid into it.
 func (g *game) Layout(w, h int) (int, int) {
 	s := ebiten.Monitor().DeviceScaleFactor()
-	g.setMetrics(s)
 	dw, dh := int(float64(w)*s), int(float64(h)*s)
+	g.setMetrics(s, dw)
 	// The screen taller than the view (a phone's call, its chat under the
 	// views): asked each time, it changes as a call starts and ends.
 	tall := false

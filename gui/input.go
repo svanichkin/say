@@ -20,6 +20,11 @@ type Input struct {
 	Resized   func()                  // the screen changed size or font: redraw
 	Detail    func(delta int)         // Cmd+ / Cmd-: add or remove one detail step
 	Typed     func(col, row int) bool // the cell is on a line typed in (the chat's): a phone's keyboard comes up there
+	// Menu: a menu takes the keys. A finger's swipes are the arrows then, and
+	// its tap, anywhere, is on the chosen item: Tap (typing: the keyboard is
+	// up; it reports whether it is to come up).
+	Menu func() bool
+	Tap  func(typing bool) (keyboard bool)
 	// Rows is how many rows the screen has when shown rows of it fit the
 	// view, cols wide (more: a phone's call, its chat under the views,
 	// scrolled to); nil: shown.

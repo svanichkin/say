@@ -4,6 +4,7 @@
   "Failure": "JÄRJESTELMÄVIKA",
   "JackIn": "KYTKEYDYTÄÄN VERKKOON",
   "YggMesh": "Yggdrasil-mesh-verkko",
+  "Peers": "Vertaissolmut: %d",
   "NodeOnline": "SOLMU VERKOSSA",
   "HandOver": "Anna tämä rivi sille, joka soittaa sinulle",
   "IncomingCall": "SAAPUVA PUHELU",

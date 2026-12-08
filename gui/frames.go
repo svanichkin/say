@@ -178,8 +178,8 @@ func (r *renderer) dropPaneImages(panes []cells.Pane) {
 
 // clipPanes cuts what is inside each frame to its inner line, as the video
 // is: what of the cells is past it (a menu's chosen line's block, text at a
-// cut corner) is the background's.
-func (g *game) clipPanes(dst *ebiten.Image, panes []cells.Pane) {
+// cut corner) is the background's. Under the frames, in their layer.
+func (g *game) clipPanes(panes []cells.Pane) {
 	var bg shapeBatch
 	for _, p := range panes {
 		in := g.paneFrame(p).Inner // chamfered: two points a corner, from the top left's lower one
@@ -192,7 +192,7 @@ func (g *game) clipPanes(dst *ebiten.Image, panes []cells.Pane) {
 		bg.add([]hud.Pt{{x1, y1}, in[5], in[4]}, 1)
 		bg.add([]hud.Pt{{x0, y1}, in[7], in[6]}, 1)
 	}
-	bg.draw(dst, cells.DefaultBg, g.r.white)
+	bg.draw(g.r.frameLayer, cells.DefaultBg, g.r.white)
 }
 
 // scanImage is a tile of the effect's pattern: the grid of dots, or a
@@ -234,12 +234,10 @@ func (g *game) scanImage(sc effectScan) *ebiten.Image {
 
 // drawFrames draws the frames over the cells and the text. They change only
 // with the layout, a caption's length or a colour, so they are drawn once into a
-// layer of their own (and one for their glow) and the layers are laid on
-// every frame: drawing them shape by shape, antialiased, takes tens of
+// layer of their own (and one for their glow): drawing them shape by shape, antialiased, takes tens of
 // milliseconds and made resizing the window stall.
-func (g *game) drawFrames(dst *ebiten.Image, panes []cells.Pane) {
+func (g *game) drawFrames(w, h int, panes []cells.Pane) {
 	r := &g.r
-	w, h := dst.Bounds().Dx(), dst.Bounds().Dy()
 	gw, gh := r.glow.Bounds().Dx(), r.glow.Bounds().Dy()
 	key := framesKey{w: w, h: h}
 	for _, p := range panes {
@@ -254,14 +252,13 @@ func (g *game) drawFrames(dst *ebiten.Image, panes []cells.Pane) {
 		r.frameGlow = grown(r.frameGlow, gw, gh)
 		r.frameLayer.Clear()
 		r.frameGlow.Clear()
+		g.clipPanes(panes)
 		g.drawBorder(w, h)
 		for _, p := range panes {
 			g.frameShapes(p)
 		}
 		r.framesDrawn = key
 	}
-	dst.DrawImage(r.frameLayer, nil)
-	r.glow.DrawImage(r.frameGlow, nil)
 }
 
 // frameShapes draws a pane's frame into the frame layers: its shapes go in
