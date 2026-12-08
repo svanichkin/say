@@ -8,7 +8,7 @@ model: haiku
 You analyse Say's logs. Answer in Russian, in at most 10 lines.
 
 - You get a log's path (or two: our side and the peer's, e.g.
-  bin/server-server.log and bin/client-client.log, or *-peer.log) and one
+  bin/server-server.log and bin/client-client.log) and one
   question. Answer exactly that, with numbers and the times (HH:MM:SS) they
   come from.
 - Start with `bash scripts/calls.sh LOG [N]` (the last call, or the N-th from

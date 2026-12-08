@@ -49,13 +49,10 @@ the size; a crash still names its functions).
 
 ## Debug build
 
-`make debug` (or `-tags debug`) traces calls in detail: `[debug]` and `[trace]`
-lines with `-log debug`, the peer's log sent over the call to a caller started
-with `-log debug` (saved beside ours as `*-peer.log`), and on Windows a debug
-log without any flags. It keeps the debugging information for a debugger. It
-is for chasing problems: the tracing takes some CPU, the log grows by tens of
-MB an hour, and the log sent over a call takes bandwidth and shows the peer
-your addresses.
+`make debug` (or `-tags debug`) logs more of a call: `[debug]` lines with
+`-log debug`, and on Windows a debug log without any flags. It keeps the
+debugging information for a debugger. It is for chasing problems; nothing of
+the log leaves your machine.
 
 ## The macOS app
 

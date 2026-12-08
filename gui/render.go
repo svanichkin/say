@@ -152,12 +152,6 @@ func (g *game) Draw(dst *ebiten.Image) {
 		r.chatAccent = rgb(g.in.Chat())
 		r.chatBrick = g.brickColour(r.chatAccent)
 	}
-	drawStart := time.Now() // DEBUG-TEMP: slow frames
-	defer func() {
-		if d := time.Since(drawStart); d > 100*time.Millisecond {
-			log.Printf("[debug] window: a frame took %v to draw", d.Round(time.Millisecond))
-		}
-	}()
 	g.screen.View(func(cols, rows int, cs []cells.Cell, panes []cells.Pane, version uint64) {
 		b := dst.Bounds()
 		same := !g.dirty && version == g.drawnVersion && b.Dx() == g.drawnW && b.Dy() == g.drawnH

@@ -49,8 +49,7 @@ type game struct {
 	// What was drawn last: redraw only when something changed.
 	drawnAt        time.Time
 	drawnVersion   uint64
-	lastWinState   [2]bool // focused, minimized (DEBUG-TEMP)
-	hovered        [2]int  // the cell under the pointer (hover)
+	hovered        [2]int // the cell under the pointer (hover)
 	drawnW, drawnH int
 	dirty          bool
 	hidden         bool // the window off the screen (Update): Draw draws nothing
@@ -133,12 +132,6 @@ func (g *game) Update() error {
 	g.mouse()
 	g.settle()
 	g.dropped()
-	// DEBUG-TEMP: the window hidden or in the background can look like
-	// video gone.
-	if st := [2]bool{ebiten.IsFocused(), ebiten.IsWindowMinimized()}; st != g.lastWinState {
-		log.Printf("[debug] window: focused %v, minimized %v", st[0], st[1])
-		g.lastWinState = st
-	}
 	return nil
 }
 
@@ -357,9 +350,6 @@ func (g *game) Layout(w, h int) (int, int) {
 		tall = g.in.Rows(cols, shown) != now
 	}
 	if dw != g.outW || dh != g.outH || g.dirty || tall {
-		if dw != g.outW || dh != g.outH { // DEBUG-TEMP
-			log.Printf("[debug] window: %dx%d px", dw, dh)
-		}
 		g.outW, g.outH = dw, dh
 		cols := max(minCols, dw/g.cw)
 		// One row more than fits, half of it past the top and half past the

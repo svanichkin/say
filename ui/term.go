@@ -10,7 +10,6 @@ import (
 	"github.com/svanichkin/say/term"
 	"github.com/svanichkin/saycore/api"
 	"github.com/svanichkin/saycore/codec"
-	"log"
 	"math"
 	"strings"
 	"sync"
@@ -509,9 +508,6 @@ func setSelfTermSize(cols, rows int) (peerCols, peerRows int, ok bool) {
 	return 0, 0, false
 }
 
-// lastScreenLogged is what the screen showed when last logged (DEBUG-TEMP).
-var lastScreenLogged atomic.Value
-
 // lastSelfLogged is the window size and slot last logged.
 var lastSelfLogged swapKey
 
@@ -671,10 +667,7 @@ func renderTermFrames() {
 	if havePeerViewport {
 		broadcastViewportSize(peerCols, peerRows)
 	}
-	cv, kind := screenCanvas(cols, rows)
-	if lastScreenLogged.Swap(kind) != kind { // DEBUG-TEMP: what the screen shows, when it changes
-		log.Printf("[debug] screen %dx%d: %s", cols, rows, kind)
-	}
+	cv := screenCanvas(cols, rows)
 	if pixelMode {
 		if show := windowShow.Load(); show != nil {
 			(*show)(cv.g)
@@ -699,30 +692,26 @@ var windowShow atomic.Pointer[func(*cells.Grid)]
 func SetWindow(show func(*cells.Grid)) { windowShow.Store(&show) }
 
 // screenCanvas is the screen as it is now, cols x rows: the call, home or
-// the status, and which of them (for the log).
-func screenCanvas(cols, rows int) (cv *canvas, kind string) {
-	cv = newCanvas(cols, rows)
-	kind = "call"
+// the status.
+func screenCanvas(cols, rows int) *canvas {
+	cv := newCanvas(cols, rows)
 	if api.ChatConnected() {
 		if !renderChatScreen(cv, cols, rows) {
 			// The call does not fit: say so, rather than leave whatever was
 			// on the screen before (the call goes on, its sound too).
-			kind = "call (too small)"
 			cv = newCanvas(cols, rows)
 			renderConnectionScreen(cv, cols, rows, lang.T(lang.LinkActive)+"\n"+lang.T(lang.TooSmall))
 		}
 	} else if HomeShown() {
 		setSelfMenu(false)          // the call's menu goes with the call
 		updateNoiseAnimation(false) // and its panes' noise: no redraws for it
-		kind = "home"
 		renderHomeScreen(cv, cols, rows)
 	} else {
 		setSelfMenu(false) // the call's menu goes with the call
 		updateNoiseAnimation(false)
-		kind = "status: " + currentStatusMessage()
 		renderConnectionScreen(cv, cols, rows, currentStatusMessage())
 	}
-	return cv, kind
+	return cv
 }
 
 // renderConnectionScreen keeps the pre-call UI focused on connection progress.

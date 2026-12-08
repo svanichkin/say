@@ -30,7 +30,6 @@ import (
 	"github.com/svanichkin/say/ui"
 	"github.com/svanichkin/saycore/api"
 	"github.com/svanichkin/saycore/conf"
-	"github.com/svanichkin/saycore/dbg"
 	"github.com/svanichkin/saycore/device"
 	"github.com/svanichkin/saycore/logs"
 )
@@ -115,12 +114,9 @@ func Open(opts *AppOptions, hidden func() bool) (s *Session, err error) {
 	if logWriter != nil {
 		logOutput = io.MultiWriter(os.Stderr, logWriter)
 	}
-	log.SetOutput(logs.Tap(logOutput)) // DEBUG-TEMP: Tap keeps lines for the peer
+	log.SetOutput(logs.Writer(logOutput))
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
-	if dbg.On && logWriter != nil && logErr == nil { // DEBUG-TEMP: the peer's log, beside ours
-		logs.SetPeerLogPath(strings.TrimSuffix(logPath, ".log") + "-peer.log")
-		log.Printf("[debug] %s %s, boot %s, %s/%s, args %q", role, Version(), logs.BootID, runtime.GOOS, runtime.GOARCH, os.Args[1:])
-	}
+	log.Printf("[debug] %s %s, %s/%s, args %q", role, Version(), runtime.GOOS, runtime.GOARCH, os.Args[1:])
 	if logWriter != nil && logErr == nil {
 		fmt.Fprintf(os.Stderr, "[say] logs: %s\n", logPath)
 	} else if logErr != nil {
@@ -171,9 +167,9 @@ func Open(opts *AppOptions, hidden func() bool) (s *Session, err error) {
 	api.SetScreen(ui.Screen()) // calls are shown in Say's window or terminal
 	ui.EnsureRenderer(s.ctx)
 	if logWriter != nil {
-		log.SetOutput(logs.Tap(logWriter)) // DEBUG-TEMP: Tap keeps lines for the peer
+		log.SetOutput(logs.Writer(logWriter))
 	} else {
-		log.SetOutput(logs.Tap(io.Discard))
+		log.SetOutput(io.Discard)
 	}
 	ui.SetStatusMessage(initialStatus)
 	tones.Warm()                    // a call's ring starts at once

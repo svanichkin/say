@@ -16,8 +16,7 @@ import (
 // given and the terminal is sent from.
 func Shot(cols, rows int) *cells.Grid {
 	setSelfTermSize(cols, rows)
-	cv, _ := screenCanvas(cols, rows)
-	return cv.g
+	return screenCanvas(cols, rows).g
 }
 
 // ShotTerminal is what a terminal cols x rows is sent of the screen as it

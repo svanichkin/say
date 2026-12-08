@@ -143,9 +143,8 @@ func ParseCLI() (*AppOptions, error) {
 		// -sysaudio=false opts out.
 		SysAudio: runtime.GOOS == "darwin" || runtime.GOOS == "windows",
 	}
-	// DEBUG-TEMP: a debug build on Windows logs at debug level without
-	// flags (-log=false turns it off), so that a remote user's drops can be
-	// traced. Remove once calls are reliable.
+	// A debug build on Windows logs at debug level without flags (-log=false
+	// turns it off): it is started by a double click there.
 	if dbg.On && runtime.GOOS == "windows" {
 		opts.LogEnabled, opts.LogDebug, opts.Verbose = true, true, true
 	}

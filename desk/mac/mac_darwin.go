@@ -23,7 +23,6 @@ import "C"
 
 import (
 	"image"
-	"log"
 	"sync"
 	"unsafe"
 )
@@ -193,7 +192,6 @@ func deskChosen(path *C.char) {
 	done := chosen.done
 	chosen.done = nil
 	chosen.Unlock()
-	log.Printf("[desk] the file chosen: %q", p) // DEBUG-TEMP: a card's picture on the Mac
 	if p != "" && done != nil {
 		go done(p) // not the tray's queue: Say's window chooses too, with no tray
 	}
