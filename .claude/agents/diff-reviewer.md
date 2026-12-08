@@ -13,7 +13,7 @@ Read code around a change only to judge it. Check:
 - a change to what goes over the wire (handshake, control frames, the video
   or voice formats) raises ProtocolVersion in network/tcp/hello.go (saycore), with a
   line in its history comment and the README;
-- every new lang key is in all 40 files (saycore's lang/texts/<code>.json), keys no longer
+- every new lang key is in all 40 files (lang/texts/<code>.json, the core's in saycore, Say's own here), keys no longer
   used are removed;
 - a change to sound is one change, on its own (never bundled with others);
 - the home menu (ui/home.go): no calls into the contacts store, the network

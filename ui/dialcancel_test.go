@@ -1,7 +1,7 @@
 package ui
 
 import (
-	"github.com/svanichkin/saycore/lang"
+	"github.com/svanichkin/say/lang"
 	"strings"
 	"testing"
 	"time"
@@ -118,8 +118,8 @@ func TestRinging(t *testing.T) {
 // A call from someone in ghost mode: its heading says so, and answering in
 // ghost mode too is chosen first, by that name.
 func TestRingingGhost(t *testing.T) {
-	lang.Set("ru")
-	defer lang.Set("en")
+	api.SetLanguages("ru")
+	defer api.SetLanguages("en")
 	got := make(chan [2]bool, 1)
 	answers(t, func(yes, ghost bool) { got <- [2]bool{yes, ghost} })
 	Ringing("ghost", "200::9", true, true)

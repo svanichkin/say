@@ -5,11 +5,11 @@ import (
 	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/clip"
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/say/term"
 	"github.com/svanichkin/saycore/api"
 	"github.com/svanichkin/saycore/codec"
-	"github.com/svanichkin/saycore/lang"
 	"log"
 	"math"
 	"strings"
@@ -970,11 +970,11 @@ func renderChatScreen(cv *canvas, cols, rows int) bool {
 	// Animate the noise while a pane has no signal.
 	updateNoiseAnimation(localIdle || remoteIdle)
 
-	// The captions and the ping as api gives every screen: what is switched
+	// The captions and the ping as every screen of Say reads them: what is switched
 	// off in place of its rate (our microphone and camera, the peer's sound
 	// and video), the frames a second the core counted.
-	ping := api.PingOf()
-	selfCap, peerCap := api.CaptionOf(false), api.CaptionOf(true)
+	ping := callView().Ping()
+	selfCap, peerCap := callView().Caption(false), callView().Caption(true)
 	la, lv, ra, rv := selfCap.A, selfCap.V, peerCap.A, peerCap.V
 	localCaption, remoteCaption := selfCap.Line, peerCap.Line
 	if ping.Line != "" && !framed() { // the window shows it between the panes
@@ -1082,7 +1082,7 @@ func renderChatScreen(cv *canvas, cols, rows int) bool {
 	// terminal types or drops its path instead).
 	attach := ""
 	if pixelMode && chooser() != nil {
-		attach = api.ChatAttachSign + " "
+		attach = attachSign + " "
 	}
 	setChatAttach(inputRow, chatLeft, hud.TextWidth(attach))
 	// Keep the end of a long input visible, with room for the cursor.

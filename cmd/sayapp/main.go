@@ -13,10 +13,10 @@ import (
 	"github.com/svanichkin/say/app"
 	"github.com/svanichkin/say/desk"
 	"github.com/svanichkin/say/gui"
+	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/tones"
 	"github.com/svanichkin/say/ui"
 	"github.com/svanichkin/saycore/api"
-	"github.com/svanichkin/saycore/lang"
 )
 
 func main() {

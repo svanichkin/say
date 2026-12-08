@@ -120,6 +120,10 @@ var chatAttachAt struct {
 	row, col, cols int
 }
 
+// attachSign is the sign before the line being typed where a file can be
+// chosen to send (the window's): a paperclip, the font's own.
+const attachSign = "📎"
+
 func setChatAttach(row, col, cols int) {
 	chatAttachAt.Lock()
 	chatAttachAt.row, chatAttachAt.col, chatAttachAt.cols = row, col, cols

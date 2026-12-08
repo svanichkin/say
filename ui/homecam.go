@@ -1,9 +1,9 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/saycore/api"
-	"github.com/svanichkin/saycore/lang"
 	"sync"
 	"time"
 

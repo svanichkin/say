@@ -25,13 +25,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/tones"
 	"github.com/svanichkin/say/ui"
 	"github.com/svanichkin/saycore/api"
 	"github.com/svanichkin/saycore/conf"
 	"github.com/svanichkin/saycore/dbg"
 	"github.com/svanichkin/saycore/device"
-	"github.com/svanichkin/saycore/lang"
 	"github.com/svanichkin/saycore/logs"
 )
 

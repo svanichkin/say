@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/json"
+	"github.com/svanichkin/say/lang"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -178,10 +179,10 @@ func (c *Call) Turn(key string) {
 func (c *Call) On(key string) bool { return api.CallSwitchOn(key) }
 
 // Caption is what stands under a view now.
-func (c *Call) Caption(peer bool) api.Caption { return api.CaptionOf(peer) }
+func (c *Call) Caption(peer bool) Caption { return captionOf(api.FiguresOf(peer), peer) }
 
 // Ping is the peer's route and the time there and back now.
-func (c *Call) Ping() api.Ping { return api.PingOf() }
+func (c *Call) Ping() Ping { return pingOf(api.PeerPath(), api.PeerLatency()) }
 
 // Peer is who the call is with (a zero Peer before any call).
 func (c *Call) Peer() api.Peer {
@@ -216,7 +217,7 @@ func (c *Call) Input() (text string, canSend bool) {
 }
 
 // Placeholder is what the empty line reads.
-func (c *Call) Placeholder() string { return api.ChatPlaceholder() }
+func (c *Call) Placeholder() string { return lang.T(lang.ChatMessage) }
 
 // SetInput is the line as typed now (a native field's).
 func (c *Call) SetInput(s string) {

@@ -4,8 +4,8 @@ import (
 	"sync"
 
 	"github.com/svanichkin/say/keys"
+	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/saycore/api"
-	"github.com/svanichkin/saycore/lang"
 )
 
 // A call coming in rings on the status screen: its heading (in ghost mode

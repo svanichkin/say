@@ -11,8 +11,8 @@ import (
 	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/say/desk/skin"
 	"github.com/svanichkin/say/gui"
+	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/ui"
-	"github.com/svanichkin/saycore/lang"
 )
 
 // Say's icon: in the Dock (as any app) or in the tray (the menu bar's,

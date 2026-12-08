@@ -9,8 +9,8 @@ import (
 	"os"
 
 	"github.com/svanichkin/say/app"
+	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/ui"
-	"github.com/svanichkin/saycore/lang"
 )
 
 func main() {

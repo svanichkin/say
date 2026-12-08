@@ -16,7 +16,6 @@ import (
 	"github.com/svanichkin/say/gui"
 	"github.com/svanichkin/say/keys"
 	"github.com/svanichkin/say/ui"
-	"github.com/svanichkin/saycore/lang"
 )
 
 // The ghost voices' menus: moving onto a voice plays it, entering one
@@ -25,7 +24,7 @@ import (
 // as they were on entering. GHOST_SHOTS=<folder> (GHOST_GUI=1: the
 // window's) also draws each step, as make shots does.
 func TestGhostMenus(t *testing.T) {
-	lang.Set("ru")
+	api.SetLanguages("ru")
 	var mu sync.Mutex
 	plays, stops := 0, 0
 	var gen func([]int16)

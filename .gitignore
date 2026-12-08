@@ -11,6 +11,8 @@
 *.rslsc
 *.zip
 *.json
+# but Say's texts
+!/lang/texts/*.json
 # the binary (go build) and what a run leaves beside it
 /say
 /say-*

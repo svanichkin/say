@@ -68,7 +68,7 @@ func TestShots(t *testing.T) {
 	if *shotsSelf == "" || *shotsPeer == "" {
 		t.Fatal("-self and -peer: the pictures of the two cameras")
 	}
-	lang.Set("en")
+	api.SetLanguages("en")
 	// The screens with video at the window's size (a terminal's of 100
 	// columns), the menus and the statuses lower: less black round them.
 	kind, cols, rows, low := "term", 100, 32, 18
