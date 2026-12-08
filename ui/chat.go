@@ -77,7 +77,7 @@ func chatKey(r rune) {
 		homeKey(r)
 		return
 	}
-	if !HomeShown() && statusKey(r) {
+	if statusKey(r) {
 		return // the status screen's items: a dial's x, a ringing call's ✓ and x (ring.go)
 	}
 	if api.ChatConnected() && callKey(r) {
