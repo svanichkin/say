@@ -1028,7 +1028,7 @@ func renderChatScreen(cv *canvas, cols, rows int) bool {
 		writePixelBracket(cv, videoCaptionRow, bracketLeft, bracketCols, rel(selfText), rel(pingText), rel(peerText))
 	}
 
-	messages := api.Messages()
+	messages := callView().Messages()
 	input, _ := callView().Input()
 	// Our messages sit on the left, the peer's on the right; long messages wrap.
 	type chatLine struct {

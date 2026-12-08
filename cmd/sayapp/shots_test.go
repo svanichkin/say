@@ -20,9 +20,9 @@ import (
 
 	"github.com/svanichkin/say/gui"
 	"github.com/svanichkin/say/keys"
+	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/ui"
 	"github.com/svanichkin/saycore/codec"
-	"github.com/svanichkin/saycore/lang"
 	"golang.org/x/image/draw"
 )
 

@@ -794,10 +794,11 @@ func (e events) Show(on bool) {
 	m.changed()
 }
 
-func (e events) Status(text string) {
+func (e events) Dialled() {
 	m := e.m
+	d, _ := dialing() // kept as it reads: a reason stays a moment after the call is dialled no more
 	m.mu.Lock()
-	m.status = text
+	m.status = d.Text()
 	m.mu.Unlock()
 	m.changed()
 }

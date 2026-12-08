@@ -197,17 +197,26 @@ func (c *Call) Peer() api.Peer {
 func (c *Call) HangUp() { api.HangUp() }
 
 // Dialing is where the call being dialled is (false: none is).
-func (c *Call) Dialing() (api.Dial, bool) {
-	var out api.Dial
+func (c *Call) Dialing() (Dial, bool) { return dialing() }
+
+func dialing() (Dial, bool) {
+	var d api.Dial
 	s, err := api.Dialing()
-	if err != nil || s == "" || json.Unmarshal([]byte(s), &out) != nil {
-		return out, false
+	if err != nil || s == "" || json.Unmarshal([]byte(s), &d) != nil {
+		return Dial{}, false
 	}
-	return out, true
+	return dialOf(d), true
 }
 
 // Messages is the conversation now.
-func (c *Call) Messages() []api.Message { return api.Messages() }
+func (c *Call) Messages() []Line {
+	ms := api.Messages()
+	out := make([]Line, len(ms))
+	for i, m := range ms {
+		out[i] = lineOf(m)
+	}
+	return out
+}
 
 // Input is the line being typed; CanSend: there is a peer to send it to.
 func (c *Call) Input() (text string, canSend bool) {

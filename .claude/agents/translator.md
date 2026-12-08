@@ -1,6 +1,6 @@
 ---
 name: translator
-description: Adds new texts in all 40 languages to the core's lang package (../saycore: the menu, dialling, the chat's files) or Say's own (lang here: the status screens, a call coming in, the tray, the phone's permissions), as told (lang/lang.go: the key; lang/texts/<code>.json: its text in every language, en.json English) from the English and Russian given, or removes keys no longer used, and runs go test ./lang. Returns the keys and the test's result.
+description: Adds new texts in all 40 languages to the core's lang package (../saycore: the menu) or Say's own (lang here: the status screens, a call made or coming in, the chat's files, the tray, the phone's permissions), as told (lang/lang.go: the key; lang/texts/<code>.json: its text in every language, en.json English) from the English and Russian given, or removes keys no longer used, and runs go test ./lang. Returns the keys and the test's result.
 tools: Read, Edit, Bash
 model: sonnet
 ---

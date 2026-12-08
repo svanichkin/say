@@ -1,7 +1,7 @@
 // Package lang holds what Say's programs say of their own (the status
-// screens, a call coming in, the tray, the chat's line, the phone's
+// screens, a call made or coming in, the files in the chat, the tray, the chat's line, the phone's
 // permissions), in the language the core speaks (saycore/lang: its own
-// texts, the menu's and the calls', are there; so are the languages).
+// texts, the menu's, are there; so are the languages).
 package lang
 
 import (
@@ -44,6 +44,41 @@ const (
 	PermMicrophone   core.Key = "PermMicrophone"
 	PermContacts     core.Key = "PermContacts"
 	PermLocalNetwork core.Key = "PermLocalNetwork"
+	Dialing          core.Key = "Dialing"
+	Punching         core.Key = "Punching"
+	Redial           core.Key = "Redial"
+	Attempt          core.Key = "Attempt"
+	Uplink           core.Key = "Uplink"
+	Handshake        core.Key = "Handshake"
+	SignalLost       core.Key = "SignalLost"
+	Rerouting        core.Key = "Rerouting"
+	LineBusy         core.Key = "LineBusy"
+	BusyRetry        core.Key = "BusyRetry"
+	NoCarrier        core.Key = "NoCarrier"
+	Retry            core.Key = "Retry"
+	RingingThere     core.Key = "RingingThere"
+	Mismatch         core.Key = "Mismatch"
+	PeerRuns         core.Key = "PeerRuns"
+	YouRun           core.Key = "YouRun"
+	PatchBoth        core.Key = "PatchBoth"
+	OlderVersion     core.Key = "OlderVersion"
+	ThisVersion      core.Key = "ThisVersion"
+	LegacyPeer       core.Key = "LegacyPeer"
+	MsgFailed        core.Key = "MsgFailed"
+	RxFailed         core.Key = "RxFailed"
+	RxInterrupted    core.Key = "RxInterrupted"
+	Received         core.Key = "Received"
+	Receiving        core.Key = "Receiving"
+	Sending          core.Key = "Sending"
+	Sent             core.Key = "Sent"
+	AwaitConfirm     core.Key = "AwaitConfirm"
+	Unconfirmed      core.Key = "Unconfirmed"
+	TxFailed         core.Key = "TxFailed"
+	PeerSaid         core.Key = "PeerSaid"
+	NotRegular       core.Key = "NotRegular"
+	WaitFile         core.Key = "WaitFile"
+	UnknownCodec     core.Key = "UnknownCodec"
+	Codecs           core.Key = "Codecs"
 )
 
 // The status screens take a heading (in capitals, where the script has
