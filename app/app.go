@@ -1,0 +1,283 @@
+// Package app starts Say for its two programs, the terminal utility (say,
+// cmd/say) and the window (Say, cmd/sayapp): the command line, the log, the
+// core (saycore's api) and the calls, shown by ui. What only one of them
+// does (the window and the tray, a terminal of its own) is its own.
+//
+//	opts, more, err := app.Options()   // -version and the like: more false
+//	s, err := app.Open(opts, hidden)   // the core, the menu
+//	defer s.Close()
+//	ui.StartHome(quit)                 // the program's own views
+//	return s.Serve()                   // the node and the calls, until Quit
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"os/signal"
+	"runtime"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/svanichkin/say/ui"
+	"github.com/svanichkin/saycore/api"
+	"github.com/svanichkin/saycore/conf"
+	"github.com/svanichkin/saycore/dbg"
+	"github.com/svanichkin/saycore/device"
+	"github.com/svanichkin/saycore/lang"
+	"github.com/svanichkin/saycore/logs"
+	"github.com/svanichkin/saycore/tones"
+)
+
+// pushPart and pushKey: Say's part of the push keys, sealed into an official
+// build by cmd/sealpart (part_gen.go, never in git; "": none), for the core.
+var pushPart, pushKey string
+
+// Options parses the command line. -version, -donate and -support are
+// answered here: more is false, there is nothing else to do.
+func Options() (opts *conf.AppOptions, more bool, err error) {
+	o, err := conf.ParseCLI()
+	if err != nil {
+		return nil, false, err
+	}
+	if o.ShowVersion {
+		fmt.Printf("say %s\n", Version())
+		if !o.ShowDonate {
+			return nil, false, nil
+		}
+	}
+	if o.ShowDonate {
+		fmt.Println("Donate:")
+		fmt.Println(donateMonero)
+		return nil, false, nil
+	}
+	if o.Support {
+		fmt.Println(support)
+		return nil, false, nil
+	}
+	return o, true, nil
+}
+
+const donateMonero = "Monero: 41uoDd1PNKm7j4LaBHHZ77ZPbEwEJzaRHhjEqFtKLZeWjd4sNfs3mtpbw1mcQrnNLBKWSJgui9ELEUz217Ui6kF13SmF4t5"
+const support = "Say support: https://github.com/svanichkin/say"
+
+// A Session is Say running: its configuration taken, the core configured,
+// the menu up; Serve brings the node and the calls.
+type Session struct {
+	opts   *conf.AppOptions
+	ctx    context.Context
+	cancel context.CancelFunc
+	closes []func()
+}
+
+// Open takes the configuration (one Yggdrasil address runs once: two copies
+// with it reset each other's calls), opens the log, configures the core,
+// shows its calls in ui and starts the menu. hidden reports whether the
+// window is off the screen (nil: a terminal, always shown).
+func Open(opts *conf.AppOptions, hidden func() bool) (s *Session, err error) {
+	s = &Session{opts: opts}
+	defer func() {
+		if err != nil {
+			s.Close()
+		}
+	}()
+	release, err := conf.LockConfig(opts.ConfigPath)
+	if err != nil {
+		return nil, err
+	}
+	s.closes = append(s.closes, func() { release() })
+
+	switch {
+	case device.IsCameraFile(opts.Camera):
+		device.SetCameraFile(opts.Camera) // a clip as the camera
+	case opts.Camera != "":
+		// gocam opens this device only (Linux; e.g. a v4l2loopback node).
+		os.Setenv("GOCAM_DEVICE", opts.Camera)
+	}
+	ui.SetVideoFPSLimit(opts.MaxVideoFPS)
+	ui.SetVersion(Version())
+
+	role := "server"
+	if opts.Mode == conf.ModeClient {
+		role = "client"
+	}
+	logWriter, closeLog, logPath, logErr := initLogSink(opts.ConfigPath, role, opts.LogEnabled)
+	if closeLog != nil {
+		s.closes = append(s.closes, func() { closeLog() })
+	}
+	logOutput := io.Writer(os.Stderr)
+	if logWriter != nil {
+		logOutput = io.MultiWriter(os.Stderr, logWriter)
+	}
+	log.SetOutput(logs.Tap(logOutput)) // DEBUG-TEMP: Tap keeps lines for the peer
+	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
+	if dbg.On && logWriter != nil && logErr == nil { // DEBUG-TEMP: the peer's log, beside ours
+		logs.SetPeerLogPath(strings.TrimSuffix(logPath, ".log") + "-peer.log")
+		log.Printf("[debug] %s %s, boot %s, %s/%s, args %q", role, Version(), logs.BootID, runtime.GOOS, runtime.GOARCH, os.Args[1:])
+	}
+	if logWriter != nil && logErr == nil {
+		fmt.Fprintf(os.Stderr, "[say] logs: %s\n", logPath)
+	} else if logErr != nil {
+		fmt.Fprintf(os.Stderr, "[say] log file disabled (%v)\n", logErr)
+	}
+
+	s.ctx, s.cancel = signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	s.closes = append(s.closes, s.cancel)
+	ui.SetInterrupt(s.cancel) // Ctrl+C and the window's close button: no signal needed (Windows has none)
+
+	initialStatus := lang.T(lang.BootServer)
+	if opts.Mode == conf.ModeClient {
+		initialStatus = lang.T(lang.BootClient)
+	}
+
+	// The core (api): the node's key in the configuration, the switches
+	// beside it (the command line's off over them), the calls' sound and
+	// picture.
+	err = api.Configure(&api.Settings{
+		Key:         opts.ConfigPath,
+		Verbose:     conf.Verbose,
+		Version:     Version(),
+		AudioCodec:  opts.AudioCodec,
+		Microphone:  !opts.NoMic,
+		SystemVoice: opts.SysAudio,
+		VideoCodec:  opts.VideoCodec,
+		VideoQ:      opts.VideoQ,
+		VideoQMax:   opts.VideoQMax,
+		MaxVideoFPS: opts.MaxVideoFPS,
+		VideoHold:   opts.VideoHold,
+		VideoBand:   opts.VideoBand,
+		Ghost:       opts.Ghost,
+		NoLAN:       opts.NoLAN,
+		NoDirect:    opts.NoDirect,
+		NetSim:      opts.NetSim,
+		HoldDebug:   opts.HoldDebug,
+		Menu:        opts.ConfigPath,
+		Contacts:    opts.ContactsDir,
+		Port:        opts.ListenPort,
+		PushPart:    pushPart,
+		PushKey:     pushKey,
+	})
+	if err != nil {
+		return nil, err
+	}
+	ui.SetColorFilter(opts.ColorFilter)
+	ui.SetColorMode(opts.Colors)
+	api.SetScreen(ui.Screen()) // calls are shown in Say's window or terminal
+	ui.EnsureRenderer(s.ctx)
+	if logWriter != nil {
+		log.SetOutput(logs.Tap(logWriter)) // DEBUG-TEMP: Tap keeps lines for the peer
+	} else {
+		log.SetOutput(logs.Tap(io.Discard))
+	}
+	ui.SetStatusMessage(initialStatus)
+	device.WarmTones(tones.Rate)   // a call's ring starts at once
+	ui.SetMenuSound(api.MenuSound) // the menus' sounds, over whatever plays
+	ui.SetHomeCamera(ghostLook(hidden))
+
+	// The address book: the home screen's, and callers' names. Waiting for
+	// calls, the home screen shows at once, while the node comes up (our
+	// address on it once it is known; a call made before it is up waits).
+	if err := api.StartMenu(); err != nil { // the menu through api, its calls made as a phone's
+		return nil, s.failed(err)
+	}
+	return s, nil
+}
+
+// Quit ends Serve: Say stops.
+func (s *Session) Quit() { s.cancel() }
+
+// Close lets the configuration and the log go.
+func (s *Session) Close() {
+	for i := len(s.closes) - 1; i >= 0; i-- {
+		s.closes[i]()
+	}
+	s.closes = nil
+}
+
+// failed shows why Say stopped on its screen (the reason, not the menu).
+func (s *Session) failed(err error) error {
+	ui.ShowHome(false)
+	ui.SetStatusMessage(lang.T(lang.Failure) + "\n" + err.Error())
+	return err
+}
+
+// Serve brings the node up (its address on the home screen at once), takes
+// calls and makes the command line's, until Quit; then hangs up.
+func (s *Session) Serve() error {
+	opts := s.opts
+	if opts.Mode != conf.ModeClient {
+		ui.ShowHome(true)
+	}
+	// The node, the menu on it: our card to whoever we talk to, the relay,
+	// who is online (api).
+	if err := api.Start(); err != nil {
+		return s.failed(err)
+	}
+	defer api.Stop()
+	if addr := strings.TrimSpace(api.Address()); addr != "" {
+		api.SetAddresses(addr, "")
+	}
+	ui.SetStatusMessage(lang.T(lang.JackIn) + "\n" + lang.T(lang.YggMesh))
+	if err := api.WaitOnline(s.ctx, 30*time.Second); err != nil {
+		if errors.Is(err, context.Canceled) {
+			return nil
+		}
+		return s.failed(err)
+	}
+	localAddr := strings.TrimSpace(api.Address())
+	api.SetAddresses(localAddr, "")
+	logs.LogV("[p2p] online %s", api.PeerAddr(localAddr, opts.ListenPort))
+	if opts.DialAddr == "" && localAddr != "" {
+		hint := sayHint(localAddr, opts.ListenPort)
+		ui.SetCopyableStatus(lang.T(lang.NodeOnline)+"\n"+hint+"\n"+lang.T(lang.HandOver), hint)
+	}
+
+	if opts.FriendName != "" {
+		addr, err := api.LookupName(opts.FriendName)
+		if err != nil {
+			return s.failed(err)
+		}
+		if opts.DialAddr == "" {
+			opts.DialAddr = addr
+		}
+	}
+
+	// Calls (package core, through api as a phone's): the media port, the
+	// calls taken and made; a call coming in rings on Say's screen (calls).
+	// Calls are taken and made from the home screen. One by an address on
+	// the command line redials while the line drops, until hung up; then
+	// the home screen. Its port may be taken (a server of the same
+	// machine): it calls out all the same.
+	if err := api.ListenOn(&calls{self: localAddr}, opts.ListenPort); err != nil {
+		if !errors.Is(err, api.ErrCallsOutOnly) || opts.DialAddr == "" {
+			return s.failed(err)
+		}
+		log.Printf("[p2p] %v", err)
+	} else if localAddr != "" {
+		log.Printf("[hint] %s", sayHint(localAddr, opts.ListenPort))
+	}
+	if opts.DialAddr != "" {
+		host, port, err := conf.ParseDialTarget(opts.DialAddr, opts.ListenPort)
+		if err != nil {
+			return s.failed(fmt.Errorf("dial target: %w", err))
+		}
+		if err := api.Redial(host, port); err != nil {
+			return s.failed(err)
+		}
+	}
+
+	<-s.ctx.Done()
+	log.Println("shutting down")
+	api.HangUp()
+	ui.SetStatusMessage("")
+	return nil
+}
+
+// sayHint is the command that calls addr.
+func sayHint(addr string, port int) string {
+	return fmt.Sprintf("say \"%s\"", api.PeerAddr(addr, port))
+}

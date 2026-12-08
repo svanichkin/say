@@ -5,8 +5,6 @@ import (
 	"github.com/svanichkin/saycore/api"
 	"log"
 	"os"
-	"path/filepath"
-	"strings"
 	"sync"
 
 	"github.com/svanichkin/say/desk"
@@ -14,7 +12,6 @@ import (
 	"github.com/svanichkin/say/desk/skin"
 	"github.com/svanichkin/say/gui"
 	"github.com/svanichkin/say/ui"
-	"github.com/svanichkin/saycore/conf"
 	"github.com/svanichkin/saycore/lang"
 )
 
@@ -43,15 +40,6 @@ type trayState struct {
 // tray; a Tray kept by an older Say is not read).
 type trayChoice struct {
 	Skin string `json:",omitempty"`
-}
-
-// trayPath is the file keeping the choice ("" none: no configuration).
-func trayPath(args []string) string {
-	cfg := conf.ConfigPathFromArgs(args)
-	if cfg == "" {
-		return ""
-	}
-	return strings.TrimSuffix(cfg, filepath.Ext(cfg)) + "-tray.json"
 }
 
 // initTray reads the choice of look (none made: the system's) and puts the icon
@@ -105,7 +93,7 @@ func (a *trayApp) setSkin(name string) {
 // startTray puts the icon in the tray (the window's own, where there is
 // one).
 func (a *trayApp) startTray() {
-	if !desk.Available() || !ui.PixelMode() {
+	if !desk.Available() {
 		return
 	}
 	a.tray.mu.Lock()
@@ -167,7 +155,7 @@ func openWindow() {
 // look is the settings' choice of how the tray looks (where the tray is
 // to be had, in the window): Say's own on.
 func (a *trayApp) look() (classic, shown bool) {
-	return a.traySkin() == skin.Classic, desk.Available() && ui.PixelMode()
+	return a.traySkin() == skin.Classic, desk.Available()
 }
 
 // setLook is the tray's look chosen.

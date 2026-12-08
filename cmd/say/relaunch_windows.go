@@ -76,47 +76,6 @@ func findWindowsTerminal() string {
 	return ""
 }
 
-// hideConsole closes the console window Windows opened for Say (a double
-// click in Explorer) when Say goes on in its own window. A console shared
-// with a shell stays.
-func hideConsole() {
-	if !ownsConsole() {
-		return
-	}
-	proc := windows.NewLazySystemDLL("kernel32.dll").NewProc("FreeConsole")
-	if proc.Find() == nil {
-		proc.Call()
-	}
-}
-
-// fromExplorer is whether Say was started from Explorer: the console is
-// its own. Taken at start, before hideConsole lets the console go.
+// fromExplorer is whether Say was started from Explorer (a double click):
+// the console is its own, gone with Say, so an error is shown in a box too.
 var fromExplorer = ownsConsole()
-
-// doubleClicked reports whether Say was started by a double click in
-// Explorer (not typed into cmd, PowerShell or Windows Terminal).
-func doubleClicked() bool { return fromExplorer }
-
-// showError shows a message box when Say was started from Explorer (the
-// error printed to the console would vanish with it).
-func showError(text string) {
-	if !fromExplorer {
-		return
-	}
-	const iconError = 0x10
-	messageBox("Say", text, iconError)
-}
-
-func messageBox(title, text string, flags uintptr) uintptr {
-	proc := windows.NewLazySystemDLL("user32.dll").NewProc("MessageBoxW")
-	if proc.Find() != nil {
-		return 0
-	}
-	t, err1 := windows.UTF16PtrFromString(title)
-	m, err2 := windows.UTF16PtrFromString(text)
-	if err1 != nil || err2 != nil {
-		return 0
-	}
-	ret, _, _ := proc.Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), flags)
-	return ret
-}

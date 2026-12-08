@@ -17,7 +17,7 @@ export PATH=/opt/homebrew/bin:$PATH
 export GOFLAGS=-tags=nobignum
 pkgs=("$@")
 if [ ${#pkgs[@]} -eq 0 ]; then
-	pkgs=(. ./ui ./keys ./gui ./hud ./fonts ./desk/...)
+	pkgs=(./app ./cmd/say ./cmd/sayapp ./ui ./keys ./gui ./hud ./fonts ./desk/...)
 fi
 failed=0
 step() { # name, then the command; shows its first lines on failure
@@ -62,15 +62,26 @@ for os in darwin windows plan9 linux; do
 		break
 	fi
 done
-# The program itself (main) and the phone's views (../mobile: callview,
-# menuview) are clients of the core through api too: the windows (ui, gui,
-# the desk), the drawing and the texts, and main its own start (conf, dbg,
-# logs, tones); their tests too (a call with no network: api.DemoCall).
-mainout=$(go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' . 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|conf|dbg|logs|tones|device|codec|lang)|say/(gui|ui|hud|keys|fonts|desk(/[a-z]+)*)):?$')
+# The programs (say, Say) and their start (app) are clients of the core
+# through api too: the windows (ui, gui, the desk), the drawing and the
+# texts, and the start its own (conf, dbg, logs, tones); their tests too
+# (a call with no network: api.DemoCall).
+mainout=$(go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./app ./cmd/say ./cmd/sayapp 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|conf|dbg|logs|tones|device|codec|lang)|say/(app|cmd/say|cmd/sayapp|gui|ui|hud|keys|fonts|desk(/[a-z]+)*)):?$')
 if [ -n "$mainout" ]; then
-	echo "✗ boundary: main reaches $mainout"
+	echo "✗ boundary: the programs reach $mainout"
 	failed=1
 fi
+# The terminal utility has no window: say (and the start it shares with Say)
+# reach no window, tray or Ebitengine, on any system (the menus' models,
+# desk/model, are both programs').
+for os in darwin windows plan9 linux; do
+	termout=$(GOOS=$os go list -deps ./cmd/say 2>/dev/null | grep -E 'ebiten|svanichkin/say/(gui|desk|desk/(classic|mac|skin|system|tray))$')
+	if [ -n "$termout" ]; then
+		echo "✗ boundary: say ($os) reaches $(echo $termout)"
+		failed=1
+		break
+	fi
+done
 if [ -d ../mobile ]; then
 	mobileout=$(cd ../mobile && go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./callview ./menuview 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|codec|lang)|say/(desk/model|gui|ui|hud|keys|fonts)):?$')
 	if [ -n "$mobileout" ]; then
@@ -79,11 +90,11 @@ if [ -d ../mobile ]; then
 	fi
 fi
 if [ -z "${SKIP_CROSS:-}" ]; then
-	step "windows" env GOOS=windows GOARCH=amd64 CGO_ENABLED=1 CC=x86_64-w64-mingw32-gcc CXX=x86_64-w64-mingw32-g++ go build -o /dev/null .
-	step "plan9" env GOOS=plan9 GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null .
+	step "windows" env GOOS=windows GOARCH=amd64 CGO_ENABLED=1 CC=x86_64-w64-mingw32-gcc CXX=x86_64-w64-mingw32-g++ go build ./cmd/say ./cmd/sayapp
+	step "plan9" env GOOS=plan9 GOARCH=amd64 CGO_ENABLED=0 go build ./cmd/say ./cmd/sayapp
 	step "linux" env GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go vet ./keys
 fi
 if [ $failed -eq 0 ]; then
-	echo "ок: fmt, vet, тесты (${pkgs[*]}), граница desk, ui, main и mobile, windows, plan9, linux"
+	echo "ок: fmt, vet, тесты (${pkgs[*]}), граница desk, ui, программ, терминала и mobile, windows, plan9, linux"
 fi
 exit $failed

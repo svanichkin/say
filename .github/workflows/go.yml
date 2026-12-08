@@ -99,7 +99,7 @@ jobs:
           export CGO_ENABLED=1
           [ -n "$GOAMD64" ] || unset GOAMD64
           [ -n "$CGO_CFLAGS" ] || unset CGO_CFLAGS
-          go build -v -trimpath -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" -o say .
+          go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o say ./cmd/say
           tar czvf say-linux-${{ matrix.name }}.tar.gz say
 
       - name: Upload artifact
@@ -134,11 +134,17 @@ jobs:
           CGO_CFLAGS: -Wno-stringop-overread
         run: |
           go env
-          go build -v -trimpath -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" -o say.exe .
-          ls -la
+          # The terminal utility (say.exe, a console program) and the window
+          # (Say.exe, the GUI subsystem: no console) in archives of their
+          # own: on Windows say and Say are one name.
+          go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o say.exe ./cmd/say
+          mkdir app
+          go build -v -trimpath -ldflags "-s -w -H windowsgui -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o app/Say.exe ./cmd/sayapp
+          ls -la . app
           tar czvf say-windows-amd64.tar.gz say.exe
           # winget takes a .zip, not a .tar.gz
           7z a say-windows-amd64.zip say.exe
+          (cd app && 7z a ../say-app-windows-amd64.zip Say.exe)
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -147,10 +153,11 @@ jobs:
           path: |
             say-windows-amd64.tar.gz
             say-windows-amd64.zip
+            say-app-windows-amd64.zip
 
   build_darwin:
     name: Build macOS
-    # Both architectures here: their binaries (the terminal utility) and a
+    # Both architectures here: the terminal utility (say) and the window's
     # Say.app of each, signed with the Developer ID and notarized when the
     # secrets are there (as LVNC's):
     #   DEVELOPER_ID_P12           base64 of the "Developer ID Application" certificate and key (.p12)
@@ -181,15 +188,17 @@ jobs:
         run: |
           for arch in amd64 arm64; do
             mkdir -p bin-$arch
-            GOOS=darwin GOARCH=$arch CGO_ENABLED=1 go build -v -trimpath -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" -o bin-$arch/say .
+            GOOS=darwin GOARCH=$arch CGO_ENABLED=1 go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o bin-$arch/say ./cmd/say
             tar czvf say-darwin-$arch.tar.gz -C bin-$arch say
+            mkdir -p app-$arch
+            GOOS=darwin GOARCH=$arch CGO_ENABLED=1 go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o app-$arch/Say ./cmd/sayapp
           done
 
       - name: Make Say.app for each
         run: |
           go run ./cmd/sayicon -out assets/icon -gui "$RUNNER_TEMP/gui-icon"
           for arch in amd64 arm64; do
-            sh scripts/macos-app.sh bin-$arch/say "$GITHUB_REF_NAME" dist-$arch
+            sh scripts/macos-app.sh app-$arch/Say "$GITHUB_REF_NAME" dist-$arch
           done
 
       - name: Import the signing certificate
@@ -287,7 +296,7 @@ jobs:
           run: |
             git config --global --add safe.directory '*' # the checkout is the runner's, not this machine's user's
             export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1 GOFLAGS=-tags=nobignum
-            go build -v -trimpath -ldflags "-s -w -X main.version=$REF" -o say .
+            go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$REF" -o say ./cmd/say
             tar czvf say-$OS-amd64.tar.gz say
 
       - name: Build openbsd/amd64
@@ -303,7 +312,7 @@ jobs:
           run: |
             git config --global --add safe.directory '*' # the checkout is the runner's, not this machine's user's
             export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1 GOFLAGS=-tags=nobignum
-            go build -v -trimpath -ldflags "-s -w -X main.version=$REF" -o say .
+            go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$REF" -o say ./cmd/say
             tar czvf say-$OS-amd64.tar.gz say
 
       - name: Build netbsd/amd64
@@ -319,7 +328,7 @@ jobs:
           run: |
             git config --global --add safe.directory '*' # the checkout is the runner's, not this machine's user's
             export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1 GOFLAGS=-tags=nobignum
-            go build -v -trimpath -ldflags "-s -w -X main.version=$REF" -o say .
+            go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$REF" -o say ./cmd/say
             tar czvf say-$OS-amd64.tar.gz say
 
       - name: Upload artifact
@@ -355,14 +364,19 @@ jobs:
           export GOOS=plan9
           export GOARCH=${{ matrix.arch }}
           export CGO_ENABLED=0
-          go build -v -trimpath -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" -o say .
+          go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o say ./cmd/say
           tar czvf say-plan9-${{ matrix.arch }}.tar.gz say
+          # The window (Say, in a rio window of its own) in an archive of its own.
+          go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o Say ./cmd/sayapp
+          tar czvf say-app-plan9-${{ matrix.arch }}.tar.gz Say
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: say-plan9-${{ matrix.arch }}
-          path: say-plan9-${{ matrix.arch }}.tar.gz
+          path: |
+            say-plan9-${{ matrix.arch }}.tar.gz
+            say-app-plan9-${{ matrix.arch }}.tar.gz
 
   release:
     name: Release

@@ -19,7 +19,7 @@ fi
 app="$out/Say.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/en.lproj" "$app/Contents/Resources/ru.lproj"
-cp "$bin" "$app/Contents/MacOS/say"
+cp "$bin" "$app/Contents/MacOS/Say"
 cp "$(dirname "$0")/../assets/icon/Say.icns" "$app/Contents/Resources/Say.icns"
 
 # v1.3.0-dirty -> 1.3.0 (what CFBundleShortVersionString takes)
@@ -36,7 +36,7 @@ cat > "$app/Contents/Info.plist" <<EOF
 	<key>CFBundleDisplayName</key>
 	<string>Say</string>
 	<key>CFBundleExecutable</key>
-	<string>say</string>
+	<string>Say</string>
 	<key>CFBundleIconFile</key>
 	<string>Say</string>
 	<key>CFBundleIdentifier</key>

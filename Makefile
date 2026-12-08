@@ -1,5 +1,10 @@
-APP_NAME := say
-BUILD_PKG := .
+# Two programs: say, the terminal utility (cmd/say), and Say, the window
+# (cmd/sayapp; Say.app on macOS). Their builds stay apart (bin/ and
+# bin/app/): on macOS and Windows say and Say are one name.
+TERM_NAME := say
+TERM_PKG := ./cmd/say
+APP_NAME := Say
+APP_PKG := ./cmd/sayapp
 TEST_PKG := ./...
 BIN_DIR := bin
 GO := go
@@ -15,7 +20,7 @@ BUILD_FLAGS := -tags "nobignum $(GOTAGS)"
 SAY_KV_FILE ?= ../keys/parts/say.kv
 # A release build has no debugging information (a third of the size; a
 # crash still names its functions); a debug build keeps it for a debugger.
-LDFLAGS := -X main.version=$(VERSION)
+LDFLAGS := -X github.com/svanichkin/say/app.version=$(VERSION)
 ifeq ($(filter debug,$(GOTAGS)),)
 	BUILD_FLAGS += -trimpath
 	LDFLAGS += -s -w
@@ -24,7 +29,13 @@ BUILD_FLAGS += -ldflags "$(LDFLAGS)"
 
 HOST_OS := $(shell $(GO) env GOOS)
 HOST_ARCH := $(shell $(GO) env GOARCH)
-HOST_BIN := $(BIN_DIR)/$(APP_NAME)$(if $(filter windows,$(HOST_OS)),.exe,)
+EXE = $(if $(filter windows,$(1)),.exe,)
+HOST_BIN := $(BIN_DIR)/$(TERM_NAME)$(call EXE,$(HOST_OS))
+HOST_APP := $(BIN_DIR)/app/$(APP_NAME)$(call EXE,$(HOST_OS))
+# The window has a window of its own and no console (Windows: the GUI
+# subsystem); the systems where there is one.
+APP_OS := darwin windows plan9
+APP_LDFLAGS = $(if $(filter windows,$(1)),-ldflags "$(LDFLAGS) -H windowsgui",)
 
 TARGETS := \
 	linux/amd64 \
@@ -46,14 +57,17 @@ TARGETS := \
 build:
 	@mkdir -p $(BIN_DIR)
 	@if [ -f "$(SAY_KV_FILE)" ]; then SAY_KV="$$(cat "$(SAY_KV_FILE)")" $(GO) run ./cmd/sealpart; fi
-	CGO_ENABLED=1 $(GO) build $(BUILD_FLAGS) -o $(HOST_BIN) $(BUILD_PKG)
+	CGO_ENABLED=1 $(GO) build $(BUILD_FLAGS) -o $(HOST_BIN) $(TERM_PKG)
+	@mkdir -p $(BIN_DIR)/app
+	CGO_ENABLED=1 $(GO) build $(BUILD_FLAGS) $(call APP_LDFLAGS,$(HOST_OS)) -o $(HOST_APP) $(APP_PKG)
 
 # debug: a debug build for this machine (see README, "Debug build").
 debug:
 	$(MAKE) build GOTAGS=debug
 
 # icons: draws Say's icon (cmd/sayicon) into assets/icon and gui/icon, and
-# puts it into the Windows executable (rsrc_windows_amd64.syso; needs mingw).
+# puts it into the Windows executables (rsrc_windows_amd64.syso beside each
+# program; needs mingw).
 icons:
 	$(GO) run ./cmd/sayicon -out assets/icon -gui gui/icon
 	sh scripts/windows-icon.sh
@@ -68,24 +82,24 @@ install-desktop:
 	install -m 644 gui/icon/icon-256.png $(DATA_HOME)/icons/hicolor/256x256/apps/say.png
 	install -m 644 gui/icon/icon-48.png $(DATA_HOME)/icons/hicolor/48x48/apps/say.png
 
-# app: Say.app for macOS in bin/: started from it (a double click) Say opens
-# its window. GOTAGS=debug for a debug build.
+# app: Say.app for macOS in bin/, the window (bin/app/Say) in it. GOTAGS=debug
+# for a debug build.
 app: build
-	sh scripts/macos-app.sh $(HOST_BIN) "$(VERSION)" $(BIN_DIR)
+	sh scripts/macos-app.sh $(HOST_APP) "$(VERSION)" $(BIN_DIR)
 
 # shots: the documentation's screenshots into docs/images, the terminal's
 # and the window's (shots_test.go): again after the interface changed.
 # SELF and PEER are the two cameras' pictures (not in the repository); FACE
 # an open face for ghost mode's Appearance (SELF when not given).
 shots:
-	$(GO) test -count=1 -run TestShots . -args -shots docs/images -self "$(SELF)" -peer "$(PEER)" -face "$(FACE)"
-	$(GO) test -count=1 -run TestShots . -args -shots docs/images -self "$(SELF)" -peer "$(PEER)" -face "$(FACE)" -gui
+	$(GO) test -count=1 -run TestShots $(APP_PKG) -args -shots docs/images -self "$(SELF)" -peer "$(PEER)" -face "$(FACE)"
+	$(GO) test -count=1 -run TestShots $(APP_PKG) -args -shots docs/images -self "$(SELF)" -peer "$(PEER)" -face "$(FACE)" -gui
 
 # shots-ghost: ghost mode's screenshots alone (its voice, its Appearance with
 # FACE covered), the others left as they are.
 shots-ghost:
-	$(GO) test -count=1 -run TestShots . -args -shots docs/images -only ghost -face "$(FACE)"
-	$(GO) test -count=1 -run TestShots . -args -shots docs/images -only ghost -face "$(FACE)" -gui
+	$(GO) test -count=1 -run TestShots $(APP_PKG) -args -shots docs/images -only ghost -face "$(FACE)"
+	$(GO) test -count=1 -run TestShots $(APP_PKG) -args -shots docs/images -only ghost -face "$(FACE)" -gui
 
 # notarize: Say.app signed with the Developer ID, notarized by Apple, the
 # ticket stapled, packed into bin/Say-macos.zip (scripts/notarize.sh).
@@ -93,7 +107,7 @@ notarize: app
 	bash scripts/notarize.sh $(BIN_DIR)/Say.app
 
 run:
-	$(GO) run .
+	$(GO) run $(BUILD_FLAGS) $(TERM_PKG)
 
 test:
 	$(GO) test $(TEST_PKG)
@@ -113,6 +127,8 @@ $(TARGETS:%=build-%): build-%:
 	$(eval TARGET_OS := $(word 1,$(subst /, ,$*)))
 	$(eval TARGET_ARCH := $(word 2,$(subst /, ,$*)))
 	$(eval TARGET_DIR := $(BIN_DIR)/$(TARGET_OS)-$(TARGET_ARCH))
-	$(eval TARGET_BIN := $(TARGET_DIR)/$(APP_NAME)$(if $(filter windows,$(TARGET_OS)),.exe,))
+	$(eval TARGET_CGO := $(if $(filter plan9,$(TARGET_OS)),0,1))
 	@mkdir -p $(TARGET_DIR)
-	GOOS=$(TARGET_OS) GOARCH=$(TARGET_ARCH) CGO_ENABLED=$(if $(filter plan9,$(TARGET_OS)),0,1) $(GO) build $(BUILD_FLAGS) -o $(TARGET_BIN) $(BUILD_PKG)
+	GOOS=$(TARGET_OS) GOARCH=$(TARGET_ARCH) CGO_ENABLED=$(TARGET_CGO) $(GO) build $(BUILD_FLAGS) -o $(TARGET_DIR)/$(TERM_NAME)$(call EXE,$(TARGET_OS)) $(TERM_PKG)
+	$(if $(filter $(TARGET_OS),$(APP_OS)),@mkdir -p $(TARGET_DIR)/app)
+	$(if $(filter $(TARGET_OS),$(APP_OS)),GOOS=$(TARGET_OS) GOARCH=$(TARGET_ARCH) CGO_ENABLED=$(TARGET_CGO) $(GO) build $(BUILD_FLAGS) $(call APP_LDFLAGS,$(TARGET_OS)) -o $(TARGET_DIR)/app/$(APP_NAME)$(call EXE,$(TARGET_OS)) $(APP_PKG))

@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"sync"
@@ -9,18 +9,18 @@ import (
 	"github.com/svanichkin/saycore/tones"
 )
 
-// windowCalls is Say's window or terminal as the app hearing of calls
+// calls is Say's window or terminal as the app hearing of calls
 // (api.ListenOn's events), as a phone's CallKit is a phone's: a call rings
 // on the status screen (ui.Ringing) with the ring heard; a call about to
 // begin shows the peer's and our portraits from the address book.
-type windowCalls struct {
+type calls struct {
 	self string // our address
 
 	mu   sync.Mutex
 	ring func() // stops the ring playing (nil: none plays)
 }
 
-func (w *windowCalls) Ringing(who, host string, _, peerGhost, ghostFirst bool) {
+func (w *calls) Ringing(who, host string, _, peerGhost, ghostFirst bool) {
 	ui.Ringing(who, host, peerGhost, ghostFirst)
 	stop := device.PlayTone(tones.Ring(), tones.Rate, true)
 	w.mu.Lock()
@@ -29,7 +29,7 @@ func (w *windowCalls) Ringing(who, host string, _, peerGhost, ghostFirst bool) {
 }
 
 // RingingOver stops the ring before the call's sound starts.
-func (w *windowCalls) RingingOver() {
+func (w *calls) RingingOver() {
 	w.mu.Lock()
 	stop := w.ring
 	w.ring = nil
@@ -40,10 +40,10 @@ func (w *windowCalls) RingingOver() {
 	ui.RingingOver()
 }
 
-func (w *windowCalls) CallStarting(host string) {
+func (w *calls) CallStarting(host string) {
 	api.SetAddresses(w.self, host)
 	ui.SetPortraits(api.PortraitOf(host), api.PortraitOf(w.self))
 }
 
-func (w *windowCalls) CallStarted(string) {}
-func (w *windowCalls) CallEnded(string)   {}
+func (w *calls) CallStarted(string) {}
+func (w *calls) CallEnded(string)   {}

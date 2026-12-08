@@ -49,4 +49,4 @@ vm/
 
 # Builds (make build, make app, Windows), their logs and configs
 bin/
-/part_gen.go
+app/part_gen.go
