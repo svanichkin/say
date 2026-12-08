@@ -13,6 +13,7 @@ import (
 	"github.com/svanichkin/say/app"
 	"github.com/svanichkin/say/desk"
 	"github.com/svanichkin/say/gui"
+	"github.com/svanichkin/say/tones"
 	"github.com/svanichkin/say/ui"
 	"github.com/svanichkin/saycore/api"
 	"github.com/svanichkin/saycore/lang"
@@ -59,9 +60,9 @@ func run() error {
 	if runtime.GOOS == "plan9" {
 		quit = s.Quit
 	}
-	ui.SetChooseFile(desk.ChooseFile)                                                   // the system's file chooser (none here: typed)
-	ui.StartHome(quit)                                                                  // the menu in the window, the first of its views: the one in use
-	(&trayApp{}).initTray(app.Beside(os.Args[1:], "-tray.json"), s.Quit, api.MenuSound) // Say's icon in the Dock or the tray (tray.go)
+	ui.SetChooseFile(desk.ChooseFile)                                                // the system's file chooser (none here: typed)
+	ui.StartHome(quit)                                                               // the menu in the window, the first of its views: the one in use
+	(&trayApp{}).initTray(app.Beside(os.Args[1:], "-tray.json"), s.Quit, tones.Menu) // Say's icon in the Dock or the tray (tray.go)
 	return s.Serve()
 }
 

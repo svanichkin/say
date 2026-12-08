@@ -24,6 +24,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/svanichkin/say/tones"
 	"github.com/svanichkin/say/ui"
 	"github.com/svanichkin/saycore/api"
 	"github.com/svanichkin/saycore/conf"
@@ -31,7 +32,6 @@ import (
 	"github.com/svanichkin/saycore/device"
 	"github.com/svanichkin/saycore/lang"
 	"github.com/svanichkin/saycore/logs"
-	"github.com/svanichkin/saycore/tones"
 )
 
 // pushPart and pushKey: Say's part of the push keys, sealed into an official
@@ -175,8 +175,9 @@ func Open(opts *AppOptions, hidden func() bool) (s *Session, err error) {
 		log.SetOutput(logs.Tap(io.Discard))
 	}
 	ui.SetStatusMessage(initialStatus)
-	device.WarmTones(tones.Rate)    // a call's ring starts at once
-	ui.SetMenuSound(api.MenuSound)  // the menus' sounds, over whatever plays
+	tones.Warm()                    // a call's ring starts at once
+	api.SetSounds(&tones.Caller{})  // what the caller hears: the ring, the fail sound
+	ui.SetMenuSound(tones.Menu)     // the menus' sounds, over whatever plays
 	api.SetClipboard(clip.System{}) // what the menu copies: the system's clipboard
 	ui.SetHomeCamera(ghostLook(hidden))
 

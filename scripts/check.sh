@@ -17,7 +17,7 @@ export PATH=/opt/homebrew/bin:$PATH
 export GOFLAGS=-tags=nobignum
 pkgs=("$@")
 if [ ${#pkgs[@]} -eq 0 ]; then
-	pkgs=(./app ./cmd/say ./cmd/sayapp ./cells ./term ./clip ./ui ./keys ./gui ./hud ./fonts ./desk/...)
+	pkgs=(./app ./cmd/say ./cmd/sayapp ./cells ./term ./clip ./tones ./ui ./keys ./gui ./hud ./fonts ./desk/...)
 fi
 failed=0
 step() { # name, then the command; shows its first lines on failure
@@ -66,7 +66,7 @@ done
 # through api too: the windows (ui, gui, the desk), the drawing and the
 # texts, and the start its own (conf, dbg, logs, tones); their tests too
 # (a call with no network: api.DemoCall).
-mainout=$(go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./app ./cmd/say ./cmd/sayapp 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|conf|dbg|logs|tones|device|codec|lang)|say/(app|cmd/say|cmd/sayapp|cells|term|clip|gui|ui|hud|keys|fonts|desk(/[a-z]+)*)):?$')
+mainout=$(go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./app ./cmd/say ./cmd/sayapp 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|conf|dbg|logs|device|codec|lang)|say/(app|cmd/say|cmd/sayapp|cells|term|clip|tones|gui|ui|hud|keys|fonts|desk(/[a-z]+)*)):?$')
 if [ -n "$mainout" ]; then
 	echo "✗ boundary: the programs reach $mainout"
 	failed=1
@@ -83,7 +83,7 @@ for os in darwin windows plan9 linux; do
 	fi
 done
 if [ -d ../mobile ]; then
-	mobileout=$(cd ../mobile && go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./callview ./menuview 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|codec|lang)|say/(cells|desk/model|gui|ui|hud|keys|fonts)):?$')
+	mobileout=$(cd ../mobile && go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./callview ./menuview 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|codec|lang)|say/(cells|tones|desk/model|gui|ui|hud|keys|fonts)):?$')
 	if [ -n "$mobileout" ]; then
 		echo "✗ boundary: ../mobile reaches $mobileout"
 		failed=1

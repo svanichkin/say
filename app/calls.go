@@ -3,10 +3,9 @@ package app
 import (
 	"sync"
 
+	"github.com/svanichkin/say/tones"
 	"github.com/svanichkin/say/ui"
 	"github.com/svanichkin/saycore/api"
-	"github.com/svanichkin/saycore/device"
-	"github.com/svanichkin/saycore/tones"
 )
 
 // calls is Say's window or terminal as the app hearing of calls
@@ -22,7 +21,7 @@ type calls struct {
 
 func (w *calls) Ringing(who, host string, _, peerGhost, ghostFirst bool) {
 	ui.Ringing(who, host, peerGhost, ghostFirst)
-	stop := device.PlayTone(tones.Ring(), tones.Rate, true)
+	stop := tones.PlayRing()
 	w.mu.Lock()
 	w.ring = stop
 	w.mu.Unlock()
