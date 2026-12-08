@@ -1,11 +1,10 @@
 //go:build darwin && !ios
 
 // The desk's macOS: Say's icon in the menu bar, a panel under it showing a
-// picture Go draws (the classic skin) or a column of rows AppKit draws
-// from what Go gives (the system skin), the Dock icon only while the window is on the
-// screen. All of it on the main queue; what the user does goes to Go
-// (deskIconClick, deskMouse, deskRow, deskKey, deskField, deskPaste,
-// deskOutside).
+// column of rows AppKit draws from what Go gives (the system skin), the
+// Dock icon only while the window is on the screen. All of it on the main
+// queue; what the user does goes to Go (deskIconClick, deskRow, deskKey,
+// deskField, deskPaste, deskOutside).
 
 #import <Cocoa/Cocoa.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -41,7 +40,7 @@ static void deskWatch(void) {
 		usingBlock:^(NSNotification *n) { deskPolicy(); }];
 }
 
-// ---- the panel (the classic skin) ----
+// ---- the panel ----
 
 @interface DeskPanel : NSPanel
 @end
@@ -51,64 +50,8 @@ static void deskWatch(void) {
 - (BOOL)canBecomeMainWindow { return NO; }
 @end
 
-@interface DeskView : NSView
-@property double scale; // device pixels a point
-@end
-
 static DeskPanel *deskPanel;
-static DeskView *deskView;
 static id deskGlobal, deskLocal; // the clicks outside watched while it is shown
-
-// deskPixel is a point in the view as the picture's pixel (top left first).
-static void deskPixel(DeskView *v, NSEvent *e, int *x, int *y) {
-	NSPoint p = [v convertPoint:e.locationInWindow fromView:nil];
-	*x = (int)(p.x * v.scale);
-	*y = (int)((v.bounds.size.height - p.y) * v.scale);
-}
-
-static void deskKeyEvent(NSEvent *e);
-
-@implementation DeskView
-- (BOOL)acceptsFirstResponder { return YES; }
-- (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
-- (BOOL)isFlipped { return NO; }
-- (void)updateTrackingAreas {
-	for (NSTrackingArea *a in self.trackingAreas) {
-		[self removeTrackingArea:a];
-	}
-	[self addTrackingArea:[[NSTrackingArea alloc] initWithRect:self.bounds
-		options:NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways | NSTrackingInVisibleRect
-		owner:self userInfo:nil]];
-	[super updateTrackingAreas];
-}
-- (void)mouseMoved:(NSEvent *)e {
-	int x, y;
-	deskPixel(self, e, &x, &y);
-	deskMouse(0, x, y, 0);
-}
-- (void)mouseDown:(NSEvent *)e {
-	int x, y;
-	deskPixel(self, e, &x, &y);
-	deskMouse(1, x, y, 0);
-}
-- (void)rightMouseDown:(NSEvent *)e {
-	int x, y;
-	deskPixel(self, e, &x, &y);
-	deskMouse(2, x, y, 0);
-}
-- (void)scrollWheel:(NSEvent *)e {
-	int x, y;
-	deskPixel(self, e, &x, &y);
-	double d = e.scrollingDeltaY;
-	if (!e.hasPreciseScrollingDeltas) {
-		d *= 10;
-	}
-	deskMouse(3, x, y, (int)d);
-}
-- (void)keyDown:(NSEvent *)e {
-	deskKeyEvent(e);
-}
-@end
 
 // deskKeyEvent hands a key to Go: Cmd+V pasted, Cmd+W as Esc.
 static void deskKeyEvent(NSEvent *e) {
@@ -206,32 +149,6 @@ static void deskPresent(NSView *content, NSSize size, int place, BOOL shadow) {
 				return e;
 			}];
 	}
-}
-
-void deskPanelShow(const void *pix, int w, int h, double scale, int place) {
-	NSData *data = [NSData dataWithBytes:pix length:(NSUInteger)w * h * 4];
-	dispatch_async(dispatch_get_main_queue(), ^{
-		deskEnsurePanel();
-		if (deskView == nil) {
-			deskView = [[DeskView alloc] initWithFrame:NSMakeRect(0, 0, 10, 10)];
-			deskView.wantsLayer = YES;
-			deskView.layer.contentsGravity = kCAGravityResize;
-		}
-		CGDataProviderRef dp = CGDataProviderCreateWithCFData((__bridge CFDataRef)data);
-		CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
-		CGImageRef img = CGImageCreate(w, h, 8, 32, w * 4, cs,
-			kCGBitmapByteOrderDefault | kCGImageAlphaPremultipliedLast, dp, NULL, false, kCGRenderingIntentDefault);
-		CGColorSpaceRelease(cs);
-		CGDataProviderRelease(dp);
-		deskView.scale = scale;
-		[CATransaction begin];
-		[CATransaction setDisableActions:YES];
-		deskView.layer.contents = (__bridge id)img;
-		deskView.layer.contentsScale = scale;
-		[CATransaction commit];
-		CGImageRelease(img);
-		deskPresent(deskView, NSMakeSize(w / scale, h / scale), place, NO);
-	});
 }
 
 void deskPanelHide(void) {

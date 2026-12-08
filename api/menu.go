@@ -140,6 +140,7 @@ func StartMenu(dir, contactsDir string) error {
 	go a.WatchPresence(ctx, func(host string, port int) bool {
 		return tcp.Probe(host, port, t.DialTCP, home.PresenceTimeout)
 	})
+	menu.Refresh() // the screens shown before the menu was made build it now
 	return nil
 }
 
@@ -346,6 +347,17 @@ func app() (*home.App, error) {
 		return nil, errors.New("say: no menu (StartMenu)")
 	}
 	return a, nil
+}
+
+// MenuRoot is the menu's first column, in Say's menu code (core/menu): a
+// screen that draws the menu itself builds it from here (Say's window on a
+// phone: say/ui's home screen; nil: no menu yet).
+func MenuRoot() []menu.Item {
+	a, err := app()
+	if err != nil {
+		return nil
+	}
+	return a.Root()
 }
 
 // MenuSet gives the field at path what was typed.

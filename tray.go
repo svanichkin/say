@@ -137,6 +137,7 @@ func (a *trayApp) startTray() {
 			openWindow()
 			ui.Menu().Show(false)
 		},
+		Window: openWindow,
 	})
 	d.SetSkin(name)
 	a.tray.mu.Lock()

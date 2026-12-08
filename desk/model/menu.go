@@ -97,16 +97,17 @@ func NewMenu(own []Own) *Menu {
 }
 
 // Listen makes the model hear the core's menu again (Stop: it heard no
-// more while a phone's native lists were shown).
+// more while Say's window showed the menu instead); hearing it: nothing.
 func (m *Menu) Listen() {
-	l := api.ListenMenu(events{m})
 	m.mu.Lock()
-	m.lis = l
-	m.mu.Unlock()
+	defer m.mu.Unlock()
+	if m.lis == nil {
+		m.lis = api.ListenMenu(events{m})
+	}
 }
 
-// Stop: the model hears the core's menu no more (a phone's native lists
-// shown instead).
+// Stop: the model hears the core's menu no more (Say's window shows it
+// instead: the classic skin's).
 func (m *Menu) Stop() {
 	m.mu.Lock()
 	l := m.lis

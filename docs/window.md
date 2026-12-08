@@ -35,18 +35,18 @@ size (kept in `config-window.json` beside the configuration).
 ## The tray (macOS)
 
 Say lives in the tray: an icon in the menu bar, and one in the Dock only
-while the window is open (hidden, Say leaves the Dock). A click on the tray's icon
-opens Say's menu under it, the same as the window's: the contacts (a green or
-red dot before each), the settings, then **Open Say** and **Quit**. In ghost
-mode's **Appearance** your camera's picture stands over that menu, not in the
-window. Windows' notification area is still to come.
+while the window is open (hidden, Say leaves the Dock). Windows'
+notification area is still to come.
 
-**Settings → Interface** is how the tray's menu looks:
+**Settings → Interface** is what a click on the tray's icon shows:
 
-- **Classic**: Say's own look, as in the window: its frame, the glints along
-  it, the chosen line's plate. The keys move in it as in the window.
-- **System**: macOS's own, a panel of native rows; `<`, `+`, `−` and `x` at
-  the bottom, a long list scrolls.
+- **Classic**: Say's window itself, its menu in Say's own look (the window
+  is that look; nothing else draws it).
+- **System**: Say's menu under the icon, the same as the window's, in
+  macOS's own look: a panel of native rows, the contacts (a green or red dot
+  before each), the settings, then **Open Say** and **Quit**; `<`, `+`, `−`
+  and `x` at the bottom, a long list scrolls. In ghost mode's
+  **Appearance** your camera's picture stands over that menu.
 
 Either one is chosen on the go; the choice is kept in `config-tray.json`.
 

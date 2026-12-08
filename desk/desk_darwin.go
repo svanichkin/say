@@ -27,7 +27,7 @@ func trayOf(name string, d *Desk) skin.Tray {
 	if name == skin.System {
 		return system.NewTray(d.menu)
 	}
-	return classic.NewTray(d.menu)
+	return classic.NewTray(d.o.Window)
 }
 
 // shareOf is a skin's sharing of a file (model.Menu's SetShare): the
@@ -43,5 +43,6 @@ func shareOf(name string) func(file string) {
 // system opens in Say.
 func OnOpen(f func(s string, file bool)) { mac.OnOpen(f) }
 
-// Show opens the tray's panel (what it shows: as the menu is now).
+// Show opens the tray's panel, as a click on the icon does (what it shows:
+// as the menu is now; the classic skin's: Say's window).
 func (d *Desk) Show() { mac.OpenPanel() }

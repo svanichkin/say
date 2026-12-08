@@ -1,9 +1,8 @@
-//go:build (darwin && !ios) || windows
+//go:build darwin || windows
 
 package gui
 
 import (
-	"errors"
 	"github.com/svanichkin/say/keys"
 	"io/fs"
 	"log"
@@ -17,9 +16,6 @@ import (
 	"github.com/svanichkin/say/device"
 )
 
-// Available reports whether this system has the window.
-func Available() bool { return true }
-
 // The window works as a terminal does: the cell size follows the text
 // (rowPoints tall, half as wide), and resizing the window changes how many
 // cells there are. Cmd+ and Cmd- change video detail one cell step at a time.
@@ -32,56 +28,6 @@ const (
 // closeWait is how long the window waits for Say to stop after its close
 // button, before it closes anyway.
 const closeWait = 5 * time.Second
-
-// Room left on the monitor for the menu bar, the title bar and the dock.
-const (
-	marginW = 80
-	marginH = 160
-)
-
-// Run shows the window and runs app meanwhile; the window closes when app
-// returns. It must be called on the main goroutine (macOS wants windows on
-// the main thread).
-func Run(app func() error, in Input) error {
-	screen := NewScreen(Cols, Rows)
-	device.SetScreen(screen, screen.Size)
-	keepAwake()
-
-	g := &game{screen: screen, in: in}
-	s := ebiten.Monitor().DeviceScaleFactor()
-	g.setMetrics(s)
-
-	var appErr error
-	go func() {
-		appErr = app()
-		g.done.Store(true)
-	}()
-
-	mw, mh := ebiten.Monitor().Size()
-	w := min(int(float64(Cols*g.cw)/g.scale), mw-marginW)
-	h := min(int(float64(Rows*g.ch)/g.scale), mh-marginH)
-	minW, minH := int(float64(minCols*g.cw)/g.scale), int(float64(minRows*g.ch)/g.scale)
-	ebiten.SetWindowTitle("Say")
-	setWindowIcon()
-	ebiten.SetWindowSize(w, h)
-	g.place.path = in.Place
-	if p, ok := loadPlace(in.Place); ok {
-		// Where it was closed, as large (no smaller than the window can be).
-		ebiten.SetWindowSize(max(p.W, minW), max(p.H, minH))
-		ebiten.SetWindowPosition(p.X, p.Y)
-		g.place.saved, g.place.seen = p, p
-	}
-	ebiten.SetWindowSizeLimits(minW, minH, -1, -1)
-	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
-	ebiten.SetWindowClosingHandled(true)
-	ebiten.SetRunnableOnUnfocused(true)
-	ebiten.SetScreenClearedEveryFrame(false)
-	catchQuit() // runs once the window's run loop does: its menu is there by then
-	if err := ebiten.RunGame(g); err != nil && !errors.Is(err, ebiten.Termination) {
-		return err
-	}
-	return appErr
-}
 
 type game struct {
 	screen    *Screen
@@ -111,6 +57,13 @@ type game struct {
 	released       bool // and its images were freed
 
 	r renderer
+
+	touches  []ebiten.TouchID
+	finger   finger       // the finger on the screen (a phone's, a tablet's)
+	top      int          // where the grid starts in the view, unscrolled (oy: scrolled)
+	scroll   int          // the screen moved up this many pixels (a phone's chat under the views)
+	lift     atomic.Int32 // a phone's keyboard's height over the view, pixels (0: down)
+	keyboard func()       // a phone's: its keyboard comes up (nil: none)
 }
 
 // setMetrics sizes the cells and the font for a device scale factor. A cell
@@ -178,6 +131,7 @@ func (g *game) Update() error {
 	windowHidden.Store(g.hidden)
 	g.keys()
 	g.mouse()
+	g.settle()
 	g.dropped()
 	// DEBUG-TEMP: the window hidden or in the background can look like
 	// video gone.
@@ -270,13 +224,74 @@ func repeated(k ebiten.Key) bool {
 	return d == 1 || (d >= 30 && (d-30)%3 == 0)
 }
 
+// mouse clicks where the mouse is pressed; a finger (a phone's, a
+// tablet's) clicks where it is lifted, unless it moved: then it dragged
+// the screen (taller than the view: a phone's chat under the views).
 func (g *game) mouse() {
 	g.hover()
-	if !inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) || g.in.Click == nil {
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		g.click(ebiten.CursorPosition())
+	}
+	g.touches = inpututil.AppendJustPressedTouchIDs(g.touches[:0])
+	if len(g.touches) > 0 && !g.finger.on {
+		x, y := ebiten.TouchPosition(g.touches[0])
+		g.finger = finger{on: true, id: g.touches[0], x: x, y: y, from: g.scroll}
+	}
+	if !g.finger.on {
 		return
 	}
-	x, y := ebiten.CursorPosition()
-	if x < g.ox || y < g.oy {
+	if inpututil.IsTouchJustReleased(g.finger.id) {
+		g.finger.on = false
+		if !g.finger.moved {
+			g.click(g.finger.x, g.finger.y)
+			return
+		}
+		// At rest at the top or at the end, whichever is nearer.
+		if g.scroll*2 < g.scrollMax() {
+			g.scroll = 0
+		} else {
+			g.scroll = g.scrollMax()
+		}
+		return
+	}
+	_, y := ebiten.TouchPosition(g.finger.id)
+	if d := g.finger.y - y; g.finger.moved || d > g.ch/2 || -d > g.ch/2 {
+		g.finger.moved = true
+		g.scroll = min(max(0, g.finger.from+d), g.scrollMax())
+	}
+}
+
+// finger is a finger on the screen: where it touched, the screen's scroll
+// then, whether it has moved since (a drag, not a tap).
+type finger struct {
+	on, moved bool
+	id        ebiten.TouchID
+	x, y      int
+	from      int
+}
+
+// scrollMax is how far up the screen goes: its rows past the view's.
+func (g *game) scrollMax() int {
+	_, rows := g.screen.Size()
+	return max(0, g.top+rows*g.ch-g.outH)
+}
+
+// settle puts the grid where the scroll and the keyboard leave it: with
+// the keyboard up, the screen's end just over it.
+func (g *game) settle() {
+	oy := g.top - g.scroll
+	if lift := int(g.lift.Load()); lift > 0 {
+		oy = g.top - max(0, g.scrollMax()+lift)
+	}
+	if oy != g.oy {
+		g.oy, g.dirty = oy, true
+	}
+}
+
+// click is a click at pixel x, y: on its cell; on a line typed in, a
+// phone's keyboard comes up.
+func (g *game) click(x, y int) {
+	if g.in.Click == nil || x < g.ox || y < g.oy {
 		return
 	}
 	col, row := (x-g.ox)/g.cw, (y-g.oy)/g.ch
@@ -285,6 +300,9 @@ func (g *game) mouse() {
 		return
 	}
 	g.in.Click(col+1, row+1)
+	if g.keyboard != nil && g.in.Typed != nil && g.in.Typed(col+1, row+1) {
+		g.keyboard()
+	}
 }
 
 // hover tells where the pointer is when it moves to another cell (0, 0:
@@ -330,7 +348,15 @@ func (g *game) Layout(w, h int) (int, int) {
 	s := ebiten.Monitor().DeviceScaleFactor()
 	g.setMetrics(s)
 	dw, dh := int(float64(w)*s), int(float64(h)*s)
-	if dw != g.outW || dh != g.outH || g.dirty {
+	// The screen taller than the view (a phone's call, its chat under the
+	// views): asked each time, it changes as a call starts and ends.
+	tall := false
+	if g.in.Rows != nil && g.cw > 0 {
+		cols, shown := max(minCols, dw/g.cw), max(minRows, dh/g.ch+1)
+		_, now := g.screen.Size()
+		tall = g.in.Rows(cols, shown) != now
+	}
+	if dw != g.outW || dh != g.outH || g.dirty || tall {
 		if dw != g.outW || dh != g.outH { // DEBUG-TEMP
 			log.Printf("[debug] window: %dx%d px", dw, dh)
 		}
@@ -340,11 +366,17 @@ func (g *game) Layout(w, h int) (int, int) {
 		// bottom: the margins there are rows of blank, and whole rows left
 		// more room above and below than the side bars do at the sides.
 		rows := max(minRows, dh/g.ch+1)
+		g.ox = max(0, (dw-cols*g.cw)/2)
+		g.top = (dh - rows*g.ch) / 2
+		if g.in.Rows != nil { // the screen taller than the view: its rows past it scrolled to
+			rows = max(rows, g.in.Rows(cols, rows))
+		}
 		if g.screen.Resize(cols, rows) && g.in.Resized != nil {
 			g.in.Resized()
 		}
-		g.ox = max(0, (dw-cols*g.cw)/2)
-		g.oy = (dh - rows*g.ch) / 2
+		g.scroll = min(g.scroll, g.scrollMax())
+		g.oy = g.top - g.scroll
+		g.settle()
 		g.dirty = true
 	}
 	return dw, dh

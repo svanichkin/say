@@ -2,7 +2,7 @@
 
 // Package system is the desk's system skin: the system's own elements over
 // the windows' models (desk/model). On macOS the tray is a panel under
-// Say's icon as the classic skin's, its column drawn by AppKit: a menu's
+// Say's icon, its column drawn by AppKit: a menu's
 // material and font, its highlight, real text fields.
 package system
 
@@ -185,8 +185,6 @@ func colourName(c, green, red [3]int) string {
 }
 
 func (view) Hide() { mac.HidePanel() }
-
-func (view) ItemAt(int, int) int { return -1 } // the rows tell their own
 
 var photos struct {
 	sync.Mutex

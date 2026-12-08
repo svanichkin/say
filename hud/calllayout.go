@@ -11,21 +11,20 @@ const CellWidthToHeight = 0.5
 // by side, Separator rows between their captions and the chat; Framed: the
 // window's frames (a row under the views for their frames, one under the
 // chat's); MaxCols, MaxRows: a view at most (0: no limit). Stacked: a
-// phone's, the views one under the other (the rest is not used then).
+// phone's, the views one under the other (the rest is not used then);
+// Shown: its rows shown of a screen taller than them (the chat under them,
+// scrolled to; 0: all of them).
 type CallMargins struct {
 	Border, Side, Gap, Separator int
 	Framed                       bool
 	MaxCols, MaxRows             int
 	Stacked                      bool
+	Shown                        int
 }
 
 // WindowCall is Say's window's (a computer's, a tablet's): the views side
 // by side, the chat across under them.
 var WindowCall = CallMargins{Border: 2, Side: 4, Gap: 5, Separator: 2, Framed: true}
-
-// PhoneCall is a phone's: the views one under the other, the chat under
-// them (or, no room left, under the screen: scrolled to).
-var PhoneCall = CallMargins{Stacked: true}
 
 // CallPlaces are where a call screen's parts are, in cells counted from 1
 // as a terminal counts: the views, their captions' rows, the route and the
@@ -45,6 +44,9 @@ type CallPlaces struct {
 // false: no room for it.
 func CallLayout(cols, rows int, m CallMargins) (CallPlaces, bool) {
 	if m.Stacked {
+		if m.Shown > 0 {
+			rows = m.Shown
+		}
 		return stackedLayout(cols, rows)
 	}
 	var p CallPlaces

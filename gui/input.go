@@ -10,14 +10,19 @@ import (
 // Input connects the window to the interface: what the user does goes out,
 // the frames of the video panes, the colours and the ping come in.
 type Input struct {
-	Key       func(r rune)       // a typed character; '\r' Enter, 0x7f Backspace
-	Paste     func(s string)     // pasted text
-	Click     func(col, row int) // a click on a cell (1-based)
-	Hover     func(col, row int) // the pointer moved to a cell (1-based; 0, 0: out of the window)
-	Interrupt func()             // Ctrl+C or the window closed
-	Closed    func()             // the window's close button (the window hides): a call ends
-	Resized   func()             // the screen changed size or font: redraw
-	Detail    func(delta int)    // Cmd+ / Cmd-: add or remove one detail step
+	Key       func(r rune)            // a typed character; '\r' Enter, 0x7f Backspace
+	Paste     func(s string)          // pasted text
+	Click     func(col, row int)      // a click on a cell (1-based)
+	Hover     func(col, row int)      // the pointer moved to a cell (1-based; 0, 0: out of the window)
+	Interrupt func()                  // Ctrl+C or the window closed
+	Closed    func()                  // the window's close button (the window hides): a call ends
+	Resized   func()                  // the screen changed size or font: redraw
+	Detail    func(delta int)         // Cmd+ / Cmd-: add or remove one detail step
+	Typed     func(col, row int) bool // the cell is on a line typed in (the chat's): a phone's keyboard comes up there
+	// Rows is how many rows the screen has when shown rows of it fit the
+	// view, cols wide (more: a phone's call, its chat under the views,
+	// scrolled to); nil: shown.
+	Rows func(cols, shown int) int
 
 	Frame    func(id uint64) *codec.TextFrame       // the frame a pane mark names
 	Photo    func(key string, w, h int) image.Image // an avatar's picture, w x h (nil: its initials)

@@ -1,10 +1,10 @@
 // Package desk is Say's GUI on a computer apart from its old window: each
 // window its own engine, a client of the core through api alone (as a
 // phone's app); its windows' state and what the user does in them in
-// desk/model, drawn by a skin over it (desk/classic: Say's look;
-// desk/system: the system's own elements), the skin changed as it runs, the
-// models kept. For now its one window is the tray: Say's menu under its
-// icon in the menu bar.
+// desk/model, drawn by a skin over it (desk/system: the system's own
+// elements; desk/classic: Say's look, which is Say's window itself), the
+// skin changed as it runs, the models kept. For now its one window is the
+// tray: Say's menu under its icon in the menu bar.
 package desk
 
 import (
@@ -18,13 +18,15 @@ import (
 // 36 pixels); the window's own items at the first column's end (Open Say,
 // Quit); the skin; the menu's sounds (by name); Dialling: a call dialled
 // from the tray is to be shown (the window opened with its status, before
-// the call goes on).
+// the call goes on); Window: Say's window shown, its menu the one in use
+// (the classic skin's tray: the menu in Say's look is the window's).
 type Options struct {
 	Icon     []byte
 	Own      []model.Own
 	Skin     string
 	Sound    func(name string)
 	Dialling func()
+	Window   func()
 }
 
 // Desk is the tray: the menu's model and the skin showing it.
@@ -78,6 +80,7 @@ func Start(o Options) *Desk {
 	name := d.skin
 	d.mu.Unlock()
 	if started {
+		d.listen(name)
 		d.menu.SetShare(shareOf(name)) // not under the lock: the model tells the tray
 	}
 	iconOn(true, o.Icon)
@@ -110,8 +113,19 @@ func (d *Desk) SetSkin(name string) {
 	t := d.tray
 	d.mu.Unlock()
 	old.Stop()
+	d.listen(name)
 	d.menu.SetShare(shareOf(name))
 	t.Start()
+}
+
+// listen: the model hears the menu in a skin that shows it (the system's);
+// in the classic one Say's window shows the menu, the model hears none.
+func (d *Desk) listen(name string) {
+	if name == skin.Classic {
+		d.menu.Stop()
+	} else {
+		d.menu.Listen()
+	}
 }
 
 // Skin is the skin in use.

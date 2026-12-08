@@ -1,0 +1,35 @@
+//go:build ios
+
+package gui
+
+import (
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/mobile"
+	"github.com/svanichkin/say/device"
+)
+
+// Available reports whether Say opens a window of its own here: no, the
+// phone's app shows it (Mobile).
+func Available() bool { return false }
+
+// Phone is Say's window in a phone's app: Ebitengine's view (ebitenmobile
+// bind gives the app its view controller), as the window elsewhere.
+type Phone struct{ g *game }
+
+// Mobile makes the window for a phone's app: the screen Say draws into
+// (device.SetScreen), in drawn by Ebitengine's view once the app shows
+// it; keyboard: the app brings its keyboard up (the chat's line tapped).
+// Once.
+func Mobile(in Input, keyboard func()) *Phone {
+	screen := NewScreen(Cols, Rows)
+	device.SetScreen(screen, screen.Size)
+	g := &game{screen: screen, in: in, keyboard: keyboard}
+	// As Run: Draw draws only what changed, the rest of the picture kept.
+	ebiten.SetScreenClearedEveryFrame(false)
+	mobile.SetGame(g)
+	return &Phone{g}
+}
+
+// Lift is the keyboard's height over the view, in pixels (0: down): the
+// screen goes up, its end just over the keyboard.
+func (p *Phone) Lift(px int) { p.g.lift.Store(int32(max(0, px))) }

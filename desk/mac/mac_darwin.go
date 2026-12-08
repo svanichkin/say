@@ -1,9 +1,9 @@
 //go:build darwin && !ios
 
 // Package mac is the desk's macOS: Say's icon in the menu bar, the panel
-// under it showing a picture (the classic skin) or a column of rows AppKit
-// draws (the system skin), the Dock icon only while the window is on the screen. What
-// the user does there is handed, in order, to the handlers set (Handle).
+// under it showing a column of rows AppKit draws (the system skin), the
+// Dock icon only while the window is on the screen. What the user does
+// there is handed, in order, to the handlers set (Handle).
 package mac
 
 /*
@@ -12,7 +12,6 @@ package mac
 #include <stdlib.h>
 void deskSetIcon(const void *png, int n);
 void deskTray(int on);
-void deskPanelShow(const void *pix, int w, int h, double scale, int place);
 void deskPanelHide(void);
 void deskListShow(const char *json, const void *pix, int pw, int ph, int place);
 void deskChooseFile(const char *kind);
@@ -31,14 +30,12 @@ import (
 
 // Handlers is what the user does: the icon clicked (scale: the screen's
 // device pixels a point; room: the points from under it to the screen's
-// bottom); in the panel, the mouse at a pixel of its
-// picture (Mouse; the wheel's delta) or on row i of its column (Row; -1:
+// bottom); in the panel, the mouse on row i of its column (Row; -1:
 // none), a key (its macOS code and the text it types), a field (row i)
 // typed in and left (done: with Return), text pasted (Cmd+V), a click
 // outside it.
 type Handlers struct {
 	Icon    func(scale, room float64)
-	Mouse   func(kind MouseKind, x, y, delta int)
 	Row     func(kind MouseKind, i int)
 	Key     func(code int, text string)
 	Field   func(i int, value string, done bool)
@@ -53,7 +50,6 @@ const (
 	MouseMove MouseKind = iota
 	MouseDown
 	MouseRight
-	MouseScroll
 )
 
 var (
@@ -103,16 +99,6 @@ func SetIcon(png []byte) {
 // on the screen (on), or takes it away, the Dock's back.
 func Tray(on bool) {
 	C.deskTray(cbool(on))
-}
-
-// ShowPanel shows img (premultiplied) under the icon, scale pixels a
-// point: placed afresh when place, or kept where it is (its top middle).
-func ShowPanel(img *image.RGBA, scale float64, place bool) {
-	b := img.Bounds()
-	if b.Empty() {
-		return
-	}
-	C.deskPanelShow(unsafe.Pointer(&img.Pix[0]), C.int(b.Dx()), C.int(b.Dy()), C.double(scale), cbool(place))
 }
 
 // HidePanel takes the panel away.
@@ -226,16 +212,6 @@ func deskIconClick(scale, room C.double) {
 	later(func() {
 		if h := current(); h.Icon != nil {
 			h.Icon(s, r)
-		}
-	})
-}
-
-//export deskMouse
-func deskMouse(kind, x, y, delta C.int) {
-	k, px, py, d := MouseKind(kind), int(x), int(y), int(delta)
-	later(func() {
-		if h := current(); h.Mouse != nil {
-			h.Mouse(k, px, py, d)
 		}
 	})
 }

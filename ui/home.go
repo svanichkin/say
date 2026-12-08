@@ -77,13 +77,14 @@ var home struct {
 }
 
 // SetHome gives the home screen its first column, what a pasted address
-// does, and what "x" in the first column does (quit).
+// does, and what "x" in the first column does (quit; nil: nothing to
+// close, a phone's: no x there).
 func SetHome(root func() []HomeItem, paste func(string), quit func()) {
 	home.Lock()
 	home.root, home.paste, home.quit = root, paste, quit
 	home.stack = nil
 	if root != nil {
-		home.stack = []homeColumn{openColumn(root())}
+		home.stack = []homeColumn{openColumn(rootLocked())}
 	}
 	home.editing = false
 	home.Unlock()
@@ -294,7 +295,7 @@ func HomeOpenKey(key string) {
 func HomeReset() {
 	home.Lock()
 	if home.root != nil {
-		home.stack = []homeColumn{openColumn(home.root())}
+		home.stack = []homeColumn{openColumn(rootLocked())}
 	}
 	home.editing = false
 	home.Unlock()
@@ -307,7 +308,7 @@ func refreshLocked() {
 	}
 	home.pendKey = "" // what was set is in the values now
 	old := home.stack
-	items := home.root()
+	items := rootLocked()
 	var stack []homeColumn
 	for i := range old {
 		items = homeShown(items)
@@ -341,6 +342,16 @@ func refreshLocked() {
 			home.editing = false
 		}
 	}
+}
+
+// rootLocked is the first column: without its x when there is nothing to
+// close (no quit).
+func rootLocked() []HomeItem {
+	items := home.root()
+	if home.quit != nil {
+		return items
+	}
+	return slices.DeleteFunc(slices.Clone(items), func(it HomeItem) bool { return it.Close })
 }
 
 func openColumn(items []HomeItem) homeColumn {

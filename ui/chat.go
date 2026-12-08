@@ -219,6 +219,37 @@ func setChatAttach(row, col, cols int) {
 	chatAttachAt.Unlock()
 }
 
+// chatFrameAt is the chat's frame's cells (its lines and the line typed in,
+// 1-based), as last drawn; 0 wide: none.
+var chatFrameAt struct {
+	sync.Mutex
+	top, left, cols, rows int
+}
+
+func setChatFrame(top, left, cols, rows int) {
+	chatFrameAt.Lock()
+	chatFrameAt.top, chatFrameAt.left, chatFrameAt.cols, chatFrameAt.rows = top, left, cols, rows
+	chatFrameAt.Unlock()
+}
+
+// TypedAt reports whether the cell col, row (1-based), just clicked, is
+// on a line typed in: the call's chat (not its paperclip), no menu taking
+// the keys; or the menu's field the click chose. A phone brings its
+// keyboard up there (gui.Input.Typed).
+func TypedAt(col, row int) bool {
+	if homeFieldChosen() {
+		return true
+	}
+	chatFrameAt.Lock()
+	top, left, cols, rows := chatFrameAt.top, chatFrameAt.left, chatFrameAt.cols, chatFrameAt.rows
+	chatFrameAt.Unlock()
+	chatAttachAt.Lock()
+	clip := chatAttachAt.cols > 0 && row == chatAttachAt.row && col >= chatAttachAt.col && col < chatAttachAt.col+chatAttachAt.cols
+	chatAttachAt.Unlock()
+	return api.ChatConnected() && !menuOpen() && !clip && cols > 0 &&
+		row >= top && row < top+rows && col >= left && col < left+cols
+}
+
 // chatAttachClick opens the system's chooser on a click on the paperclip,
 // the file chosen sent to the peer; false: not on it.
 func chatAttachClick(col, row int) bool {

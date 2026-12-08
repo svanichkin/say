@@ -126,7 +126,7 @@ func TestShots(t *testing.T) {
 		Self: api.SelfColour, Peer: api.PeerColour, Chat: api.ChatColour, Brick: api.BrickColour, Mono: ui.AccentMono,
 		Seeds: api.FrameSeeds, Latency: api.PeerLatency,
 	}
-	shot := func(name string, rows int) {
+	shotAt := func(name string, cols, rows int) {
 		t.Helper()
 		if !strings.HasPrefix(name, *shotsOnly) {
 			ui.Shot(cols, rows) // drawn all the same (what follows may need it), not written
@@ -144,6 +144,10 @@ func TestShots(t *testing.T) {
 		if err := png.Encode(f, img); err != nil {
 			t.Fatal(err)
 		}
+	}
+	shot := func(name string, rows int) {
+		t.Helper()
+		shotAt(name, cols, rows)
 	}
 
 	ui.SetHome(a.Root, a.Paste, func() {})
@@ -217,6 +221,19 @@ func TestShots(t *testing.T) {
 	ui.ShotVideo(self, peer, cols, rows)
 	shot("call-menu", rows)
 	pressKeys(t, keys.Esc)
+	if *shotsGUI {
+		// A phone's (an iPhone's 1170 x 2532 pixels in cells of 16 x 32):
+		// the views one under the other, the chat under them, scrolled to.
+		ui.SetStacked(true)
+		pc, pr := 73, 79
+		pr = ui.CallRows(pc, pr)
+		ui.Shot(pc, pr)
+		ui.ShotVideo(self, peer, pc, pr)
+		shotAt("call-phone", pc, pr)
+		ui.SetStacked(false)
+		ui.Shot(cols, rows)
+		ui.ShotVideo(self, peer, cols, rows)
+	}
 	// A voice call: no video either way, each pane the snow with its
 	// person's picture (none in the address book here: a figure's outline).
 	ui.ClearLocalFrame()

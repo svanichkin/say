@@ -1,9 +1,10 @@
 //go:build darwin && !ios
 
-// Package tray is the desk's tray, a skin's look aside: a panel under Say's
+// Package tray is the desk's tray, its look aside: a panel under Say's
 // icon showing the menu's column on top (one column, changed in place, the
-// frame staying), what the user does there handed to the menu's model the
-// same way whatever the skin; a skin gives only the View.
+// frame staying), what the user does there handed to the menu's model; the
+// skin gives only the View (the system's; the classic skin's tray is Say's
+// window).
 package tray
 
 import (
@@ -16,13 +17,11 @@ import (
 
 // View is how a skin shows the menu: Show draws the model's column on top
 // (scale: device pixels a point; room: the points it may take down from
-// the icon; place: put under the icon afresh), Hide
-// takes it away; ItemAt is the item under a pixel of what it showed (-1:
-// none; a view whose rows tell their own clicks need not know).
+// the icon; place: put under the icon afresh), Hide takes it away; its
+// rows tell their own clicks (Row).
 type View interface {
 	Show(m *model.Menu, scale, room float64, place bool)
 	Hide()
-	ItemAt(x, y int) int
 }
 
 // Tray is a skin's tray: the model, the view, whether it is open.
@@ -35,7 +34,6 @@ type Tray struct {
 	scale  float64
 	room   float64
 	placed bool
-	wheel  int
 }
 
 // New is the tray of m shown by view.
@@ -43,7 +41,7 @@ func New(m *model.Menu, view View) *Tray { return &Tray{m: m, view: view} }
 
 func (t *Tray) Start() {
 	mac.Handle(mac.Handlers{
-		Icon: t.icon, Mouse: t.mouse, Row: t.row, Key: t.key, Field: t.field,
+		Icon: t.icon, Row: t.row, Key: t.key, Field: t.field,
 		Paste: func(s string) { t.m.Paste(s) }, Outside: t.Close,
 	})
 }
@@ -81,30 +79,6 @@ func (t *Tray) icon(scale, room float64) {
 	t.shown, t.scale, t.room = true, scale, room
 	t.view.Show(t.m, scale, room, true)
 	t.mu.Unlock()
-}
-
-// mouse: at a pixel of the view (the classic's picture).
-func (t *Tray) mouse(kind mac.MouseKind, x, y, delta int) {
-	i := -1
-	if kind != mac.MouseScroll && kind != mac.MouseRight {
-		i = t.view.ItemAt(x, y)
-	}
-	switch kind {
-	case mac.MouseScroll:
-		t.mu.Lock()
-		t.wheel += delta
-		steps := t.wheel / 20
-		t.wheel -= steps * 20
-		t.mu.Unlock()
-		for ; steps > 0; steps-- {
-			t.m.Up()
-		}
-		for ; steps < 0; steps++ {
-			t.m.Down()
-		}
-	default:
-		t.row(kind, i)
-	}
 }
 
 // row: the pointer on item i (-1: none) of the column shown.

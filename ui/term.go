@@ -1006,12 +1006,17 @@ func renderChatScreen(cols, rows int) string {
 	if !ok {
 		return ""
 	}
-	places, _ := hud.CallLayout(cols, rows, callMargins()) // where everything is: the window's and the tablet's one layout
+	places, _ := hud.CallLayout(cols, rows, callMargins()) // where everything is: the window's, a tablet's, a phone's one layout
+	stacked := places.Peer.Row != places.Self.Row          // a phone's: the views one under the other
 	canvasLeft, canvasTop := places.Chat.Col, places.Self.Row
 	canvasCols := places.Chat.Cols
 	videoGroupCols := vs.selfSlot.cols + vs.gap + vs.peerSlot.cols
+	if stacked {
+		videoGroupCols = vs.selfSlot.cols
+	}
 	videoLeft := places.Self.Col
 	videoCaptionRow := places.Captions[0]
+	peerTop, peerCaptionRow := places.Peer.Row, places.Captions[1]
 	chatTop := places.Chat.Row
 	inputRow := places.Chat.Row + places.Chat.Rows - 1
 	gap := termSeparator
@@ -1067,7 +1072,7 @@ func renderChatScreen(cols, rows int) string {
 
 	// Margins left and right of the centered video group (panes + captions).
 	videoRight := videoLeft + videoGroupCols
-	for r := canvasTop; r <= videoCaptionRow; r++ {
+	for r := canvasTop; r <= peerCaptionRow; r++ {
 		if videoLeft > canvasLeft {
 			lineAt(r, canvasLeft).WriteString(strings.Repeat(" ", videoLeft-canvasLeft))
 		}
@@ -1077,8 +1082,8 @@ func renderChatScreen(cols, rows int) string {
 	}
 
 	sepCol := videoLeft + vs.selfSlot.cols
-	peerLeft := sepCol + vs.gap
-	for r := canvasTop; r <= canvasTop+vs.selfSlot.rows; r++ {
+	peerLeft := places.Peer.Col
+	for r := canvasTop; r <= canvasTop+vs.selfSlot.rows && !stacked; r++ {
 		lineAt(r, sepCol).WriteString(strings.Repeat(" ", vs.gap))
 	}
 	canvasBlank := strings.Repeat(" ", canvasCols)
@@ -1096,14 +1101,14 @@ func renderChatScreen(cols, rows int) string {
 		selfSeed, peerSeed, _ := api.FrameSeeds()
 		self, peer := api.SelfColour(), api.PeerColour()
 		hudBox(canvas, canvasTop-1, videoLeft-1, vs.selfSlot.cols+2, vs.selfSlot.rows+2, self, selfSeed, false, false)
-		hudBox(canvas, canvasTop-1, peerLeft-1, vs.peerSlot.cols+2, vs.peerSlot.rows+2, peer, peerSeed, true, false)
+		hudBox(canvas, peerTop-1, peerLeft-1, vs.peerSlot.cols+2, vs.peerSlot.rows+2, peer, peerSeed, true, false)
 		hudWindowBorder(canvas, cols, rows)
 		if gfxHUD {
 			// The frames go as an image: their cells stay blank, and
 			// so do the video's cells outside the frames' inner line.
 			gfxBegin()
 			gfxPane(canvasTop, videoLeft, vs.selfSlot.cols, vs.selfSlot.rows, false)
-			gfxPane(canvasTop, peerLeft, vs.peerSlot.cols, vs.peerSlot.rows, true)
+			gfxPane(peerTop, peerLeft, vs.peerSlot.cols, vs.peerSlot.rows, true)
 			gfxBorder()
 			canvas.blank()
 			for k, c := range gfxVideoMask(gfxGrid(cols, rows)).cells {
@@ -1126,13 +1131,13 @@ func renderChatScreen(cols, rows int) string {
 	remoteIdle := false
 	switch {
 	case peerMenuOpen():
-		writePeerMenu(&out, canvasTop, peerLeft, vs.peerSlot)
+		writePeerMenu(&out, peerTop, peerLeft, vs.peerSlot)
 	case !api.CallSwitchOn(api.CallVideo):
 		// Not shown: as a signal lost, the noise, then the test card, its
 		// label the usual (V MUTE under the pane).
-		remoteIdle = writeChatPane(&out, nil, time.Time{}, remoteFrameType, lang.T(lang.NoSignal)+" NET", now, canvasTop, peerLeft, vs.peerSlot)
+		remoteIdle = writeChatPane(&out, nil, time.Time{}, remoteFrameType, lang.T(lang.NoSignal)+" NET", now, peerTop, peerLeft, vs.peerSlot)
 	default:
-		remoteIdle = writeChatPane(&out, remote, remoteAt, remoteFrameType, lang.T(lang.NoSignal)+" NET", now, canvasTop, peerLeft, vs.peerSlot)
+		remoteIdle = writeChatPane(&out, remote, remoteAt, remoteFrameType, lang.T(lang.NoSignal)+" NET", now, peerTop, peerLeft, vs.peerSlot)
 	}
 	hudVideoMask = nil
 	// Animate the noise while a pane has no signal.
@@ -1149,17 +1154,28 @@ func renderChatScreen(cols, rows int) string {
 		remoteCaption += " " + ping.Line
 	}
 	selfText := writeVideoCaption(lines.at(videoCaptionRow), videoCaptionRow, videoLeft, vs.selfSlot.cols, localCaption, false)
-	peerText := writeVideoCaption(lines.at(videoCaptionRow), videoCaptionRow, peerLeft, vs.peerSlot.cols, remoteCaption, true)
+	peerText := writeVideoCaption(lines.at(peerCaptionRow), peerCaptionRow, peerLeft, vs.peerSlot.cols, remoteCaption, true)
 	// The rates are switches: a click on A or V turns that side's sound or
 	// video off or on (as its menu's items).
 	{
 		var hits []menuHit
 		do := func(key string) func() { return func() { _ = api.CallMenuDo(key) } }
 		hits = captionHits(hits, videoCaptionRow, selfText, localCaption, la, lv, do(api.CallMic), do(api.CallCamera))
-		hits = captionHits(hits, videoCaptionRow, peerText, remoteCaption, ra, rv, do(api.CallSound), do(api.CallVideo))
+		hits = captionHits(hits, peerCaptionRow, peerText, remoteCaption, ra, rv, do(api.CallSound), do(api.CallVideo))
 		setCaptionHits(hits)
 	}
-	if framed() {
+	if framed() && stacked {
+		// A phone's: each caption on a bracketed line of its own under its
+		// view, the route and the ping alone on the row between the views.
+		shown := ping.Short
+		if ping.Path != "" && hud.TextWidth(ping.Line) <= places.Ping.Cols {
+			shown = ping.Line
+		}
+		writeGapPing(lines.at(places.Ping.Row), places.Ping.Row, places.Ping.Col, places.Ping.Cols, shown)
+		rel := func(sp [2]int) [2]int { return [2]int{sp[0] - videoLeft, sp[1] - videoLeft} }
+		writePixelBracket(lines.at(videoCaptionRow), videoCaptionRow, videoLeft, vs.selfSlot.cols, rel(selfText))
+		writePixelBracket(lines.at(peerCaptionRow), peerCaptionRow, peerLeft, vs.peerSlot.cols, rel(peerText))
+	} else if framed() {
 		// One bracketed line under both panes: a block at each outer end,
 		// the line running from caption to ping to caption.
 		// The ping may spread past the gap, up to a column short of each
@@ -1272,6 +1288,7 @@ func renderChatScreen(cols, rows int) string {
 		// The frame takes a row above the chat and one below the input.
 		writeChatFrame(&out, canvas, chatTop-1, frameLeft, frameCols, inputRow-chatTop+3, 0)
 	}
+	setChatFrame(chatTop-1, frameLeft, frameCols, inputRow-chatTop+3)
 	if canvas != nil {
 		// Written last, over the margins and the rows the chat clears.
 		canvas.draw(lineAt)
@@ -2269,9 +2286,42 @@ func calcViewportSlots(cols, rows int) (vs viewportSlots, ok bool) {
 	return vs, true
 }
 
+// stackedCall: the call laid out as a phone's (SetStacked); shownRows:
+// the screen's rows in view (CallRows), the rest under them scrolled to.
+var (
+	stackedCall atomic.Bool
+	shownRows   atomic.Int32
+)
+
+// SetStacked lays the call out as a phone's: the views one under the
+// other, the route and the ping between them, the chat under them (under
+// the screen, when there is no room for it: scrolled to).
+func SetStacked(on bool) {
+	stackedCall.Store(on)
+	RequestRedraw()
+}
+
+// CallRows is how many rows the screen has with shown rows of it in view,
+// cols wide (gui.Input.Rows): a phone's call more, its chat under the
+// views; the call's frames' glow under the chat's frame.
+func CallRows(cols, shown int) int {
+	shownRows.Store(int32(shown))
+	if !stackedCall.Load() || !api.ChatConnected() {
+		return shown
+	}
+	p, ok := hud.CallLayout(cols, shown, callMargins())
+	if !ok {
+		return shown
+	}
+	return max(shown, p.Chat.Row+p.Chat.Rows+3)
+}
+
 // callMargins are the call screen's margins as they are now (the window's,
 // a terminal's with frames or without), for hud.CallLayout.
 func callMargins() hud.CallMargins {
+	if stackedCall.Load() {
+		return hud.CallMargins{Stacked: true, Shown: int(shownRows.Load())}
+	}
 	return hud.CallMargins{Border: termBorder, Side: termSide, Gap: termGap, Separator: termSeparator, Framed: framed(),
 		MaxCols: codec.MaxFrameCols, MaxRows: codec.MaxFrameRows}
 }
