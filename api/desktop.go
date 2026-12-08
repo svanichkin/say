@@ -9,17 +9,13 @@ import (
 	"github.com/svanichkin/say/core/home"
 )
 
-// UseMenu gives the API the menu Say's own program made (a computer: its
-// node, its calls and its window beside): the computer's GUI (desk) reaches
-// it through here, as a phone's app reaches the one StartMenu makes. Its
-// calls are made as a phone's (ListenOn's calls; Redial by the command line).
-// It goes online with the node (Start), given before it or after.
-func UseMenu(a *home.App) {
+// MenuApp is the menu StartMenu made (nil before), for Say's own program
+// on a computer: its window and tray draw it, the command line's call looks
+// a name up in it.
+func MenuApp() *home.App {
 	menuMu.Lock()
-	menuApp = a
-	menuMu.Unlock()
-	useDial(a)
-	menuOnline()
+	defer menuMu.Unlock()
+	return menuApp
 }
 
 // WaitOnline waits until the node has found the network, at most d, or

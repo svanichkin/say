@@ -38,9 +38,7 @@ func items(t *testing.T, path string) map[string]Item {
 func TestMenu(t *testing.T) {
 	dir := t.TempDir()
 	core.LoadPrefs("", false, false)
-	if _, err := openMenu(dir, t.TempDir(), "200::1"); err != nil {
-		t.Fatal(err)
-	}
+	startMenu(t, dir)
 	root := items(t, "[]")
 	if !root["contacts"].Opens || !root["settings"].Opens || root["dial"].Field == nil || !root["dial"].Field.Submit {
 		t.Fatalf("the first column: %+v", root)

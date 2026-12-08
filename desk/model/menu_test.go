@@ -8,7 +8,6 @@ import (
 
 	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/core"
-	"github.com/svanichkin/say/core/home"
 )
 
 func keysOf(c Column) string {
@@ -40,7 +39,7 @@ func TestMenu(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "bob.vcf"), []byte("BEGIN:VCARD\nVERSION:3.0\nUID:BOB\nN:Smith;Bob;;;\nFN:Bob Smith\nitem1.URL:say:[201::1]\nitem1.X-ABLabel:home\nEND:VCARD\n"), 0o644)
 	core.LoadPrefs("", false, false)
-	api.UseMenu(home.New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777))
+	startMenu(t, dir)
 	closed, quit := false, false
 	m := NewMenu([]Own{{Key: "quit", Text: "Quit", Do: func() { quit = true }}})
 	m.Close = func() { closed = true }
@@ -85,8 +84,7 @@ func TestMenu(t *testing.T) {
 func TestMenuForm(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "bob.vcf"), []byte("BEGIN:VCARD\nVERSION:3.0\nUID:BOB\nN:Smith;Bob;;;\nFN:Bob Smith\nitem1.URL:say:[201::1]\nitem1.X-ABLabel:home\nEND:VCARD\n"), 0o644)
-	a := home.New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
-	api.UseMenu(a)
+	startMenu(t, dir)
 	m := NewMenu(nil)
 	at(t, m, "contacts")
 	m.Enter()
@@ -123,7 +121,7 @@ func TestFolderPathDescends(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "people", "contacts")
 	os.MkdirAll(dir, 0o755)
 	core.LoadPrefs("", false, false)
-	api.UseMenu(home.New(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777))
+	startMenu(t, dir)
 	m := NewMenu(nil)
 	at(t, m, "settings")
 	m.Enter()
@@ -160,5 +158,16 @@ func TestPointKeepsStart(t *testing.T) {
 	m.Point(2)
 	if m.cols[0].Cur != 2 {
 		t.Fatalf("chosen %d, want 2", m.cols[0].Cur)
+	}
+}
+
+// startMenu makes the menu anew, its cards in dir.
+func startMenu(t *testing.T, dir string) {
+	t.Helper()
+	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "c.json"), Contacts: dir, Port: 7777}); err != nil {
+		t.Fatal(err)
+	}
+	if err := api.StartMenu(); err != nil {
+		t.Fatal(err)
 	}
 }

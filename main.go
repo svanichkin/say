@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"github.com/svanichkin/say/api"
 	"github.com/svanichkin/say/core"
-	"github.com/svanichkin/say/core/home"
 	"github.com/svanichkin/say/core/menu"
 	"github.com/svanichkin/say/lang"
 	"io"
@@ -285,6 +284,9 @@ func run() (err error) {
 		NoDirect:    opts.NoDirect,
 		NetSim:      opts.NetSim,
 		HoldDebug:   opts.HoldDebug,
+		Menu:        opts.ConfigPath,
+		Contacts:    opts.ContactsDir,
+		Port:        opts.ListenPort,
 	})
 	if err != nil {
 		return err
@@ -322,8 +324,10 @@ func run() (err error) {
 	// address on it once it is known; a call made before it is up waits).
 	// A call by an address given on the command line goes there first; the
 	// home screen comes after it.
-	homeSide := &trayApp{App: home.New(opts.ConfigPath, opts.ContactsDir, "", opts.ListenPort)}
-	api.UseMenu(homeSide.App) // the menu through api, its calls made as a phone's: the tray's (desk), the window's
+	if err := api.StartMenu(); err != nil { // the menu through api, its calls made as a phone's: the tray's (desk), the window's
+		return err
+	}
+	homeSide := &trayApp{App: api.MenuApp()}
 	// The window's close button hides it (gui), and so does x on the first
 	// column: Say goes on, waiting for calls; a call coming in shows it
 	// again. Cmd+Q, Ctrl+C quit; in a terminal (and Plan 9's window) x does.

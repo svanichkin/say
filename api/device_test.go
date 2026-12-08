@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/svanichkin/say/core"
-	"github.com/svanichkin/say/core/home"
 )
 
 // A new person's form: each device a label and an address in the form,
@@ -16,7 +15,7 @@ import (
 // erased, its pair goes.
 func TestNewPersonPairs(t *testing.T) {
 	core.LoadPrefs("", false, false)
-	UseMenu(home.New(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777))
+	startMenu(t, t.TempDir())
 	l := ListenMenu(&menuEvents{})
 	defer l.Stop()
 	form := `["contacts","+"]`
@@ -54,4 +53,15 @@ func TestNewPersonPairs(t *testing.T) {
 		t.Fatalf("the first pair now: %q", c["addr:0"].Field.Value)
 	}
 	MenuLeave(form)
+}
+
+// startMenu makes the menu anew, its cards in dir.
+func startMenu(t *testing.T, dir string) {
+	t.Helper()
+	if err := Configure(&Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "c.json"), Contacts: dir, Port: 7777}); err != nil {
+		t.Fatal(err)
+	}
+	if err := StartMenu(); err != nil {
+		t.Fatal(err)
+	}
 }

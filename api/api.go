@@ -40,8 +40,8 @@ const (
 )
 
 // Start brings the Yggdrasil node up, its key where Configure said (a
-// phone's: Configure(PhoneSettings(dir)) first): the address is for good.
-// The menu given before (UseMenu) goes online with it.
+// phone's: Configure(PhoneSettings(dir, contactsDir)) first): the address
+// is for good. The menu made before (StartMenu) goes online with it.
 func Start() error {
 	s := configured()
 	if s == nil {

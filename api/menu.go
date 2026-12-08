@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/svanichkin/say/tones"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -115,17 +114,12 @@ var (
 	menuStop context.CancelFunc
 )
 
-// StartMenu makes the menu, the node started (Start): its settings in dir
-// (the app's own folder), the contacts in contactsDir (a folder of vCards:
-// one the user reaches, the Files app's), who of them is online asked now
-// and then, the cards given in calls. Once. What the app hears of it:
-// ListenMenu.
-func StartMenu(dir, contactsDir string) error {
-	t, err := transport()
-	if err != nil {
-		return err
-	}
-	a, err := openMenu(dir, contactsDir, t.LocalAddr())
+// StartMenu makes the menu, once, from Configure's settings (Menu,
+// Contacts, Port): who of the contacts is online asked now and then, the
+// cards given in calls, once the node is started too (Start, before it or
+// after). What the app hears of it: ListenMenu.
+func StartMenu() error {
+	a, err := openMenu()
 	if err != nil || a == nil {
 		return err
 	}
@@ -134,8 +128,8 @@ func StartMenu(dir, contactsDir string) error {
 	return nil
 }
 
-// menuOnline puts the menu on the node, once both are there (StartMenu or
-// UseMenu, and Start, in either order): our address on it, the relay for
+// menuOnline puts the menu on the node, once both are there (StartMenu and
+// Start, in either order): our address on it, the relay for
 // waking phones, Diagnostics' check, the cards given in calls, who of the
 // contacts is online asked now and then.
 func menuOnline() {
@@ -175,20 +169,25 @@ func menuOnline() {
 const onlineWait = 30 * time.Second
 
 // openMenu makes the menu (nil: it was made).
-func openMenu(dir, contactsDir, self string) (*home.App, error) {
+func openMenu() (*home.App, error) {
+	s := configured()
+	if s == nil {
+		return nil, errors.New("say: not configured")
+	}
 	menuMu.Lock()
 	defer menuMu.Unlock()
 	if menuApp != nil {
 		return nil, nil
 	}
-	if dir == "" || contactsDir == "" {
+	if s.Menu == "" || (s.ContactsFixed && s.Contacts == "") {
 		return nil, errors.New("say: no folder for the menu")
 	}
-	contacts.FixFolder(contactsDir) // the app's own folder: no other is chosen
-	a := home.New(filepath.Join(dir, "config.json"), "", self, contacts.DefaultPort)
-	if self != "" {
-		a.SetSelf(self)
+	contactsDir := s.Contacts
+	if s.ContactsFixed {
+		contacts.FixFolder(contactsDir) // the app's own folder: no other is chosen
+		contactsDir = ""
 	}
+	a := home.New(s.Menu, contactsDir, "", s.Port)
 	menuApp = a
 	if menuSettings != nil {
 		a.SetHooks(home.Hooks{Settings: menuSettings})
