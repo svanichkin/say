@@ -3,11 +3,32 @@
 package desk
 
 import (
+	"github.com/svanichkin/say/desk/apple"
 	"github.com/svanichkin/say/desk/classic"
 	"github.com/svanichkin/say/desk/mac"
 	"github.com/svanichkin/say/desk/skin"
 	"github.com/svanichkin/say/desk/system"
 )
+
+// HasWindow reports whether the system look has a window of its own here
+// (desk/apple's screens beside the program).
+func HasWindow() bool { return apple.Available() }
+
+// systemWindow readies it (false: there is none).
+func systemWindow(d *Desk) bool {
+	return apple.Open(apple.Options{Sound: d.o.Sound, Shown: d.shown})
+}
+
+func showSystem(on bool) { apple.Window(on) }
+func diallingSystem()    { apple.Dialling() }
+func callSystem(on bool) { apple.Call(on) }
+func ringingSystem(who, host string, peerGhost, ghostFirst bool) {
+	apple.Ringing(who, host, peerGhost, ghostFirst)
+}
+func ringingOverSystem() { apple.RingingOver() }
+
+// OnAgain gives f Say opened again as it runs: its window is to be shown.
+func OnAgain(f func()) { mac.OnAgain(f) }
 
 // Available reports whether Say can live in the tray here.
 func Available() bool { return true }

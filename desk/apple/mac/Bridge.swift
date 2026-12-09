@@ -1,0 +1,207 @@
+// The Go core as the screens (Menu.swift, CallScreen.swift) know it: on a
+// phone gomobile makes these functions, named by package and function; a
+// Mac's Say is a Go program that opened this library, so here they ask it
+// (desk/apple's Go: the same names, the arguments as a JSON array, the answer
+// {"v": value, "e": error}, and bytes beside it). What Go tells comes to
+// sayEvent.
+import Foundation
+
+typealias GoCall = @convention(c) (UnsafePointer<CChar>, UnsafePointer<CChar>, UnsafeMutablePointer<UnsafeMutableRawPointer?>,
+                                   UnsafeMutablePointer<Int>) -> UnsafeMutablePointer<CChar>?
+
+enum Go {
+    nonisolated(unsafe) static var call: GoCall?
+
+    struct Answer {
+        var value: Any?
+        var data: Data?
+        var error: String?
+        var string: String { value as? String ?? "" }
+        var bool: Bool { value as? Bool ?? false }
+        var int: Int { (value as? NSNumber)?.intValue ?? 0 }
+        var double: Double { (value as? NSNumber)?.doubleValue ?? 0 }
+
+        /// Done; else the error is given, as gomobile's functions do.
+        func done(_ e: NSErrorPointer) -> Bool {
+            guard let error else { return true }
+            e?.pointee = NSError(domain: "say", code: 1, userInfo: [NSLocalizedDescriptionKey: error])
+            return false
+        }
+    }
+
+    @discardableResult static func ask(_ name: String, _ args: Any...) -> Answer {
+        guard let call, let js = try? JSONSerialization.data(withJSONObject: args), let text = String(data: js, encoding: .utf8) else {
+            return Answer(error: "no core")
+        }
+        var bytes: UnsafeMutableRawPointer?
+        var n = 0
+        guard let out = call(name, text, &bytes, &n) else { return Answer(error: "no answer") }
+        defer { free(out) }
+        var a = Answer()
+        if let bytes { a.data = Data(bytesNoCopy: bytes, count: n, deallocator: .free) }
+        let d = Data(bytes: out, count: strlen(out))
+        if let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+            a.value = o["v"]
+            a.error = o["e"] as? String
+        }
+        return a
+    }
+}
+
+// ---- api
+
+let ApiWayVoice = Go.ask("api.WayVoice").int
+let ApiWayVideo = Go.ask("api.WayVideo").int
+let ApiVideoWidth = Int64(Go.ask("api.VideoWidth").int)
+let ApiVideoHeight = Int64(Go.ask("api.VideoHeight").int)
+let ApiCallMic = Go.ask("api.CallMic").string
+let ApiCallCamera = Go.ask("api.CallCamera").string
+let ApiCallGhost = Go.ask("api.CallGhost").string
+let ApiCallHangUp = Go.ask("api.CallHangUp").string
+let ApiCallSound = Go.ask("api.CallSound").string
+let ApiCallVideo = Go.ask("api.CallVideo").string
+
+func ApiMenu(_ path: String?, _ e: NSErrorPointer) -> String { let a = Go.ask("api.Menu", path ?? ""); return a.done(e) ? a.string : "" }
+func ApiMenuEnter(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("api.MenuEnter", path ?? "").done(e) }
+func ApiMenuDo(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("api.MenuDo", path ?? "").done(e) }
+func ApiMenuSet(_ path: String?, _ value: String?, _ e: NSErrorPointer) -> Bool { Go.ask("api.MenuSet", path ?? "", value ?? "").done(e) }
+func ApiMenuHover(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("api.MenuHover", path ?? "").done(e) }
+func ApiMenuLeave(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("api.MenuLeave", path ?? "").done(e) }
+func ApiMenuShare(_ path: String?, _ e: NSErrorPointer) -> String { let a = Go.ask("api.MenuShare", path ?? ""); return a.done(e) ? a.string : "" }
+func ApiOpenURL(_ link: String?, _ e: NSErrorPointer) -> String { let a = Go.ask("api.OpenURL", link ?? ""); return a.done(e) ? a.string : "" }
+func ApiOpenCard(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("api.OpenCard", path ?? "").done(e) }
+func ApiCallAddress(_ addr: String?, _ way: Int, _ inGhost: Bool, _ e: NSErrorPointer) -> Bool { Go.ask("api.CallAddress", addr ?? "", way, inGhost).done(e) }
+func ApiGhostMode() -> String { Go.ask("api.GhostMode").string }
+func ApiHangUp() { Go.ask("api.HangUp") }
+func ApiPhoto(_ uid: String?, _ tag: String?) -> Data? { Go.ask("api.Photo", uid ?? "", tag ?? "").data }
+func ApiNoise(_ w: Int, _ h: Int) -> Data? { Go.ask("api.Noise", w, h).data }
+
+protocol ApiMenuEventsProtocol: AnyObject {
+    func changed()
+    func navigate(_ path: String?)
+    func flash(_ key: String?, text: String?)
+    func blink(_ key: String?)
+    func show(_ on: Bool)
+    func dialled()
+}
+protocol ApiClipboardProtocol: AnyObject {
+    func copy(_ text: String?)
+    func copyFile(_ path: String?)
+}
+protocol ApiFramesProtocol: AnyObject { func frame(_ width: Int, height: Int, rgba: Data?) }
+protocol ApiVideoProtocol: ApiFramesProtocol {
+    func self_(_ width: Int, height: Int, rgba: Data?)
+    func gone(_ peer: Bool)
+}
+
+/// The menu heard by the screens.
+final class ApiMenuListener {
+    func shown(_ path: String?) throws {
+        var e: NSError?
+        if !Go.ask("menu.shown", path ?? "").done(&e), let e { throw e }
+    }
+    func stop() {
+        Heard.set { $0.menu = nil }
+        Go.ask("menu.stop")
+    }
+}
+func ApiListenMenu(_ ev: ApiMenuEventsProtocol?) -> ApiMenuListener? {
+    Heard.set { $0.menu = ev }
+    Go.ask("menu.listen")
+    return ApiMenuListener()
+}
+
+/// Our video watched.
+final class ApiWatching {
+    let id: Int
+    init(_ id: Int) { self.id = id }
+    func stop() {
+        Heard.set { $0.frames[id] = nil }
+        Go.ask("watch.stop", id)
+    }
+}
+func ApiWatchOwn(_ f: ApiFramesProtocol?) -> ApiWatching? {
+    let id = Heard.set { h -> Int in
+        h.last += 1
+        h.frames[h.last] = f
+        return h.last
+    }
+    Go.ask("watch.own", id)
+    return ApiWatching(id)
+}
+
+// ---- menuview, callview
+
+func MenuviewSound(_ name: String?) { Go.ask("menuview.Sound", name ?? "") }
+
+protocol CallviewEventsProtocol: AnyObject { func changed() }
+let CallviewSelf = Go.ask("callview.Self").int
+let CallviewPeer = Go.ask("callview.Peer").int
+func CallviewStart(_ ev: CallviewEventsProtocol?) {
+    Heard.set { $0.call = ev }
+    Go.ask("callview.Start")
+}
+func CallviewLayout(_ w: Int, _ h: Int, _ chatMin: Int, _ gap: Int, _ pair: Bool) -> String { Go.ask("callview.Layout", w, h, chatMin, gap, pair).string }
+func CallviewSnap(_ from: Int, _ to: Int) -> Int { Go.ask("callview.Snap", from, to).int }
+func CallviewTurn(_ key: String?) { Go.ask("callview.Turn", key ?? "") }
+func CallviewOn(_ key: String?) -> Bool { Go.ask("callview.On", key ?? "").bool }
+func CallviewCaption(_ peer: Bool) -> String { Go.ask("callview.Caption", peer).string }
+func CallviewPing() -> String { Go.ask("callview.Ping").string }
+func CallviewWho() -> String { Go.ask("callview.Who").string }
+func CallviewDialing() -> String { Go.ask("callview.Dialing").string }
+func CallviewMessages() -> String { Go.ask("callview.Messages").string }
+func CallviewInput() -> String { Go.ask("callview.Input").string }
+func CallviewCanSend() -> Bool { Go.ask("callview.CanSend").bool }
+func CallviewPlaceholder() -> String { Go.ask("callview.Placeholder").string }
+func CallviewSetInput(_ s: String?) { Go.ask("callview.SetInput", s ?? "") }
+func CallviewSend() { Go.ask("callview.Send") }
+@discardableResult func CallviewSendFile(_ path: String?) -> Bool { Go.ask("callview.SendFile", path ?? "").bool }
+func CallviewFaceRatio(_ own: Double) -> Double { Go.ask("callview.FaceRatio", own).double }
+func CallviewFaceRound(_ own: Int) -> Int { Go.ask("callview.FaceRound", own).int }
+func CallviewAttachPhoto() -> String { Go.ask("callview.AttachPhoto").string }
+func CallviewAttachFile() -> String { Go.ask("callview.AttachFile").string }
+
+// ---- what Go tells
+
+/// Who hears what Go tells (any thread).
+struct Heard {
+    weak var menu: ApiMenuEventsProtocol?
+    weak var call: CallviewEventsProtocol?
+    var frames: [Int: ApiFramesProtocol] = [:]
+    var last = 0
+
+    nonisolated(unsafe) private static var now = Heard()
+    private static let lock = NSLock()
+    @discardableResult static func set<T>(_ f: (inout Heard) -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return f(&now)
+    }
+}
+
+/// An event from Go: its name, its arguments (a JSON array), bytes (ours to free).
+@_cdecl("sayEvent")
+public func sayEvent(_ name: UnsafePointer<CChar>, _ args: UnsafePointer<CChar>, _ bytes: UnsafeMutableRawPointer?, _ n: Int) {
+    let data = bytes.map { Data(bytesNoCopy: $0, count: n, deallocator: .free) }
+    let a = (try? JSONSerialization.jsonObject(with: Data(bytes: args, count: strlen(args)))) as? [Any] ?? []
+    func text(_ i: Int) -> String? { i < a.count ? a[i] as? String : nil }
+    func int(_ i: Int) -> Int { i < a.count ? (a[i] as? NSNumber)?.intValue ?? 0 : 0 }
+    func on(_ i: Int) -> Bool { i < a.count ? a[i] as? Bool ?? false : false }
+    let h = Heard.set { $0 }
+    switch String(cString: name) {
+    case "menu.changed": h.menu?.changed()
+    case "menu.navigate": h.menu?.navigate(text(0))
+    case "menu.flash": h.menu?.flash(text(0), text: text(1))
+    case "menu.blink": h.menu?.blink(text(0))
+    case "menu.show": h.menu?.show(on(0))
+    case "menu.dialled": h.menu?.dialled()
+    case "call.changed": h.call?.changed()
+    case "call.on": Core.shared.call(on(0))
+    case "ring.on", "ring.off": DispatchQueue.main.async { Ringing.shared.changed() }
+    case "video.peer": PeerVideo.shared.frame(int(0), height: int(1), rgba: data)
+    case "video.self": PeerVideo.shared.self_(int(0), height: int(1), rgba: data)
+    case "video.gone": PeerVideo.shared.gone(on(0))
+    case "frame": h.frames[int(0)]?.frame(int(1), height: int(2), rgba: data)
+    default: break
+    }
+}

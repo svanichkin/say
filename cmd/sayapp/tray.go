@@ -7,6 +7,7 @@ import (
 	"os"
 	"sync"
 
+	"github.com/svanichkin/say/app"
 	"github.com/svanichkin/say/desk"
 	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/say/desk/skin"
@@ -47,15 +48,18 @@ type trayChoice struct {
 func (a *trayApp) initTray(path string, quit func(), sound func(string)) {
 	api.SetLook(a.look, a.setLook)
 	a.tray.mu.Lock()
-	a.tray.path, a.tray.quit, a.tray.sound, a.tray.skin = path, quit, sound, skin.System
-	if data, err := os.ReadFile(path); err == nil {
-		var v trayChoice
-		if json.Unmarshal(data, &v) == nil {
-			a.tray.skin = skin.Of(v.Skin)
-		}
-	}
+	a.tray.path, a.tray.quit, a.tray.sound, a.tray.skin = path, quit, sound, skinKept(path)
 	a.tray.mu.Unlock()
 	a.startTray()
+}
+
+// skinKept is the look kept in the file (none chosen: the system's).
+func skinKept(path string) string {
+	var v trayChoice
+	if data, err := os.ReadFile(path); err == nil {
+		_ = json.Unmarshal(data, &v)
+	}
+	return skin.Of(v.Skin)
 }
 
 func (a *trayApp) traySkin() string {
@@ -102,7 +106,7 @@ func (a *trayApp) startTray() {
 	d := desk.Start(desk.Options{
 		Icon: gui.TrayIcon(),
 		Own: []model.Own{
-			{Key: "open", Text: lang.T(lang.TrayOpen), Do: openWindow},
+			{Key: "open", Text: lang.T(lang.TrayOpen), Do: a.open},
 			{Key: "quit", Text: lang.T(lang.TrayQuit), Do: func() {
 				if quit != nil {
 					quit()
@@ -118,12 +122,23 @@ func (a *trayApp) startTray() {
 			ui.ShowHome(false)
 		},
 		Window: openWindow,
+		Away: func() {
+			api.SetScreen(nil) // calls are shown in the system look's window, as on a phone
+			gui.TakeAway()
+		},
+		Beside: gui.Beside,
 	})
 	d.SetSkin(name)
 	a.tray.mu.Lock()
 	a.tray.desk = d
 	a.tray.mu.Unlock()
 	desk.OnOpen(func(s string, file bool) { a.opened(d, s, file) })
+	desk.OnAgain(a.open)
+	app.OnCall(d.Call)
+	app.OnRing(d)
+	if name == skin.System && desk.HasWindow() {
+		d.Open() // Say's own started off the screen (main)
+	}
 }
 
 // opened: a say: link or a card's file the system opened in Say, shown in
@@ -146,8 +161,19 @@ func (a *trayApp) opened(d *desk.Desk, s string, file bool) {
 	d.Show()
 }
 
+// open shows Say's window in the look chosen.
+func (a *trayApp) open() {
+	a.tray.mu.Lock()
+	d := a.tray.desk
+	a.tray.mu.Unlock()
+	if d != nil {
+		d.Open()
+	}
+}
+
 // openWindow shows Say's window, its menu the menu's screen in use.
 func openWindow() {
+	api.SetScreen(ui.Screen())
 	ui.UseHome()
 	gui.ShowWindow()
 }

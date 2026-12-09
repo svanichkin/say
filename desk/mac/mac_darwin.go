@@ -182,6 +182,29 @@ func deskOpened(s *C.char, file C.int) {
 	}
 }
 
+var again struct {
+	sync.Mutex
+	f func()
+}
+
+// OnAgain gives f Say opened again as it runs (its icon clicked in the Dock,
+// in Finder): its window is to be shown.
+func OnAgain(f func()) {
+	again.Lock()
+	again.f = f
+	again.Unlock()
+}
+
+//export deskAgain
+func deskAgain() {
+	again.Lock()
+	f := again.f
+	again.Unlock()
+	if f != nil {
+		go f()
+	}
+}
+
 // OpenPanel opens the tray's panel, as a click on its icon does.
 func OpenPanel() { C.deskOpenPanel() }
 

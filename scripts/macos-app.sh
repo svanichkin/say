@@ -21,6 +21,10 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/en.lproj" "$app/Contents/Resources/ru.lproj"
 cp "$bin" "$app/Contents/MacOS/Say"
 cp "$(dirname "$0")/../assets/icon/Say.icns" "$app/Contents/Resources/Say.icns"
+# The system look's window (without Xcode: none, Say's own in both looks).
+for arch in $(lipo -archs "$bin"); do
+	sh "$(dirname "$0")/apple.sh" "$arch" "$app/Contents/Frameworks" || rm -rf "$app/Contents/Frameworks"
+done
 
 # v1.3.0-dirty -> 1.3.0 (what CFBundleShortVersionString takes)
 short=$(printf '%s' "$version" | sed -E 's/^v//; s/[^0-9.].*$//')
@@ -105,5 +109,8 @@ EOF
 # (the microphone, the camera, the contacts). Ad hoc otherwise: known by
 # its code's hash, each build asks again.
 id=${SAY_DEV_ID:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/Developer ID Application/ { d = $2 } /Apple Development/ && !a { a = $2 } END { print d ? d : a }')}
+for lib in "$app"/Contents/Frameworks/*.dylib; do
+	[ ! -f "$lib" ] || codesign --force --sign "${id:--}" "$lib"
+done
 codesign --force --sign "${id:--}" --identifier io.github.svanichkin.say "$app"
 echo "$app"

@@ -20,7 +20,9 @@ type calls struct {
 }
 
 func (w *calls) Ringing(who, host string, _, peerGhost, ghostFirst bool) {
-	ui.Ringing(who, host, peerGhost, ghostFirst)
+	if ring == nil || !ring.Ringing(who, host, peerGhost, ghostFirst) {
+		ui.Ringing(who, host, peerGhost, ghostFirst)
+	}
 	stop := tones.PlayRing()
 	w.mu.Lock()
 	w.ring = stop
@@ -36,6 +38,9 @@ func (w *calls) RingingOver() {
 	if stop != nil {
 		stop()
 	}
+	if ring != nil {
+		ring.RingingOver()
+	}
 	ui.RingingOver()
 }
 
@@ -43,5 +48,30 @@ func (w *calls) CallStarting(host string) {
 	ui.SetPortraits(api.PortraitOf(host), api.PortraitOf(w.self))
 }
 
-func (w *calls) CallStarted(string) {}
-func (w *calls) CallEnded(string)   {}
+func (w *calls) CallStarted(string) { w.tell(true) }
+func (w *calls) CallEnded(string)   { w.tell(false) }
+
+func (w *calls) tell(on bool) {
+	if onCall != nil {
+		onCall(on)
+	}
+}
+
+var onCall func(on bool)
+
+// OnCall gives f a call begun, and over (another window than ui's shows it),
+// before Serve.
+func OnCall(f func(on bool)) { onCall = f }
+
+// Ring is another window than ui's ringing a call coming in: Ringing shows
+// it (false: not in it, ui's status screen rings), RingingOver takes it off
+// (answered, declined, or its caller gone). The ring is heard either way.
+type Ring interface {
+	Ringing(who, host string, peerGhost, ghostFirst bool) bool
+	RingingOver()
+}
+
+var ring Ring
+
+// OnRing gives r the calls coming in, before Serve.
+func OnRing(r Ring) { ring = r }

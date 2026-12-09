@@ -74,6 +74,9 @@ func Run(app func() error, in Input) error {
 	ebiten.SetWindowSizeLimits(minW, minH, -1, -1)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	ebiten.SetWindowClosingHandled(true)
+	if in.Away {
+		ebiten.SetWindowVisible(false)
+	}
 	ebiten.SetRunnableOnUnfocused(true)
 	ebiten.SetScreenClearedEveryFrame(false)
 	// A frame when asked for (tick) or on input, not with every refresh of

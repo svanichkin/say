@@ -51,5 +51,6 @@ type Input struct {
 	Seeds   func() (self, peer, chat uint64) // the frames' seeds
 	Latency func() time.Duration             // the round trip to the peer (0: unknown)
 
+	Away  bool   // it starts off the screen (macOS: the system look shows its own window)
 	Place string // the file keeping the window's place and size ("": none)
 }

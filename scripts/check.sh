@@ -83,9 +83,9 @@ for os in darwin windows plan9 linux; do
 	fi
 done
 # The phone's apps (mobile: not in this git, a git and a module of its own) are clients of
-# the core through api too; callview is built for a phone only.
+# the core through api too; window is built for a phone only.
 if [ -d mobile ]; then
-	mobileout=$(cd mobile && GOOS=ios GOARCH=arm64 CGO_ENABLED=1 go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./callview ./menuview 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|codec|lang)|say/(cells|tones|look|lang|desk/model|gui|ui|hud|keys|fonts|mobile/(callview|menuview))):?$')
+	mobileout=$(cd mobile && GOOS=ios GOARCH=arm64 CGO_ENABLED=1 go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./window ./menuview 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|codec|lang)|say/(cells|tones|look|lang|desk/(model|callview)|gui|ui|hud|keys|fonts|mobile/(window|menuview))):?$')
 	if [ -n "$mobileout" ]; then
 		echo "✗ boundary: mobile reaches $mobileout"
 		failed=1

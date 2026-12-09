@@ -19,7 +19,9 @@ import (
 // Quit); the skin; the menu's sounds (by name); Dialling: a call dialled
 // from the tray is to be shown (the window opened with its status, before
 // the call goes on); Window: Say's window shown, its menu the one in use
-// (the classic skin's tray: the menu in Say's look is the window's).
+// (the classic skin's tray: the menu in Say's look is the window's); Away:
+// Say's window taken off the screen, the system look showing its own (Beside:
+// that one is there, or no more).
 type Options struct {
 	Icon     []byte
 	Own      []model.Own
@@ -27,6 +29,8 @@ type Options struct {
 	Sound    func(name string)
 	Dialling func()
 	Window   func()
+	Away     func()
+	Beside   func(on bool)
 }
 
 // Desk is the tray: the menu's model and the skin showing it.
@@ -37,6 +41,7 @@ type Desk struct {
 	mu   sync.Mutex
 	skin string
 	tray skin.Tray
+	own  bool // the system look's own window is on the screen
 }
 
 var (
@@ -63,7 +68,10 @@ func Start(o Options) *Desk {
 				return
 			}
 			d.closeTray() // a call dialled: the window shows it
-			if o.Dialling != nil {
+			if d.Skin() == skin.System && systemWindow(d) {
+				d.o.Away()
+				diallingSystem()
+			} else if o.Dialling != nil {
 				o.Dialling()
 			}
 		}
@@ -99,7 +107,50 @@ func (d *Desk) Stop() {
 	iconOn(false, nil)
 }
 
-// SetSkin shows the menu in another skin (the model as it is).
+// Open shows Say's window, in the look in use: the system's own (where it has
+// one), else Say's.
+func (d *Desk) Open() {
+	if d.Skin() == skin.System && systemWindow(d) {
+		d.o.Away()
+		showSystem(true)
+		return
+	}
+	d.o.Window()
+}
+
+// Call: a call began, shown in Say's window in the look in use, or is over.
+func (d *Desk) Call(on bool) {
+	callSystem(on)
+	if on && d.Skin() == skin.System && HasWindow() {
+		d.Open()
+	}
+}
+
+// Ringing: a call coming in rings in the system look (app.Ring): the
+// system's notification with its three answers, and the window's screen of
+// them; false: the look in use is Say's, its window rings.
+func (d *Desk) Ringing(who, host string, peerGhost, ghostFirst bool) bool {
+	if d.Skin() != skin.System || !systemWindow(d) {
+		return false
+	}
+	d.o.Away()
+	ringingSystem(who, host, peerGhost, ghostFirst)
+	return true
+}
+
+// RingingOver takes the call that rang off the notification and the window.
+func (d *Desk) RingingOver() { ringingOverSystem() }
+
+// shown: the system look's window is on the screen, or no more.
+func (d *Desk) shown(on bool) {
+	d.mu.Lock()
+	d.own = on
+	d.mu.Unlock()
+	d.o.Beside(on)
+}
+
+// SetSkin shows the menu in another skin (the model as it is), and Say's
+// window in it, where one was shown.
 func (d *Desk) SetSkin(name string) {
 	name = skin.Of(name)
 	d.mu.Lock()
@@ -108,10 +159,14 @@ func (d *Desk) SetSkin(name string) {
 		d.mu.Unlock()
 		return
 	}
-	old := d.tray
+	old, own := d.tray, d.own
 	d.skin, d.tray = name, trayOf(name, d)
 	t := d.tray
 	d.mu.Unlock()
+	if own && name == skin.Classic {
+		showSystem(false)
+		d.o.Window()
+	}
 	old.Stop()
 	d.listen(name)
 	d.menu.SetShare(shareOf(name))

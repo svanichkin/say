@@ -12,6 +12,7 @@ import (
 
 	"github.com/svanichkin/say/app"
 	"github.com/svanichkin/say/desk"
+	"github.com/svanichkin/say/desk/skin"
 	"github.com/svanichkin/say/gui"
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/tones"
@@ -28,6 +29,7 @@ func main() {
 	ui.SetPixelMode()
 	in := gui.SayInput()
 	in.Place = app.Beside(os.Args[1:], "-window.json")
+	in.Away = skinKept(trayFile()) == skin.System && desk.HasWindow() // its own window is shown instead
 	if err := gui.Run(run, in); err != nil {
 		fmt.Fprintf(os.Stderr, "[say] %v\n", err)
 		app.Alert(lang.T(lang.Stopped, err, crashLog)) // no console to read it in
@@ -60,11 +62,14 @@ func run() error {
 	if runtime.GOOS == "plan9" {
 		quit = s.Quit
 	}
-	ui.SetChooseFile(desk.ChooseFile)                                                // the system's file chooser (none here: typed)
-	ui.StartHome(quit)                                                               // the menu in the window, the first of its views: the one in use
-	(&trayApp{}).initTray(app.Beside(os.Args[1:], "-tray.json"), s.Quit, tones.Menu) // Say's icon in the Dock or the tray (tray.go)
+	ui.SetChooseFile(desk.ChooseFile)                     // the system's file chooser (none here: typed)
+	ui.StartHome(quit)                                    // the menu in the window, the first of its views: the one in use
+	(&trayApp{}).initTray(trayFile(), s.Quit, tones.Menu) // Say's icon in the Dock or the tray (tray.go)
 	return s.Serve()
 }
+
+// trayFile keeps the look chosen.
+func trayFile() string { return app.Beside(os.Args[1:], "-tray.json") }
 
 // dropProcessSerial drops the -psn_… argument that macOS adds when Finder
 // starts an app bundle (older versions do): it is not Say's, and an unknown

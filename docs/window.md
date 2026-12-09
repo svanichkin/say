@@ -33,7 +33,8 @@ The window opens where it was closed, at the same size (kept in
 - `x` in the first column of the home menu, and the window's own close
   button, hide the window. Say keeps running and waits for calls. The close
   button during a call hangs up, and while a call is dialled cancels it. A
-  call coming in brings the window back; so does a click on the Dock icon or
+  call coming in brings the window back (in the system look, a
+  notification: see the tray); so does a click on the Dock icon or
   **Open Say** in the tray.
 - Cmd+Q (macOS), **Quit** in the Dock's or the tray's menu, or Ctrl+C quit.
 - On Windows the window is minimised instead of hidden for now; Ctrl+C quits.
@@ -54,6 +55,14 @@ notification area is still to come.
   before each), the settings, then **Open Say** and **Quit**; `<`, `+`, `−`
   and `x` at the bottom, a long list scrolls. In ghost mode's
   **Appearance** your camera's picture stands over that menu.
+
+  Say's window is then macOS's own too: the iPhone's and iPad's screens
+  (the same SwiftUI files) in a Mac window, the tabs Contacts, Call and
+  Settings in its title bar. A call is dialled, talked and chatted in it
+  as on an iPad. A call coming in is a macOS notification with **Accept**,
+  **Accept in ghost mode** and **Decline**, the ring Say's own; a click on
+  it opens the window with the same three answers, and without the
+  permission to notify the window opens by itself.
 
 Either one is chosen on the go; the choice is kept in `config-tray.json`.
 

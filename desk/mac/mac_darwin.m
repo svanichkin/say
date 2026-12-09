@@ -20,7 +20,13 @@ static BOOL deskWatching;
 // on the screen (the app not hidden).
 static void deskPolicy(void) {
 	NSApplicationActivationPolicy p = NSApplicationActivationPolicyRegular;
-	if (deskTrayOn && [NSApp isHidden]) {
+	BOOL seen = NO;
+	for (NSWindow *w in NSApp.windows) {
+		if ((w.isVisible || w.isMiniaturized) && (w.styleMask & NSWindowStyleMaskTitled) && ![w isKindOfClass:[NSPanel class]]) {
+			seen = YES;
+		}
+	}
+	if (deskTrayOn && ([NSApp isHidden] || !seen)) {
 		p = NSApplicationActivationPolicyAccessory;
 	}
 	if (NSApp.activationPolicy != p) {
@@ -38,6 +44,8 @@ static void deskWatch(void) {
 		usingBlock:^(NSNotification *n) { deskPolicy(); }];
 	[nc addObserverForName:NSApplicationDidUnhideNotification object:nil queue:nil
 		usingBlock:^(NSNotification *n) { deskPolicy(); }];
+	[nc addObserverForName:NSWindowDidChangeOcclusionStateNotification object:nil queue:nil
+		usingBlock:^(NSNotification *n) { deskPolicy(); }]; // a window shown, or gone
 }
 
 // ---- the panel ----
@@ -872,6 +880,7 @@ void deskShare(const char *path) {
 		if (u.isFileURL) deskOpened((char *)u.path.UTF8String, 1);
 	}
 }
+- (void)again:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply { deskAgain(); }
 @end
 static DeskOpener *deskOpener;
 
@@ -879,6 +888,7 @@ static void deskOpenHandlers(void) {
 	NSAppleEventManager *m = [NSAppleEventManager sharedAppleEventManager];
 	[m setEventHandler:deskOpener andSelector:@selector(url:reply:) forEventClass:kInternetEventClass andEventID:kAEGetURL];
 	[m setEventHandler:deskOpener andSelector:@selector(files:reply:) forEventClass:kCoreEventClass andEventID:kAEOpenDocuments];
+	[m setEventHandler:deskOpener andSelector:@selector(again:reply:) forEventClass:kCoreEventClass andEventID:kAEReopenApplication];
 }
 
 // Set as the program starts, and again as the app finishes launching:

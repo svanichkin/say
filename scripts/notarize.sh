@@ -23,6 +23,9 @@ zip="$(cd "$(dirname "$app")" && pwd)/Say-macos.zip"
 id=${SAY_SIGN_ID:-$(security find-identity -v -p codesigning | awk '/Developer ID Application/ { print $2; exit }')}
 [ -n "$id" ] || { echo "no Developer ID Application identity in the keychain" >&2; exit 1; }
 
+for lib in "$app"/Contents/Frameworks/*.dylib; do
+	[ ! -f "$lib" ] || codesign --force --timestamp --options runtime --sign "$id" "$lib"
+done
 codesign --force --timestamp --options runtime \
 	--entitlements scripts/say.entitlements \
 	--identifier io.github.svanichkin.say \

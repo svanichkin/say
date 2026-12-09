@@ -40,16 +40,42 @@ static void sayShowApp(void) {
 */
 import "C"
 
-import "sync"
+import (
+	"sync"
+	"sync/atomic"
+
+	"github.com/hajimehoshi/ebiten/v2"
+)
 
 var watchHidden sync.Once
 
-// appHidden reports whether the app is hidden (the window off the screen).
+// appHidden reports whether the window is off the screen: by itself (the
+// system look shows its own), or with the app.
 func appHidden() bool {
 	watchHidden.Do(func() { C.sayWatchHidden() })
-	return C.sayIsHidden() != 0
+	return C.sayIsHidden() != 0 || !ebiten.IsWindowVisible()
 }
 
-func hideApp() { C.sayHideApp() }
+// beside: another window of Say's is on the screen (the system look's).
+var beside atomic.Bool
 
-func showApp() { C.sayShowApp() }
+// Beside tells whether another window of Say's is on the screen (the system
+// look's): closing this one leaves that one there.
+func Beside(on bool) { beside.Store(on) }
+
+func hideApp() {
+	if beside.Load() {
+		TakeAway()
+		return
+	}
+	C.sayHideApp()
+}
+
+func showApp() {
+	ebiten.SetWindowVisible(true)
+	C.sayShowApp()
+}
+
+// TakeAway takes Say's window off the screen alone: the system look shows its
+// own. ShowWindow brings it back.
+func TakeAway() { ebiten.SetWindowVisible(false) }
