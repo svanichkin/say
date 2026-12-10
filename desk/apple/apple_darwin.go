@@ -43,7 +43,9 @@ var (
 	watching = map[int]*api.Watching{}
 	opened   bool
 	inCall   bool
-	rings    *ring // the call ringing (nil: none)
+	rings    *ring    // the call ringing (nil: none)
+	at       []string // the menu's column the window shows (menu.shown)
+	shown    bool     // the window is on the screen
 )
 
 // Library is the file of the screens, in the app's bundle ("": not there).
@@ -93,6 +95,24 @@ func Window(on bool) {
 		n = 1
 	}
 	C.appleWindow(n)
+}
+
+// At is the keys of the menu's column the window shows (nil: the window is
+// not on the screen): the other look goes on from there.
+func At() []string {
+	mu.Lock()
+	defer mu.Unlock()
+	if !shown {
+		return nil
+	}
+	return append([]string{}, at...)
+}
+
+// Go shows the menu's column at keys in the window (where the other look
+// was left).
+func Go(keys []string) {
+	b, _ := json.Marshal(append([]string{}, keys...))
+	events{}.Navigate(string(b))
 }
 
 // Dialling: a call dialled elsewhere (the tray's menu) is shown in the window,
@@ -310,8 +330,11 @@ func init() {
 			return answer{}
 		},
 		"menu.shown": func(a arguments) answer {
+			var keys []string
+			_ = json.Unmarshal([]byte(a.text(0)), &keys)
 			mu.Lock()
 			l := menu
+			at = keys
 			mu.Unlock()
 			if l == nil {
 				return answer{}
@@ -335,6 +358,9 @@ func init() {
 			return answer{}
 		},
 		"window.shown": func(a arguments) answer {
+			mu.Lock()
+			shown = a.on(0)
+			mu.Unlock()
 			if a.on(0) {
 				use()
 				api.SetVideo(video{})
@@ -381,6 +407,8 @@ func init() {
 		"callview.Ping":        func(arguments) answer { return value(callview.Ping()) },
 		"callview.Who":         func(arguments) answer { return value(callview.Who()) },
 		"callview.Dialing":     func(arguments) answer { return value(callview.Dialing()) },
+		"callview.Joining":     func(arguments) answer { return value(callview.Joining()) },
+		"callview.JoinSkip":    func(arguments) answer { return does(callview.JoinSkip) },
 		"callview.Messages":    func(arguments) answer { return value(callview.Messages()) },
 		"callview.Input":       func(arguments) answer { return value(callview.Input()) },
 		"callview.CanSend":     func(arguments) answer { return value(callview.CanSend()) },

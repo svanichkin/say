@@ -21,7 +21,9 @@ import (
 // the call goes on); Window: Say's window shown, its menu the one in use
 // (the classic skin's tray: the menu in Say's look is the window's); Away:
 // Say's window taken off the screen, the system look showing its own (Beside:
-// that one is there, or no more).
+// that one is there, or no more); At: the keys of the menu's column Say's
+// window shows (nil: it is not on the screen), Go: its menu shown at keys
+// (the look changed goes on where the other was left).
 type Options struct {
 	Icon     []byte
 	Own      []model.Own
@@ -31,6 +33,8 @@ type Options struct {
 	Window   func()
 	Away     func()
 	Beside   func(on bool)
+	At       func() []string
+	Go       func(keys []string)
 }
 
 // Desk is the tray: the menu's model and the skin showing it.
@@ -150,7 +154,7 @@ func (d *Desk) shown(on bool) {
 }
 
 // SetSkin shows the menu in another skin (the model as it is), and Say's
-// window in it, where one was shown.
+// window in it, where one was shown, at the menu's column the other showed.
 func (d *Desk) SetSkin(name string) {
 	name = skin.Of(name)
 	d.mu.Lock()
@@ -164,8 +168,16 @@ func (d *Desk) SetSkin(name string) {
 	t := d.tray
 	d.mu.Unlock()
 	if own && name == skin.Classic {
+		at := systemAt()
 		showSystem(false)
 		d.o.Window()
+		d.o.Go(at)
+	} else if name == skin.System && HasWindow() {
+		if at := d.o.At(); at != nil && systemWindow(d) { // Say's window was on the screen
+			d.o.Away()
+			showSystem(true)
+			systemGo(at)
+		}
 	}
 	old.Stop()
 	d.listen(name)

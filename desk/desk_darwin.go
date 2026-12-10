@@ -25,7 +25,9 @@ func callSystem(on bool) { apple.Call(on) }
 func ringingSystem(who, host string, peerGhost, ghostFirst bool) {
 	apple.Ringing(who, host, peerGhost, ghostFirst)
 }
-func ringingOverSystem() { apple.RingingOver() }
+func ringingOverSystem()   { apple.RingingOver() }
+func systemAt() []string   { return apple.At() }
+func systemGo(at []string) { apple.Go(at) }
 
 // OnAgain gives f Say opened again as it runs: its window is to be shown.
 func OnAgain(f func()) { mac.OnAgain(f) }

@@ -149,6 +149,8 @@ func CallviewCaption(_ peer: Bool) -> String { Go.ask("callview.Caption", peer).
 func CallviewPing() -> String { Go.ask("callview.Ping").string }
 func CallviewWho() -> String { Go.ask("callview.Who").string }
 func CallviewDialing() -> String { Go.ask("callview.Dialing").string }
+func CallviewJoining() -> String { Go.ask("callview.Joining").string }
+func CallviewJoinSkip() { Go.ask("callview.JoinSkip") }
 func CallviewMessages() -> String { Go.ask("callview.Messages").string }
 func CallviewInput() -> String { Go.ask("callview.Input").string }
 func CallviewCanSend() -> Bool { Go.ask("callview.CanSend").bool }

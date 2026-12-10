@@ -90,7 +90,10 @@ func (a *trayApp) setSkin(name string) {
 	a.tray.mu.Unlock()
 	a.keep()
 	if d != nil {
-		d.SetSkin(name)
+		// The windows change after the menu's action that chose the look, as
+		// a phone's do (ClassicWindow.swift's skin): the system look's window
+		// asks it from the main thread, which Say's window needs to be shown.
+		go d.SetSkin(name)
 	}
 }
 
@@ -127,6 +130,13 @@ func (a *trayApp) startTray() {
 			gui.TakeAway()
 		},
 		Beside: gui.Beside,
+		At: func() []string {
+			if gui.Hidden() {
+				return nil
+			}
+			return ui.HomeAt()
+		},
+		Go: func(keys []string) { ui.HomeGo(keys...) },
 	})
 	d.SetSkin(name)
 	a.tray.mu.Lock()

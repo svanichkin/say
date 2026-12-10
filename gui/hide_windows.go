@@ -4,15 +4,25 @@ package gui
 
 import "github.com/hajimehoshi/ebiten/v2"
 
-// On Windows the window goes to the taskbar (with no icon of its own in a
-// tray it could not come back otherwise).
-func hideApp() { ebiten.MinimizeWindow() }
+// On Windows the window hides itself (Say's icon in the notification area
+// brings it back) and is shown again restored.
+func hideApp() { ebiten.SetWindowVisible(false) }
 
 func showApp() {
 	if ebiten.IsWindowMinimized() {
 		ebiten.RestoreWindow()
 	}
+	ebiten.SetWindowVisible(true)
 }
 
-// appHidden: on Windows hiding is minimizing, which Update sees itself.
-func appHidden() bool { return false }
+// appHidden reports whether the window is off the screen (minimizing is
+// seen by Update itself).
+func appHidden() bool { return !ebiten.IsWindowVisible() }
+
+// TakeAway takes Say's window off the screen: the system look shows its
+// own. ShowWindow brings it back.
+func TakeAway() { ebiten.SetWindowVisible(false) }
+
+// Beside: the system look's window beside Say's changes nothing here (Say's
+// window hides itself either way).
+func Beside(bool) {}

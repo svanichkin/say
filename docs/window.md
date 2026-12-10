@@ -37,14 +37,16 @@ The window opens where it was closed, at the same size (kept in
   notification: see the tray); so does a click on the Dock icon or
   **Open Say** in the tray.
 - Cmd+Q (macOS), **Quit** in the Dock's or the tray's menu, or Ctrl+C quit.
-- On Windows the window is minimised instead of hidden for now; Ctrl+C quits.
+- On Windows closing the window hides it: Say stays in the notification area
+  waiting for calls.
 - In the terminal utility, `x` in the first column quits.
 
-## The tray (macOS)
+## The tray
 
 Say lives in the tray: an icon in the menu bar, and one in the Dock only
-while the window is open (hidden, Say leaves the Dock). Windows'
-notification area is still to come.
+while the window is open (hidden, Say leaves the Dock). On Windows Say's
+icon is in the notification area: a click opens Say, its right-click menu
+has **Open Say** and **Quit**.
 
 **Settings → Interface** is what a click on the tray's icon shows:
 
@@ -63,6 +65,14 @@ notification area is still to come.
   **Accept in ghost mode** and **Decline**, the ring Say's own; a click on
   it opens the window with the same three answers, and without the
   permission to notify the window opens by itself.
+
+  On Windows the system look is a window like Windows' Settings: the
+  pages (Contacts, Call, Settings) in a list at the left, the chosen page
+  at the right as cards. A switch is a toggle, a choice made has a check,
+  a row that opens another has a chevron. People's faces take the shape
+  chosen in **Face shape**, their initials when there is no picture. A call
+  dialled, ringing or on fills the window: faces, video, switches, chat. An
+  incoming call also shows Windows' notification.
 
 Either one is chosen on the go; the choice is kept in `config-tray.json`.
 

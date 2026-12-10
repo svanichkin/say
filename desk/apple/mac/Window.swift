@@ -27,10 +27,19 @@ struct Root: View {
     @ObservedObject var menu = SayMenu.shared
     @ObservedObject var model = CallScreenModel.shared
     @ObservedObject var ringing = Ringing.shared
+    @ObservedObject var joining = Joining.shared
 
     var body: some View {
         Group {
-            if let r = ringing.now { RingView(ring: r) } else if core.inCall || menu.dialing { CallScreen() } else { MenuScreen() }
+            if let r = ringing.now {
+                RingView(ring: r)
+            } else if core.inCall || menu.dialing {
+                CallScreen()
+            } else if let j = joining.now {
+                JoinView(now: j) // Say's first screen: into the network
+            } else {
+                MenuScreen()
+            }
         }
         .onAppear { SayWindow.shared.title(title) }
         .onChange(of: title) { SayWindow.shared.title($0) }
@@ -42,6 +51,7 @@ struct Root: View {
     private var title: String {
         let _ = menu.version
         if let r = ringing.now { return r.who.name ?? r.who.host }
+        if joining.now != nil, !core.inCall, !menu.dialing { return "Say" }
         if core.inCall || menu.dialing { return model.who?.name ?? "Say" }
         let tabs = menu.column([])
         let it = tabs.first { $0.key == menu.tab } ?? tabs.first { $0.start == true } ?? tabs.first

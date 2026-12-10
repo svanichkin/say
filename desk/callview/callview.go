@@ -192,3 +192,23 @@ func FaceRound(ownRound int) int {
 // video from the library, a file.
 func AttachPhoto() string { return lang.T(lang.ChatAttachPhoto) }
 func AttachFile() string  { return lang.T(lang.ChatAttachFile) }
+
+// Joining is Say's first screen while it is shown: its node coming into
+// the network (JSON: model.Join; "": over, the menu).
+func Joining() string {
+	j, on := model.JoinNow()
+	if !on {
+		return ""
+	}
+	return marshal(j)
+}
+
+// JoinSkip ends it: the menu at once.
+func JoinSkip() { model.JoinOver() }
+
+// StartJoin shows it, as the node starts (a phone's app: before api.Start).
+func StartJoin() { model.StartJoin(nil) }
+
+// Failure is the heading over why Say cannot go on (a phone's app: its core
+// did not start), the error under it.
+func Failure() string { return lang.T(lang.Failure) }

@@ -116,11 +116,4 @@ func rgbToYCbCr(r, g, b byte) (byte, byte, byte) {
 
 // ShotJoining shows Say coming into the network as it is at n, at addr
 // (on), or no more.
-func ShotJoining(on bool, addr string, n *api.Net) {
-	if JoinOver(); !on {
-		return
-	}
-	joining.Lock()
-	joining.done, joining.text = make(chan struct{}), model.Joining(addr, n)
-	joining.Unlock()
-}
+func ShotJoining(on bool, addr string, n *api.Net) { model.JoinAs(on, addr, n) }
