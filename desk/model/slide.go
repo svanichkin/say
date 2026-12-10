@@ -2,10 +2,9 @@ package model
 
 import (
 	"fmt"
+	"github.com/svanichkin/say/menus"
 	"strconv"
 	"strings"
-
-	"github.com/svanichkin/saycore/api"
 )
 
 // A slider is a field whose value is a number from 0 to its Max: ← and →
@@ -17,19 +16,19 @@ import (
 const SlideCells = 13
 
 // Slides reports whether the item is a slider.
-func Slides(it api.Item) bool { return it.Field != nil && it.Field.Max > 0 }
+func Slides(it menus.Item) bool { return it.Field != nil && it.Field.Max > 0 }
 
 // Types reports whether the item is a field typed in.
-func Types(it api.Item) bool { return it.Field != nil && it.Field.Max == 0 }
+func Types(it menus.Item) bool { return it.Field != nil && it.Field.Max == 0 }
 
-func slideValue(it api.Item) int {
+func slideValue(it menus.Item) int {
 	v, _ := strconv.Atoi(it.Field.Value)
 	return min(max(0, v), it.Field.Max)
 }
 
 // SlideReads is what a slider reads, its bar a line with the knob on it; the
 // number as wide whatever it is, for the knob to keep its place.
-func SlideReads(it api.Item, line, knob string) string {
+func SlideReads(it menus.Item, line, knob string) string {
 	at := (slideValue(it)*(SlideCells-1) + it.Field.Max/2) / it.Field.Max
 	return fmt.Sprintf("%s %s%s%s %*d%s", it.Field.Placeholder, strings.Repeat(line, at), knob, strings.Repeat(line, SlideCells-1-at),
 		len(strconv.Itoa(it.Field.Max)), slideValue(it), it.Field.Suffix)
@@ -62,7 +61,7 @@ func (m *Menu) SlideAt(i, at int) {
 	m.slideTo(it, int(v/float64(step)+0.5)*step)
 }
 
-func (m *Menu) slideTo(it api.Item, v int) {
+func (m *Menu) slideTo(it menus.Item, v int) {
 	m.Use()
 	if v = min(max(0, v), it.Field.Max); v == slideValue(it) {
 		return
@@ -72,6 +71,6 @@ func (m *Menu) slideTo(it api.Item, v int) {
 	m.soundLocked("move")
 	m.mu.Unlock()
 	m.playSound()
-	api.MenuSet(path, strconv.Itoa(v))
+	menus.MenuSet(path, strconv.Itoa(v))
 	m.refresh()
 }

@@ -7,6 +7,7 @@ package model
 
 import (
 	"encoding/json"
+	"github.com/svanichkin/say/menus"
 	"strings"
 	"sync"
 	"time"
@@ -51,12 +52,12 @@ type Menu struct {
 
 	share func(file string) // the skin's sharing (SetShare; nil: none, an item that shares is done as any)
 
-	lis     *api.MenuListener // how it hears the menu (Listen)
-	hovers  hoverQueue        // Hover and Unhover, one after another
-	pic     picture           // our video, while a column with Camera is open
-	noClose bool              // no x on the first column
-	pointed pointed           // where the pointer was last (Point)
-	asked   bool              // a view draws our video (Picture)
+	lis     *menus.MenuListener // how it hears the menu (Listen)
+	hovers  hoverQueue          // Hover and Unhover, one after another
+	pic     picture             // our video, while a column with Camera is open
+	noClose bool                // no x on the first column
+	pointed pointed             // where the pointer was last (Point)
+	asked   bool                // a view draws our video (Picture)
 }
 
 // pointed is the item the pointer was on, in the column on top then (its
@@ -70,7 +71,7 @@ type pointed struct {
 // column), its items and the one chosen.
 type Column struct {
 	Keys  []string
-	Items []api.Item
+	Items []menus.Item
 	Cur   int
 }
 
@@ -96,7 +97,7 @@ const (
 )
 
 // NewMenu is the menu at its first column, own items at its end; it hears
-// the core's menu (api.ListenMenu) beside other views (the tray's, the
+// the core's menu (menus.ListenMenu) beside other views (the tray's, the
 // window's: each a model of its own).
 func NewMenu(own []Own) *Menu {
 	m := &Menu{own: own, flashes: map[string]flash{}, blink: map[string]time.Time{}}
@@ -111,7 +112,7 @@ func (m *Menu) Listen() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.lis == nil {
-		m.lis = api.ListenMenu(events{m})
+		m.lis = menus.ListenMenu(events{m})
 	}
 }
 
@@ -162,7 +163,7 @@ func (m *Menu) Columns() []Column {
 	defer m.mu.Unlock()
 	out := make([]Column, len(m.cols))
 	for i, c := range m.cols {
-		out[i] = Column{Keys: append([]string(nil), c.Keys...), Items: append([]api.Item(nil), c.Items...), Cur: c.Cur}
+		out[i] = Column{Keys: append([]string(nil), c.Keys...), Items: append([]menus.Item(nil), c.Items...), Cur: c.Cur}
 	}
 	return out
 }
@@ -183,13 +184,13 @@ func (m *Menu) Editing() (key, text string, ok bool) {
 // for back and close, its flash, its Confirm while pressed once, a field's
 // value (its placeholder while empty), else its text; gone: it blinks and
 // is gone this moment (as the window's, every BlinkEvery).
-func (m *Menu) Shown(col int, it api.Item) (text string, gone bool) {
+func (m *Menu) Shown(col int, it menus.Item) (text string, gone bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.shownLocked(m.pathKey(col, it.Key), it)
 }
 
-func (m *Menu) shownLocked(key string, it api.Item) (text string, gone bool) {
+func (m *Menu) shownLocked(key string, it menus.Item) (text string, gone bool) {
 	f, flashing := m.flashes[key]
 	switch {
 	case it.Back, it.Close:
@@ -208,7 +209,7 @@ func (m *Menu) shownLocked(key string, it api.Item) (text string, gone bool) {
 
 // Typed is what a field shows while chosen (no placeholder): what is being
 // typed in it, else its value.
-func (m *Menu) Typed(it api.Item) string {
+func (m *Menu) Typed(it menus.Item) string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if cur, ok := m.currentLocked(); m.editing && ok && cur.Key == it.Key {
@@ -231,18 +232,18 @@ const (
 // Sign is what an item without words reads, in every menu: "<" back, "x"
 // close, "+" add, the trash can, the two squares of what copies (our
 // card given away too; "": the item reads its text).
-func Sign(it api.Item) string {
+func Sign(it menus.Item) string {
 	switch {
 	case it.Back:
 		return "<"
 	case it.Close:
 		return "x"
 	case it.Text != "":
-	case it.Act == api.ActAdd:
+	case it.Act == menus.ActAdd:
 		return "+"
-	case it.Act == api.ActDelete:
+	case it.Act == menus.ActDelete:
 		return Trash
-	case it.Act == api.ActShare, it.Act == api.ActCopy:
+	case it.Act == menus.ActShare, it.Act == menus.ActCopy:
 		return Copy
 	}
 	return ""
@@ -250,7 +251,7 @@ func Sign(it api.Item) string {
 
 // Reads is what an item reads of itself: its sign, a field's value (its
 // placeholder while empty), its text.
-func Reads(it api.Item) string {
+func Reads(it menus.Item) string {
 	switch {
 	case Sign(it) != "":
 		return Sign(it)
@@ -266,11 +267,11 @@ func Reads(it api.Item) string {
 
 // Mark is the mark before an item's text: ✓ for a switch on, x for one off,
 // ✓ for a tick and what saves, ● for one online, not, or being asked ("": none).
-func Mark(it api.Item) string {
+func Mark(it menus.Item) string {
 	switch {
-	case it.State == api.SwitchOff:
+	case it.State == menus.SwitchOff:
 		return "x"
-	case it.State == api.SwitchOn, it.Act == api.ActSave, it.Tick:
+	case it.State == menus.SwitchOn, it.Act == menus.ActSave, it.Tick:
 		return "✓"
 	case it.Online, it.Offline, it.Asking, it.Here:
 		return "●"
@@ -280,7 +281,7 @@ func Mark(it api.Item) string {
 
 // NavFrom is the first of the items under the line (+, <, x) at a
 // column's end (-1: none).
-func NavFrom(items []api.Item) int {
+func NavFrom(items []menus.Item) int {
 	n := -1
 	for i := len(items) - 1; i >= 0 && (items[i].Bottom || items[i].Back || items[i].Close); i-- {
 		n = i
@@ -512,14 +513,14 @@ func (m *Menu) Enter() {
 	case it.Share && m.share != nil:
 		share := m.share
 		act = func() {
-			if file, err := api.MenuShare(path); err == nil {
+			if file, err := menus.MenuShare(path); err == nil {
 				share(file)
 			}
 		}
 		m.soundLocked("open")
 	case it.Field != nil && it.Field.Choose != "" && m.ChooseFile != nil && !m.editing:
 		choose, kind := m.ChooseFile, it.Field.Choose
-		act = func() { choose(kind, func(v string) { api.MenuSet(path, v) }) }
+		act = func() { choose(kind, func(v string) { menus.MenuSet(path, v) }) }
 		m.soundLocked("open")
 	case it.Field != nil && it.Field.Submit:
 		// A field that does something with its value (an address called):
@@ -529,7 +530,7 @@ func (m *Menu) Enter() {
 			v = strings.TrimSpace(m.edit)
 		}
 		m.editing, m.edit = false, ""
-		act = func() { api.MenuSet(path, v) }
+		act = func() { menus.MenuSet(path, v) }
 		m.soundLocked("set")
 	case it.Field != nil: // set, and on to the next line
 		act = m.setFieldLocked()
@@ -550,18 +551,18 @@ func (m *Menu) Enter() {
 		keys := append(append([]string(nil), top.Keys...), it.Key)
 		col := m.columnAt(keys, "")
 		if it.Leaf && onlyNav(col.Items) {
-			act = func() { api.MenuEnter(path) }
+			act = func() { menus.MenuEnter(path) }
 			break
 		}
 		m.cols = append(m.cols, col)
-		if it.Act == api.ActAdd {
+		if it.Act == menus.ActAdd {
 			m.soundLocked("add")
 		} else {
 			m.soundLocked("open")
 		}
 		act = func() {
 			m.shown(path) // first: a way down the core opens on entering goes from here
-			api.MenuEnter(path)
+			menus.MenuEnter(path)
 		}
 	case it.Does && it.Confirm != "" && m.armed != path:
 		m.armed = path // pressed once: it reads its Confirm
@@ -573,7 +574,7 @@ func (m *Menu) Enter() {
 			m.flashes[path] = flash{it.Flash, time.Now().Add(flashTime)}
 			time.AfterFunc(flashTime+50*time.Millisecond, m.changed)
 		}
-		act = func() { api.MenuDo(path) }
+		act = func() { menus.MenuDo(path) }
 	}
 	m.mu.Unlock()
 	m.playSound()
@@ -670,7 +671,7 @@ func (m *Menu) Paste(s string) {
 	}
 	m.mu.Unlock()
 	if !field {
-		api.MenuPaste(s)
+		menus.MenuPaste(s)
 	}
 	m.changed()
 }
@@ -720,7 +721,7 @@ func (m *Menu) SetField(keys []string, v string, done bool) {
 		} else if v == it.Field.Value {
 			return
 		}
-		api.MenuSet(pathOf(keys), v)
+		menus.MenuSet(pathOf(keys), v)
 		m.sound("set")
 	}
 }
@@ -740,7 +741,7 @@ func pathOf(keys []string) string {
 	return string(b)
 }
 
-// ---- the menu's own answers (api.MenuEvents) ----
+// ---- the menu's own answers (menus.MenuEvents) ----
 
 type events struct{ m *Menu }
 
@@ -831,8 +832,8 @@ func (m *Menu) columnAt(keys []string, at string) Column {
 	if keys == nil {
 		b = []byte("[]")
 	}
-	var items []api.Item
-	if js, err := api.Menu(string(b)); err == nil {
+	var items []menus.Item
+	if js, err := menus.Menu(string(b)); err == nil {
 		json.Unmarshal([]byte(js), &items)
 	}
 	shown := items[:0:0]
@@ -850,9 +851,9 @@ func (m *Menu) columnAt(keys []string, at string) Column {
 		for at > 0 && (items[at-1].Close || items[at-1].Back || items[at-1].Bottom) {
 			at--
 		}
-		var own []api.Item
+		var own []menus.Item
 		for i, o := range m.own {
-			own = append(own, api.Item{Key: o.Key, Text: o.Text, Does: true, Apart: i == 0}) // a block of their own
+			own = append(own, menus.Item{Key: o.Key, Text: o.Text, Does: true, Apart: i == 0}) // a block of their own
 		}
 		items = append(items[:at:at], append(own, items[at:]...)...)
 	}
@@ -909,7 +910,7 @@ func (m *Menu) refresh() {
 	m.changed()
 }
 
-func hasOpener(items []api.Item, key string) bool {
+func hasOpener(items []menus.Item, key string) bool {
 	for _, it := range items {
 		if it.Key == key && it.Opens {
 			return true
@@ -918,10 +919,10 @@ func hasOpener(items []api.Item, key string) bool {
 	return false
 }
 
-func (m *Menu) currentLocked() (api.Item, bool) {
+func (m *Menu) currentLocked() (menus.Item, bool) {
 	top := m.cols[len(m.cols)-1]
 	if top.Cur < 0 || top.Cur >= len(top.Items) {
-		return api.Item{}, false
+		return menus.Item{}, false
 	}
 	return top.Items[top.Cur], true
 }
@@ -957,7 +958,7 @@ func (m *Menu) setFieldLocked() func() {
 		return nil
 	}
 	path := m.pathLocked(it.Key)
-	return func() { api.MenuSet(path, v) }
+	return func() { menus.MenuSet(path, v) }
 }
 
 // popLocked closes the column on top: what tells the core (its Leave).
@@ -972,7 +973,7 @@ func (m *Menu) popLocked() func() {
 		pb = []byte("[]")
 	}
 	return func() {
-		api.MenuLeave(string(b))
+		menus.MenuLeave(string(b))
 		m.shown(string(pb))
 	}
 }
@@ -1017,7 +1018,7 @@ func (m *Menu) mayLeaveLocked() bool {
 	top := m.cols[len(m.cols)-1]
 	cur, _ := m.currentLocked()
 	filled := map[string]bool{}
-	group := func(it api.Item) string {
+	group := func(it menus.Item) string {
 		if it.Field != nil {
 			return it.Field.Need
 		}
@@ -1122,10 +1123,10 @@ func (m *Menu) hover() {
 		return
 	}
 	if was != "" {
-		m.hovers.add(func() { api.MenuUnhover(was) })
+		m.hovers.add(func() { menus.MenuUnhover(was) })
 	}
 	if now != "" {
-		m.hovers.add(func() { api.MenuHover(now) })
+		m.hovers.add(func() { menus.MenuHover(now) })
 	}
 }
 
@@ -1270,7 +1271,7 @@ type picture struct {
 }
 
 // onlyNav reports whether items are only < and x.
-func onlyNav(items []api.Item) bool {
+func onlyNav(items []menus.Item) bool {
 	for _, it := range items {
 		if !it.Back && !it.Close {
 			return false
@@ -1289,15 +1290,15 @@ func firstOr(keys []string, def string) string {
 // Acts reports whether there is anything to do with the item: only such
 // are chosen. A line that only tells something (Diagnostics'), or cannot be
 // done now (Off: a call to a device not there), is not.
-func Acts(it api.Item) bool {
+func Acts(it menus.Item) bool {
 	return it.Back || it.Close || it.Field != nil || !it.Off && (it.Opens || it.Does || it.Share || it.Hovers)
 }
 
-func choosable(items []api.Item, i int) bool { return i >= 0 && i < len(items) && Acts(items[i]) }
+func choosable(items []menus.Item, i int) bool { return i >= 0 && i < len(items) && Acts(items[i]) }
 
 // step is the next item to be chosen from i on, down (d 1) or up (-1); i
 // when there is none.
-func step(items []api.Item, i, d int) int {
+func step(items []menus.Item, i, d int) int {
 	for n := i + d; n >= 0 && n < len(items); n += d {
 		if Acts(items[n]) {
 			return n
@@ -1308,7 +1309,7 @@ func step(items []api.Item, i, d int) int {
 
 // nearest is i, or where i is not to be chosen, the next below it that is,
 // or above.
-func nearest(items []api.Item, i int) int {
+func nearest(items []menus.Item, i int) int {
 	if choosable(items, i) {
 		return i
 	}
@@ -1321,19 +1322,19 @@ func nearest(items []api.Item, i int) int {
 // OpensFurther reports whether the item opens a column of its own (not a
 // field typed in, nor one not to be chosen, nor the line's own items) and
 // has nothing at its right already (a picture, a call's icon): its >.
-func OpensFurther(it api.Item) bool {
+func OpensFurther(it menus.Item) bool {
 	return it.Opens && !it.Leaf && it.Field == nil && !it.Off && !it.Back && !it.Close && !it.Bottom && it.Icon == "" && it.Avatar == nil
 }
 
 // Chosen reports whether the item is one of a column of choices that is
 // drawn from the left (not a field, nor the line's own items) where any is
 // ticked or switched.
-func Chosen(it api.Item) bool {
+func Chosen(it menus.Item) bool {
 	return it.Field == nil && !it.Back && !it.Close && !it.Bottom
 }
 
 // hasItem reports whether one of items has key.
-func hasItem(items []api.Item, key string) bool {
+func hasItem(items []menus.Item, key string) bool {
 	for _, it := range items {
 		if it.Key == key {
 			return true

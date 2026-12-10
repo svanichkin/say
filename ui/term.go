@@ -7,6 +7,7 @@ import (
 	"github.com/svanichkin/say/hud"
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/look"
+	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/say/term"
 	"github.com/svanichkin/saycore/api"
 	"github.com/svanichkin/saycore/codec"
@@ -839,7 +840,7 @@ func renderChatScreen(cv *canvas, cols, rows int) bool {
 	// video off or on (as its menu's items).
 	{
 		var hits []menuHit
-		do := func(key string) func() { return func() { _ = api.CallMenuDo(key) } }
+		do := func(key string) func() { return func() { _ = menus.CallMenuDo(key) } }
 		hits = captionHits(hits, places.Captions[0].Row, selfText, localCaption, la, lv, do(api.CallMic), do(api.CallCamera))
 		hits = captionHits(hits, places.Captions[1].Row, peerText, remoteCaption, ra, rv, do(api.CallSound), do(api.CallVideo))
 		setCaptionHits(hits)

@@ -4,9 +4,10 @@ go 1.27.4
 
 require (
 	github.com/hajimehoshi/ebiten/v2 v2.10.5
+	github.com/jeandeaual/go-locale v0.0.0-20250612000132-0ef82f21eade
 	github.com/klauspost/compress v1.20.3
 	github.com/rivo/uniseg v0.4.7
-	github.com/svanichkin/saycore v0.4.1
+	github.com/svanichkin/saycore v0.5.1
 	golang.org/x/image v0.45.0
 	golang.org/x/sys v0.50.0
 	golang.org/x/term v0.48.0
@@ -34,7 +35,6 @@ require (
 	github.com/google/btree v1.1.3 // indirect
 	github.com/gotranspile/g722 v0.0.0-20240123003956-384a1bb16a19 // indirect
 	github.com/hjson/hjson-go/v4 v4.7.1 // indirect
-	github.com/jeandeaual/go-locale v0.0.0-20250612000132-0ef82f21eade // indirect
 	github.com/quic-go/quic-go v0.66.0 // indirect
 	github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef // indirect
 	github.com/svanichkin/Babe v0.5.0 // indirect

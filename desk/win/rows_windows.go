@@ -3,6 +3,7 @@
 package win
 
 import (
+	"github.com/svanichkin/say/menus"
 	"image"
 	"reflect"
 	"strconv"
@@ -26,7 +27,7 @@ import (
 //   - a person's picture alone: the picture.
 type row struct {
 	kind  int
-	it    api.Item
+	it    menus.Item
 	i     int    // its item's place in the column
 	ctl   hwnd   // the control (a field's: its name)
 	edit  hwnd   // a field's edit, a slider's track bar
@@ -57,7 +58,7 @@ const (
 )
 
 // kindOf is the row an item makes.
-func kindOf(it api.Item) int {
+func kindOf(it menus.Item) int {
 	switch {
 	case it.Bottom || it.Act != "" && it.Text == "":
 		return kBar
@@ -117,7 +118,7 @@ func drawRows(at int, c model.Column) {
 	placeRows()
 }
 
-func makeRow(i int, it api.Item) row {
+func makeRow(i int, it menus.Item) row {
 	r := row{kind: kindOf(it), it: it}
 	id := idRow + 4*i
 	switch r.kind {
@@ -151,7 +152,7 @@ func makeRow(i int, it api.Item) row {
 
 // fillRow puts item it into the row's controls (it may have changed: its
 // text, a switch, who is online).
-func fillRow(r *row, at int, it api.Item) {
+func fillRow(r *row, at int, it menus.Item) {
 	was := r.it
 	r.it = it
 	shown, _ := wnd.m.Shown(at, it)
@@ -211,7 +212,7 @@ func fillRow(r *row, at int, it api.Item) {
 	}
 }
 
-func suffix(f *api.Field) string {
+func suffix(f *menus.Field) string {
 	if f.Suffix == "" {
 		return ""
 	}
@@ -220,20 +221,20 @@ func suffix(f *api.Field) string {
 
 // Windows' icons (Segoe Fluent Icons) for the items under the line.
 var glyphs = map[string]string{
-	api.ActAdd:    "",
-	api.ActDelete: "",
-	api.ActShare:  "",
-	api.ActCopy:   "",
-	api.ActSave:   "",
+	menus.ActAdd:    "",
+	menus.ActDelete: "",
+	menus.ActShare:  "",
+	menus.ActCopy:   "",
+	menus.ActSave:   "",
 }
 
 // barIcon: the item under the line reads its sign (an icon), not words (a
 // delete pressed once reads its Confirm).
-func barIcon(it api.Item, shown string) bool {
+func barIcon(it menus.Item, shown string) bool {
 	return glyphs[it.Act] != "" && shown == model.Sign(it)
 }
 
-func barText(it api.Item, shown string) string {
+func barText(it menus.Item, shown string) string {
 	switch {
 	case barIcon(it, shown):
 		return glyphs[it.Act]
@@ -241,7 +242,7 @@ func barText(it api.Item, shown string) string {
 	return shown
 }
 
-func sameAvatar(a, b api.Item) bool {
+func sameAvatar(a, b menus.Item) bool {
 	if a.Avatar == nil || b.Avatar == nil {
 		return false
 	}

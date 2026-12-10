@@ -118,8 +118,8 @@ func TestRinging(t *testing.T) {
 // A call from someone in ghost mode: its heading says so, and answering in
 // ghost mode too is chosen first, by that name.
 func TestRingingGhost(t *testing.T) {
-	api.SetLanguages("ru")
-	defer api.SetLanguages("en")
+	lang.SetLanguages("ru")
+	defer lang.SetLanguages("en")
 	got := make(chan [2]bool, 1)
 	answers(t, func(yes, ghost bool) { got <- [2]bool{yes, ghost} })
 	Ringing("ghost", "200::9", true, true)

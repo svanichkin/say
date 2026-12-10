@@ -1,5 +1,5 @@
 // Package clip is the system's clipboard, for Say's programs: what the
-// core's menu copies (given to it as api.SetClipboard's), what the window
+// core's menu copies (given to it as menus.SetClipboard's), what the window
 // pastes.
 package clip
 

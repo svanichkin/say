@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/saycore/api"
 	"log"
 	"os"
@@ -46,7 +47,7 @@ type trayChoice struct {
 // initTray reads the choice of look (none made: the system's) and puts the icon
 // in the tray.
 func (a *trayApp) initTray(path string, quit func(), sound func(string)) {
-	api.SetLook(a.look, a.setLook)
+	menus.SetLook(a.look, a.setLook)
 	a.tray.mu.Lock()
 	a.tray.path, a.tray.quit, a.tray.sound, a.tray.skin = path, quit, sound, skinKept(path)
 	a.tray.mu.Unlock()
@@ -157,11 +158,11 @@ func (a *trayApp) startTray() {
 func (a *trayApp) opened(d *desk.Desk, s string, file bool) {
 	var err error
 	if file {
-		err = api.OpenCard(s)
+		err = menus.OpenCard(s)
 	} else {
 		var addr string
-		if addr, err = api.OpenURL(s); err == nil && addr != "" {
-			err = api.OfferCall(addr)
+		if addr, err = menus.OpenURL(s); err == nil && addr != "" {
+			err = menus.OfferCall(addr)
 		}
 	}
 	if err != nil {

@@ -3,7 +3,9 @@
 package main
 
 import (
+	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/look"
+	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/saycore/api"
 	"image/png"
 	"math"
@@ -24,12 +26,12 @@ import (
 // as they were on entering. GHOST_SHOTS=<folder> (GHOST_GUI=1: the
 // window's) also draws each step, as make shots does.
 func TestGhostMenus(t *testing.T) {
-	api.SetLanguages("ru")
+	lang.SetLanguages("ru")
 	var mu sync.Mutex
 	plays, stops := 0, 0
 	var gen func([]int16)
-	defer api.DemoGhostSound(nil)
-	api.DemoGhostSound(func(g func([]int16), rate int) func() {
+	defer menus.DemoGhostSound(nil)
+	menus.DemoGhostSound(func(g func([]int16), rate int) func() {
 		mu.Lock()
 		plays++
 		gen = g
@@ -41,7 +43,7 @@ func TestGhostMenus(t *testing.T) {
 	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "c.json"), Contacts: t.TempDir(), Port: 7777}); err != nil {
 		t.Fatal(err)
 	}
-	if err := api.StartMenu(); err != nil {
+	if err := menus.StartMenu(); err != nil {
 		t.Fatal(err)
 	}
 	shotsDir := os.Getenv("GHOST_SHOTS")
@@ -138,7 +140,7 @@ func TestGhostMenus(t *testing.T) {
 		shot("incoming-ghost")
 		ui.RingingOver()
 		ui.ShowHome(true)
-		if err := api.OfferCall("[201::8]:7777"); err != nil { // the ways to call an address
+		if err := menus.OfferCall("[201::8]:7777"); err != nil { // the ways to call an address
 			t.Fatal(err)
 		}
 		shot("call-mode")

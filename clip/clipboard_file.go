@@ -19,7 +19,7 @@ func CopyFile(path string) {
 }
 
 // System is the system's clipboard as the core takes one
-// (api.SetClipboard).
+// (menus.SetClipboard).
 type System struct{}
 
 func (System) Copy(text string)     { Copy(text) }

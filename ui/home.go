@@ -4,6 +4,7 @@ import (
 	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/hud"
 	"github.com/svanichkin/say/look"
+	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/saycore/api"
 	"math"
 	"slices"
@@ -30,7 +31,7 @@ import (
 // gone this moment.
 type homeColumn struct {
 	keys  []string
-	items []api.Item
+	items []menus.Item
 	cur   int
 	gone  map[int]bool
 }
@@ -61,7 +62,7 @@ var home struct {
 	shift    int // the offset of this drawing
 }
 
-// StartHome shows the core's menu (api.StartMenu made it) in the window or
+// StartHome shows the core's menu (menus.StartMenu made it) in the window or
 // the terminal; quit is what x on the first column does (nil: no x there,
 // nothing to close). The files to choose are the window's chooser's
 // (SetChooseFile, before).
@@ -154,11 +155,11 @@ func HomeHoversDone() {
 }
 
 // homeCurrent is the item chosen in the column on top (false: none).
-func homeCurrent(m *model.Menu) (api.Item, bool) {
+func homeCurrent(m *model.Menu) (menus.Item, bool) {
 	cs := m.Columns()
 	top := cs[len(cs)-1]
 	if top.Cur < 0 || top.Cur >= len(top.Items) {
-		return api.Item{}, false
+		return menus.Item{}, false
 	}
 	return top.Items[top.Cur], true
 }
@@ -321,7 +322,7 @@ func chooser() func(kind string, done func(path string)) {
 // homeChooses reports whether the item's value is a file chosen by the
 // system's chooser (the window's; a terminal types its path): an item,
 // not a field typed in.
-func homeChooses(it api.Item) bool {
+func homeChooses(it menus.Item) bool {
 	return it.Field != nil && it.Field.Choose != "" && it.Field.Submit && pixelMode && chooser() != nil
 }
 
@@ -339,7 +340,7 @@ func homeSnapshotLocked() {
 // homeColumnOf is column l as it reads now: an item reading other than its
 // own (a first press's Confirm, a flash) shows that, as text.
 func homeColumnOf(m *model.Menu, l int, c model.Column) homeColumn {
-	col := homeColumn{keys: c.Keys, items: make([]api.Item, len(c.Items)), cur: c.Cur}
+	col := homeColumn{keys: c.Keys, items: make([]menus.Item, len(c.Items)), cur: c.Cur}
 	for i, it := range c.Items {
 		text, gone := m.Shown(l, it)
 		if gone {
@@ -412,7 +413,7 @@ func homeShiftLocked() int {
 // homeDashRows are the rows (counted as a frame's Divider: the first item's
 // is from) a dashed line goes across the top of in the window: each block
 // set apart from those above it, but the one under the line above + < x.
-func homeDashRows(items []api.Item, from int) []int {
+func homeDashRows(items []menus.Item, from int) []int {
 	var rows []int
 	sep := model.NavFrom(items)
 	for i, it := range items {
@@ -426,7 +427,7 @@ func homeDashRows(items []api.Item, from int) []int {
 // homeSlot is where item i of a column is drawn, counted in rows from its
 // first: the line above + and < and x takes a row in a terminal; the window
 // draws it between two rows (none taken).
-func homeSlot(items []api.Item, i int) int {
+func homeSlot(items []menus.Item, i int) int {
 	slot, width := 0, -1
 	for k := 0; k < i && k < len(items); k++ {
 		if items[k].Picture && width < 0 {
@@ -502,7 +503,7 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 	centre := (cols + 1) / 2
 	level := len(home.stack) - 1
 	cur := home.stack[level]
-	var chosen api.Item
+	var chosen menus.Item
 	if cur.cur < len(cur.items) {
 		chosen = cur.items[cur.cur]
 	}
@@ -532,7 +533,7 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 	// its frames, from the column's seed); the lines past the screen's top
 	// or bottom are not drawn. The line above + and < and x joins the
 	// frame's sides.
-	drawFrame := func(items []api.Item, cur, l, r int, style ink, colour [3]int, seed uint64) {
+	drawFrame := func(items []menus.Item, cur, l, r int, style ink, colour [3]int, seed uint64) {
 		homeMenuFrame(cv, items, cur, l, r, mid, top, bottom, cols, style, colour, seed)
 	}
 	// The middle column, centred; our camera's picture over it, both
@@ -752,7 +753,7 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 // terminal draws it in lines from seed
 // (homeframe.go), the window as its panes' (a menu column marked on the grid), the line above +
 // and < and x with it. Rows past top and bottom are not drawn.
-func homeMenuFrame(cv *canvas, items []api.Item, cur, l, r, mid, top, bottom, cols int, style ink, colour [3]int, seed uint64) {
+func homeMenuFrame(cv *canvas, items []menus.Item, cur, l, r, mid, top, bottom, cols int, style ink, colour [3]int, seed uint64) {
 	n := len(items)
 	if n == 0 {
 		return
@@ -797,7 +798,7 @@ func homeMenuFrame(cv *canvas, items []api.Item, cur, l, r, mid, top, bottom, co
 // its own), w cells, by their rows (first: the first item's): above + and
 // < and x whole, over a block set apart dashed; each on the row homeSlot
 // keeps free above its item.
-func homeLines(items []api.Item, first, w int) map[int]string {
+func homeLines(items []menus.Item, first, w int) map[int]string {
 	lines := map[int]string{}
 	sep := model.NavFrom(items)
 	for i := 1; i < len(items); i++ {
@@ -812,7 +813,7 @@ func homeLines(items []api.Item, first, w int) map[int]string {
 }
 
 // homeText is an item's text as shown when not chosen (its mark before it).
-func homeText(it api.Item) string {
+func homeText(it menus.Item) string {
 	if m := model.Mark(it); m != "" {
 		return m + " " + homeTextPlain(it)
 	}
@@ -824,7 +825,7 @@ func homeText(it api.Item) string {
 // kept): green; and x, red. The side columns' marks are as grey as their
 // text.
 // The chosen item's marks (on its block) are its text's colour.
-func putTick(cv *canvas, it api.Item, text string, row, x, cols int, style ink, chosen bool) {
+func putTick(cv *canvas, it menus.Item, text string, row, x, cols int, style ink, chosen bool) {
 	put := func(m string, c [3]int) {
 		if chosen {
 			return
@@ -839,14 +840,14 @@ func putTick(cv *canvas, it api.Item, text string, row, x, cols int, style ink, 
 		put(text, look.Red)
 		return
 	}
-	if it.Act == api.ActAdd { // adds: green
+	if it.Act == menus.ActAdd { // adds: green
 		put("+", look.Green)
 		return
 	}
 	if m := model.Mark(it); m != "" && strings.HasPrefix(text, m+" ") {
 		c := look.Green
 		switch {
-		case it.State == api.SwitchOff, it.Offline:
+		case it.State == menus.SwitchOff, it.Offline:
 			c = look.Red
 		case it.Asking, it.Here:
 			c = homeGrey // not known yet; this device
@@ -855,7 +856,7 @@ func putTick(cv *canvas, it api.Item, text string, row, x, cols int, style ink, 
 	}
 }
 
-func homeTextPlain(it api.Item) string {
+func homeTextPlain(it menus.Item) string {
 	if model.Slides(it) && ansiColors() {
 		return model.SlideReads(it, "-", "o") // an old terminal's font
 	}
@@ -868,7 +869,7 @@ func homeTextPlain(it api.Item) string {
 // homeLine is an item's text and style: chosen in the middle column it is
 // on its block (homePlate). A field chosen there shows what is typed and
 // the chat's blinking cursor, no placeholder.
-func homeLine(it api.Item, chosen, middle bool, tint [3]int) (string, ink) {
+func homeLine(it menus.Item, chosen, middle bool, tint [3]int) (string, ink) {
 	text := homeText(it)
 	if chosen && middle && model.Types(it) && !(homeChooses(it) && !home.editing) { // no placeholder: what is typed and the cursor
 		value := it.Field.Value + it.Field.Suffix
@@ -902,13 +903,13 @@ func homeLine(it api.Item, chosen, middle bool, tint [3]int) (string, ink) {
 // CLAUDE.md, Интерфейс 9), else its text's: x's and −'s red, +'s green, the other items'
 // their frame's colour inverted (look.Brick); a terminal without frames,
 // whose text is its own colour, the frame's.
-func homePlate(it api.Item, tint [3]int) [3]int {
+func homePlate(it menus.Item, tint [3]int) [3]int {
 	switch {
 	case it.Close:
 		return look.Orange
-	case it.Danger, it.Offline, it.State == api.SwitchOff:
+	case it.Danger, it.Offline, it.State == menus.SwitchOff:
 		return look.Red
-	case it.Act == api.ActAdd, it.Act == api.ActSave, it.State == api.SwitchOn, it.Tick, it.Online:
+	case it.Act == menus.ActAdd, it.Act == menus.ActSave, it.State == menus.SwitchOn, it.Tick, it.Online:
 		return look.Green
 	case framed():
 		return look.Brick(tint)
@@ -917,7 +918,7 @@ func homePlate(it api.Item, tint [3]int) [3]int {
 }
 
 // homeColumnWidth is the widest item of a column (the padding is round it).
-func homeColumnWidth(items []api.Item) int {
+func homeColumnWidth(items []menus.Item) int {
 	w := 0
 	for _, it := range items {
 		if it.Picture {
@@ -939,7 +940,7 @@ func homeColumnWidth(items []api.Item) int {
 	}
 	// A sign alone under the line (+ ⧉ 🗑 < x, a cell each) in the middle
 	// cell: the column as many cells as leave one there.
-	if w%2 == 0 && slices.ContainsFunc(items, func(it api.Item) bool {
+	if w%2 == 0 && slices.ContainsFunc(items, func(it menus.Item) bool {
 		return (it.Bottom || it.Back || it.Close) && hud.TextWidth(homeText(it))%2 == 1
 	}) {
 		w++

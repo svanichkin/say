@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/svanichkin/saycore/core/callmenu"
+	"github.com/svanichkin/say/menus/callmenu"
 	"github.com/svanichkin/saycore/mediactrl"
 )
 
@@ -74,8 +74,6 @@ func TestSnap(t *testing.T) {
 func TestCallMenu(t *testing.T) {
 	defer mediactrl.SetCaptureEnabled(true)
 	defer mediactrl.SetPlaybackEnabled(true)
-	callmenu.SetHangup(func() {})
-	defer callmenu.SetHangup(nil)
 	c := &Call{}
 
 	c.Tap(Self)

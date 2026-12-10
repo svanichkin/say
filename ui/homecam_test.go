@@ -1,16 +1,15 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/menus"
 	"testing"
-
-	"github.com/svanichkin/saycore/api"
 )
 
 // The camera's picture over a column: as wide as the column's frame, in
 // the camera's shape; smaller where the screen is short, none where even
 // that does not fit; the middle row moved down for both to stand centred.
 func TestHomeCamPlace(t *testing.T) {
-	items := []api.Item{{Text: "a"}, {Text: "b"}, {Text: "c"}, {Back: true}, {Text: "x"}}
+	items := []menus.Item{{Text: "a"}, {Text: "b"}, {Text: "c"}, {Back: true}, {Text: "x"}}
 	cols, rows, mid, ok := homeCamPlace(items, 0, 24, 2, 45, float64(homeCamW)/homeCamH)
 	if !ok || cols != 24+2*homePadCols() || rows != (cols*homeCamH+homeCamW)/(2*homeCamW) {
 		t.Fatalf("the picture: %d×%d %v", cols, rows, ok)

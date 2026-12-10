@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"flag"
 	"github.com/svanichkin/say/look"
+	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/saycore/api"
 	"image"
 	"image/color"
@@ -69,7 +70,7 @@ func TestShots(t *testing.T) {
 	if *shotsSelf == "" || *shotsPeer == "" {
 		t.Fatal("-self and -peer: the pictures of the two cameras")
 	}
-	api.SetLanguages("en")
+	lang.SetLanguages("en")
 	// The screens with video at the window's size (a terminal's of 100
 	// columns), the menus and the statuses lower: less black round them.
 	kind, cols, rows, low := "term", 100, 32, 18
@@ -114,8 +115,8 @@ func TestShots(t *testing.T) {
 	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "say.json"), Contacts: dir, Port: 7777}); err != nil {
 		t.Fatal(err)
 	}
-	api.SetLook(tr.look, tr.setLook) // Say's icon in the settings
-	if err := api.StartMenu(); err != nil {
+	menus.SetLook(tr.look, tr.setLook) // Say's icon in the settings
+	if err := menus.StartMenu(); err != nil {
 		t.Fatal(err)
 	}
 	if err := api.Demo(shotSelf, func(host string) bool { return host == shotPeer || host == shotMaria }); err != nil { // nothing is called
@@ -211,16 +212,16 @@ func TestShots(t *testing.T) {
 	}
 	ui.HomeGo("contacts", "p:JORDANJordan Lee", "dev:0")
 	shot("device", low)
-	api.SetSettings(model.FaceSettings)
+	menus.SetSettings(model.FaceSettings)
 	shape("wide", look.Face{Wide: true, Round: 45})
 	shape("circle", look.Face{Round: 100})
 	look.KeepFace("") // none chosen again
-	api.SetSettings(nil)
+	menus.SetSettings(nil)
 
 	// Ghost mode: a voice and its settings (heard nowhere), and Appearance
 	// with the camera's picture covered (no camera started).
-	api.DemoGhostSound(func(func([]int16), int) func() { return func() {} })
-	defer api.DemoGhostSound(nil)
+	menus.DemoGhostSound(func(func([]int16), int) func() { return func() {} })
+	defer menus.DemoGhostSound(nil)
 	ui.HomeGo("settings", "ghost", "voices", "v:ghost")
 	shot("ghost-voice", rows)
 	ui.HomeGo("settings", "ghost", "look")

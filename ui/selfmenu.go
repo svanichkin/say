@@ -3,7 +3,7 @@ package ui
 import (
 	"github.com/svanichkin/say/hud"
 	"github.com/svanichkin/say/look"
-	"github.com/svanichkin/saycore/api"
+	"github.com/svanichkin/say/menus"
 	"strings"
 	"sync"
 
@@ -104,7 +104,7 @@ func writePeerMenu(cv *canvas, slot hud.Rect) {
 // colour from side to side; each item's mark before it; hanging up (x, in
 // red, as every menu's) under a line across, joined to the frame's sides. It keeps where the items are
 // for clicks.
-func writeMenu(cv *canvas, slot hud.Rect, col []api.Item, cur int, accent [3]int, peer bool) {
+func writeMenu(cv *canvas, slot hud.Rect, col []menus.Item, cur int, accent [3]int, peer bool) {
 	if slot.Cols <= 0 || slot.Rows <= 0 || len(col) == 0 {
 		return
 	}

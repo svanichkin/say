@@ -1,9 +1,9 @@
 package tones
 
 import (
+	"github.com/svanichkin/say/menus"
 	"sync"
 
-	"github.com/svanichkin/saycore/api"
 	"github.com/svanichkin/saycore/device"
 )
 
@@ -21,7 +21,7 @@ var menuSounds = sync.OnceValue(func() map[string][]int16 {
 // Menu plays the menu's sound name (MenuSounds) over whatever plays, while
 // the menu's sounds are on.
 func Menu(name string) {
-	if pcm := menuSounds()[name]; pcm != nil && api.MenuSoundsOn() {
+	if pcm := menuSounds()[name]; pcm != nil && menus.MenuSoundsOn() {
 		device.PlayEffect(pcm, Rate)
 	}
 }
@@ -29,7 +29,7 @@ func Menu(name string) {
 // PlayRing plays the ring, round and round, until stop.
 func PlayRing() (stop func()) { return device.PlayTone(Ring(), Rate, true) }
 
-// Caller is what the caller hears in Say (api.SetSounds): the ring while
+// Caller is what the caller hears in Say (menus.SetSounds): the ring while
 // the call is dialled, the fail sound when it is not taken.
 type Caller struct {
 	mu   sync.Mutex

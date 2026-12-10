@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"github.com/svanichkin/say/clip"
 	"github.com/svanichkin/say/look"
+	"github.com/svanichkin/say/menus"
 	"io"
 	"log"
 	"os"
@@ -177,19 +178,19 @@ func Open(opts *AppOptions, hidden func() bool) (s *Session, err error) {
 	}
 	ui.EnsureRenderer(s.ctx)
 	ui.SetStatusMessage(initialStatus)
-	tones.Warm()                   // a call's ring starts at once
-	api.SetGhostColour(look.Self)  // ghost mode's cover in our colour: Say's accent
-	api.SetSounds(&tones.Caller{}) // what the caller hears: the ring, the fail sound
-	ui.SetMenuSound(tones.Menu)    // the menus' sounds, over whatever plays
+	tones.Warm()                     // a call's ring starts at once
+	api.SetGhostColour(look.Self)    // ghost mode's cover in our colour: Say's accent
+	menus.SetSounds(&tones.Caller{}) // what the caller hears: the ring, the fail sound
+	ui.SetMenuSound(tones.Menu)      // the menus' sounds, over whatever plays
 	look.KeepFace(strings.TrimSuffix(opts.ConfigPath, filepath.Ext(opts.ConfigPath)) + "-face.json")
-	api.SetSettings(model.FaceSettings) // the shape people are shown in
-	api.SetClipboard(clip.System{})     // what the menu copies: the system's clipboard
+	menus.SetSettings(model.FaceSettings) // the shape people are shown in
+	menus.SetClipboard(clip.System{})     // what the menu copies: the system's clipboard
 	ui.SetHomeCamera(ghostLook(hidden))
 
 	// The address book: the home screen's, and callers' names. Waiting for
 	// calls, the home screen shows at once, while the node comes up (our
 	// address on it once it is known; a call made before it is up waits).
-	if err := api.StartMenu(); err != nil { // the menu through api, its calls made as a phone's
+	if err := menus.StartMenu(); err != nil { // the menu through api, its calls made as a phone's
 		return nil, s.failed(err)
 	}
 	return s, nil
@@ -272,7 +273,7 @@ func (s *Session) Serve() error {
 			return s.failed(fmt.Errorf("dial target: %w", err))
 		}
 		ui.JoinOver()
-		if err := api.Redial(host, port); err != nil {
+		if err := menus.Redial(host, port); err != nil {
 			return s.failed(err)
 		}
 	}

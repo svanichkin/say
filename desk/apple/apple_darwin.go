@@ -18,6 +18,7 @@ import "C"
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/svanichkin/say/menus"
 	"log"
 	"os"
 	"path/filepath"
@@ -39,7 +40,7 @@ type Options struct {
 var (
 	mu       sync.Mutex
 	opts     Options
-	menu     *api.MenuListener
+	menu     *menus.MenuListener
 	watching = map[int]*api.Watching{}
 	opened   bool
 	inCall   bool
@@ -291,25 +292,25 @@ func init() {
 		"api.CallSound":   func(arguments) answer { return value(api.CallSound) },
 		"api.CallVideo":   func(arguments) answer { return value(api.CallVideo) },
 
-		"api.Menu":      func(a arguments) answer { return text(api.Menu(a.text(0))) },
-		"api.MenuEnter": func(a arguments) answer { return acts(func() error { return api.MenuEnter(a.text(0)) }) },
-		"api.MenuDo":    func(a arguments) answer { return acts(func() error { return api.MenuDo(a.text(0)) }) },
-		"api.MenuSet":   func(a arguments) answer { return acts(func() error { return api.MenuSet(a.text(0), a.text(1)) }) },
-		"api.MenuHover": func(a arguments) answer { return acts(func() error { return api.MenuHover(a.text(0)) }) },
-		"api.MenuLeave": func(a arguments) answer { return acts(func() error { return api.MenuLeave(a.text(0)) }) },
-		"api.MenuShare": func(a arguments) answer { use(); return text(api.MenuShare(a.text(0))) },
-		"api.OpenURL":   func(a arguments) answer { use(); return text(api.OpenURL(a.text(0))) },
-		"api.OpenCard":  func(a arguments) answer { return acts(func() error { return api.OpenCard(a.text(0)) }) },
+		"menus.Menu":      func(a arguments) answer { return text(menus.Menu(a.text(0))) },
+		"menus.MenuEnter": func(a arguments) answer { return acts(func() error { return menus.MenuEnter(a.text(0)) }) },
+		"menus.MenuDo":    func(a arguments) answer { return acts(func() error { return menus.MenuDo(a.text(0)) }) },
+		"menus.MenuSet":   func(a arguments) answer { return acts(func() error { return menus.MenuSet(a.text(0), a.text(1)) }) },
+		"menus.MenuHover": func(a arguments) answer { return acts(func() error { return menus.MenuHover(a.text(0)) }) },
+		"menus.MenuLeave": func(a arguments) answer { return acts(func() error { return menus.MenuLeave(a.text(0)) }) },
+		"menus.MenuShare": func(a arguments) answer { use(); return text(menus.MenuShare(a.text(0))) },
+		"menus.OpenURL":   func(a arguments) answer { use(); return text(menus.OpenURL(a.text(0))) },
+		"menus.OpenCard":  func(a arguments) answer { return acts(func() error { return menus.OpenCard(a.text(0)) }) },
 		"api.CallAddress": func(a arguments) answer {
 			return acts(func() error { return api.CallAddress(a.text(0), a.int(1), a.on(2)) })
 		},
-		"api.GhostMode": func(arguments) answer { return value(api.GhostMode()) },
-		"api.HangUp":    func(arguments) answer { return does(api.HangUp) },
-		"api.Photo":     func(a arguments) answer { return answer{bytes: api.Photo(a.text(0), a.text(1))} },
-		"api.Noise":     func(a arguments) answer { return answer{bytes: api.Noise(a.int(0), a.int(1))} },
+		"menus.GhostMode": func(arguments) answer { return value(menus.GhostMode()) },
+		"api.HangUp":      func(arguments) answer { return does(api.HangUp) },
+		"api.Photo":       func(a arguments) answer { return answer{bytes: api.Photo(a.text(0), a.text(1))} },
+		"api.Noise":       func(a arguments) answer { return answer{bytes: api.Noise(a.int(0), a.int(1))} },
 
 		"menu.listen": func(arguments) answer {
-			l := api.ListenMenu(events{})
+			l := menus.ListenMenu(events{})
 			mu.Lock()
 			old := menu
 			menu = l

@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"github.com/svanichkin/say/look"
+	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/say/photo"
 	"image"
 	"image/png"
@@ -92,7 +93,7 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 		switch {
 		case it.Back, it.Close:
 			r.Mark = ""
-		case it.State == api.SwitchOff, it.Offline:
+		case it.State == menus.SwitchOff, it.Offline:
 			r.MarkColour = "red"
 		case it.Asking, it.Here:
 			r.MarkColour = "grey"
@@ -104,14 +105,14 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 			r.Colour = "orange"
 		case it.Danger:
 			r.Colour = "red"
-		case it.Act == api.ActAdd:
+		case it.Act == menus.ActAdd:
 			r.Colour = "green"
 		}
 		r.Icon, r.Arrow = it.Icon, model.OpensFurther(it)
-		if it.Act == api.ActDelete && text == model.Sign(it) { // the delete: the system's trash can (pressed once: its Confirm's text)
+		if it.Act == menus.ActDelete && text == model.Sign(it) { // the delete: the system's trash can (pressed once: its Confirm's text)
 			r.Text, r.Icon = "", "trash"
 		}
-		if it.Act == api.ActCopy && text == model.Sign(it) { // the system's too ("Copied" for a moment after)
+		if it.Act == menus.ActCopy && text == model.Sign(it) { // the system's too ("Copied" for a moment after)
 			r.Text, r.Icon = "", "copy"
 		}
 		if it.Share { // our card given away: the system's share icon

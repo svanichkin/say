@@ -2,7 +2,7 @@ package app
 
 import (
 	"fmt"
-	"github.com/svanichkin/saycore/lang"
+	"github.com/svanichkin/say/lang"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -607,7 +607,7 @@ func applyFlagTokens(tokens []string, opts *AppOptions, state *flagParseState) e
 			opts.NoLAN = boolVal
 		case "lang":
 			// Picked at start (lang.Init); here it is only checked.
-			if _, ok := lang.Match(value); !hasValue || !ok {
+			if !hasValue || lang.Match(value) == "" {
 				return fmt.Errorf("-lang takes one of: %s", strings.Join(lang.Supported(), ", "))
 			}
 		case "ghost":

@@ -3,6 +3,7 @@
 package win
 
 import (
+	"github.com/svanichkin/say/menus"
 	"strconv"
 	"strings"
 	"unsafe"
@@ -284,7 +285,7 @@ var navNames []string
 
 // navName is a page's name in the list: its short one (a tab's), its text,
 // a field's placeholder.
-func navName(it api.Item) string {
+func navName(it menus.Item) string {
 	ph := ""
 	if it.Field != nil {
 		ph = it.Field.Placeholder

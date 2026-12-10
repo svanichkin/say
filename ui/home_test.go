@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/menus"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -11,8 +12,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/svanichkin/say/keys"
+	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/saycore/api"
-	"github.com/svanichkin/saycore/lang"
 )
 
 var sgr = regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`)
@@ -78,7 +79,7 @@ func startMenu(t *testing.T) (quit *bool) {
 	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "c.json"), Contacts: dir, Port: 7777}); err != nil {
 		t.Fatal(err)
 	}
-	if err := api.StartMenu(); err != nil {
+	if err := menus.StartMenu(); err != nil {
 		t.Fatal(err)
 	}
 	quit = new(bool)
@@ -182,11 +183,11 @@ func TestPlaceholderIsGrey(t *testing.T) {
 	setTermHUD(true)
 	defer setTermHUD(false)
 	tint := [3]int{200, 40, 40}
-	if _, got := homeLine(api.Item{Field: &api.Field{Placeholder: "Name"}}, false, true, tint); got != homeFg(homeGrey) {
+	if _, got := homeLine(menus.Item{Field: &menus.Field{Placeholder: "Name"}}, false, true, tint); got != homeFg(homeGrey) {
 		t.Fatalf("a placeholder's ink: %+v", got)
 	}
-	_, item := homeLine(api.Item{Text: "Contacts"}, false, true, tint)
-	if _, got := homeLine(api.Item{Field: &api.Field{Value: "Bob", Placeholder: "Name"}}, false, true, tint); got != item {
+	_, item := homeLine(menus.Item{Text: "Contacts"}, false, true, tint)
+	if _, got := homeLine(menus.Item{Field: &menus.Field{Value: "Bob", Placeholder: "Name"}}, false, true, tint); got != item {
 		t.Fatalf("a field filled in: %+v, want an item's %+v", got, item)
 	}
 }

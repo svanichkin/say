@@ -1,4 +1,4 @@
-// Say's menu in the system's look, an iPhone's, an iPad's and a Mac's: the core's (ApiMenu: the same tree as Say's on a
+// Say's menu in the system's look, an iPhone's, an iPad's and a Mac's: the core's (MenusMenu: the same tree as Say's on a
 // computer, its items found by their paths of keys) as native lists. A
 // column is a list; an item that opens a column pushes it; a switch on (✓)
 // and the one chosen of its kind have a checkmark, a tap turns it; a person
@@ -61,7 +61,7 @@ struct MenuItem: Decodable, Identifiable {
     var does: Bool?
     var flash: String?
     var sound: String? // heard as it is done (MenuviewSound)
-    var share: Bool?   // a file for the system's sharing (ApiMenuShare): our card
+    var share: Bool?   // a file for the system's sharing (MenusMenuShare): our card
     var danger: Bool?
     var confirm: String?
     var off: Bool?
@@ -77,7 +77,7 @@ struct MenuItem: Decodable, Identifiable {
 }
 
 /// The menu: the core's events, the columns pushed, what is flashed.
-final class SayMenu: NSObject, ObservableObject, ApiMenuEventsProtocol, ApiClipboardProtocol {
+final class SayMenu: NSObject, ObservableObject, MenusMenuEventsProtocol, MenusClipboardProtocol {
     static let shared = SayMenu()
     /// The first column's items are tabs: the one shown, and each one's
     /// columns opened from it.
@@ -89,12 +89,12 @@ final class SayMenu: NSObject, ObservableObject, ApiMenuEventsProtocol, ApiClipb
     @Published var blinking: String?
     @Published var dialing = false          // a call being dialled from the menu
     @Published var steps = 0 // the call being dialled is at another step
-    private var listener: ApiMenuListener? // how the native lists hear Say's menu (nil: Say's own look is shown)
+    private var listener: MenusMenuListener? // how the native lists hear Say's menu (nil: Say's own look is shown)
 
     /// The native lists hear Say's menu (again: Say's own look left).
     func listen() {
         listener?.stop()
-        listener = ApiListenMenu(self)
+        listener = MenusListenMenu(self)
     }
 
     /// The native lists hear Say's menu no more (Say's own look shown).
@@ -122,18 +122,18 @@ final class SayMenu: NSObject, ObservableObject, ApiMenuEventsProtocol, ApiClipb
     /// The column at keys ([]: the first).
     func column(_ keys: [String]) -> [MenuItem] {
         var err: NSError?
-        let js = ApiMenu(Self.json(keys), &err)
+        let js = MenusMenu(Self.json(keys), &err)
         guard err == nil, let data = js.data(using: .utf8),
               let items = try? JSONDecoder().decode([MenuItem].self, from: data) else { return [] }
         return items
     }
 
-    func enter(_ keys: [String]) { var e: NSError?; _ = ApiMenuEnter(Self.json(keys), &e) }
+    func enter(_ keys: [String]) { var e: NSError?; _ = MenusMenuEnter(Self.json(keys), &e) }
 
     func perform(_ keys: [String], _ item: MenuItem) {
         var e: NSError?
         MenuviewSound(item.sound ?? "set")
-        if ApiMenuDo(Self.json(keys), &e), let f = item.flash, !f.isEmpty {
+        if MenusMenuDo(Self.json(keys), &e), let f = item.flash, !f.isEmpty {
             flash(item.key, f)
         }
     }
@@ -149,7 +149,7 @@ final class SayMenu: NSObject, ObservableObject, ApiMenuEventsProtocol, ApiClipb
     private func give(_ keys: [String], _ value: String) {
         var e: NSError?
         typed[keys] = nil
-        _ = ApiMenuSet(Self.json(keys), value, &e)
+        _ = MenusMenuSet(Self.json(keys), value, &e)
         version += 1
     }
 
@@ -184,7 +184,7 @@ final class SayMenu: NSObject, ObservableObject, ApiMenuEventsProtocol, ApiClipb
         var e: NSError?
         for p in old.reversed() where !new.contains(p) {
             flush(p.keys) // what was typed there first: then Leave
-            _ = ApiMenuLeave(Self.json(p.keys), &e)
+            _ = MenusMenuLeave(Self.json(p.keys), &e)
         }
         if !moving {
             if new.count > old.count {
@@ -253,13 +253,13 @@ final class SayMenu: NSObject, ObservableObject, ApiMenuEventsProtocol, ApiClipb
         if url.isFileURL {
             let scoped = url.startAccessingSecurityScopedResource() // a file opened in place (Files)
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            _ = ApiOpenCard(url.path, &e)
+            _ = MenusOpenCard(url.path, &e)
             return
         }
-        let addr = ApiOpenURL(url.absoluteString, &e)
+        let addr = MenusOpenURL(url.absoluteString, &e)
         guard e == nil, !addr.isEmpty else { return }
         if Platform.classic {
-            _ = ApiMenuSet(Self.json(["dial"]), addr, &e)
+            _ = MenusMenuSet(Self.json(["dial"]), addr, &e)
         } else {
             dialed = addr
             tab = "dial"
@@ -396,7 +396,7 @@ struct MenuColumn: View {
                 if let share { // our card given away: the system's share sheet with the core's file
                     Button {
                         var e: NSError?
-                        let path = ApiMenuShare(SayMenu.json(keys + [share.key]), &e)
+                        let path = MenusMenuShare(SayMenu.json(keys + [share.key]), &e)
                         if e == nil, !path.isEmpty { shared = URL(fileURLWithPath: path) }
                     } label: { Image(systemName: "square.and.arrow.up") }
                 }
@@ -550,7 +550,7 @@ struct MenuRow: View {
                     if item.danger == true { asking = true } else { menu.perform(keys, item) }
                     if item.hovers == true { // no pointer here: the tap is the hover (a sample heard)
                         var e: NSError?
-                        _ = ApiMenuHover(SayMenu.json(keys), &e)
+                        _ = MenusMenuHover(SayMenu.json(keys), &e)
                     }
                 } label: { label }
                 .rowButton()
@@ -954,7 +954,7 @@ struct DialTab: View {
                 HStack(spacing: 12) {
                     RoundCall(icon: "phone", off: text.isEmpty, label: "") { call(ApiWayVoice) }
                     RoundCall(icon: "video", off: text.isEmpty, label: "") { call(ApiWayVideo) }
-                    RoundGhost(on: inGhost, off: false, label: ApiGhostMode()) { inGhost.toggle() }
+                    RoundGhost(on: inGhost, off: false, label: MenusGhostMode()) { inGhost.toggle() }
                 }
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())

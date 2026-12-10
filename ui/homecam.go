@@ -3,7 +3,7 @@ package ui
 import (
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/look"
-	"github.com/svanichkin/saycore/api"
+	"github.com/svanichkin/say/menus"
 	"sync"
 	"time"
 
@@ -74,7 +74,7 @@ func homeCamShape(whole bool) (ratio float64, round int) {
 // the chosen one cur), ratio as wide as tall: its size, and the screen's middle row moved so that
 // the picture and the column, with their frames and a blank row between,
 // stand centred between top and bottom; ok false: no room.
-func homeCamPlace(items []api.Item, cur, width, top, bottom int, ratio float64) (cols, rows, mid int, ok bool) {
+func homeCamPlace(items []menus.Item, cur, width, top, bottom int, ratio float64) (cols, rows, mid int, ok bool) {
 	if len(items) == 0 {
 		return 0, 0, 0, false
 	}

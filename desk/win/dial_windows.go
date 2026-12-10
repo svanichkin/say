@@ -3,6 +3,7 @@
 package win
 
 import (
+	"github.com/svanichkin/say/menus"
 	"strings"
 	"unsafe"
 
@@ -26,14 +27,14 @@ const (
 )
 
 // showDial shows the page for the first column's field it, or hides it.
-func showDial(on bool, it api.Item) {
+func showDial(on bool, it menus.Item) {
 	if on && dial.edit == 0 {
 		dial.edit = create(wsExClientEdge, "EDIT", "", wsChild|wsTabStop|esAutoHScroll, 0, 0, 0, 0, wnd.pane)
 		setID(dial.edit, idDialEdit)
 		send(dial.edit, wmSetFont, fonts.text, 1)
 		dial.voice = control(wnd.pane, "BUTTON", "", bsPushButton|wsTabStop, idDialVoice)
 		dial.video = control(wnd.pane, "BUTTON", "", bsPushButton|wsTabStop, idDialVideo)
-		dial.ghost = control(wnd.pane, "BUTTON", api.GhostMode(), bsCheckBox|bsPushLike|wsTabStop, idDialGhost)
+		dial.ghost = control(wnd.pane, "BUTTON", menus.GhostMode(), bsCheckBox|bsPushLike|wsTabStop, idDialGhost)
 		send(dial.voice, wmSetFont, fonts.icon, 1)
 		send(dial.video, wmSetFont, fonts.icon, 1)
 	}
@@ -69,7 +70,7 @@ func placeDial(x, y, inner int) int {
 	bw := px(56, wnd.dpi)
 	move(dial.voice, x, y, bw, line)
 	move(dial.video, x+bw+gap, y, bw, line)
-	gw := px(24, wnd.dpi) + px(8, wnd.dpi)*len([]rune(api.GhostMode()))
+	gw := px(24, wnd.dpi) + px(8, wnd.dpi)*len([]rune(menus.GhostMode()))
 	move(dial.ghost, x+2*(bw+gap), y, gw, line)
 	return y + line + gap
 }

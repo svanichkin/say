@@ -1,12 +1,13 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/saycore/api"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/svanichkin/saycore/lang"
+	"github.com/svanichkin/say/lang"
 )
 
 // A click on the self view opens the menu in its place; an item switches
@@ -19,7 +20,7 @@ func TestSelfMenu(t *testing.T) {
 		setSelfMenu(false)
 		api.SetCamera(true)
 		if !api.CallSwitchOn(api.CallSound) {
-			api.CallMenuDo(api.CallSound)
+			menus.CallMenuDo(api.CallSound)
 		}
 		updateIdlePatternSlot(localFrameType, false, time.Now())
 		updateIdlePatternSlot(remoteFrameType, false, time.Now())

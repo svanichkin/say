@@ -61,22 +61,22 @@ let ApiCallHangUp = Go.ask("api.CallHangUp").string
 let ApiCallSound = Go.ask("api.CallSound").string
 let ApiCallVideo = Go.ask("api.CallVideo").string
 
-func ApiMenu(_ path: String?, _ e: NSErrorPointer) -> String { let a = Go.ask("api.Menu", path ?? ""); return a.done(e) ? a.string : "" }
-func ApiMenuEnter(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("api.MenuEnter", path ?? "").done(e) }
-func ApiMenuDo(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("api.MenuDo", path ?? "").done(e) }
-func ApiMenuSet(_ path: String?, _ value: String?, _ e: NSErrorPointer) -> Bool { Go.ask("api.MenuSet", path ?? "", value ?? "").done(e) }
-func ApiMenuHover(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("api.MenuHover", path ?? "").done(e) }
-func ApiMenuLeave(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("api.MenuLeave", path ?? "").done(e) }
-func ApiMenuShare(_ path: String?, _ e: NSErrorPointer) -> String { let a = Go.ask("api.MenuShare", path ?? ""); return a.done(e) ? a.string : "" }
-func ApiOpenURL(_ link: String?, _ e: NSErrorPointer) -> String { let a = Go.ask("api.OpenURL", link ?? ""); return a.done(e) ? a.string : "" }
-func ApiOpenCard(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("api.OpenCard", path ?? "").done(e) }
+func MenusMenu(_ path: String?, _ e: NSErrorPointer) -> String { let a = Go.ask("menus.Menu", path ?? ""); return a.done(e) ? a.string : "" }
+func MenusMenuEnter(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("menus.MenuEnter", path ?? "").done(e) }
+func MenusMenuDo(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("menus.MenuDo", path ?? "").done(e) }
+func MenusMenuSet(_ path: String?, _ value: String?, _ e: NSErrorPointer) -> Bool { Go.ask("menus.MenuSet", path ?? "", value ?? "").done(e) }
+func MenusMenuHover(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("menus.MenuHover", path ?? "").done(e) }
+func MenusMenuLeave(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("menus.MenuLeave", path ?? "").done(e) }
+func MenusMenuShare(_ path: String?, _ e: NSErrorPointer) -> String { let a = Go.ask("menus.MenuShare", path ?? ""); return a.done(e) ? a.string : "" }
+func MenusOpenURL(_ link: String?, _ e: NSErrorPointer) -> String { let a = Go.ask("menus.OpenURL", link ?? ""); return a.done(e) ? a.string : "" }
+func MenusOpenCard(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("menus.OpenCard", path ?? "").done(e) }
 func ApiCallAddress(_ addr: String?, _ way: Int, _ inGhost: Bool, _ e: NSErrorPointer) -> Bool { Go.ask("api.CallAddress", addr ?? "", way, inGhost).done(e) }
-func ApiGhostMode() -> String { Go.ask("api.GhostMode").string }
+func MenusGhostMode() -> String { Go.ask("menus.GhostMode").string }
 func ApiHangUp() { Go.ask("api.HangUp") }
 func ApiPhoto(_ uid: String?, _ tag: String?) -> Data? { Go.ask("api.Photo", uid ?? "", tag ?? "").data }
 func ApiNoise(_ w: Int, _ h: Int) -> Data? { Go.ask("api.Noise", w, h).data }
 
-protocol ApiMenuEventsProtocol: AnyObject {
+protocol MenusMenuEventsProtocol: AnyObject {
     func changed()
     func navigate(_ path: String?)
     func flash(_ key: String?, text: String?)
@@ -84,7 +84,7 @@ protocol ApiMenuEventsProtocol: AnyObject {
     func show(_ on: Bool)
     func dialled()
 }
-protocol ApiClipboardProtocol: AnyObject {
+protocol MenusClipboardProtocol: AnyObject {
     func copy(_ text: String?)
     func copyFile(_ path: String?)
 }
@@ -95,7 +95,7 @@ protocol ApiVideoProtocol: ApiFramesProtocol {
 }
 
 /// The menu heard by the screens.
-final class ApiMenuListener {
+final class MenusMenuListener {
     func shown(_ path: String?) throws {
         var e: NSError?
         if !Go.ask("menu.shown", path ?? "").done(&e), let e { throw e }
@@ -105,10 +105,10 @@ final class ApiMenuListener {
         Go.ask("menu.stop")
     }
 }
-func ApiListenMenu(_ ev: ApiMenuEventsProtocol?) -> ApiMenuListener? {
+func MenusListenMenu(_ ev: MenusMenuEventsProtocol?) -> MenusMenuListener? {
     Heard.set { $0.menu = ev }
     Go.ask("menu.listen")
-    return ApiMenuListener()
+    return MenusMenuListener()
 }
 
 /// Our video watched.
@@ -167,7 +167,7 @@ func CallviewAttachFile() -> String { Go.ask("callview.AttachFile").string }
 
 /// Who hears what Go tells (any thread).
 struct Heard {
-    weak var menu: ApiMenuEventsProtocol?
+    weak var menu: MenusMenuEventsProtocol?
     weak var call: CallviewEventsProtocol?
     var frames: [Int: ApiFramesProtocol] = [:]
     var last = 0

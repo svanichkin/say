@@ -3,6 +3,7 @@ package model
 import (
 	"encoding/json"
 	"github.com/svanichkin/say/lang"
+	"github.com/svanichkin/say/menus"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -15,7 +16,7 @@ import (
 )
 
 // Call is a call's screen: our view and the peer's, each with its caption
-// under it and its menu opened by a tap (api.CallMenu: the microphone, the
+// under it and its menu opened by a tap (menus.CallMenu: the microphone, the
 // camera, ghost mode, hanging up; the peer's sound and video), and the
 // chat (the conversation, a line being typed). Where they stand on a
 // screen is a Layout; a call being dialled is the menu's Status.
@@ -113,7 +114,7 @@ func (c *Call) Open(p Pane) {
 
 // Menu is the open menu: whose view's, its items and the one chosen
 // (None: no menu open).
-func (c *Call) Menu() (p Pane, items []api.Item, cur int) {
+func (c *Call) Menu() (p Pane, items []menus.Item, cur int) {
 	c.mu.Lock()
 	p, cur = c.open, c.cur
 	c.mu.Unlock()
@@ -124,9 +125,9 @@ func (c *Call) Menu() (p Pane, items []api.Item, cur int) {
 	return p, items, nearest(items, min(cur, max(0, len(items)-1)))
 }
 
-func callMenu(peer bool) []api.Item {
-	s, err := api.CallMenu(peer)
-	var items []api.Item
+func callMenu(peer bool) []menus.Item {
+	s, err := menus.CallMenu(peer)
+	var items []menus.Item
 	if err != nil || json.Unmarshal([]byte(s), &items) != nil {
 		return nil
 	}
@@ -156,7 +157,7 @@ func (c *Call) Do(i int) {
 	c.open = None
 	c.mu.Unlock()
 	if p != None && i >= 0 && i < len(items) {
-		api.CallMenuDo(items[i].Key)
+		menus.CallMenuDo(items[i].Key)
 	}
 	c.changed()
 }
@@ -172,7 +173,7 @@ func (c *Call) Close() {
 // Turn turns the switch key of a view's menu where it stands (a caption's
 // A or V, a native sheet's switch): the menu stays as it is.
 func (c *Call) Turn(key string) {
-	api.CallMenuDo(key)
+	menus.CallMenuDo(key)
 	c.changed()
 }
 

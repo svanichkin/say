@@ -3,6 +3,7 @@ package ui
 import (
 	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/say/photo"
 	"hash/crc32"
 	"image"
@@ -30,10 +31,10 @@ var homePhotos struct {
 
 // homeAvatarOn reports whether the item's row is drawn with its picture
 // (not a field typed in).
-func homeAvatarOn(it api.Item) bool { return it.Avatar != nil && it.Field == nil && !it.Picture }
+func homeAvatarOn(it menus.Item) bool { return it.Avatar != nil && it.Field == nil && !it.Picture }
 
 // homeAvatarWidth is the cells the picture adds to the item's text.
-func homeAvatarWidth(it api.Item) int {
+func homeAvatarWidth(it menus.Item) int {
 	if !homeAvatarOn(it) {
 		return 0
 	}
@@ -44,7 +45,7 @@ func homeAvatarWidth(it api.Item) int {
 }
 
 // homeAvatarText is where the item's text begins in its block from l.
-func homeAvatarText(it api.Item, l int) int {
+func homeAvatarText(it menus.Item, l int) int {
 	if model.Mark(it) == "" {
 		return l + 2
 	}
@@ -54,7 +55,7 @@ func homeAvatarText(it api.Item, l int) int {
 // writeHomeAvatar marks (the window) or writes (a terminal) the item's
 // picture in the three cells from col on row: c its box's and initials'
 // colour.
-func writeHomeAvatar(cv *canvas, it api.Item, row, col, cols int, style ink, c [3]int) {
+func writeHomeAvatar(cv *canvas, it menus.Item, row, col, cols int, style ink, c [3]int) {
 	a := it.Avatar
 	initials := strings.Map(func(r rune) rune {
 		if r == ';' || r < ' ' || r == 0x7f {
@@ -94,7 +95,7 @@ func photoKey(a *api.Avatar) string {
 // shown in (its own: a circle; a cell half as wide as tall: half as many
 // rows) and a row's gap, half above and half below in the window (a
 // terminal: below).
-func homeSpan(it api.Item, width int) int {
+func homeSpan(it menus.Item, width int) int {
 	if !it.Picture || width < 0 {
 		return 1
 	}
@@ -119,7 +120,7 @@ func homePictureRows(width int) int {
 // homePictureWidth is a column's width with a person's picture in a
 // terminal: the initials' parity, so that they stand in the circle's very
 // middle (a cell is a pixel across).
-func homePictureWidth(items []api.Item, w int) int {
+func homePictureWidth(items []menus.Item, w int) int {
 	for _, it := range items {
 		if it.Picture && it.Avatar != nil && it.Avatar.Tag == "" && !pixelMode && (w-hud.TextWidth(it.Avatar.Initials))%2 != 0 {
 			return w + 1
@@ -134,7 +135,7 @@ func homePictureWidth(items []api.Item, w int) int {
 // on the screen); a terminal draws the rows it has there in half
 // blocks, a cell two pixels tall, on plate (nil: the terminal's own
 // background); without a picture, a dim circle of c, the initials in c.
-func writeHomePicture(cv *canvas, it api.Item, row, col, width, span, top, bottom, cols int, c [3]int, plate *[3]int) {
+func writeHomePicture(cv *canvas, it menus.Item, row, col, width, span, top, bottom, cols int, c [3]int, plate *[3]int) {
 	a := it.Avatar
 	if a == nil || row > bottom || row+span-1 < top {
 		return
@@ -225,7 +226,7 @@ var homeIconRunes = map[string]string{"phone": "📞", "video": "📽", "ghost":
 var homeTermIcons = map[string]string{"phone": "✆", "video": "▶", "ghost": "⊘", "copy": model.Copy}
 
 // homeIconWidth is the cells the icon adds to the item's text.
-func homeIconWidth(it api.Item) int {
+func homeIconWidth(it menus.Item) int {
 	if homeIconRunes[it.Icon] == "" {
 		return 0
 	}
@@ -234,7 +235,7 @@ func homeIconWidth(it api.Item) int {
 
 // writeHomeIcon writes the item's icon in the two cells from col on row
 // (a terminal's in the second).
-func writeHomeIcon(cv *canvas, it api.Item, row, col, cols int, style ink) {
+func writeHomeIcon(cv *canvas, it menus.Item, row, col, cols int, style ink) {
 	if !pixelMode {
 		if ic := homeTermIcons[it.Icon]; ic != "" {
 			homePut(cv, row, col+1, cols, ic, style)
@@ -249,7 +250,7 @@ func writeHomeIcon(cv *canvas, it api.Item, row, col, cols int, style ink) {
 // homeIconCol is an icon's slot start in a column at left. With text the
 // icon stays at the right; alone, it is centred in the column (the terminal
 // writer adds one blank cell before the icon itself).
-func homeIconCol(it api.Item, text string, left, width int) int {
+func homeIconCol(it menus.Item, text string, left, width int) int {
 	if text != "" {
 		return left + width - 2
 	}
@@ -267,7 +268,7 @@ func homeIconCol(it api.Item, text string, left, width int) int {
 const homeArrowCols = 2
 
 // homeArrowWidth is the cells the > adds to the item's text.
-func homeArrowWidth(it api.Item) int {
+func homeArrowWidth(it menus.Item) int {
 	if model.OpensFurther(it) {
 		return homeArrowCols
 	}
@@ -277,9 +278,9 @@ func homeArrowWidth(it api.Item) int {
 // homeChoices reports whether a column is one of choices (an item ticked
 // or switched): its items from the left, the names in line under the
 // marks (homeChoiceX).
-func homeChoices(items []api.Item) bool {
+func homeChoices(items []menus.Item) bool {
 	for _, it := range items {
-		if it.Tick || it.State != "" || it.Act == api.ActSave {
+		if it.Tick || it.State != "" || it.Act == menus.ActSave {
 			return true
 		}
 	}
@@ -288,7 +289,7 @@ func homeChoices(items []api.Item) bool {
 
 // homeChoiceX is where a choice's text begins in its block from l (ok
 // false: not one, the line's own items and fields stay centred).
-func homeChoiceX(it api.Item, l int) (int, bool) {
+func homeChoiceX(it menus.Item, l int) (int, bool) {
 	if it.Field != nil || it.Back || it.Close || it.Bottom {
 		return 0, false
 	}

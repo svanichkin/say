@@ -1,6 +1,7 @@
 package model
 
 import (
+	"github.com/svanichkin/say/menus"
 	"os"
 	"path/filepath"
 	"strings"
@@ -60,7 +61,7 @@ func TestMenu(t *testing.T) {
 	if core.LAN() == lan {
 		t.Fatal("Local network not turned")
 	}
-	if it := top(m).Items[top(m).Cur]; it.Key != "lan" || (it.State == api.SwitchOn) != core.LAN() {
+	if it := top(m).Items[top(m).Cur]; it.Key != "lan" || (it.State == menus.SwitchOn) != core.LAN() {
 		t.Fatalf("after the turn: %+v", it)
 	}
 	m.Back()
@@ -97,7 +98,7 @@ func TestMenuForm(t *testing.T) {
 		t.Fatal("− pressed once does not read its Confirm")
 	}
 	m.Up() // moving off takes the first press back
-	if text, _ := m.Shown(len(m.Columns()), api.Item{Act: api.ActDelete, Does: true, Confirm: "sure"}); text != Trash {
+	if text, _ := m.Shown(len(m.Columns()), menus.Item{Act: menus.ActDelete, Does: true, Confirm: "sure"}); text != Trash {
 		t.Fatalf("in a column not open, shown beside, it reads %q", text)
 	}
 	at(t, m, "del")
@@ -112,7 +113,7 @@ func TestMenuForm(t *testing.T) {
 		m.Type(r)
 	}
 	m.Down() // leaving the field sets it
-	js, _ := api.Menu(`["contacts","+"]`)
+	js, _ := menus.Menu(`["contacts","+"]`)
 	if !strings.Contains(js, `"value":"Rob"`) {
 		t.Fatalf("the name typed: %s", js)
 	}
@@ -150,7 +151,7 @@ func TestFolderPathDescends(t *testing.T) {
 // A column opened under the pointer keeps its Start item chosen until the
 // pointer goes onto another item.
 func TestPointKeepsStart(t *testing.T) {
-	m := &Menu{cols: []Column{{Keys: []string{"a"}, Items: []api.Item{{Key: "x", Does: true}, {Key: "y", Does: true}, {Key: "z", Does: true}}, Cur: 0}}}
+	m := &Menu{cols: []Column{{Keys: []string{"a"}, Items: []menus.Item{{Key: "x", Does: true}, {Key: "y", Does: true}, {Key: "z", Does: true}}, Cur: 0}}}
 	m.Point(1) // the pointer as the column came: on y
 	if m.cols[0].Cur != 0 {
 		t.Fatalf("chosen %d as the column came, want 0", m.cols[0].Cur)
@@ -171,7 +172,7 @@ func startMenu(t *testing.T, dir string) {
 	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "c.json"), Contacts: dir, Port: 7777}); err != nil {
 		t.Fatal(err)
 	}
-	if err := api.StartMenu(); err != nil {
+	if err := menus.StartMenu(); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -195,7 +196,7 @@ func TestMenuNeed(t *testing.T) {
 	if n := len(m.Columns()); n != 3 {
 		t.Fatalf("left the form with the address empty: %d columns", n)
 	}
-	js, _ := api.Menu(`["contacts","+"]`)
+	js, _ := menus.Menu(`["contacts","+"]`)
 	if !strings.Contains(js, `"value":"Anna"`) {
 		t.Fatalf("the name typed not set as Esc left the field: %s", js)
 	}
@@ -273,7 +274,7 @@ func TestMenuSounds(t *testing.T) {
 // Letters typed outside a field jump to the item they begin: within a
 // second a word, one letter again the next with it.
 func TestMenuJump(t *testing.T) {
-	m := &Menu{cols: []Column{{Items: []api.Item{{Key: "a", Text: "Anna", Does: true}, {Key: "b", Text: "Bob", Does: true}, {Key: "c", Text: "Boris", Does: true}, {Key: "d", Text: "Carol", Does: true}}}}}
+	m := &Menu{cols: []Column{{Items: []menus.Item{{Key: "a", Text: "Anna", Does: true}, {Key: "b", Text: "Bob", Does: true}, {Key: "c", Text: "Boris", Does: true}, {Key: "d", Text: "Carol", Does: true}}}}}
 	m.jumpLocked('b')
 	if m.cols[0].Cur != 1 {
 		t.Fatalf("b: at %d", m.cols[0].Cur)
@@ -293,7 +294,7 @@ func TestMenuJump(t *testing.T) {
 // An item not to be chosen (a device not online) blinks, and is not done.
 func TestMenuOff(t *testing.T) {
 	m := &Menu{flashes: map[string]flash{}, blink: map[string]time.Time{},
-		cols: []Column{{Items: []api.Item{{Key: "dev", Text: "home", Off: true, Does: true}}}}}
+		cols: []Column{{Items: []menus.Item{{Key: "dev", Text: "home", Off: true, Does: true}}}}}
 	m.Enter()
 	if _, ok := m.blink[`["dev"]`]; !ok {
 		t.Fatal("an item off did not blink")
@@ -304,7 +305,7 @@ func TestMenuOff(t *testing.T) {
 // cannot be done now, is passed by the arrows, the pointer and the letters,
 // and a click on it does nothing.
 func TestMenuPassesWhatDoesNothing(t *testing.T) {
-	items := []api.Item{
+	items := []menus.Item{
 		{Key: "net", Text: "Network", Here: true},
 		{Key: "a", Text: "a", Does: true},
 		{Key: "off", Text: "off", Does: true, Off: true},
@@ -348,14 +349,14 @@ func TestMenuPassesWhatDoesNothing(t *testing.T) {
 // clicked; nothing is typed in it; it reads its name, its bar and the number.
 func TestSlider(t *testing.T) {
 	value := 50
-	api.SetSettings(func() []api.Own {
-		return []api.Own{{Key: "s", Text: "Round", Slide: &api.Slide{Value: value, Max: 100, Step: 5, Suffix: "%", Set: func(v int) { value = v }}}}
+	menus.SetSettings(func() []menus.Own {
+		return []menus.Own{{Key: "s", Text: "Round", Slide: &menus.Slide{Value: value, Max: 100, Step: 5, Suffix: "%", Set: func(v int) { value = v }}}}
 	})
-	defer api.SetSettings(nil)
+	defer menus.SetSettings(nil)
 	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "c.json"), Contacts: t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}
-	if err := api.StartMenu(); err != nil {
+	if err := menus.StartMenu(); err != nil {
 		t.Fatal(err)
 	}
 	m := NewMenu(nil)
