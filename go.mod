@@ -5,12 +5,12 @@ go 1.27.4
 require (
 	github.com/hajimehoshi/ebiten/v2 v2.10.5
 	github.com/jeandeaual/go-locale v0.0.0-20250612000132-0ef82f21eade
-	github.com/klauspost/compress v1.20.3
+	github.com/klauspost/compress v1.20.5
 	github.com/rivo/uniseg v0.4.7
-	github.com/svanichkin/saycore v0.5.1
+	github.com/svanichkin/saycore v0.5.3
 	golang.org/x/image v0.45.0
-	golang.org/x/sys v0.50.0
-	golang.org/x/term v0.48.0
+	golang.org/x/sys v0.51.0
+	golang.org/x/term v0.49.0
 )
 
 require (
@@ -37,7 +37,7 @@ require (
 	github.com/hjson/hjson-go/v4 v4.7.1 // indirect
 	github.com/quic-go/quic-go v0.66.0 // indirect
 	github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef // indirect
-	github.com/svanichkin/Babe v0.5.0 // indirect
+	github.com/svanichkin/babe v0.5.3 // indirect
 	github.com/svanichkin/gocam v0.6.3 // indirect
 	github.com/svanichkin/keyvault v0.1.0 // indirect
 	github.com/svanichkin/ygg v0.7.1 // indirect
@@ -45,13 +45,17 @@ require (
 	github.com/wlynxg/anet v0.0.5 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
 	github.com/yggdrasil-network/yggdrasil-go v0.5.15 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/exp v0.0.0-20261128033645-f63ec7c7eed0 // indirect
-	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	gvisor.dev/gvisor v0.0.0-20261128085436-d687d887854d // indirect
 )
 
 replace github.com/ebitengine/hideconsole => ./third_party/hideconsole
+
+replace github.com/Arceliar/ironwood => github.com/svanichkin/ironwood v0.0.0-20261211200108-1a907d44bc41
+
+replace golang.org/x/crypto => github.com/svanichkin/crypto v0.61.1-0.20261212062024-fed9ff9ea718
