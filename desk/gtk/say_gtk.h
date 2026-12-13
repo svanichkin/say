@@ -18,5 +18,8 @@ void say_choose(GtkWindow *parent, int folder, int images, uintptr_t id);
 void say_notify(GApplication *app, const char *title, const char *body, const char *accept, const char *ghost, const char *decline);
 void say_action(GApplication *app, const char *name, uintptr_t id);
 
+int say_where(GtkWindow *w, int *x, int *y);
+void say_move(GtkWindow *w, int x, int y);
+
 static inline GtkWidget *say_child(GtkWidget *w) { return gtk_widget_get_first_child(w); }
 #endif

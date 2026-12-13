@@ -18,7 +18,6 @@ import "C"
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/svanichkin/say/menus"
 	"log"
 	"os"
 	"path/filepath"
@@ -26,7 +25,9 @@ import (
 	"unsafe"
 
 	"github.com/svanichkin/say/desk/callview"
+	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/say/lang"
+	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/saycore/api"
 )
 
@@ -38,8 +39,8 @@ type Options struct {
 	// Place and SetPlace: Say's window's place, the classic look's (points
 	// from its screen's top left, its content's size): this one opens there,
 	// and that one follows this one's.
-	Place    func() (x, y, w, h int, ok bool)
-	SetPlace func(x, y, w, h int)
+	Place    func() (p model.Place, ok bool)
+	SetPlace func(p model.Place)
 }
 
 var (
@@ -410,15 +411,15 @@ func init() {
 		},
 		"window.place": func(a arguments) answer {
 			if f := options().Place; f != nil {
-				if x, y, w, h, ok := f(); ok {
-					return value([]int{x, y, w, h})
+				if p, ok := f(); ok {
+					return value([]int{p.X, p.Y, p.W, p.H})
 				}
 			}
 			return answer{}
 		},
 		"window.placed": func(a arguments) answer {
 			if f := options().SetPlace; f != nil {
-				f(a.int(0), a.int(1), a.int(2), a.int(3))
+				f(model.Place{X: a.int(0), Y: a.int(1), W: a.int(2), H: a.int(3)})
 			}
 			return answer{}
 		},

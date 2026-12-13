@@ -57,8 +57,9 @@ func restyle() {
 .say-side { background-color: %s; %s color: #fff; }
 .say-side list { background: none; color: #fff; }
 .say-side row { border-radius: 9px; margin: 1px 8px; padding: 6px 8px; color: #fff; }
-.say-side row:hover { background-color: rgba(255,255,255,.07); }
-.say-side row:selected { background-color: rgba(255,255,255,.14); color: #fff; }
+.say-card image.edit-icon { opacity: 0; }
+.say-side row:hover { background-color: #2c2c2e; }
+.say-side row:selected { background-color: #3c3c3e; color: #fff; }
 .say-page { background-color: %s; %s }
 .say-round { min-width: 56px; min-height: 56px; padding: 0; border-radius: 9999px; }
 .say-big { min-width: 64px; min-height: 64px; }

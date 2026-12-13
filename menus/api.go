@@ -217,6 +217,9 @@ type Field struct {
 	// Choose: the value is a file's path of a kind ("image": a picture),
 	// chosen by the app's own chooser as the item is entered (MenuSet).
 	Choose string `json:"choose,omitempty"`
+	// Card: a line of a person's card, read until the card's one edit button
+	// (its title's) is pressed.
+	Card bool `json:"card,omitempty"`
 	// Max: the value is a number from 0 to Max, a slider's (Step at a time,
 	// MenuSet with each as it moves), the Placeholder its name; 0: typed.
 	Max  int `json:"max,omitempty"`
@@ -464,7 +467,7 @@ func itemOf(it menu.Item) Item {
 		}
 	}
 	if f := it.Field; f != nil {
-		out.Field = &Field{Value: f.Value, Placeholder: f.Placeholder, Suffix: f.Suffix, Submit: f.Submit != nil, Need: f.Need, Live: f.Live, Choose: f.Choose, Max: f.Max, Step: f.Step}
+		out.Field = &Field{Value: f.Value, Placeholder: f.Placeholder, Suffix: f.Suffix, Submit: f.Submit != nil, Need: f.Need, Live: f.Live, Choose: f.Choose, Card: f.Card, Max: f.Max, Step: f.Step}
 	}
 	if a := it.Avatar; a != nil {
 		out.Avatar = &api.Avatar{UID: a.UID, Tag: a.Tag, Initials: a.Initials}

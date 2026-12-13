@@ -244,6 +244,10 @@ func Sign(it menus.Item) string {
 		return "+"
 	case it.Act == menus.ActDelete:
 		return Trash
+	case it.Act == ActEdit:
+		return "✎"
+	case it.Act == ActDone:
+		return "✓"
 	case it.Act == menus.ActShare, it.Act == menus.ActCopy:
 		return Copy
 	}

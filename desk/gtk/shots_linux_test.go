@@ -87,6 +87,10 @@ func TestShots(t *testing.T) {
 			redraw()
 		})
 		shoot("page-" + strconv.Itoa(i))
+		if i == 1 { // the card's edit button
+			wait(func() { nav.way.Press(model.PageLine{Item: menus.Item{Act: model.ActEdit}}); redraw() })
+			shoot("page-1-edited")
+		}
 	}
 	for e, f := range effects {
 		wait(func() {

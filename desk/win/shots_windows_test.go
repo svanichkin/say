@@ -50,15 +50,26 @@ func TestShots(t *testing.T) {
 		do(func() { f(); close(done) })
 		<-done
 	}
-	var kept [4]int // the window's place, as Say's keeps it
+	var kept model.Place // the window's place, as Say's keeps it
 	wait(func() {
-		wnd.o.Place = func() (int, int, int, int, bool) { return 60, 70, 800, 560, true }
-		wnd.o.SetPlace = func(x, y, w, h int) { kept = [4]int{x, y, w, h} }
+		at := model.Place{X: 60, Y: 70, W: 800, H: 560}
+		wnd.o.Place = func() (model.Place, bool) { return at, true }
+		wnd.o.SetPlace = func(p model.Place) { kept = p }
 		takePlace()
 		wnd.shown = true
 		tellPlace()
-		if kept != [4]int{60, 70, 800, 560} {
-			t.Errorf("the window's place: %v", kept)
+		if kept != at {
+			t.Errorf("the window's place: %+v", kept)
+		}
+		for _, max := range []bool{true, false} { // the other look's filled the screen, and no more
+			wnd.shown = false
+			at.Max = max
+			takePlace()
+			wnd.shown = true
+			tellPlace()
+			if kept != at {
+				t.Errorf("the window's place: %+v, want %+v", kept, at)
+			}
 		}
 		wnd.o.Place = nil
 		call(pMoveWindow, wnd.main, 100, 80, 900, 640, 1)

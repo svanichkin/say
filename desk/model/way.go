@@ -20,6 +20,37 @@ type Way struct {
 	Add   string            // the key of the tab's + ("": none)
 	kept  map[string]string // by tab: its part chosen last
 	stuck string            // a part tried that opens no column
+	place string            // the page shown
+	edits string            // the card being edited, its place ("": none)
+}
+
+// A card (its fields: menus.Field.Card) is read until its one edit button, on
+// the bar over the page, is pressed; the same button ends it.
+const (
+	ActEdit = "edit"
+	ActDone = "done"
+)
+
+// card is a page's lines with that button, if it is a card's.
+func card(ls []PageLine, edited bool) []PageLine {
+	is := false
+	for i, l := range ls {
+		if f := l.Item.Field; f != nil && f.Card {
+			is, ls[i].Read = true, !edited
+		}
+	}
+	if !is {
+		return ls
+	}
+	act := ActEdit
+	if edited {
+		act = ActDone
+	}
+	at := slices.IndexFunc(ls, func(l PageLine) bool { return l.Item.Bottom })
+	if at < 0 {
+		at = len(ls)
+	}
+	return slices.Insert(ls, at, PageLine{Item: menus.Item{Key: act, Act: act, Does: true, Bottom: true}}) // first on the bar
 }
 
 // Shown is the page at the right, as the window shows it.
@@ -68,6 +99,10 @@ func (w *Way) Now(open bool) Shown {
 	}
 	s.Title = ItemName(s.From)
 	s.Place = strings.Join(top.Keys, "\x00") + "\x00" + s.From.Key
+	if w.place = s.Place; w.edits != s.Place { // another page: read again
+		w.edits = ""
+	}
+	s.Lines = card(s.Lines, w.edits != "")
 	s.Back = len(cs) > 3 || len(cs) == 3 && s.From.Act == menus.ActAdd
 	return s
 }
@@ -148,6 +183,16 @@ func (w *Way) Another() { w.m.Open([]string{w.Tab, w.Add}, true) }
 // Press does line l of the page shown, pressed: an item of the column on top
 // as in any menu; one of a section in its place, by its path.
 func (w *Way) Press(l PageLine) {
+	switch l.Item.Act {
+	case ActEdit:
+		w.edits = w.place
+		w.m.refresh()
+		return
+	case ActDone:
+		w.edits = ""
+		w.m.refresh()
+		return
+	}
 	cs := w.m.Columns()
 	if top := cs[len(cs)-1]; slices.Equal(top.Keys, l.Keys) {
 		for k, it := range top.Items {

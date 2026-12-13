@@ -216,6 +216,7 @@ const (
 	lbsHasStrings     = 0x0040
 	lbsOwnerFixed     = 0x0010
 	swHide            = 0
+	swMaximize        = 3
 	swShow            = 5
 	swRestore         = 9
 	swShowNormal      = 1
@@ -338,6 +339,7 @@ const (
 const (
 	tbstyleFlat        = 0x0800
 	tbstyleTransparent = 0x8000
+	tbstyleList        = 0x1000 // a button's words beside its picture
 	ccsNoResize        = 0x0004
 	ccsNoParentAlign   = 0x0008
 	ccsNoDivider       = 0x0040
@@ -349,7 +351,7 @@ const (
 	tbIsChecked        = 0x040A
 	tbDeleteButton     = 0x0416
 	tbButtonStructSize = 0x041E
-	tbSetBitmapSize    = 0x0420
+	tbSetImageList     = 0x0430
 	tbAutoSize         = 0x0421
 	tbAddButtons       = 0x0444
 	tbGetMaxSize       = 0x0453

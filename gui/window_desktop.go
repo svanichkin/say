@@ -72,6 +72,9 @@ func Run(app func() error, in Input) error {
 	}
 	ebiten.SetWindowSizeLimits(minW, minH, -1, -1)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
+	if restored && saved.Max {
+		ebiten.MaximizeWindow()
+	}
 	ebiten.SetWindowClosingHandled(true)
 	if in.Away {
 		ebiten.SetWindowVisible(false)

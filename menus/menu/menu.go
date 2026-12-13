@@ -123,6 +123,9 @@ type Field struct {
 	// and submits the path chosen; one without opens the item (its Open:
 	// the folders and the files to choose from) as a line of Placeholder.
 	Choose string
+	// Card: a line of a person's card: a screen with controls of its own
+	// shows it as words until the card's edit button is pressed.
+	Card bool
 }
 
 // ID is the item's key: Key, or its Text without one.

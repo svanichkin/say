@@ -238,13 +238,46 @@ struct Tabs<Shown: View>: View {
     var body: some View {
         shown(chosen).id(chosen).toolbar {
             ToolbarItem(placement: .principal) {
-                Picker("", selection: $chosen) {
-                    ForEach(items) { t in Text(t.title).tag(t.id) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                TabSegments(items: items, chosen: $chosen)
             }
         }
+    }
+}
+
+/// The system's segments, each its icon beside its words (SwiftUI's segmented
+/// Picker shows but one of them).
+private struct TabSegments: NSViewRepresentable {
+    let items: [TabMark]
+    @Binding var chosen: String
+
+    final class Chooser: NSObject {
+        var of: TabSegments
+        init(_ of: TabSegments) { self.of = of }
+        @objc func chose(_ c: NSSegmentedControl) {
+            if of.items.indices.contains(c.selectedSegment) { of.chosen = of.items[c.selectedSegment].id }
+        }
+    }
+
+    func makeCoordinator() -> Chooser { Chooser(self) }
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let c = NSSegmentedControl()
+        c.trackingMode = .selectOne
+        c.target = context.coordinator
+        c.action = #selector(Chooser.chose(_:))
+        return c
+    }
+
+    func updateNSView(_ c: NSSegmentedControl, context: Context) {
+        context.coordinator.of = self
+        c.segmentCount = items.count
+        for (i, t) in items.enumerated() {
+            if c.label(forSegment: i) != t.title { c.setLabel(t.title, forSegment: i) }
+            if c.image(forSegment: i) == nil {
+                c.setImage(NSImage(systemSymbolName: t.icon, accessibilityDescription: nil), forSegment: i)
+            }
+        }
+        c.selectedSegment = items.firstIndex { $0.id == chosen } ?? -1
     }
 }
 

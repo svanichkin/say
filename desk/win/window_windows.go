@@ -21,8 +21,8 @@ import (
 type Options struct {
 	Shown func(on bool)
 	// Place and SetPlace: Say's window's place, one for both looks' (place_windows.go).
-	Place    func() (x, y, w, h int, ok bool)
-	SetPlace func(x, y, w, h int)
+	Place    func() (p model.Place, ok bool)
+	SetPlace func(p model.Place)
 }
 
 var wnd struct {

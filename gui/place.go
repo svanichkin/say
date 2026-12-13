@@ -7,10 +7,12 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/svanichkin/say/desk/model"
 )
 
 // The window opens where it was closed, as large: its place is kept in a
@@ -21,12 +23,8 @@ import (
 
 const placeSettle = time.Second
 
-type windowPlace struct {
-	X, Y, W, H int
-}
-
 // loadPlace reads the place kept in path (ok false: none, or unusable).
-func loadPlace(path string) (p windowPlace, ok bool) {
+func loadPlace(path string) (p model.Place, ok bool) {
 	if path == "" {
 		return p, false
 	}
@@ -39,7 +37,7 @@ func loadPlace(path string) (p windowPlace, ok bool) {
 
 // savePlace writes p to path, through a temporary file so that a crash
 // mid-write leaves the place before.
-func savePlace(path string, p windowPlace) error {
+func savePlace(path string, p model.Place) error {
 	data, err := json.Marshal(p)
 	if err != nil {
 		return err
@@ -56,55 +54,74 @@ func savePlace(path string, p windowPlace) error {
 
 // currentPlace is the window's place now (ok false: minimized or full
 // screen).
-func currentPlace() (p windowPlace, ok bool) {
+func currentPlace() (p model.Place, ok bool) {
 	if ebiten.IsWindowMinimized() || ebiten.IsFullscreen() {
 		return p, false
+	}
+	if fills && ebiten.IsWindowMaximized() { // the rectangle it goes back to
+		shared.Lock()
+		p = shared.free
+		shared.Unlock()
+		p.Max = true
+		return p, p.W > 0 && p.H > 0
 	}
 	p.X, p.Y = ebiten.WindowPosition()
 	p.W, p.H = ebiten.WindowSize()
 	return p, p.W > 0 && p.H > 0
 }
 
+// fills: a window filling the screen is kept as such; a Mac's is only large.
+const fills = runtime.GOOS != "darwin"
+
 // The system window can open before the first game tick. Publish the
 // saved geometry before starting the app, and keep native changes available
 // immediately, even when the classic window is hidden.
 var shared struct {
 	sync.Mutex
-	seen    windowPlace
+	seen    model.Place
+	free    model.Place // the last it stood still at, not filling the screen
 	pending bool
 }
 
+// stood notes p as where the window stands when it does not fill the screen
+// (shared held).
+func stood(p model.Place) {
+	p.Max = false
+	shared.free = p
+}
+
 // Place returns the latest content rectangle in screen points.
-func Place() (x, y, w, h int, ok bool) {
+func Place() (p model.Place, ok bool) {
 	shared.Lock()
 	defer shared.Unlock()
-	p := shared.seen
-	return p.X, p.Y, p.W, p.H, p.W > 0 && p.H > 0
+	return shared.seen, shared.seen.W > 0 && shared.seen.H > 0
 }
 
 // SetPlace runs on AppKit's thread. Only the game loop can resize the
 // classic window, since Ebitengine may wait for the main thread.
-func SetPlace(x, y, w, h int) {
-	if w <= 0 || h <= 0 {
+func SetPlace(p model.Place) {
+	if p.W <= 0 || p.H <= 0 {
 		return
 	}
 	shared.Lock()
-	shared.seen, shared.pending = windowPlace{x, y, w, h}, true
+	shared.seen, shared.pending = p, true
+	stood(p)
 	shared.Unlock()
 }
 
-func (k *placeKeeper) restore(path string) (windowPlace, bool) {
+func (k *placeKeeper) restore(path string) (model.Place, bool) {
 	p, ok := loadPlace(path)
 	k.path, k.saved, k.seen = path, p, p
 	shared.Lock()
 	shared.seen, shared.pending = p, false
+	stood(p)
 	shared.Unlock()
 	return p, ok
 }
 
 // A hidden classic window may report a different size due to its own
 // constraints. Never use that size in place of the system window's.
-func latestPlace() windowPlace {
+func latestPlace() model.Place {
 	shared.Lock()
 	if shared.pending {
 		p := shared.seen
@@ -112,7 +129,7 @@ func latestPlace() windowPlace {
 		return p
 	}
 	shared.Unlock()
-	var classic windowPlace
+	var classic model.Place
 	var visible bool
 	if ebiten.IsWindowVisible() {
 		classic, visible = currentPlace()
@@ -128,8 +145,8 @@ func latestPlace() windowPlace {
 // placeKeeper notes the window's moves and writes the place once it settles.
 type placeKeeper struct {
 	path    string
-	saved   windowPlace
-	seen    windowPlace
+	saved   model.Place
+	seen    model.Place
 	changed time.Time // when seen last changed; zero: nothing to write
 }
 
@@ -143,11 +160,17 @@ func (k *placeKeeper) update(now time.Time) {
 	shared.pending = false
 	shared.Unlock()
 	if pending {
+		if fills && !want.Max && ebiten.IsWindowMaximized() {
+			ebiten.RestoreWindow()
+		}
 		ebiten.SetWindowPosition(want.X, want.Y)
 		ebiten.SetWindowSize(want.W, want.H)
+		if fills && want.Max {
+			ebiten.MaximizeWindow()
+		}
 		// AppKit reports the final size at the end of a live resize.
 		// Save it now, even if the window closes before the settle delay.
-		if want.W != k.seen.W || want.H != k.seen.H {
+		if want.W != k.seen.W || want.H != k.seen.H || want.Max != k.seen.Max {
 			k.seen = want
 			k.write(want)
 		}
@@ -172,8 +195,11 @@ func (k *placeKeeper) flush() {
 	}
 }
 
-func (k *placeKeeper) write(p windowPlace) {
+func (k *placeKeeper) write(p model.Place) {
 	k.changed = time.Time{}
+	shared.Lock()
+	stood(p)
+	shared.Unlock()
 	if p == k.saved {
 		return
 	}

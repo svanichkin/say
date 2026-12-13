@@ -22,6 +22,7 @@ const (
 	RowPicture                // a person's picture alone
 	RowBar                    // what is done with the page: its bar's button (+, delete, copy, share)
 	RowRound                  // a way to call, the switch with them: a round button
+	RowValue                  // a card's field read: its name, its words (PageLine.Read)
 	RowAct                    // tells, a button at its end does it (a file chosen, a text copied)
 )
 
@@ -57,6 +58,8 @@ func SameRow(ls []PageLine, kinds []RowKind, l PageLine, kind RowKind) int {
 func rowOf(l PageLine) RowKind {
 	it := l.Item
 	switch {
+	case l.Read:
+		return RowValue
 	case l.Scale:
 		return RowSlider
 	case l.Choices != nil:

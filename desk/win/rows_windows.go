@@ -19,6 +19,7 @@ import (
 //     choice or words alone: a card, as Settings' rows (card_windows.go);
 //   - a field: a card, its name at the left, an edit field at the right
 //     (Enter gives it, as leaving it);
+//   - a card's field read: the same, its words in the edit's place;
 //   - a file or a folder to choose, what is copied: a card, its words, the
 //     button that does it at the right;
 //   - a slider: a card, its name, a track bar, its value;
@@ -122,6 +123,10 @@ func makeRow(i int, kind model.RowKind, l model.PageLine) row {
 		r.edit = create(0, "EDIT", "", wsChild|wsVisible|wsTabStop|esAutoHScroll, 0, 0, 0, 0, wnd.pane)
 		setID(r.edit, id+1)
 		send(r.edit, wmSetFont, fonts.text, 1)
+	case model.RowValue:
+		r.ctl = name()
+		r.value = control(wnd.pane, "STATIC", "", ssLeft|ssNoPrefix|ssEndEllipsis, id+2)
+		send(r.value, wmSetFont, fonts.text, 1)
 	case model.RowSlider:
 		r.ctl = name()
 		r.edit = control(wnd.pane, "msctls_trackbar32", "", wsTabStop|tbsHorz|tbsNoTicks|tbsBoth, id+1)
@@ -156,6 +161,11 @@ func makeRow(i int, kind model.RowKind, l model.PageLine) row {
 		r.ctl = control(wnd.pane, "STATIC", "", ssOwnerDraw, id)
 	}
 	return r
+}
+
+// onCard: the row is controls over a card drawn on the page.
+func onCard(k model.RowKind) bool {
+	return k == model.RowField || k == model.RowValue || k == model.RowSlider || k == model.RowChoice || k == model.RowAct
 }
 
 // clicked: row i pressed.
@@ -197,6 +207,9 @@ func fillRow(r *row, l model.PageLine) {
 		if call(pGetFocus) != r.edit && text(r.edit) != it.Field.Value { // not while typed in
 			setText(r.edit, it.Field.Value)
 		}
+	case model.RowValue:
+		setText(r.ctl, model.FieldName(it.Field))
+		setText(r.value, it.Field.Value)
 	case model.RowAct:
 		words, sign := it.Text, signCopy
 		if it.Field != nil {
@@ -273,6 +286,8 @@ var glyphs = map[string]string{
 	menus.ActShare:  "\uE72D",
 	menus.ActCopy:   "\uE8C8",
 	menus.ActSave:   "\uE74E",
+	model.ActEdit:   "\uE70F",
+	model.ActDone:   "\uE73E",
 }
 
 // barIcon: the item under the line reads its sign (an icon), not words (a
@@ -345,7 +360,7 @@ func placeRows() {
 			move(r.ctl, pad, y, inner, r.high)
 			y += r.high + px(4, wnd.dpi) // cards nearly touch
 			continue
-		case model.RowField, model.RowSlider, model.RowChoice, model.RowAct: // a card: the name at the left, the control at the right
+		case model.RowField, model.RowValue, model.RowSlider, model.RowChoice, model.RowAct: // a card: the name at the left, the control at the right
 			r.high = px(56, wnd.dpi)
 			r.card = rect{int32(pad), int32(y), int32(pad + inner), int32(y + r.high)}
 			in := px(16, wnd.dpi)
@@ -376,7 +391,11 @@ func placeRows() {
 				right -= vw + gap
 				move(r.edit, right-cw, mid-line/2, cw, line)
 			} else {
-				move(r.edit, right-cw+gap, mid-px(9, wnd.dpi), max(1, cw-2*gap), px(19, wnd.dpi))
+				w := r.edit
+				if r.kind == model.RowValue {
+					w = r.value
+				}
+				move(w, right-cw+gap, mid-px(9, wnd.dpi), max(1, cw-2*gap), px(19, wnd.dpi))
 			}
 			move(r.ctl, pad+in, mid-px(11, wnd.dpi), right-cw-gap-pad-in, px(22, wnd.dpi))
 			y += r.high + px(4, wnd.dpi)
@@ -587,7 +606,7 @@ func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 					tone := normal
 					if r.it.Act == menus.ActDelete {
 						tone = danger
-					} else if r.it.Act == menus.ActAdd || r.it.Act == menus.ActSave {
+					} else if r.it.Act == menus.ActAdd || r.it.Act == menus.ActSave || r.it.Act == model.ActDone {
 						tone = primary
 					}
 					action(d, text(d.Ctl), tone)
@@ -607,7 +626,7 @@ func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 			inputPlate(dc, dial.edit, 12, 9)
 		}
 		for _, r := range wnd.rows {
-			if r.card != (rect{}) && (r.kind == model.RowField || r.kind == model.RowSlider || r.kind == model.RowChoice || r.kind == model.RowAct) {
+			if r.card != (rect{}) && onCard(r.kind) {
 				drawPlate(dc, r.card)
 				if r.kind == model.RowField {
 					inputPlate(dc, r.edit, 8, 7)
@@ -621,7 +640,7 @@ func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 		call(pSetTextColor, wp, uintptr(theme.cText))
 		call(pSetBkMode, wp, transparent)
 		for _, r := range wnd.rows {
-			if (r.kind == model.RowField || r.kind == model.RowSlider || r.kind == model.RowChoice || r.kind == model.RowAct) && (lp == r.ctl || lp == r.edit || lp == r.value) {
+			if onCard(r.kind) && (lp == r.ctl || lp == r.edit || lp == r.value) {
 				return brushOf(theme.cCard), true
 			}
 		}

@@ -93,6 +93,9 @@ func navTheme() {
 	if wnd.nav == 0 {
 		return
 	}
+	if len(nav.tabs) > 0 {
+		tabPictures(nav.tabs)
+	}
 	call(pInvalidateRect, nav.bar, 0, 1)
 	call(pInvalidateRect, nav.plus, 0, 1)
 	themed(wnd.nav, side.dark)
@@ -104,19 +107,50 @@ func navTheme() {
 
 // toolbar is Windows' flat toolbar in parent, put and sized by us.
 func toolbar(parent hwnd) hwnd {
-	w := create(0, "ToolbarWindow32", "", wsChild|wsVisible|wsTabStop|tbstyleFlat|tbstyleTransparent|ccsNoResize|ccsNoParentAlign|ccsNoDivider, 0, 0, 0, 0, parent)
+	w := create(0, "ToolbarWindow32", "", wsChild|wsVisible|wsTabStop|tbstyleFlat|tbstyleTransparent|tbstyleList|ccsNoResize|ccsNoParentAlign|ccsNoDivider, 0, 0, 0, 0, parent)
 	send(w, tbButtonStructSize, unsafe.Sizeof(tbButton{}), 0)
-	send(w, tbSetBitmapSize, 0, 0)
 	return w
 }
 
-// fillBar gives a toolbar buttons of words alone, their ids from id on.
+// Windows' icons of the tabs, by their keys.
+var tabIcons = map[string]string{"contacts": "\uE716", "dial": "\uE717", "settings": "\uE713"}
+
+// tabPictures gives the tabs' toolbar their icons, in the window's colours.
+func tabPictures(tabs []navTab) {
+	side1 := px(16, wnd.dpi)
+	list := call(pImageListCreate, uintptr(side1), uintptr(side1), ilcColor32, uintptr(len(tabs)), 0)
+	for _, t := range tabs {
+		icon := iconOf(straight{glyphed(firstNonEmpty(tabIcons[t.key], "\uE712"), side1, side1, theme.cText)})
+		call(pImageListReplaceIcon, list, ^uintptr(0), icon)
+		call(pDestroyIcon, icon)
+	}
+	if was := send(nav.bar, tbSetImageList, 0, list); was != 0 {
+		call(pImageListDestroy, was)
+	}
+}
+
+// glyphed is one of Windows' icons, high pixels, in colour c in the middle of
+// a picture side1 wide and high (its alpha not multiplied in).
+func glyphed(g string, side1, high int, c uint32) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, side1, side1))
+	font := faceFont(high, true)
+	lettered(img, g, font, 0)
+	call(pDeleteObject, font)
+	ink := inked(c, 0, 0)
+	for i := 0; i < len(img.Pix); i += 4 { // white on black: how much of it is ink
+		a := img.Pix[i+1]
+		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = ink.R, ink.G, ink.B, a
+	}
+	return img
+}
+
+// fillBar gives a toolbar buttons of a picture and words, their ids from id on.
 func fillBar(w hwnd, style byte, id int, names []string) {
 	for send(w, tbDeleteButton, 0, 0) != 0 {
 	}
 	send(w, tbSetPadding, 0, uintptr(px(28, wnd.dpi)|px(12, wnd.dpi)<<16))
 	for i, n := range names {
-		b := tbButton{Bitmap: -2, Command: int32(id + i), State: tbstateEnabled, Style: style | btnsShowText, Text: utf16(n)}
+		b := tbButton{Bitmap: int32(i), Command: int32(id + i), State: tbstateEnabled, Style: style | btnsShowText, Text: utf16(n)}
 		send(w, tbAddButtons, 1, ptr(&b))
 	}
 	send(w, tbAutoSize, 0, 0)
@@ -184,6 +218,7 @@ func drawTabs(c model.Column) {
 		for _, t := range now {
 			names = append(names, t.name)
 		}
+		tabPictures(now)
 		fillBar(nav.bar, btnsCheckGroup|btnsAutoSize, idTab, names)
 		nav.tabs = now
 		placeTabs()
@@ -344,15 +379,7 @@ func partPicture(it menus.Item) uintptr {
 		face := paint.ListFace(it.Avatar, side1-2*in, px(14, wnd.dpi))
 		draw.Draw(img, face.Bounds().Add(image.Pt(in, in)), straight{face}, image.Point{}, draw.Src)
 	} else {
-		g := firstNonEmpty(partIcons[it.Key], "\uE8B7") // a folder
-		font := faceFont(px(18, wnd.dpi), true)
-		lettered(img, g, font, 0)
-		call(pDeleteObject, font)
-		c := inked(side.cText, 0, 0)
-		for i := 0; i < len(img.Pix); i += 4 { // white on black: how much of it is ink
-			a := img.Pix[i+1]
-			img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = c.R, c.G, c.B, a
-		}
+		img = glyphed(firstNonEmpty(partIcons[it.Key], "\uE8B7"), side1, px(18, wnd.dpi), side.cText) // else a folder
 	}
 	return iconOf(straight{img})
 }

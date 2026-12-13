@@ -307,7 +307,7 @@ func (a *homeApp) personMenu(uid string) []menu.Item {
 	}
 	update := a.updater(uid)
 	name := func(key, value string, ph lang.Key, need string, set func(p *contacts.Person, v string)) menu.Item {
-		return menu.Item{Key: key, Field: &menu.Field{Value: value, Placeholder: lang.T(ph), Need: need, Set: func(v string) {
+		return menu.Item{Key: key, Field: &menu.Field{Value: value, Placeholder: lang.T(ph), Need: need, Card: true, Set: func(v string) {
 			update(func(p *contacts.Person) { set(p, v) })
 		}}}
 	}
@@ -415,14 +415,14 @@ func (a *homeApp) deviceMenu(uid string, i int) []menu.Item {
 		})
 		menu.Get().BackTo("given")
 	}
-	items := []menu.Item{{Key: "label", Field: &menu.Field{Value: d.Label, Placeholder: lang.T(lang.HomeLabel), Set: func(v string) {
+	items := []menu.Item{{Key: "label", Field: &menu.Field{Value: d.Label, Placeholder: lang.T(lang.HomeLabel), Card: true, Set: func(v string) {
 		setDevice(func(d *contacts.Device) { d.Label = v })
 	}}}}
 	if here { // this Say's address, as it is given to others: Enter copies it
 		addr := d.Shown()
 		items = append(items, menu.Item{Key: "addr", Text: addr, Icon: "copy", Flash: lang.T(lang.HomeCopied), Do: func() { menu.Copy(addr) }})
 	} else {
-		items = append(items, menu.Item{Key: "addr", Field: &menu.Field{Value: d.Shown(), Placeholder: lang.T(lang.HomeAddress), Set: func(v string) {
+		items = append(items, menu.Item{Key: "addr", Field: &menu.Field{Value: d.Shown(), Placeholder: lang.T(lang.HomeAddress), Card: true, Set: func(v string) {
 			if v == "" { // erased: the device goes
 				remove()
 				return

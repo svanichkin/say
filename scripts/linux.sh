@@ -10,7 +10,8 @@
 #                settings kept in the volume say-linux-home)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-image=say-linux
+# an image of its own for each Dockerfile, so that a change of it is built
+image=say-linux:$(git hash-object packaging/linux/Dockerfile | cut -c1-8)
 docker image inspect $image >/dev/null 2>&1 || docker build -t $image packaging/linux
 # the replaced modules and the module cache are the host's
 mods=$(PATH=/opt/homebrew/bin:$PATH go env GOMODCACHE)
@@ -25,7 +26,7 @@ check)
 	run -e SAY_BUS=1 $image bash -c "$(tests) 'TestBus'" | grep -E '^(---|ok|PASS|FAIL|    )'
 	;;
 build)
-	run $image bash -c 'make build-linux/$(go env GOARCH) && ls -l bin/linux-$(go env GOARCH) bin/linux-$(go env GOARCH)/app'
+	run -e VERSION="$(git describe --tags --always --dirty)" $image bash -c 'make build-linux/$(go env GOARCH) VERSION="$VERSION" && ls -l bin/linux-$(go env GOARCH) bin/linux-$(go env GOARCH)/app'
 	;;
 shots)
 	rm -rf bin/linux-shots && mkdir -p bin/linux-shots
@@ -45,10 +46,10 @@ view)
 		export XDG_RUNTIME_DIR=$(mktemp -d) DISPLAY=:1
 		Xvfb :1 -screen 0 1280x800x24 >/dev/null 2>&1 &
 		until [ -S /tmp/.X11-unix/X1 ]; do sleep 0.1; done
-		openbox >/dev/null 2>&1 &
 		x11vnc -display :1 -localhost -forever -shared -nopw -quiet >/dev/null 2>&1 &
 		websockify --web /usr/share/novnc 6080 localhost:5900 >/dev/null 2>&1 &
-		exec dbus-run-session -- "$@"' view ${SAY_VIEW:-/say/Say}
+		# the window manager of GNOME: the shadows, the title bars are as there
+		exec dbus-run-session -- bash -c "mutter --x11 >/dev/null 2>&1 & sleep 3; exec \"\$@\"" view "$@"' view ${SAY_VIEW:-/say/Say}
 	;;
 *)
 	sed -n '2,11p' "$0"

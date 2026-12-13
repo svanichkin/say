@@ -26,7 +26,10 @@ Terminal (`-nowt` keeps the classic console). Elsewhere, started without a
 terminal (a launcher, a file manager), it opens one.
 
 The window opens where it was closed, at the same size (kept in
-`config-window.json` beside the configuration).
+`config-window.json` beside the configuration). The classic and the system
+look share that place, so switching between them leaves the window where it
+was; on Windows and Linux it also goes on filling the screen. On Wayland a window
+is not told where it stands: only its size is shared.
 
 ## Hiding and quitting (window)
 

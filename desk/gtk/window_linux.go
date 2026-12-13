@@ -16,12 +16,12 @@ import (
 
 // Options is what the window tells and asks: Shown (on the screen, or no
 // more); Place and SetPlace: Say's window's place, one for both looks' (a
-// window of GTK's knows its size alone: where it stands is kept as it was);
+// window of GTK's knows where it stands only on X11: on Wayland it is kept as it was);
 // Own: the program's own items (Quit), in the window's menu.
 type Options struct {
 	Shown    func(on bool)
-	Place    func() (x, y, w, h int, ok bool)
-	SetPlace func(x, y, w, h int)
+	Place    func() (p model.Place, ok bool)
+	SetPlace func(p model.Place)
 	Own      []model.Own
 }
 
@@ -120,6 +120,9 @@ func Window(on bool) {
 			}
 			startJoining()
 			C.gtk_window_present(window())
+			if !win.shown {
+				toPlace()
+			}
 		} else {
 			tellPlace()
 			show(win.main, false)
@@ -152,26 +155,48 @@ func takePlace() {
 	if win.o.Place == nil {
 		return
 	}
-	if _, _, w, h, ok := win.o.Place(); ok {
-		C.gtk_window_set_default_size(window(), C.int(max(560, w)), C.int(max(420, h)))
+	p, ok := win.o.Place()
+	if !ok {
+		return
+	}
+	C.gtk_window_set_default_size(window(), C.int(max(560, p.W)), C.int(max(420, p.H)))
+	if p.Max {
+		C.gtk_window_maximize(window())
+	} else {
+		C.gtk_window_unmaximize(window())
 	}
 }
 
-// tellPlace keeps the size it has now.
-func tellPlace() {
-	if win.o.SetPlace == nil || !win.shown || C.gtk_window_is_maximized(window()) != 0 || C.gtk_window_is_fullscreen(window()) != 0 {
+// toPlace moves the window, just shown, where Say's is kept.
+func toPlace() {
+	if win.o.Place == nil {
 		return
 	}
-	x, y := 100, 80
+	if p, ok := win.o.Place(); ok && !p.Max {
+		C.say_move(window(), C.int(p.X), C.int(p.Y))
+	}
+}
+
+// tellPlace keeps its size now (filling the screen: the one it goes back to)
+// and, where it can be known, where it stands.
+func tellPlace() {
+	if win.o.SetPlace == nil || !win.shown || C.gtk_window_is_fullscreen(window()) != 0 {
+		return
+	}
+	p := model.Place{X: 100, Y: 80}
 	if win.o.Place != nil {
-		if px, py, _, _, ok := win.o.Place(); ok {
-			x, y = px, py
+		if was, ok := win.o.Place(); ok {
+			p = was
 		}
 	}
-	var w, h C.int
+	var w, h, x, y C.int
 	C.gtk_window_get_default_size(window(), &w, &h)
+	if p.Max = C.gtk_window_is_maximized(window()) != 0; !p.Max && C.say_where(window(), &x, &y) != 0 {
+		p.X, p.Y = int(x), int(y)
+	}
 	if w > 0 && h > 0 {
-		win.o.SetPlace(x, y, int(w), int(h))
+		p.W, p.H = int(w), int(h)
+		win.o.SetPlace(p)
 	}
 }
 

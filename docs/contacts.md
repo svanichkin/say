@@ -52,6 +52,12 @@ programs (FSEvents or kqueue on macOS, inotify on Linux,
 ReadDirectoryChangesW on Windows, the address book's own notices); on Plan 9
 it rereads only after its own writes.
 
+## Changing a card
+
+In the system look a person's card, and each of their devices, is shown as
+text. The pencil in the window's title makes its lines editable, the tick in
+its place ends that. In the classic look a line is typed in as it is chosen.
+
 ## Your card
 
 Your card comes first in **Contacts**. It holds this device, labelled with its

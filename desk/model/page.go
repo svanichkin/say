@@ -24,6 +24,7 @@ type PageLine struct {
 	More    []menus.Item
 	Head    string // the section's name, over its first line
 	Apart   bool   // a block of its own begins with it
+	Read    bool   // a card's field not being edited: its words alone
 }
 
 // Page is column c's lines, from the item that opened it: a section in its

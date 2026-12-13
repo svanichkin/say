@@ -130,7 +130,7 @@ func drawRows(lines []model.PageLine) {
 			page.rows = append(page.rows, r)
 			switch r.kind {
 			case model.RowBar:
-				C.gtk_box_prepend(box(nav.doing), r.w)
+				C.gtk_box_append(box(nav.doing), r.w)
 				continue
 			case model.RowPicture:
 				C.gtk_box_append(box(page.lines), r.w)
@@ -204,6 +204,9 @@ func makeRow(i int, kind model.RowKind, l model.PageLine) *row {
 				r.suffix(class(icon("go-next-symbolic", 16), "dim-label"))
 			}
 		}
+	case model.RowValue: // GNOME's row of a property: its name small over its words
+		r.w = class(C.adw_action_row_new(), "property")
+		C.adw_action_row_set_subtitle_selectable(actionOf(r.w), 1)
 	case model.RowCheck:
 		r.w = C.adw_switch_row_new()
 		connect(ptr(r.w), "notify::active", func() {
@@ -213,6 +216,7 @@ func makeRow(i int, kind model.RowKind, l model.PageLine) *row {
 		})
 	case model.RowField:
 		r.w = C.adw_entry_row_new()
+		classIf(r.w, it.Field.Card, "say-card") // its card's button, no pencil of its own
 		give := func(done bool) {
 			if win.giving {
 				return
@@ -317,6 +321,7 @@ func wayIcon(it menus.Item) string {
 var doing = map[string]string{
 	menus.ActAdd: "list-add-symbolic", menus.ActDelete: "user-trash-symbolic", menus.ActShare: "send-to-symbolic",
 	menus.ActCopy: "edit-copy-symbolic", menus.ActSave: "document-save-symbolic",
+	model.ActEdit: "document-edit-symbolic", model.ActDone: "object-select-symbolic",
 }
 
 // fill puts line l into the row's controls (it may have changed: its text, a
@@ -363,6 +368,9 @@ func (r *row) fill(l model.PageLine) {
 			C.gtk_button_set_icon_name(button(r.open), str(actIcon(it)))
 		}
 		title(name)
+	case model.RowValue:
+		title(model.FieldName(it.Field))
+		C.adw_action_row_set_subtitle(actionOf(r.w), str(it.Field.Value))
 	case model.RowCheck:
 		title(text)
 		C.adw_switch_row_set_active((*C.AdwSwitchRow)(ptr(r.w)), b2c(it.State == "on"))
@@ -423,7 +431,7 @@ func (r *row) fill(l model.PageLine) {
 			C.gtk_button_set_label(button(r.w), str(text)) // a delete pressed once: its Confirm
 		}
 		classIf(r.w, it.Act == menus.ActDelete, "destructive-action")
-		classIf(r.w, it.Act == menus.ActSave || it.Act == menus.ActAdd, "suggested-action")
+		classIf(r.w, it.Act == menus.ActSave || it.Act == menus.ActAdd || it.Act == model.ActDone, "suggested-action")
 	}
 	enable(r.w, !it.Off)
 }

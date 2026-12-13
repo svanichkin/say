@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/svanichkin/say/desk/model"
 )
 
 // The place written is the place read back; a missing or broken file is no
@@ -15,7 +17,7 @@ func TestWindowPlaceRoundTrip(t *testing.T) {
 	if _, ok := loadPlace(path); ok {
 		t.Fatal("a place without a file")
 	}
-	want := windowPlace{X: -1200, Y: 40, W: 900, H: 700} // a monitor left of the main one
+	want := model.Place{X: -1200, Y: 40, W: 900, H: 700} // a monitor left of the main one
 	if err := savePlace(path, want); err != nil {
 		t.Fatal(err)
 	}
@@ -39,14 +41,13 @@ func TestSystemWindowPlaceBeforeTick(t *testing.T) {
 	var k placeKeeper
 	k.restore(path)
 	defer k.restore("")
-	want := windowPlace{X: 85, Y: 64, W: 913, H: 581}
-	SetPlace(want.X, want.Y, want.W, want.H)
-	SetPlace(0, 0, 0, 0)
+	want := model.Place{X: 85, Y: 64, W: 913, H: 581, Max: true} // filling the screen, and where it goes back to
+	SetPlace(want)
+	SetPlace(model.Place{})
 	check := func() {
 		t.Helper()
-		x, y, w, h, ok := Place()
-		if !ok || (windowPlace{x, y, w, h}) != want {
-			t.Fatalf("place = %d,%d %dx%d (ok %v), want %+v", x, y, w, h, ok, want)
+		if p, ok := Place(); !ok || p != want {
+			t.Fatalf("place = %+v (ok %v), want %+v", p, ok, want)
 		}
 	}
 	check()

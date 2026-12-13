@@ -36,8 +36,8 @@ type Options struct {
 	Beside   func(on bool)
 	// Place and SetPlace: Say's window's place (points from its screen's
 	// top left, its content's size), one for both looks' windows.
-	Place    func() (x, y, w, h int, ok bool)
-	SetPlace func(x, y, w, h int)
+	Place    func() (p model.Place, ok bool)
+	SetPlace func(p model.Place)
 	At       func() []string
 	Go       func(keys []string)
 }

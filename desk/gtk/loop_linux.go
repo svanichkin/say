@@ -9,7 +9,7 @@
 package gtk
 
 /*
-#cgo pkg-config: gtk4 libadwaita-1
+#cgo pkg-config: gtk4 libadwaita-1 x11
 #cgo LDFLAGS: -lm
 #include <stdlib.h>
 #include "say_gtk.h"

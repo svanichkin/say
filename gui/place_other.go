@@ -2,6 +2,8 @@
 
 package gui
 
+import "github.com/svanichkin/say/desk/model"
+
 // Place and SetPlace: no other look's window here.
-func Place() (x, y, w, h int, ok bool) { return 0, 0, 0, 0, false }
-func SetPlace(x, y, w, h int)          {}
+func Place() (p model.Place, ok bool) { return p, false }
+func SetPlace(model.Place)            {}

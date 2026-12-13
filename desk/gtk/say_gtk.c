@@ -2,6 +2,7 @@
 
 #include "say_gtk.h"
 #include "_cgo_export.h"
+#include <gdk/x11/gdkx.h>
 #include <math.h>
 #include <string.h>
 
@@ -187,3 +188,43 @@ void say_action(GApplication *app, const char *name, uintptr_t id) {
 	g_action_map_add_action(G_ACTION_MAP(app), G_ACTION(a));
 	g_object_unref(a);
 }
+
+// The window on an X11 desktop: its screen's corner, its shadow's width and
+// its scale (FALSE: another's, Wayland tells no window where it stands).
+G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+static gboolean on_x11(GtkWindow *w, GdkSurface **s, GdkRectangle *screen, double *sx, double *sy) {
+	*s = gtk_native_get_surface(GTK_NATIVE(w));
+	if (!*s || !GDK_IS_X11_SURFACE(*s)) return FALSE;
+	GdkMonitor *m = gdk_display_get_monitor_at_surface(gdk_surface_get_display(*s), *s);
+	if (!m) return FALSE;
+	gdk_monitor_get_geometry(m, screen);
+	gtk_native_get_surface_transform(GTK_NATIVE(w), sx, sy);
+	return TRUE;
+}
+
+// say_where is where the window stands on its screen, in points.
+int say_where(GtkWindow *w, int *x, int *y) {
+	GdkSurface *s;
+	GdkRectangle screen;
+	double sx, sy;
+	if (!on_x11(w, &s, &screen, &sx, &sy)) return 0;
+	Display *d = gdk_x11_display_get_xdisplay(gdk_surface_get_display(s));
+	int rx, ry, k = gdk_surface_get_scale_factor(s);
+	Window child;
+	if (!XTranslateCoordinates(d, gdk_x11_surface_get_xid(s), DefaultRootWindow(d), 0, 0, &rx, &ry, &child)) return 0;
+	*x = rx / k + (int)sx - screen.x;
+	*y = ry / k + (int)sy - screen.y;
+	return 1;
+}
+
+// say_move puts it there.
+void say_move(GtkWindow *w, int x, int y) {
+	GdkSurface *s;
+	GdkRectangle screen;
+	double sx, sy;
+	if (!on_x11(w, &s, &screen, &sx, &sy)) return;
+	int k = gdk_surface_get_scale_factor(s);
+	XMoveWindow(gdk_x11_display_get_xdisplay(gdk_surface_get_display(s)), gdk_x11_surface_get_xid(s),
+		(x + screen.x - (int)sx) * k, (y + screen.y - (int)sy) * k);
+}
+G_GNUC_END_IGNORE_DEPRECATIONS

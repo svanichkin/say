@@ -2,7 +2,11 @@
 
 package win
 
-import "unsafe"
+import (
+	"unsafe"
+
+	"github.com/svanichkin/say/desk/model"
+)
 
 // The window's place is one for both looks' windows, kept by Say's own
 // (Options.Place, SetPlace: its content's rectangle from its screen's top
@@ -34,39 +38,55 @@ func insideOf(w hwnd) (in, all rect) {
 	return rect{at.X, at.Y, at.X + int32(cw), at.Y + int32(ch)}, all
 }
 
-// free: the window is as large as the user has it, not filling the screen or minimized.
-func free(w hwnd) bool { return call(pIsZoomed, w) == 0 && call(pIsIconic, w) == 0 }
-
 // takePlace puts the window, about to be shown, where Say's is kept.
 func takePlace() {
-	if wnd.o.Place == nil || !free(wnd.main) {
+	if wnd.o.Place == nil {
 		return
 	}
-	x, y, w, h, ok := wnd.o.Place()
+	p, ok := wnd.o.Place()
 	if !ok {
 		return
 	}
+	if call(pIsZoomed, wnd.main) != 0 {
+		if p.Max {
+			return
+		}
+		call(pShowWindow, wnd.main, swRestore)
+	}
 	in, all := insideOf(wnd.main)
 	screen := screenOf(wnd.main)
-	to := rect{Left: screen.Left + int32(px(x, wnd.dpi)), Top: screen.Top + int32(px(y, wnd.dpi))}
-	to.Right, to.Bottom = to.Left+int32(px(w, wnd.dpi)), to.Top+int32(px(h, wnd.dpi))
-	if call(pMonitorFromRect, ptr(&to), 0) == 0 { // a screen no longer there
-		return
+	to := rect{Left: screen.Left + int32(px(p.X, wnd.dpi)), Top: screen.Top + int32(px(p.Y, wnd.dpi))}
+	to.Right, to.Bottom = to.Left+int32(px(p.W, wnd.dpi)), to.Top+int32(px(p.H, wnd.dpi))
+	if call(pMonitorFromRect, ptr(&to), 0) != 0 { // not a screen no longer there
+		to.Left -= in.Left - all.Left
+		to.Top -= in.Top - all.Top
+		to.Right += all.Right - in.Right
+		to.Bottom += all.Bottom - in.Bottom
+		call(pMoveWindow, wnd.main, uintptr(to.Left), uintptr(to.Top), uintptr(to.Right-to.Left), uintptr(to.Bottom-to.Top), 1)
 	}
-	to.Left -= in.Left - all.Left
-	to.Top -= in.Top - all.Top
-	to.Right += all.Right - in.Right
-	to.Bottom += all.Bottom - in.Bottom
-	call(pMoveWindow, wnd.main, uintptr(to.Left), uintptr(to.Top), uintptr(to.Right-to.Left), uintptr(to.Bottom-to.Top), 1)
+	if p.Max {
+		call(pShowWindow, wnd.main, swMaximize)
+	}
 }
 
-// tellPlace keeps where the window is now.
+// tellPlace keeps where the window is now; filling the screen, that it does.
 func tellPlace() {
-	if wnd.o.SetPlace == nil || !wnd.shown || moving || !free(wnd.main) {
+	if wnd.o.SetPlace == nil || !wnd.shown || moving || call(pIsIconic, wnd.main) != 0 {
+		return
+	}
+	if call(pIsZoomed, wnd.main) != 0 {
+		p := model.Place{X: 100, Y: 80, W: 900, H: 640}
+		if wnd.o.Place != nil {
+			if was, ok := wnd.o.Place(); ok {
+				p = was
+			}
+		}
+		p.Max = true
+		wnd.o.SetPlace(p)
 		return
 	}
 	in, _ := insideOf(wnd.main)
 	screen := screenOf(wnd.main)
 	points := func(n int32) int { return (int(n)*96 + int(wnd.dpi)/2) / int(wnd.dpi) }
-	wnd.o.SetPlace(points(in.Left-screen.Left), points(in.Top-screen.Top), points(in.Right-in.Left), points(in.Bottom-in.Top))
+	wnd.o.SetPlace(model.Place{X: points(in.Left - screen.Left), Y: points(in.Top - screen.Top), W: points(in.Right - in.Left), H: points(in.Bottom - in.Top)})
 }

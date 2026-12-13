@@ -48,3 +48,29 @@ func TestPage(t *testing.T) {
 		}
 	}
 }
+
+// A person's card has one edit button, first on the bar: its fields are words
+// until it is pressed.
+func TestCard(t *testing.T) {
+	lines := func() []PageLine {
+		return []PageLine{
+			{Item: menus.Item{Key: "given", Field: &menus.Field{Value: "Bob", Card: true}}},
+			{Item: menus.Item{Key: "share", Act: menus.ActShare, Bottom: true}},
+			{Item: menus.Item{Key: "del", Act: menus.ActDelete, Bottom: true}},
+		}
+	}
+	for _, c := range []struct {
+		edited bool
+		act    string
+		field  RowKind
+	}{{false, ActEdit, RowValue}, {true, ActDone, RowField}} {
+		ls := card(lines(), c.edited)
+		kinds, _ := Rows(ls)
+		if len(ls) != 4 || ls[1].Item.Act != c.act || kinds[0] != c.field || kinds[1] != RowBar {
+			t.Errorf("edited %v: %+v %v", c.edited, ls, kinds)
+		}
+	}
+	if ls := card(lines()[1:], false); len(ls) != 2 {
+		t.Errorf("no card's field, and a button: %+v", ls)
+	}
+}

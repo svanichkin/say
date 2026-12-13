@@ -33,6 +33,7 @@ struct MenuItem: Decodable, Identifiable {
         var submit: Bool?
         var live: Bool?   // set as typed (an emptied one as it is left)
         var choose: String? // the value a file's path of a kind ("image", "folder"), chosen, not typed
+        var card: Bool? // a line of a person's card: words until its edit button is pressed
         var max: Int?  // a slider: a number from 0 to it,
         var step: Int? // a step at a time; the placeholder its name
     }
@@ -356,6 +357,7 @@ struct MenuColumn: View {
     let keys: [String]
     @ObservedObject var menu = SayMenu.shared
     @State private var deleting = false
+    @State private var editing = false // a person's card: its fields typed in
     @State private var shared: URL? // the file being shared (the share sheet open)
 
     var body: some View {
@@ -422,6 +424,8 @@ struct MenuColumn: View {
         .scrollContentBackground(.hidden)
         .modifier(ScrollingBackdrop())
         .scrollDismissesKeyboard(.immediately) // a scroll hides the keyboard
+        .environment(\.cardEdited, editing)
+        .onChange(of: keys) { _ in editing = false } // another person's: read
         .onAppear { Platform.columnShown() }
         .modifier(Sharing(file: $shared))
         // A sidebar selection is the root. The add form is pushed even at depth two.
@@ -433,6 +437,9 @@ struct MenuColumn: View {
             ToolbarItemGroup(placement: .columnActions) {
                 if let plus {
                     Button { add(plus) } label: { Image(systemName: "plus") }
+                }
+                if all.contains(where: { $0.field?.card == true }) { // a person's card: one ✎ for all its fields
+                    Button { editing.toggle() } label: { Image(systemName: editing ? "checkmark" : "pencil") }
                 }
                 if let share { // our card given away: the system's share sheet with the core's file
                     Button {
@@ -1161,6 +1168,15 @@ struct ConnectionMark: View {
     }
 }
 
+private struct CardEdited: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// The person's card shown is being edited (MenuColumn's ✎).
+    var cardEdited: Bool {
+        get { self[CardEdited.self] }
+        set { self[CardEdited.self] = newValue }
+    }
+}
+
 /// A field: its value edited; Return gives it to the core.
 struct MenuField: View {
     let keys: [String]
@@ -1169,18 +1185,28 @@ struct MenuField: View {
     @State private var text = ""
     @State private var editing = false
     @FocusState private var focused: Bool
+    @Environment(\.cardEdited) private var cardEdited
     @ObservedObject var menu = SayMenu.shared
 
     var body: some View {
-        if button && !editing {
+        if field.card == true { // its card's button, not one of its own
+            if cardEdited { input } else { line }
+        } else if button && !editing {
             HStack(spacing: 8) {
-                Text(field.value.isEmpty ? field.placeholder ?? "" : field.value)
-                    .foregroundStyle(field.value.isEmpty ? Color.secondary : Color.primary)
-                Spacer(minLength: 8)
+                line
                 RowIconButton(icon: "pencil") { text = field.value; editing = true }
             }
         } else {
             input
+        }
+    }
+
+    /// Its words (its placeholder while empty).
+    private var line: some View {
+        HStack(spacing: 0) {
+            Text(field.value.isEmpty ? field.placeholder ?? "" : field.value)
+                .foregroundStyle(field.value.isEmpty ? Color.secondary : Color.primary)
+            Spacer(minLength: 8)
         }
     }
 
@@ -1415,9 +1441,7 @@ struct PartButton: View {
             Text(name).lineLimit(1)
             Spacer(minLength: 0)
             if person { // whether they are there, at the right edge
-                Circle().fill(dot).frame(width: 9, height: 9)
-                    .padding(1.5)
-                    .background(Circle().fill(on ? Color.white : Color.clear)) // on the accent's plate: seen on any
+                Circle().fill(dot).frame(width: 9, height: 9).padding(1.5)
             }
         }
         .foregroundStyle(ink)
