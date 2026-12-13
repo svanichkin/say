@@ -225,3 +225,6 @@ func HideWindow() {}
 
 // ShowWindow: see HideWindow.
 func ShowWindow() {}
+
+// Quitting: no Quit but the window's here.
+func Quitting() bool { return false }

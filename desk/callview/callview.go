@@ -188,6 +188,55 @@ func FaceRound(ownRound int) int {
 	return r
 }
 
+// FaceEdge is the mask of the shape people are shown in ("": none needed, its
+// rectangle's round corners alone), as FaceMask takes it (look.Edge.Key).
+func FaceEdge() string { return look.PictureEdge().Key() }
+
+// FaceNeon is how bright the shape's neon outline is, 0 (none) to 100;
+// FaceHue its hue in degrees; FaceMotion how fast it and the edge move, 0
+// (still) to 100.
+func FaceNeon() int {
+	if f := look.FaceNow(); f.Chosen {
+		return f.Neon
+	}
+	return 0
+}
+
+// FaceSplitColour is the part of a light (0: the one moved to the left, 1:
+// the one staying, 2: to the right) in colour (0 red, 1 green, 2 blue), 0 to 1.
+func FaceSplitColour(light, colour int) float64 {
+	return look.SplitColours(look.FaceNow().SplitHue)[light][colour]
+}
+
+// FaceSplit is how far apart the picture's colours are, in points.
+func FaceSplit() float64 { return float64(look.FaceNow().Split) * look.SplitMost / 100 }
+
+func FaceHue() int    { return look.FaceNow().Hue }
+func FaceMotion() int { return look.FaceNow().Motion }
+
+// FaceMask is the mask of edge (FaceEdge) for a picture w by h, its corners
+// round of 100 round: white RGBA, premultiplied. at: where its motion is
+// (0: still).
+func FaceMask(edge string, w, h, round int, at float64) []byte {
+	if w <= 0 || h <= 0 {
+		return nil
+	}
+	pix := make([]byte, w*h*4)
+	look.EdgeOf(edge).Mask(pix, w, h, round, at)
+	return pix
+}
+
+// FaceGlow is the neon of edge's form: a picture w by h over the person's,
+// margin larger on each side (look.Edge.Glow).
+func FaceGlow(edge string, w, h, margin, round, hue, power int, at float64) []byte {
+	if w <= 2*margin || h <= 2*margin {
+		return nil
+	}
+	pix := make([]byte, w*h*4)
+	look.EdgeOf(edge).Glow(pix, w, h, margin, round, hue, power, at)
+	return pix
+}
+
 // AttachPhoto and AttachFile are the attaching menu's items: a photo or a
 // video from the library, a file.
 func AttachPhoto() string { return lang.T(lang.ChatAttachPhoto) }

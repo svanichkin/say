@@ -6,7 +6,11 @@
 
 - Go 1.27.3 or later, with cgo (a C compiler: Xcode's command line tools on
   macOS, gcc or clang elsewhere, mingw for Windows from another system).
-- Linux: the ALSA or PulseAudio development packages. Cameras through V4L2:
+- Linux: the ALSA or PulseAudio development packages; for the window also GTK's
+  and libadwaita's and Ebitengine's (`libgtk-4-dev libadwaita-1-dev
+  libgl1-mesa-dev xorg-dev libxkbcommon-dev`). From another system:
+  `bash scripts/linux.sh build` (Docker);
+  `bash scripts/linux.sh view` opens it in the browser, from any system. Cameras through V4L2:
   every `/dev/video*` capture node is tried (`-camera` picks one); SoC cameras
   with a media controller (PinePhone and similar) are set up automatically,
   `GOCAM_SENSOR=ov5640` picks a sensor. The user needs the `video` group, and
@@ -90,6 +94,6 @@ make shots SELF=me.png PEER=them.png FACE=face.png
 make shots-ghost FACE=face.png   # ghost mode's two screens alone
 ```
 
-`FACE` is the camera in ghost mode's **Appearance**: a face whose eyes Say
+`FACE` is the camera in **Appearance**: a face whose eyes Say
 finds, covered as in a call (`SELF` when not given). The pictures are not
 kept in the repository.

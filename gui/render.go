@@ -1,4 +1,4 @@
-//go:build darwin || windows
+//go:build darwin || windows || (linux && !android && cgo)
 
 package gui
 
@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/say/look"
 	"image/color"
 	"log"
 	"runtime/debug"
@@ -56,6 +57,7 @@ type renderer struct {
 	scanCW     int // the cells' width scan was made for (the grid follows it)
 	white      *ebiten.Image
 	avatars    map[string]*ebiten.Image // the people's pictures drawn, by key, size and colour
+	pictures   map[string]*dressed      // the large ones with effects, by the same key
 
 	static     *ebiten.Image // the cells and the text, redrawn when they change
 	staticGlow *ebiten.Image // their glow
@@ -84,6 +86,7 @@ type renderer struct {
 }
 
 type paneImage struct {
+	dressed
 	img    *ebiten.Image
 	frame  uint64
 	pix    []byte
@@ -94,6 +97,7 @@ type paneImage struct {
 // free lets the pane's images go.
 func (pi *paneImage) free() {
 	pi.img.Deallocate()
+	pi.dressed.free()
 	if pi.gpu != nil {
 		pi.gpu.dispose()
 	}
@@ -122,6 +126,7 @@ func (r *renderer) release() {
 		im.Deallocate()
 	}
 	r.avatars = nil
+	r.freePictures()
 	r.freeGlints()
 	r.drawn, r.baseDrawn = stillScreen{}, false
 	stencilRelease()
@@ -202,7 +207,8 @@ func (g *game) Draw(dst *ebiten.Image) {
 			return
 		}
 		g.drawnShift = g.shift
-		video := slices.ContainsFunc(panes, func(p cells.Pane) bool { return !p.Chat && !p.Menu })
+		video := slices.ContainsFunc(panes, func(p cells.Pane) bool { return !p.Chat && !p.Menu }) ||
+			slices.ContainsFunc(g.screen.g.Avatars(), func(a cells.Avatar) bool { return a.Shine.Motion > 0 }) // a picture in motion, as video
 		direct := video && g.over == 0 && g.shift == 0 // the whole of it is seen: no picture kept
 		if hurry || !wait || direct || !r.baseDrawn {
 			g.drawnAt = time.Now()
@@ -567,6 +573,15 @@ func (g *game) glowOver(dst *ebiten.Image) {
 func (g *game) drawAvatars(dst *ebiten.Image, panes []cells.Pane) {
 	r := &g.r
 	avatars := g.screen.g.Avatars()
+	seen := map[string]bool{} // the pictures dressed here: the others' suits go
+	defer func() {
+		for key, d := range r.pictures {
+			if !seen[key] {
+				d.free()
+				delete(r.pictures, key)
+			}
+		}
+	}()
 	if len(avatars) == 0 {
 		return
 	}
@@ -578,17 +593,36 @@ func (g *game) drawAvatars(dst *ebiten.Image, panes []cells.Pane) {
 	}
 	for _, a := range avatars {
 		b := avatarBox(a, g.cw, g.ch, g.ox, g.oy)
-		key := fmt.Sprintf("%s|%s|%dx%d|%d|%v", a.Key, a.Initials, b.Dx(), b.Dy(), a.Round, a.Colour)
+		margin := g.ch // the neon's
+		as := suit{edge: a.Edge, round: a.Round, shine: a.Shine, whole: true}
+		if a.Shine != (look.Shine{}) { // whole: cut as it is dressed
+			a.Edge, a.Round, a.Shine = look.Edge{}, 0, look.Shine{}
+		}
+		key := fmt.Sprintf("%s|%s|%dx%d|%d|%v|%v", a.Key, a.Initials, b.Dx(), b.Dy(), a.Round, a.Colour, a.Edge)
 		im := r.avatars[key]
 		if im == nil {
 			im = ebiten.NewImageFromImage(avatarPicture(g.in, a, b.Dx(), b.Dy(), g.ch))
 			r.avatars[key] = im
+		}
+		var neon *ebiten.Image
+		if as.shine != (look.Shine{}) {
+			seen[key] = true
+			d := r.pictures[key]
+			if d == nil {
+				d = &dressed{}
+				if r.pictures == nil {
+					r.pictures = map[string]*dressed{}
+				}
+				r.pictures[key] = d
+			}
+			im, neon = d.put(im, 1, as, b.Size(), margin)
 		}
 		p, ok := paneOf(a, panes)
 		if !ok {
 			op := &ebiten.DrawImageOptions{}
 			op.GeoM.Translate(float64(b.Min.X), float64(b.Min.Y))
 			dst.DrawImage(im, op)
+			drawNeon(dst, neon, float64(b.Min.X), float64(b.Min.Y), b.Size(), margin)
 			continue
 		}
 		// Cut to its column's frame's inner line, as the video is.
@@ -598,5 +632,14 @@ func (g *game) drawAvatars(dst *ebiten.Image, panes []cells.Pane) {
 			vs[i].ColorR, vs[i].ColorG, vs[i].ColorB, vs[i].ColorA = 1, 1, 1, 1
 		}
 		dst.DrawTriangles(vs, is, im, &ebiten.DrawTrianglesOptions{FillRule: ebiten.FillRuleNonZero, Address: ebiten.AddressClampToZero})
+		drawNeon(dst, neon, float64(b.Min.X), float64(b.Min.Y), b.Size(), margin)
+	}
+}
+
+// freePictures lets the large pictures' suits go.
+func (r *renderer) freePictures() {
+	for key, d := range r.pictures {
+		d.free()
+		delete(r.pictures, key)
 	}
 }

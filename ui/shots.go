@@ -114,6 +114,6 @@ func rgbToYCbCr(r, g, b byte) (byte, byte, byte) {
 	return clamp(y), clamp(cb), clamp(cr)
 }
 
-// ShotJoining shows Say coming into the network as it is at n, at addr
-// (on), or no more.
-func ShotJoining(on bool, addr string, n *api.Net) { model.JoinAs(on, addr, n) }
+// ShotJoining shows Say coming into the network as it is at peers and
+// relay (on), or no more: the screenshots'.
+func ShotJoining(on bool, peers, relay int) { model.JoinAs(on, peers, relay) }

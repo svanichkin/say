@@ -16,7 +16,7 @@ func HasWindow() bool { return apple.Available() }
 
 // systemWindow readies it (false: there is none).
 func systemWindow(d *Desk) bool {
-	return apple.Open(apple.Options{Sound: d.o.Sound, Shown: d.shown})
+	return apple.Open(apple.Options{Sound: d.o.Sound, Shown: d.shown, Place: d.o.Place, SetPlace: d.o.SetPlace})
 }
 
 func showSystem(on bool) { apple.Window(on) }
@@ -26,8 +26,11 @@ func ringingSystem(who, host string, peerGhost, ghostFirst bool) {
 	apple.Ringing(who, host, peerGhost, ghostFirst)
 }
 func ringingOverSystem()   { apple.RingingOver() }
-func systemAt() []string   { return apple.At() }
 func systemGo(at []string) { apple.Go(at) }
+
+// systemInPlace: the system's look shows the columns marked Inline in their
+// place (SwiftUI's sections).
+const systemInPlace = true
 
 // OnAgain gives f Say opened again as it runs: its window is to be shown.
 func OnAgain(f func()) { mac.OnAgain(f) }

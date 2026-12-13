@@ -1,12 +1,18 @@
 package ui
 
 import (
+	"bytes"
 	"fmt"
+	"image/png"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/say/look"
+	"github.com/svanichkin/say/menus"
 )
 
 // With the HUD as an image the frames' cells stay blank: no frame
@@ -17,7 +23,7 @@ func TestGraphicsHUDSendsTheFramesAsAnImage(t *testing.T) {
 	setGraphics(true)
 	resetGfx := func() {
 		gfx.mu.Lock()
-		gfx.want, gfx.ready, gfx.shown, gfx.strips = gfxJob{}, gfxPNG{}, "", nil
+		gfx.border, gfx.frames, gfx.cam, gfx.strips = gfxLayer{}, gfxLayer{}, gfxLayer{}, nil
 		gfx.mu.Unlock()
 	}
 	resetGfx()
@@ -55,7 +61,7 @@ func TestGraphicsHUDSendsTheFramesAsAnImage(t *testing.T) {
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		gfx.mu.Lock()
-		done := !gfx.busy && gfx.ready.key == gfx.want.key
+		done := !gfx.frames.busy && gfx.frames.ready.key == gfx.frames.want.key
 		gfx.mu.Unlock()
 		if done {
 			break
@@ -79,7 +85,7 @@ func TestGraphicsHUDSendsTheFramesAsAnImage(t *testing.T) {
 	}
 	// The cut corners of the panes are left blank for the image; so are
 	// the brackets' ends.
-	for k := range gfxVideoMask(gfxGrid(cols, rows)).cells {
+	for k := range gfxVideoMask(gfxScene, gfxGrid(cols, rows)).cells {
 		if !blank(k[0], k[1]) {
 			t.Fatalf("cell %v, outside its pane's frame, is drawn", k)
 		}
@@ -111,5 +117,157 @@ func TestInsidePolygon(t *testing.T) {
 		if got := insidePolygon(poly, c.x, c.y); got != c.in {
 			t.Fatalf("(%v, %v) inside = %v, want %v", c.x, c.y, got, c.in)
 		}
+	}
+}
+
+// Our camera's frame over the menu goes as an image of its own, round as the
+// shape chosen, with the first screen it is on and as the shape changes; off
+// the screen, it is taken away. The screen's border is not sent again.
+func TestGraphicsCameraFrame(t *testing.T) {
+	setTermHUD(true)
+	setGraphics(true)
+	look.KeepFace("")
+	home.m = model.NewMenu(nil)
+	defer func() {
+		home.m.Stop()
+		home.m = nil
+		setGraphics(false)
+		setTermHUD(false)
+		look.KeepFace("")
+		gfx.mu.Lock()
+		gfx.border, gfx.frames, gfx.cam, gfx.strips = gfxLayer{}, gfxLayer{}, gfxLayer{}, nil
+		gfx.mu.Unlock()
+	}()
+	const cols, rows = 80, 50
+	var last *canvas
+	screen := func(round int) string { // round < 0: no camera
+		cv := newCanvas(cols, rows)
+		cv.clearAll()
+		gfxBegin()
+		gfxBorder()
+		if round >= 0 {
+			look.SetFace(look.Face{Form: look.FormSquare, Round: round})
+			writeHomeCam(cv, 30, 40, 40, 20, cols, round)
+		}
+		last = cv
+		return gfxOutput(cols, rows, false)
+	}
+	cam, all := fmt.Sprintf("i=%d,", gfxCamID), fmt.Sprintf("i=%d,", gfxBorderID)
+	if s := screen(0); !strings.Contains(s, cam) || !strings.Contains(s, all) {
+		t.Fatal("the camera's frame and the screen's not both sent")
+	}
+	if s := screen(100); !strings.Contains(s, cam) || strings.Contains(s, all) {
+		t.Fatal("another shape: not its frame alone sent")
+	}
+	corner, middle := last.g.Cells[7*cols+20], last.g.Cells[17*cols+40]
+	if corner.Bg != middle.Bg && corner.Text != "" && corner.Text != " " {
+		t.Fatalf("the picture is in the corner outside its round frame: %+v", corner)
+	}
+	if p := os.Getenv("SAY_CAM"); p != "" {
+		os.WriteFile(p, gfx.cam.ready.png, 0o644)
+	}
+	if s := screen(-1); !strings.Contains(s, kittyDeleteID(gfxCamID)) {
+		t.Fatal("the camera gone, its frame stays")
+	}
+}
+
+// The menus' frames go as images, each sent once and then only placed: a
+// column sliding, or its list moving, sends no picture again.
+func TestGraphicsMenuFrames(t *testing.T) {
+	setTermHUD(true)
+	setGraphics(true)
+	reset := func() {
+		gfx.mu.Lock()
+		gfx.border, gfx.frames, gfx.cam, gfx.strips, gfx.menus = gfxLayer{}, gfxLayer{}, gfxLayer{}, nil, nil
+		gfx.mu.Unlock()
+	}
+	reset()
+	defer func() { setGraphics(false); setTermHUD(false); reset(); home.shift = 0; gfxMenus = nil }()
+	const cols, rows = 100, 40
+	items := []menus.Item{{Text: "One"}, {Text: "Two"}, {Text: "Three", Apart: true}, {Text: "x"}}
+	var last *canvas
+	screen := func(cur, shift int, colour [3]int) string {
+		cv := newCanvas(cols, rows)
+		cv.clearAll()
+		gfxBegin()
+		home.shift = shift
+		homeMenuFrame(cv, items, cur, 40, 60, 20, 3, 38, cols, homeFg(colour), colour, 7)
+		last = cv
+		return gfxOutput(cols, rows, false)
+	}
+	drawn := func() {
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+			gfx.mu.Lock()
+			done := !gfx.frames.busy
+			for _, im := range gfx.menus {
+				done = done && im.png != nil
+			}
+			gfx.mu.Unlock()
+			if done {
+				return
+			}
+		}
+		t.Fatal("the frames were never drawn")
+	}
+	red, grey := [3]int{255, 80, 80}, [3]int{90, 90, 90}
+	s := screen(0, 0, red)
+	for _, c := range last.g.Cells {
+		if c.Text != "" && c.Text != " " {
+			t.Fatalf("the frame is drawn in characters too: %q", c.Text)
+		}
+	}
+	send, place := "a=t,", "a=p,"
+	if !strings.Contains(s, send) || !strings.Contains(s, place) {
+		t.Fatalf("the frame not sent and placed: %.80q", s)
+	}
+	if s := screen(0, 0, red); strings.Contains(s, "_G") && strings.Contains(s, place) {
+		t.Fatal("an unchanged menu placed again")
+	}
+	for _, s := range []string{screen(2, 0, red), screen(2, 9, red), screen(2, -50, red)} { // the list, the column, half off the screen
+		if strings.Contains(s, send) || strings.Count(s, place) != 1 {
+			t.Fatalf("a menu moved: not placed alone: %.80q", s)
+		}
+	}
+	if s := screen(2, 0, grey); strings.Contains(s, send) || strings.Contains(s, "a=d") || !strings.Contains(s, place) {
+		t.Fatalf("another colour not drawn yet: the old frame does not stand in: %.80q", s)
+	}
+	drawn()
+	if s := screen(2, 0, grey); !strings.Contains(s, send) || !strings.Contains(s, "a=d,d=i") {
+		t.Fatalf("another colour: not sent, or the old one left: %.80q", s)
+	}
+	if p := os.Getenv("SAY_MENU"); p != "" {
+		os.WriteFile(p, gfx.menus[0].png, 0o644)
+	}
+	cv := newCanvas(cols, rows)
+	cv.clearAll()
+	gfxBegin()
+	if s := gfxOutput(cols, rows, false); !strings.Contains(s, "a=d,d=i") {
+		t.Fatal("the menu gone, its frame stays")
+	}
+}
+
+// A form no rectangle has its frame round it with no neon too, its inner
+// line drawn; a neon's tube stands for that line.
+func TestGraphicsFormFrame(t *testing.T) {
+	in, gr := hud.Rect{Row: 5, Col: 5, Cols: 40, Rows: 20}, hud.Grid{CW: 16, CH: 32}
+	var scene hud.Scene
+	for i, e := range []look.Edge{{Form: look.FormStar, Points: 5, Deep: 50}, {Form: look.FormOval}, {Form: look.FormTriangle}} {
+		in.Col = 5 + i*50
+		p := gfxPane(in, false, 0, e, look.Shine{})
+		scene.Panes = append(scene.Panes, p)
+		if fr := p.Frame(gr); p.Form == nil || len(fr.Line) == 0 || len(fr.Corners) != 0 {
+			t.Fatalf("%s: the frame does not go round the form", e.Form)
+		}
+		if fr := gfxPane(in, false, 0, e, look.Shine{Neon: 50}).Frame(gr); fr.Line != nil {
+			t.Fatalf("%s: a line over the neon", e.Form)
+		}
+	}
+	if gfxPane(in, false, 0, look.Edge{Form: look.FormWide}, look.Shine{}).Form != nil {
+		t.Fatal("a rectangle's frame goes round a form")
+	}
+	if p := os.Getenv("SAY_FORMS"); p != "" {
+		var b bytes.Buffer
+		png.Encode(&b, hud.Render(scene, gr, 155*16, 30*32))
+		os.WriteFile(p, b.Bytes(), 0o644)
 	}
 }

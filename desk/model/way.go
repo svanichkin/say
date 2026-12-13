@@ -1,0 +1,218 @@
+package model
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/svanichkin/say/menus"
+)
+
+// Way is a window's way through the menu, laid out and acting as the Mac's
+// (SidebarTab), whatever controls show it: the first column's pages as tabs;
+// beside them the tab's parts as a list, and + (another); the part chosen as
+// a page at the right. A tab always has a part open there: the one chosen
+// there last, else its Start, else its first. Used on the window's thread
+// alone.
+type Way struct {
+	m     *Menu
+	Tab   string            // the tab chosen
+	Part  string            // the part chosen of it
+	Add   string            // the key of the tab's + ("": none)
+	kept  map[string]string // by tab: its part chosen last
+	stuck string            // a part tried that opens no column
+}
+
+// Shown is the page at the right, as the window shows it.
+type Shown struct {
+	Columns []Column
+	From    menus.Item // what the page is of: the item that opened it
+	Title   string
+	Dial    bool       // an address to call: From is its field
+	Lines   []PageLine // (Dial: none)
+	Back    bool       // opened from the part, or over it: back goes to it
+	Place   string     // which page it is: another, shown from its top
+}
+
+// NewWay is the way through m.
+func NewWay(m *Menu) *Way { return &Way{m: m, kept: map[string]string{}} }
+
+// Now is what the window shows; open: it is on the screen (opening a part
+// may begin something, the network checked).
+func (w *Way) Now(open bool) Shown {
+	cs := w.opened(open)
+	s := Shown{Columns: cs}
+	page := cs[0].Items[cs[0].Cur]
+	var top Column
+	switch at := len(cs) - 1; {
+	case len(cs) == 1:
+		s.From, s.Dial = page, page.Field != nil
+	case len(cs) == 2: // a part that opens no column: its row alone
+		top = cs[1]
+		for i, it := range top.Items {
+			if it.Key == w.Part {
+				s.From = it
+				top.Items = top.Items[i : i+1]
+				break
+			}
+		}
+		s.Lines = Page(top, menus.Item{})
+	default:
+		top = cs[at]
+		last := top.Keys[len(top.Keys)-1]
+		for _, it := range cs[at-1].Items {
+			if it.Key == last {
+				s.From = it
+			}
+		}
+		s.Lines = Page(top, s.From)
+	}
+	s.Title = ItemName(s.From)
+	s.Place = strings.Join(top.Keys, "\x00") + "\x00" + s.From.Key
+	s.Back = len(cs) > 3 || len(cs) == 3 && s.From.Act == menus.ActAdd
+	return s
+}
+
+// opened is the menu's columns with the tab's part open.
+func (w *Way) opened(open bool) []Column {
+	cs := w.m.Columns()
+	if cur := cs[0].Items[cs[0].Cur]; open && len(cs) == 1 && cur.Field == nil {
+		for _, it := range append([]menus.Item{cur}, cs[0].Items...) { // the one chosen; none of the pages: the first
+			if isTab(it) {
+				w.m.Open([]string{it.Key}, false)
+				cs = w.m.Columns()
+				break
+			}
+		}
+	}
+	w.Tab, w.Add = cs[0].Items[cs[0].Cur].Key, ""
+	if len(cs) == 1 {
+		w.Part = w.Tab // the address to call: a part of itself
+		return cs
+	}
+	var parts []menus.Item
+	parts, w.Add = partsOf(cs[1])
+	if len(cs) > 2 {
+		if key := cs[2].Keys[1]; key != w.Add { // + is over the part chosen
+			w.kept[w.Tab] = key
+		}
+	}
+	if len(cs) > 3 { // a column that stands on the page before it: that page
+		top := cs[len(cs)-1].Keys
+		if page := menus.InPlaceOf(top); len(page) < len(top) {
+			w.m.Open(top[:max(2, len(page))], false)
+			cs = w.m.Columns()
+		}
+	}
+	w.Part = ""
+	for _, it := range parts {
+		if it.Key == w.kept[w.Tab] || w.Part == "" && it.Start {
+			w.Part = it.Key
+		}
+	}
+	if len(parts) > 0 && !slices.ContainsFunc(parts, func(it menus.Item) bool { return it.Key == w.Part }) {
+		w.Part = parts[0].Key
+	}
+	if at := w.Tab + "\x00" + w.Part; open && len(cs) == 2 && w.Part != "" && at != w.stuck {
+		w.stuck = ""
+		if !w.m.Open([]string{w.Tab, w.Part}, false) {
+			w.stuck = at
+		}
+		cs = w.m.Columns()
+	}
+	return cs
+}
+
+// ChooseTab: a tab clicked: its part chosen last opened with it.
+func (w *Way) ChooseTab(key string) {
+	if key != w.Tab {
+		w.stuck = ""
+		w.m.Open([]string{key}, true)
+	}
+}
+
+// ChoosePart: a part chosen in the list: in place of the one open, or of what
+// was opened from it (a form to fill is left at the second try).
+func (w *Way) ChoosePart(key string) {
+	if key == w.Tab { // the address to call
+		return
+	}
+	w.stuck = ""
+	if w.m.Open([]string{w.Tab, key}, true) || len(w.m.Columns()) == 2 {
+		w.kept[w.Tab] = key
+	}
+}
+
+// Another is the tab's + pressed.
+func (w *Way) Another() { w.m.Open([]string{w.Tab, w.Add}, true) }
+
+// Press does line l of the page shown, pressed: an item of the column on top
+// as in any menu; one of a section in its place, by its path.
+func (w *Way) Press(l PageLine) {
+	cs := w.m.Columns()
+	if top := cs[len(cs)-1]; slices.Equal(top.Keys, l.Keys) {
+		for k, it := range top.Items {
+			if it.Key == l.Item.Key {
+				w.m.Click(k)
+			}
+		}
+		return
+	}
+	if l.Item.Opens {
+		w.m.Open(append(slices.Clone(l.Keys), l.Item.Key), true)
+	} else if l.Item.Does && !l.Item.Off {
+		w.m.Do(l.Keys, l.Item)
+	}
+}
+
+// Tabs are the first column's pages (not Open Say and Quit, the icon's; nor x).
+func Tabs(c Column) []menus.Item {
+	var out []menus.Item
+	for _, it := range c.Items {
+		if isTab(it) {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+func isTab(it menus.Item) bool { return it.Opens || it.Field != nil }
+
+// Parts are the list's: the tab's column, or the address to call alone.
+func Parts(cs []Column) []menus.Item {
+	if len(cs) == 1 {
+		return []menus.Item{cs[0].Items[cs[0].Cur]}
+	}
+	parts, _ := partsOf(cs[1])
+	return parts
+}
+
+// partsOf is a tab's column as its parts: without <, x and +, those under
+// the line last; add: its +.
+func partsOf(c Column) (parts []menus.Item, add string) {
+	var last []menus.Item
+	for _, it := range c.Items {
+		switch {
+		case it.Back || it.Close:
+		case it.Act == menus.ActAdd:
+			add = it.Key
+		case it.Bottom:
+			last = append(last, it)
+		default:
+			parts = append(parts, it)
+		}
+	}
+	return append(parts, last...), add
+}
+
+// ItemName is an item's name in the tabs, the list and the title: its name
+// alone where its text tells what is chosen after it, its text, a field's
+// placeholder.
+func ItemName(it menus.Item) string {
+	switch {
+	case it.Name != "":
+		return it.Name
+	case it.Text == "" && it.Field != nil:
+		return it.Field.Placeholder
+	}
+	return it.Text
+}

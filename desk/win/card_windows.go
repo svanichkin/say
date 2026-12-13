@@ -3,9 +3,11 @@
 package win
 
 import (
+	"github.com/svanichkin/say/desk/model"
 	"unsafe"
 
 	"github.com/svanichkin/say/look"
+	"github.com/svanichkin/say/menus"
 )
 
 // A row of the column on top is a card, as the rows of Windows 11's
@@ -13,19 +15,6 @@ import (
 // its left the dot (online, not there, being asked, this device), its words;
 // at its right a switch's toggle, a choice made's check, a chevron where it
 // opens a column, and before them the person's face. Pressed: a shade darker; not to be done now: grey words.
-
-// Settings' light colours (COLORREF: 0x00BBGGRR).
-const (
-	cPage    = 0xF3F3F3
-	cCard    = 0xFBFBFB
-	cPressed = 0xF0F0F0
-	cLine    = 0xE5E5E5
-	cText    = 0x1A1A1A
-	cGrey    = 0x8A8A8A
-	cOff     = 0xA0A0A0
-	cDanger  = 0x1C2BC4 // #C42B1C
-	cWhite   = 0xFFFFFF
-)
 
 var brushes = map[uint32]uintptr{}
 var pens = map[uint32]uintptr{}
@@ -51,17 +40,20 @@ func penOf(c uint32) uintptr {
 func colorOf(c [3]int) uint32 { return uint32(c[0]) | uint32(c[1])<<8 | uint32(c[2])<<16 }
 
 // accent is the user's accent colour (Windows' highlight).
-func accent() uint32 { return uint32(call(pGetSysColor, colorHighlight)) }
+func accent() uint32 { return theme.cAccent }
 
 // drawCard draws row r into the control's rectangle d gives.
 func drawCard(d *drawItem, r *row) {
 	dc, rc := d.DC, d.Rc
 	off := d.State&odsDisabled != 0
-	bg := uint32(cCard)
-	if d.State&odsSelected != 0 && r.kind != kLabel {
-		bg = cPressed
+	bg := uint32(theme.cCard)
+	if !off && d.Ctl == hovered && r.kind != model.RowLabel {
+		bg = theme.cPressed
 	}
-	call(pFillRect, dc, ptr(&rc), brushOf(cPage)) // the corners outside the card
+	if d.State&odsSelected != 0 && r.kind != model.RowLabel {
+		bg = theme.cSelected
+	}
+	surface(dc, d.Ctl, rc) // the corners outside the card
 	plate(dc, rc, bg)
 	call(pSetBkMode, dc, transparent)
 
@@ -70,26 +62,16 @@ func drawCard(d *drawItem, r *row) {
 	x := int(rc.Left) + px(16, wnd.dpi)
 	right := int(rc.Right) - px(16, wnd.dpi)
 	if it.Online || it.Offline || it.Asking || it.Here {
-		c := uint32(cGrey)
-		if it.Online {
-			c = colorOf(look.Green)
-		} else if it.Offline {
-			c = colorOf(look.Red)
-		}
-		s := px(8, wnd.dpi)
-		call(pSelectObject, dc, penOf(c))
-		call(pSelectObject, dc, brushOf(c))
-		call(pEllipse, dc, uintptr(x), uintptr(mid-s/2), uintptr(x+s), uintptr(mid+s/2))
-		x += s + px(12, wnd.dpi)
+		x += personDot(dc, x, mid, it, theme.cGrey) + px(12, wnd.dpi)
 	}
 
 	switch {
-	case r.kind == kCheck:
+	case r.kind == model.RowCheck:
 		right -= toggle(dc, right, mid, it.State == "on", off)
 	case it.Tick || it.Act == "save":
-		right -= glyph(dc, right, rc, "", accent())
-	case it.Opens && !it.Leaf:
-		right -= glyph(dc, right, rc, "", cGrey)
+		right -= glyph(dc, right, rc, "\uE73E", accent())
+	case it.Opens && !it.Leaf && r.icon == 0:
+		right -= glyph(dc, right, rc, "\uE76C", theme.cGrey)
 	}
 
 	if r.icon != 0 { // the person's face
@@ -97,12 +79,12 @@ func drawCard(d *drawItem, r *row) {
 		call(pDrawIconEx, dc, uintptr(right), uintptr(mid-r.ih/2), r.icon, uintptr(r.iw), uintptr(r.ih), 0, 0, diNormal)
 		right -= px(12, wnd.dpi)
 	}
-	color := uint32(cText)
+	color := uint32(theme.cText)
 	switch {
 	case off:
-		color = cOff
+		color = theme.cOff
 	case it.Danger:
-		color = cDanger
+		color = theme.cDanger
 	}
 	call(pSelectObject, dc, fonts.nav)
 	call(pSetTextColor, dc, uintptr(color))
@@ -113,6 +95,22 @@ func drawCard(d *drawItem, r *row) {
 		f := rect{rc.Left + 3, rc.Top + 3, rc.Right - 3, rc.Bottom - 3}
 		call(pDrawFocusRect, dc, ptr(&f))
 	}
+}
+
+// personDot draws the dot of person it at x: online, not there, else grey;
+// its width.
+func personDot(dc uintptr, x, mid int, it menus.Item, grey uint32) int {
+	c := grey
+	if it.Online {
+		c = colorOf(look.Green)
+	} else if it.Offline {
+		c = colorOf(look.Red)
+	}
+	s := px(8, wnd.dpi)
+	call(pSelectObject, dc, penOf(c))
+	call(pSelectObject, dc, brushOf(c))
+	call(pEllipse, dc, uintptr(x), uintptr(mid-s/2), uintptr(x+s), uintptr(mid+s/2))
+	return s
 }
 
 // glyph draws an icon (Segoe Fluent Icons) ending at right; its width.
@@ -130,16 +128,16 @@ func toggle(dc uintptr, right, mid int, on, off bool) int {
 	w, h := px(40, wnd.dpi), px(20, wnd.dpi)
 	l, t := right-w, mid-h/2
 	knob := px(12, wnd.dpi)
-	line, fill, dot := uint32(cGrey), uint32(cCard), uint32(cGrey)
+	line, fill, dot := uint32(theme.cGrey), uint32(theme.cCard), uint32(theme.cGrey)
 	kx := l + (h-knob)/2
 	if on {
-		line, fill, dot = accent(), accent(), cWhite
+		line, fill, dot = accent(), accent(), contrasting(accent())
 		kx = right - (h-knob)/2 - knob
 	}
 	if off {
-		line, dot = cOff, cOff
+		line, dot = theme.cOff, theme.cOff
 		if on {
-			fill, dot = cOff, cWhite
+			fill, dot = theme.cOff, cWhite
 		}
 	}
 	call(pSelectObject, dc, penOf(line))
@@ -153,12 +151,12 @@ func toggle(dc uintptr, right, mid int, on, off bool) int {
 }
 
 // drawPlate draws a card with nothing on it (under a field's controls).
-func drawPlate(dc uintptr, rc rect) { plate(dc, rc, cCard) }
+func drawPlate(dc uintptr, rc rect) { plate(dc, rc, theme.cCard) }
 
 // plate is a card's shape: rounded, a hairline round it, filled with bg.
 func plate(dc uintptr, rc rect, bg uint32) {
-	call(pSelectObject, dc, penOf(cLine))
+	call(pSelectObject, dc, penOf(theme.cLine))
 	call(pSelectObject, dc, brushOf(bg))
-	round := px(8, wnd.dpi)
+	round := px(12, wnd.dpi)
 	call(pRoundRect, dc, uintptr(rc.Left), uintptr(rc.Top), uintptr(rc.Right), uintptr(rc.Bottom), uintptr(round), uintptr(round))
 }

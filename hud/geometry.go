@@ -46,6 +46,7 @@ type Frame struct {
 	Caption string
 	Traces  [][]Pt // open circuit lines outside the silhouette
 	Nodes   []Pt   // endpoints of those lines
+	Line    []Pt   // the inner line as drawn: Inner, or round a form (nil: none, a neon tube is there)
 }
 
 // side of a frame: things are laid along it.
@@ -371,6 +372,25 @@ func ContentFrameOf(gr Grid, p Rect, remote bool, caption string, st Style) Fram
 	return FrameOf(g, p, remote, caption, st, 0)
 }
 
+// ShapedFrameOf is the frame of the pane at p round the form shown in it, not
+// round its rectangle: all of the pane is shown (its picture is cut to the
+// form), and its inner line is on the form's edge; neon: the tube there is
+// that line.
+func ShapedFrameOf(gr Grid, p Rect, remote bool, caption string, st Style, form Form, round int, neon bool) Frame {
+	st.cuts = [4]float64{}
+	f := FrameOf(gr, p, remote, caption, st, 0)
+	x, y := float64(gr.OX+p.Col*gr.CW), float64(gr.OY+p.Row*gr.CH)
+	w, h := float64(p.Cols*gr.CW), float64(p.Rows*gr.CH)
+	whole := f.Inner
+	bend{x: x, y: y, w: w, h: h, ring: ringOf(form, w, h, round)}.frame(&f)
+	f.Line = f.Inner
+	if neon {
+		f.Line = nil
+	}
+	f.Inner, f.Corners = whole, nil
+	return f
+}
+
 // FrameOf lays out the frame of the pane (or chat) at p in device pixels;
 // remote mirrors it (the peer's), so that its caption faces outwards. round:
 // its corners are not cut but round, so much of 100 (Radius), and what is on
@@ -560,7 +580,7 @@ func FrameOf(gr Grid, p Rect, remote bool, caption string, st Style, round int) 
 		f.LabelY = yy + (lh-float64(gr.CH))/2
 	}
 	if round > 0 {
-		bend{x, y, w, h, Radius(w, h, round)}.frame(&f)
+		bend{x: x, y: y, w: w, h: h, r: Radius(w, h, round)}.frame(&f)
 	}
 	if remote { // mirrored, so the caption faces outwards
 		m := func(q Pt) Pt { return Pt{2*x + w - q[0], q[1]} }
@@ -585,7 +605,7 @@ func FrameOf(gr Grid, p Rect, remote bool, caption string, st Style, round int) 
 			f.LabelX = 2*x + w - f.LabelX - float64(len([]rune(caption)))*u
 		}
 	}
-	f.Corners = cutOff(f.Inner, x, y, w, h)
+	f.Line, f.Corners = f.Inner, cutOff(f.Inner, x, y, w, h)
 	return f
 }
 

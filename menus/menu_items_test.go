@@ -68,7 +68,7 @@ func TestNewPerson(t *testing.T) {
 	plus := item(t, a.contactsMenu(), "+")
 	plus.Enter()
 	item(t, plus.Open(), "given").Field.Set("Anna")
-	if got := keysOf(a.newPersonMenu()); got != "given family middle nick label:0 addr:0 < x" {
+	if got := keysOf(a.newPersonMenu()); got != "photo given family middle nick label:0 addr:0 < x" {
 		t.Fatalf("the form: %s", got)
 	}
 	item(t, a.newPersonMenu(), "label:0").Field.Set("home")
@@ -77,10 +77,10 @@ func TestNewPerson(t *testing.T) {
 		t.Fatal("written while the form is open")
 	}
 	eventually(t, "another pair", func() bool {
-		return keysOf(a.newPersonMenu()) == "given family middle nick label:0 addr:0 label:1 addr:1 < x"
+		return keysOf(a.newPersonMenu()) == "photo given family middle nick label:0 addr:0 label:1 addr:1 < x"
 	})
-	if got := a.newPersonMenu(); got[4].Field.Value != "home" || got[5].Field.Value != "[201::5]:7001" {
-		t.Fatalf("the device in the form: %q %q", got[4].Field.Value, got[5].Field.Value)
+	if got := a.newPersonMenu(); got[5].Field.Value != "home" || got[6].Field.Value != "[201::5]:7001" {
+		t.Fatalf("the device in the form: %q %q", got[5].Field.Value, got[6].Field.Value)
 	}
 	plus.Leave() // out of the form: made
 	eventually(t, "Anna written", func() bool { return len(a.Store().Snapshot().People) == 1 })
@@ -89,7 +89,7 @@ func TestNewPerson(t *testing.T) {
 		t.Fatalf("Anna: %+v", p)
 	}
 	plus.Enter()
-	if got := keysOf(a.newPersonMenu()); got != "given family middle nick label:0 addr:0 < x" || a.newPersonMenu()[0].Field.Value != "" {
+	if got := keysOf(a.newPersonMenu()); got != "photo given family middle nick label:0 addr:0 < x" || a.newPersonMenu()[1].Field.Value != "" {
 		t.Fatalf("the form after: %s", got)
 	}
 }

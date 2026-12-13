@@ -1,0 +1,119 @@
+package model
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/svanichkin/say/menus"
+	"github.com/svanichkin/saycore/api"
+)
+
+// RowKind is which control of the system's a page's line is (PageLine).
+type RowKind int
+
+const (
+	RowLink    RowKind = iota // opens a column or does something, pressed
+	RowCheck                  // a switch
+	RowField                  // a field to type in
+	RowSlider                 // a slider
+	RowChoice                 // one of several, chosen in its place
+	RowLabel                  // only tells: not pressed
+	RowPicture                // a person's picture alone
+	RowBar                    // what is done with the page: its bar's button (+, delete, copy, share)
+	RowRound                  // a way to call, the switch with them: a round button
+	RowAct                    // tells, a button at its end does it (a file chosen, a text copied)
+)
+
+// Rows is which control each of a page's lines is; like: pages alike in it
+// have the same controls, only what they show may differ.
+func Rows(ls []PageLine) (kinds []RowKind, like string) {
+	kinds = make([]RowKind, len(ls))
+	var b strings.Builder
+	for i, l := range ls {
+		kinds[i] = rowOf(l)
+		if IsWay(ls, i) {
+			kinds[i] = RowRound
+		}
+		fmt.Fprintln(&b, kinds[i], l.Item.Key, l.Head, l.Edit, len(l.Choices) > 0, len(l.More))
+		if l.Scale {
+			fmt.Fprintln(&b, len(l.Choices))
+		}
+	}
+	return kinds, b.String()
+}
+
+// SameRow is the place among ls of the line a row of that kind shows (l, as
+// it was): -1: no longer there.
+func SameRow(ls []PageLine, kinds []RowKind, l PageLine, kind RowKind) int {
+	for i := range ls {
+		if kinds[i] == kind && ls[i].Item.Key == l.Item.Key && slices.Equal(ls[i].Keys, l.Keys) && len(ls[i].More) == len(l.More) {
+			return i
+		}
+	}
+	return -1
+}
+
+func rowOf(l PageLine) RowKind {
+	it := l.Item
+	switch {
+	case l.Scale:
+		return RowSlider
+	case l.Choices != nil:
+		return RowChoice
+	case it.Bottom || it.Act != "" && it.Text == "":
+		return RowBar
+	case it.Picture:
+		return RowPicture
+	case it.Field != nil && it.Field.Choose != "", it.Icon == "copy" && it.Does:
+		return RowAct
+	case Slides(it):
+		return RowSlider
+	case Types(it):
+		return RowField
+	case it.State != "":
+		return RowCheck
+	case Acts(it) || it.Off:
+		return RowLink
+	}
+	return RowLabel
+}
+
+// Ticked is the place of the choice chosen.
+func Ticked(choices []menus.Item) int {
+	return max(0, slices.IndexFunc(choices, func(c menus.Item) bool { return c.Tick }))
+}
+
+// FieldName is a field's name beside it, its unit with it.
+func FieldName(f *menus.Field) string {
+	if f.Suffix == "" {
+		return f.Placeholder
+	}
+	return f.Placeholder + ", " + strings.TrimSpace(f.Suffix)
+}
+
+// SameFace: a and b show the same person, as much there.
+func SameFace(a, b menus.Item) bool {
+	if a.Avatar == nil || b.Avatar == nil {
+		return false
+	}
+	return *a.Avatar == *b.Avatar && a.Online == b.Online && a.Offline == b.Offline && a.Asking == b.Asking && a.Here == b.Here
+}
+
+// PeerName is who a call is with, in a window's title.
+func PeerName(who api.Peer) string {
+	name := who.Name
+	if name == "" {
+		name = who.Host
+	}
+	if name == "" {
+		name = "Say"
+	}
+	if who.Label != "" && who.Label != name {
+		name += " · " + who.Label
+	}
+	return name
+}
+
+// Route is the call's way and its ping, as a view's figures have them.
+func (p Ping) Route() string { return strings.TrimSpace(p.Path + " " + p.Latency) }

@@ -151,8 +151,8 @@ func TestHomeAt(t *testing.T) {
 	if at := HomeAt(); len(at) != 0 {
 		t.Fatalf("at first: %v", at)
 	}
-	HomeGo("settings", "ghost")
-	if at := HomeAt(); !slices.Equal(at, []string{"settings", "ghost"}) {
+	HomeGo("settings", "voices")
+	if at := HomeAt(); !slices.Equal(at, []string{"settings", "voices"}) {
 		t.Fatalf("taken to ghost mode's settings: %v", at)
 	}
 	homeKey(keys.Esc)

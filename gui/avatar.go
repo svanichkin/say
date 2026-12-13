@@ -3,12 +3,14 @@ package gui
 import (
 	"image"
 	"image/color"
+	"image/draw"
 	"math"
 	"sync"
 
 	"github.com/svanichkin/say/cells"
 	sayfonts "github.com/svanichkin/say/fonts"
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/say/look"
 )
 
 // avatarBox is where an avatar's picture goes in pixels, cells cw x ch from
@@ -47,23 +49,34 @@ func avatarPicture(in Input, a cells.Avatar, w, h, ch int) *image.RGBA {
 		pic = in.Photo(a.Key, w, h)
 	}
 	dim := color.RGBA{a.Colour.R * 3 / 10, a.Colour.G * 3 / 10, a.Colour.B * 3 / 10, 255}
-	for y := 0; y < h; y++ {
+	if pic != nil {
+		draw.Draw(img, img.Rect, pic, pic.Bounds().Min, draw.Src)
+	} else {
+		draw.Draw(img, img.Rect, image.NewUniform(dim), image.Point{}, draw.Src)
+		writeInitials(img, a, ch)
+	}
+	if by := a.Shine.By(w); by > 0 {
+		look.Split(img.Pix, w, h, by, a.Shine.SplitHue)
+	}
+	for y := 0; y < h; y++ { // cut to its shape
 		for x := 0; x < w; x++ {
-			k := roundCover(x, y, w, h, r)
-			if k == 0 {
-				continue
-			}
-			c := dim
-			if pic != nil {
-				pr, pg, pb, _ := pic.At(pic.Bounds().Min.X+x, pic.Bounds().Min.Y+y).RGBA()
-				c = color.RGBA{uint8(pr >> 8), uint8(pg >> 8), uint8(pb >> 8), 255}
-			}
+			k := roundCover(x, y, w, h, r) * a.Edge.Alpha(float64(x)+.5, float64(y)+.5, float64(w), float64(h), a.Round)
 			o := img.PixOffset(x, y)
-			img.Pix[o], img.Pix[o+1], img.Pix[o+2], img.Pix[o+3] = uint8(float64(c.R)*k), uint8(float64(c.G)*k), uint8(float64(c.B)*k), uint8(255*k)
+			for i := range 3 {
+				img.Pix[o+i] = uint8(float64(img.Pix[o+i]) * k)
+			}
+			img.Pix[o+3] = uint8(255 * k)
 		}
 	}
-	if pic != nil || a.Initials == "" {
-		return img
+	return img
+}
+
+// writeInitials writes the avatar's initials in the middle of img (opaque),
+// cells ch tall.
+func writeInitials(img *image.RGBA, a cells.Avatar, ch int) {
+	w, h := img.Rect.Dx(), img.Rect.Dy()
+	if a.Initials == "" {
+		return
 	}
 	avatarFonts.Lock()
 	if avatarFonts.by == nil {
@@ -76,7 +89,7 @@ func avatarPicture(in Input, a cells.Avatar, w, h, ch int) *image.RGBA {
 	}
 	avatarFonts.Unlock()
 	if f == nil {
-		return img
+		return
 	}
 	var gs []*softGlyph
 	cw := ch / 2
@@ -111,15 +124,13 @@ func avatarPicture(in Input, a cells.Avatar, w, h, ch int) *image.RGBA {
 					continue
 				}
 				o := img.PixOffset(px, py)
-				a8 := float64(img.Pix[o+3]) / 255 // inside the round corners only
 				for c, v := range []uint8{a.Colour.R, a.Colour.G, a.Colour.B} {
-					img.Pix[o+c] = uint8(float64(img.Pix[o+c])*(1-m) + float64(v)*m*a8)
+					img.Pix[o+c] = uint8(float64(img.Pix[o+c])*(1-m) + float64(v)*m)
 				}
 			}
 		}
 		gx += cw
 	}
-	return img
 }
 
 // roundCover is how much of pixel x, y of a w x h box with corners of

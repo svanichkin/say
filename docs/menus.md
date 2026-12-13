@@ -67,7 +67,9 @@ means the device answered the last time Say asked; a red dot means it did
 not, and its calls cannot be chosen; a grey one that Say is still asking (as it
 starts: some seconds), and it can be called. This device has a grey dot too: it
 is never called. People in the list show the picture on their card at the right, or
-their initials.
+their initials (in the system look at the left, the dot at the right edge).
+A new contact's form begins with the picture too: it is chosen there, before
+the card is made.
 
 | Window | Terminal |
 | --- | --- |
@@ -95,7 +97,7 @@ A line that opens further, and every line of a menu of choices (ticks,
 switches), starts at the left; the names line up under the marks. A block
 set apart from the one above it (the calls, the devices, Open Say and Quit
 in the tray, the voice's sample) has a dashed line over it (the system's
-look: its own line; a terminal: none). A choice made in a menu it opens is
+look: its own line). A choice made in a menu it opens is
 shown after its name: **Hide Eyes**, **Interface Classic**, **Voice
 Ghost**. Opening a menu chooses its most used line (a person: **Call**).
 
@@ -131,7 +133,7 @@ address being typed into **Call an address**:
     here;
   - the folder's path (to choose another folder; not on the phone, where the
     folder is the app's own);
-  - **My card**: which card is yours, and `+` to make one;
+  - **My card**: which card is yours; while none is, `+` makes one;
   - **Show contacts as**: nickname, first and last name, last and first
     name, or initials and last name.
 - **This device**: what this device is called on your card (without a card
@@ -141,39 +143,49 @@ address being typed into **Call an address**:
   direct links (at rest both are off; see [How it works](network.md)). Also
   in the tray's **Settings**, ticked when on. Off on the command line
   (`-nolan`, `-nodirect`), they stay off.
-- **Ghost mode** → **Appearance**: **Hide**: what a rectangle covers in your picture
-  in ghost mode, the **eyes** (the default) or the whole **face**; **Turn with
-  the eyes** (for the eyes; ✓ on, `x` off, the default): the rectangle lies
-  along them, and so do the mosaic's cubes; **Fill**:
-  the rectangle **black** (the default), of your **accent colour**, or of
-  **noise** (the no-signal one), or a **mosaic** of cubes (hides less than the
-  others).
-  Over the menu stands your camera's picture, in the frame of your video in
-  a call, covered as a call in ghost mode covers it; a choice under the
-  cursor (in **Hide** and **Fill**) shows at once, the one kept again when
-  the cursor leaves it. The camera runs only while the picture is shown:
-  leaving **Appearance**, a call or hiding the window turns it off. Without
-  a camera: the noise, then the test card.
-- **Ghost mode** → **Voice**: the voice the peer hears instead of yours in
+- **Appearance**: how people are shown wherever Say shows them (their
+  pictures and both views of a call), then what ghost mode covers of you. Over
+  the menu stands your camera's picture as both make it; a choice under the
+  cursor shows at once, the one kept again when the cursor leaves it. The
+  camera runs only while the picture is shown: leaving **Appearance**, a call,
+  hiding or minimizing the window turns it off. Without a camera: the noise,
+  then the test card.
+  - **Face shape**: **Square**, **Rectangle**, **Tall rectangle**, **Oval**,
+    **Tall oval**, **Pyramid**, **Hexagon**, **Star**, **Flower** or
+    **Heart**. The rectangle (by the golden ratio) takes a third less video
+    traffic, at times half, for the peer sends only what you see. Until one
+    is chosen, each place has its own shape.
+  - **Points** and **Depth** (a star, a flower), and **Rounding**, a slider
+    from 0 to 100%: a square at 100% is a circle.
+  - **Edge width**: how far the edge goes into transparency (0: sharp);
+    **Fade** is how: **Linear**, **Exponential**, **Inverse exponential**,
+    **Pixels**, **Dots**, **Stripes** or **Torn edge**, with their **Grain
+    size** and **Scatter**.
+  - **Colour shift**: the picture's colours moved apart; **Shift colours**:
+    which.
+  - **Neon**: a glowing tube along the edge, the frame in its colour (**Neon
+    colour**). **Motion** moves the neon's light and the edge.
+  - **Hide**: what a rectangle covers in your picture in ghost mode, the
+    **eyes** (the default) or the whole **face**; **Turn with the eyes** (for
+    the eyes; ✓ on, `x` off, the default): the rectangle lies along them, and
+    so do the mosaic's cubes; **Fill**: the rectangle **black** (the default),
+    of your **accent colour**, or of **noise** (the no-signal one), or a
+    **mosaic** of cubes (hides less than the others).
+
+  In a call the frames go round the shape, their plates and lines bent along
+  it. A terminal that shows images (kitty, Ghostty) has the same frames as the
+  window; in any other a line of characters winds round the shape in steps.
+- **Voice**: the voice the peer hears instead of yours in
   ghost mode (for now `-ghost`, see [Options](options.md)). It is made from
   your speech before it is sent: the words stay, your voice does not, and it
   keeps changing, so it cannot be tuned back.
-- **Menu sounds** (✓ on, `x` off): a short quiet sound for each thing done
+- **Interface** → **Menu sounds** (✓ on, `x` off): a short quiet sound for each thing done
   in a menu — moving, opening, back, closing, a choice, a switch, copied,
   something not possible, `+`, `−`, a field set, a key typed. Also in the
   tray's **Settings**.
-- **Interface** (macOS): what the tray's icon shows, **Classic** (Say's
+- **Interface** (macOS, Windows, Linux): what the tray's icon shows, **Classic** (Say's
   window, its menu in Say's own look) or **System** (the menu under the
-  icon in macOS's own look). See [Window, tray and terminal](window.md).
-- **Face shape**: how people are shown wherever Say shows them: their pictures
-  and both views of a call. **Square** or **Rectangle** (by the golden ratio: a
-  third less video traffic, at times half, for the peer sends only what you
-  see), and **Rounding**, a slider from 0 to 100%: a square at 100% is a
-  circle. Your camera over them, on while the menu is open, shows the shape as
-  you change it. In a call the frames take the shape too,
-  their plates and lines bent round the corners, with a menu open in a view
-  too. Until one is chosen, each place has its
-  own shape. A terminal that shows no images keeps the video's corners.
+  icon, or the window, in the system's own look). See [Window, tray and terminal](window.md).
 - **Diagnostics**: how Say is connected, asked again each time it is
   opened: **Network** (this device on the Yggdrasil network), **Relay** (the
   server that wakes phones answers; up to 25 seconds) and, on a phone,
@@ -201,7 +213,8 @@ address being typed into **Call an address**:
 ## Colours
 
 - Each frame is drawn by the same generator in the window and in the terminal
-  (lines and corners in the terminal). Windows without video (the home menu,
+  (as images in a terminal that shows them, in lines and corners in any
+  other). Windows without video (the home menu,
   the dialling screen, an incoming call, the chat) take the chat's colour. A
   call's video menu takes its video's colour.
 - The menu you are in shows its text in its frame's colour, inverted. The

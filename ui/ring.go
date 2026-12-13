@@ -44,6 +44,11 @@ func Ringing(who, host string, peerGhost, ghostFirst bool) {
 	if peerGhost {
 		heading = lang.T(lang.IncomingGhost)
 	}
+	if a, err := api.TheApp(); err == nil {
+		if _, label, _ := a.PersonAt(host); label != "" && label != who {
+			who += " · " + label
+		}
+	}
 	SetStatusMessage(heading + "\n" + who + "\n" + host)
 	if f := showWindow.get(); f != nil {
 		f() // a hidden window comes back to ring

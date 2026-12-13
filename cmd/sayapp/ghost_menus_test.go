@@ -84,7 +84,7 @@ func TestGhostMenus(t *testing.T) {
 	ui.StartHome(func() {})
 	ui.ShowHome(true)
 	defer func() { ui.ShowHome(false); ui.StopHome() }()
-	ui.HomeGo("settings", "ghost", "voices")
+	ui.HomeGo("settings", "voices")
 	if p, _ := count(); p != 1 {
 		t.Fatalf("the voice under the cursor not heard: %d plays", p)
 	}
@@ -144,7 +144,7 @@ func TestGhostMenus(t *testing.T) {
 			t.Fatal(err)
 		}
 		shot("call-mode")
-		ui.HomeGo("settings", "ghost", "voices")
+		ui.HomeGo("settings", "voices")
 	}
 	// + makes «Голос 2» and opens it, its name first, typed in at once
 	pressKeys(t, keys.Down, '\r')

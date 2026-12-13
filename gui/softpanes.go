@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/saycore/codec"
 	xdraw "golang.org/x/image/draw"
 	"golang.org/x/image/vector"
@@ -41,12 +42,16 @@ type softPixels struct {
 
 // softAvatar is an avatar drawn: where, and its picture (premultiplied).
 type softAvatar struct {
-	a   cells.Avatar
-	box image.Rectangle
-	pic *image.RGBA
+	neon *image.RGBA // round it (nil: none)
+	a    cells.Avatar
+	box  image.Rectangle
+	pic  *image.RGBA
 }
 
 type softPane struct {
+	fade    *image.Alpha
+	shine   look.Shine  // what video and neon were made with
+	neon    *image.RGBA // over the picture, wider (nil: none)
 	p       cells.Pane
 	bounds  image.Rectangle // the pane's cells, in pixels
 	mask    *image.Alpha    // inside the frame's inner line, over bounds
@@ -56,6 +61,7 @@ type softPane struct {
 	frame   *codec.TextFrame // the picture shown
 	video   []byte           // it rasterised (RGBA, vw x vh)
 	vw, vh  int
+	scanned bool            // the effect's pattern is in video already
 	place   image.Rectangle // where the picture goes in the pane
 	dotBox  image.Rectangle // a text window's: the box round its inner line (dots.go)
 	dotMask *image.Alpha    // inside the inner line, over dotBox
@@ -109,6 +115,13 @@ func (s *softPixels) update(base *softRenderer, panes []cells.Pane, brackets []c
 			Caption: strings.Repeat("0", utf8.RuneCountInString(p.Caption)), // the plate follows the length
 			Divider: p.Divider, Dashes: p.Dashes, Content: p.Content, Round: p.Round,
 		})
+		last := &scene.Panes[len(scene.Panes)-1]
+		if p.Formed() {
+			last.Form = frameForm(p)
+		}
+		if p.Neon() {
+			last.Neon, last.Colour = true, look.HueColour(p.Shine.Hue)
+		}
 	}
 	for _, b := range brackets {
 		scene.Brackets = append(scene.Brackets, hud.Bracket{Row: b.Row, Col: b.Col, Cols: b.Cols, Spans: b.Spans})
@@ -153,7 +166,7 @@ func (s *softPixels) update(base *softRenderer, panes []cells.Pane, brackets []c
 			continue
 		}
 		f := s.in.Frame(p.Frame)
-		if f == nil || f == sp.frame || f.Cols <= 0 || f.Rows <= 0 {
+		if f == nil || (f == sp.frame && sp.p.Edge == p.Edge && sp.shine == p.Shine && (p.Shine.Neon == 0 || sp.neon != nil) && (!cutHere(p) || sp.fade != nil)) || f.Cols <= 0 || f.Rows <= 0 {
 			continue
 		}
 		sp.frame = f
@@ -161,12 +174,36 @@ func (s *softPixels) update(base *softRenderer, panes []cells.Pane, brackets []c
 		if len(sp.video) != sp.vw*sp.vh*4 {
 			sp.video = make([]byte, sp.vw*sp.vh*4)
 		}
-		rasterizeFrame(s.in, f, sp.video, sp.vw, sp.colour)
+		rasterizeFrame(s.in, f, sp.video, sp.vw, s.tint(p))
 		// Fitted to the pane, centred, as the window elsewhere places it.
 		k := math.Min(float64(sp.bounds.Dx())/float64(sp.vw), float64(sp.bounds.Dy())/float64(sp.vh))
 		w, h := int(float64(sp.vw)*k), int(float64(sp.vh)*k)
 		at := sp.bounds.Min.Add(image.Pt((sp.bounds.Dx()-w)/2, (sp.bounds.Dy()-h)/2))
 		sp.place = image.Rectangle{at, at.Add(image.Pt(w, h))}
+		// In this order: the effect's pattern on the picture, its colours
+		// moved apart, cut to the form with the edge's fading (compose). The
+		// pattern is in the screen's pixels, so the picture is made as large
+		// as it is shown; with the colours together compose lays it.
+		sp.scanned = false
+		if sc, ok := currentScan(); ok && p.Shine.Split > 0 && w > 0 && h > 0 {
+			sp.video, sp.vw, sp.vh, sp.scanned = s.scanPicture(sp, sc), w, h, true
+		}
+		look.Split(sp.video, sp.vw, sp.vh, p.Shine.By(sp.vw), p.Shine.SplitHue)
+		if !cutHere(p) {
+			sp.fade = nil
+		} else if sp.fade == nil || sp.p.Edge != p.Edge || sp.fade.Rect != sp.place {
+			sp.fade = image.NewAlpha(sp.place)
+			p.Edge.Each(w, h, p.Round, func(x, y int, a byte) { sp.fade.Pix[y*sp.fade.Stride+x] = a })
+		}
+		if sp.neon == nil || sp.shine != p.Shine || sp.p.Edge != p.Edge || sp.neon.Rect != sp.place.Inset(-s.ch) {
+			if sp.neon != nil {
+				dirty = append(dirty, sp.neon.Rect)
+			}
+			if sp.neon = softNeon(p.Edge, p.Round, p.Shine, sp.place, s.ch); sp.neon != nil {
+				dirty = append(dirty, sp.neon.Rect)
+			}
+		}
+		sp.p.Edge, sp.shine = p.Edge, p.Shine
 		dirty = append(dirty, sp.bounds)
 	}
 	bounds := image.Rect(0, 0, s.w, s.h)
@@ -175,6 +212,61 @@ func (s *softPixels) update(base *softRenderer, panes []cells.Pane, brackets []c
 		s.compose(base, dirty[i])
 	}
 	return dirty
+}
+
+// cutHere reports whether p's picture is cut to its form by itself, not by
+// its frame's inner line: the edge fades or is no rectangle's, or the frame
+// is the neon's (cells.Pane.Formed: it goes round the form and cuts nothing).
+func cutHere(p cells.Pane) bool { return p.Edge.On() || p.Neon() && p.Round > 0 }
+
+// scanPicture is sp's picture as large as its place, sc's pattern on it.
+func (s *softPixels) scanPicture(sp *softPane, sc effectScan) []byte {
+	w, h := sp.place.Dx(), sp.place.Dy()
+	out := make([]byte, w*h*4)
+	step, row, size := dotGrid(s.cw)
+	lift := int(sc.dots * 256)
+	for y := range h {
+		keep := 256
+		if sc.dots == 0 && y%sc.period < sc.dark {
+			keep = int(256 * (1 - scanAlpha(sc, y%sc.period)))
+		}
+		for x := range w {
+			v := sp.video[(y*sp.vh/h*sp.vw+x*sp.vw/w)*4:]
+			dot := sc.dots > 0 && dotAt(sp.place.Min.X+x, sp.place.Min.Y+y, step, row, size)
+			o := (y*w + x) * 4
+			for i := range 3 {
+				c := int(v[i]) * keep >> 8
+				if dot { // toward mid grey
+					c += (128 - c) * lift >> 8
+				}
+				out[o+i] = byte(c)
+			}
+			out[o+3] = 255
+		}
+	}
+	return out
+}
+
+// frameForm is the form p's frame goes round (none: round its rectangle).
+func frameForm(p cells.Pane) look.Edge {
+	if !p.Formed() {
+		return look.Edge{}
+	}
+	return p.Edge.Bare()
+}
+
+// tint is whose picture p is, in colour: a black and white one's.
+func (s *softPixels) tint(p cells.Pane) color.RGBA {
+	c := [3]int{0, 255, 128}
+	if p.Remote {
+		c = [3]int{255, 128, 0}
+		if s.in.Peer != nil {
+			c = s.in.Peer()
+		}
+	} else if s.in.Self != nil {
+		c = s.in.Self()
+	}
+	return color.RGBA{uint8(c[0]), uint8(c[1]), uint8(c[2]), 255}
 }
 
 // layout finds each pane's place, inner line and caption plate.
@@ -188,6 +280,7 @@ func (s *softPixels) layout(gr hud.Grid, scene hud.Scene, panes []cells.Pane) {
 			bounds: image.Rect(p.Col*s.cw, p.Row*s.ch, (p.Col+p.Cols)*s.cw, (p.Row+p.Rows)*s.ch)}
 		if o := old[[2]int{p.Row, p.Col}]; o != nil && o.bounds == sp.bounds {
 			sp.frame, sp.video, sp.vw, sp.vh, sp.place = o.frame, o.video, o.vw, o.vh, o.place
+			sp.shine, sp.scanned = o.shine, o.scanned
 		}
 		sp.mask = polygonMask(fr.Inner, sp.bounds) // what is inside is cut to the inner line (the video, a menu's cells)
 		if textPane(p) {                           // the dots behind the text, to the inner line
@@ -269,6 +362,7 @@ func (s *softPixels) compose(base *softRenderer, r image.Rectangle) {
 		}
 		pr := sp.place.Intersect(r)
 		sc, scanOn := currentScan()
+		scanOn = scanOn && !sp.scanned
 		step, row, size := dotGrid(s.cw)
 		lift := int(sc.dots * 256)
 		for y := pr.Min.Y; y < pr.Max.Y; y++ {
@@ -280,6 +374,9 @@ func (s *softPixels) compose(base *softRenderer, r image.Rectangle) {
 			}
 			for x := pr.Min.X; x < pr.Max.X; x++ {
 				m := int(sp.mask.Pix[(y-sp.bounds.Min.Y)*sp.mask.Stride+x-sp.bounds.Min.X])
+				if sp.fade != nil {
+					m = (m*int(sp.fade.AlphaAt(x, y).A) + 127) / 255
+				}
 				if m == 0 {
 					continue
 				}
@@ -297,6 +394,9 @@ func (s *softPixels) compose(base *softRenderer, r image.Rectangle) {
 				s.out[o+2] = blend(s.out[o+2], byte(c[2]), m)
 			}
 		}
+	}
+	for _, sp := range s.panes {
+		s.layNeon(sp.neon, r)
 	}
 	s.composeAvatars(r)
 	if s.overlay != nil {
@@ -416,7 +516,7 @@ func (s *softPixels) newAvatars(avatars []cells.Avatar) []image.Rectangle {
 	old := map[cells.Avatar]softAvatar{}
 	for _, sa := range s.avatars {
 		old[sa.a] = sa
-		dirty = append(dirty, sa.box)
+		dirty = append(dirty, sa.seen())
 	}
 	s.avatars = s.avatars[:0]
 	for _, a := range avatars {
@@ -424,9 +524,10 @@ func (s *softPixels) newAvatars(avatars []cells.Avatar) []image.Rectangle {
 		if !ok {
 			sa.a, sa.box = a, avatarBox(a, s.cw, s.ch, 0, 0)
 			sa.pic = avatarPicture(s.in, a, sa.box.Dx(), sa.box.Dy(), s.ch)
+			sa.neon = softNeon(a.Edge, a.Round, a.Shine, sa.box, s.ch)
 		}
 		s.avatars = append(s.avatars, sa)
-		dirty = append(dirty, sa.box)
+		dirty = append(dirty, sa.seen())
 	}
 	return dirty
 }
@@ -435,6 +536,7 @@ func (s *softPixels) newAvatars(avatars []cells.Avatar) []image.Rectangle {
 // column's frame's inner line as the cells are (under the HUD).
 func (s *softPixels) composeAvatars(r image.Rectangle) {
 	for _, sa := range s.avatars {
+		defer s.layNeon(sa.neon, r) // over them all
 		dr := sa.box.Intersect(r).Intersect(image.Rect(0, 0, s.w, s.h))
 		if dr.Empty() {
 			continue
@@ -466,6 +568,44 @@ func (s *softPixels) composeAvatars(r image.Rectangle) {
 					s.out[o+i] = uint8(int(c[k])*m/255 + int(s.out[o+i])*(255-a)/255)
 				}
 			}
+		}
+	}
+}
+
+// seen is where the avatar is drawn, its neon too.
+func (sa softAvatar) seen() image.Rectangle {
+	if sa.neon != nil {
+		return sa.neon.Rect
+	}
+	return sa.box
+}
+
+// softNeon is the neon round a picture at box, margin wider on each side
+// (nil: none), standing still.
+func softNeon(edge look.Edge, round int, shine look.Shine, box image.Rectangle, margin int) *image.RGBA {
+	if shine.Neon == 0 || box.Empty() {
+		return nil
+	}
+	neon := image.NewRGBA(box.Inset(-margin))
+	edge.Glow(neon.Pix, neon.Rect.Dx(), neon.Rect.Dy(), margin, round, shine.Hue, shine.Neon, 0)
+	return neon
+}
+
+// layNeon lays a neon (premultiplied; nil: none) over out in r.
+func (s *softPixels) layNeon(neon *image.RGBA, r image.Rectangle) {
+	if neon == nil {
+		return
+	}
+	dr := neon.Rect.Intersect(r).Intersect(image.Rect(0, 0, s.w, s.h))
+	for y := dr.Min.Y; y < dr.Max.Y; y++ {
+		c, o := neon.Pix[neon.PixOffset(dr.Min.X, y):], (y*s.w+dr.Min.X)*softBytes
+		for range dr.Dx() {
+			if a := int(c[3]); a != 0 {
+				for i, k := range [3]int{2, 1, 0} {
+					s.out[o+i] = uint8(int(c[k]) + int(s.out[o+i])*(255-a)/255)
+				}
+			}
+			c, o = c[4:], o+softBytes
 		}
 	}
 }

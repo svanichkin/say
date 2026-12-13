@@ -50,10 +50,10 @@ func TestMenu(t *testing.T) {
 	}
 	at(t, m, "settings")
 	m.Enter()
-	at(t, m, "net")
+	at(t, m, "device")
 	m.Enter()
-	if got := keysOf(top(m)); got != "lan p2p < x" {
-		t.Fatalf("the network: %s", got)
+	if got := keysOf(top(m)); !strings.HasSuffix(got, "lan p2p < x") {
+		t.Fatalf("the device: %s", got)
 	}
 	lan := core.LAN()
 	at(t, m, "lan")
@@ -83,6 +83,33 @@ func TestMenu(t *testing.T) {
 
 // A person's devices, and Edit, its − asking twice (its Confirm read
 // after the first press); a field typed in and set as it is left.
+// A view with tabs and a tab's parts side by side (Open): another part in
+// place of the one open, a tab's first column, the same one again.
+func TestOpenPart(t *testing.T) {
+	core.LoadPrefs("", false, false)
+	startMenu(t, t.TempDir())
+	m := NewMenu(nil)
+	shows := func(want ...string) {
+		t.Helper()
+		if got := top(m).Keys; strings.Join(got, "/") != strings.Join(want, "/") {
+			t.Fatalf("shown: %v, want %v", got, want)
+		}
+	}
+	for _, keys := range [][]string{{"settings", "device"}, {"settings", "interface"}, {"settings", "interface"}, {"settings"}, {"contacts"}} {
+		if !m.Open(keys, true) {
+			t.Fatalf("%v not opened", keys)
+		}
+		shows(keys...)
+	}
+	if m.Open([]string{"dial"}, true) { // a field: chosen, no column
+		t.Fatal("the address to call opened a column")
+	}
+	shows()
+	if c := top(m); c.Items[c.Cur].Key != "dial" {
+		t.Fatalf("chosen: %s", c.Items[c.Cur].Key)
+	}
+}
+
 func TestMenuForm(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "bob.vcf"), []byte("BEGIN:VCARD\nVERSION:3.0\nUID:BOB\nN:Smith;Bob;;;\nFN:Bob Smith\nitem1.URL:say:[201::1]\nitem1.X-ABLabel:home\nEND:VCARD\n"), 0o644)
@@ -246,9 +273,9 @@ func TestMenuSounds(t *testing.T) {
 	at(t, m, "settings")
 	last()
 	step("settings", m.Enter, "open")
-	at(t, m, "net")
+	at(t, m, "device")
 	last()
-	step("the network", m.Enter, "open")
+	step("the device", m.Enter, "open")
 	at(t, m, "lan")
 	want := "on"
 	if core.LAN() {
@@ -393,5 +420,25 @@ func TestSlider(t *testing.T) {
 	m.Slide(1)
 	if value != 100 || read() != "Round ────────────● 100%" {
 		t.Errorf("at its end: %d, %q", value, read())
+	}
+}
+
+// Our camera is on only while the window shows the menu: closed or minimized
+// on Appearance, it goes off; shown again, it is back.
+func TestCameraWithWindow(t *testing.T) {
+	was := watchSelf
+	defer func() { watchSelf = was }()
+	on := 0
+	watchSelf = func(api.Picture) func() { on++; return func() { on-- } }
+	startMenu(t, t.TempDir())
+	m := NewMenu(nil)
+	defer m.Stop()
+	m.Open([]string{"settings", "look"}, false)
+	m.Picture()
+	for i, shown := range []bool{true, false, false, true, true} {
+		m.SetVisible(shown)
+		if (on == 1) != shown || on > 1 {
+			t.Fatalf("step %d: shown %v, cameras on %d", i, shown, on)
+		}
 	}
 }

@@ -42,19 +42,26 @@ func eventually(t *testing.T, what string, cond func() bool) {
 func TestMyCard(t *testing.T) {
 	dir := t.TempDir()
 	a := newHome(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7000)
-	// An empty folder: our card made at start (the computer's name), + for
+	// An empty folder: our card made at start (the computer's name), no + for
 	// another.
 	if me := a.Store().Snapshot().Me; me == nil || me.Nick == "" {
 		t.Fatalf("an empty folder: no card made: %+v", me)
 	}
-	if got := keysOf(a.pickMeMenu()); !strings.Contains(got, "+") {
+	if got := keysOf(a.pickMeMenu()); strings.Contains(got, "+") {
 		t.Fatalf("an empty folder's cards: %s", got)
 	}
 	form := a.createMeMenu()
-	if len(form) != 6 { // names and the nickname, then < and x
+	if len(form) != 7 { // the picture, names and the nickname, then < and x
 		t.Fatalf("the new card's form has %d lines", len(form))
 	}
-	form[0].Field.Set("Sergey")
+	form[1].Field.Set("Sergey")
+	if got := keysOf(a.pickMeMenu()); !strings.Contains(got, "+") {
+		t.Fatalf("the form open is gone from the cards: %s", got)
+	}
+	a.newDraft("me")() // left
+	if got := keysOf(a.pickMeMenu()); strings.Contains(got, "+") {
+		t.Fatalf("+ beside our card chosen: %s", got)
+	}
 	sn := a.Store().Snapshot()
 	if sn.Me == nil || len(sn.Me.Devices) != 1 || sn.Me.Devices[0] != (contacts.Device{Label: sn.Kind, Host: "200::1", Port: 7000}) {
 		t.Fatalf("our card: %+v", sn.Me)
@@ -71,7 +78,7 @@ func TestMyCard(t *testing.T) {
 	if ticked != "Sergey" {
 		t.Fatalf("our card in the list: %q", ticked)
 	}
-	if got := keysOf(a.settingsMenu()); got != "contacts device net ghost sounds diag < x" {
+	if got := keysOf(a.settingsMenu()); got != "contacts device interface look voices diag < x" {
 		t.Fatalf("the settings: %s", got)
 	}
 	cs := a.contactsSettingsMenu()
@@ -152,10 +159,10 @@ func TestDisplay(t *testing.T) {
 	dir := t.TempDir()
 	a := newHome(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
 	form := a.createMeMenu()
-	form[0].Field.Set("Сергей")
-	form[1].Field.Set("Ваничкин")
-	form[2].Field.Set("Сергеевич")
-	form[3].Field.Set("alien")
+	form[1].Field.Set("Сергей")
+	form[2].Field.Set("Ваничкин")
+	form[3].Field.Set("Сергеевич")
+	form[4].Field.Set("alien")
 	show := a.displayMenu()
 	got := []string{show[0].Text, show[1].Text, show[2].Text, show[3].Text}
 	want := []string{"alien", "Сергей Ваничкин", "Ваничкин Сергей", "С.С.Ваничкин"}
@@ -254,7 +261,7 @@ func TestPersonAndDeviceMenus(t *testing.T) {
 	if p := a.Store().Snapshot().ByUID("BOB"); len(p.Devices) != 0 {
 		t.Fatalf("after −: %+v", p.Devices)
 	}
-	a.createMeMenu()[0].Field.Set("mr.Geek")
+	a.createMeMenu()[1].Field.Set("mr.Geek")
 	if me := a.Store().Snapshot().Me; me != nil {
 		if got := keysOf(a.personMenu(me.UID)); !strings.HasSuffix(got, "del < x") {
 			t.Fatalf("our own card: %s (no −)", got)

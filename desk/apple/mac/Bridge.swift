@@ -71,9 +71,11 @@ func MenusMenuShare(_ path: String?, _ e: NSErrorPointer) -> String { let a = Go
 func MenusOpenURL(_ link: String?, _ e: NSErrorPointer) -> String { let a = Go.ask("menus.OpenURL", link ?? ""); return a.done(e) ? a.string : "" }
 func MenusOpenCard(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("menus.OpenCard", path ?? "").done(e) }
 func ApiCallAddress(_ addr: String?, _ way: Int, _ inGhost: Bool, _ e: NSErrorPointer) -> Bool { Go.ask("api.CallAddress", addr ?? "", way, inGhost).done(e) }
+func MenusConnected() -> Bool { Go.ask("menus.Connected").bool }
+func MenusConnectedText() -> String { Go.ask("menus.ConnectedText").string }
 func MenusGhostMode() -> String { Go.ask("menus.GhostMode").string }
 func ApiHangUp() { Go.ask("api.HangUp") }
-func ApiPhoto(_ uid: String?, _ tag: String?) -> Data? { Go.ask("api.Photo", uid ?? "", tag ?? "").data }
+func MenusPhoto(_ uid: String?, _ tag: String?) -> Data? { Go.ask("menus.Photo", uid ?? "", tag ?? "").data }
 func ApiNoise(_ w: Int, _ h: Int) -> Data? { Go.ask("api.Noise", w, h).data }
 
 protocol MenusMenuEventsProtocol: AnyObject {
@@ -160,6 +162,16 @@ func CallviewSend() { Go.ask("callview.Send") }
 @discardableResult func CallviewSendFile(_ path: String?) -> Bool { Go.ask("callview.SendFile", path ?? "").bool }
 func CallviewFaceRatio(_ own: Double) -> Double { Go.ask("callview.FaceRatio", own).double }
 func CallviewFaceRound(_ own: Int) -> Int { Go.ask("callview.FaceRound", own).int }
+func CallviewFaceEdge() -> String { Go.ask("callview.FaceEdge").string }
+func CallviewFaceNeon() -> Int { Go.ask("callview.FaceNeon").int }
+func CallviewFaceSplitColour(_ light: Int, _ colour: Int) -> Double { Go.ask("callview.FaceSplitColour", light, colour).double }
+func CallviewFaceSplit() -> Double { Go.ask("callview.FaceSplit").double }
+func CallviewFaceHue() -> Int { Go.ask("callview.FaceHue").int }
+func CallviewFaceMotion() -> Int { Go.ask("callview.FaceMotion").int }
+func CallviewFaceMask(_ edge: String?, _ w: Int, _ h: Int, _ round: Int, _ at: Double) -> Data? { Go.ask("callview.FaceMask", edge ?? "", w, h, round, at).data }
+func CallviewFaceGlow(_ edge: String?, _ w: Int, _ h: Int, _ margin: Int, _ round: Int, _ hue: Int, _ power: Int, _ at: Double) -> Data? {
+    Go.ask("callview.FaceGlow", edge ?? "", w, h, margin, round, hue, power, at).data
+}
 func CallviewAttachPhoto() -> String { Go.ask("callview.AttachPhoto").string }
 func CallviewAttachFile() -> String { Go.ask("callview.AttachFile").string }
 

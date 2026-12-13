@@ -22,6 +22,9 @@ import (
 
 func main() {
 	os.Args = dropProcessSerial(os.Args)
+	if reopenProfile(app.ConfigPathFromArgs(os.Args[1:])) {
+		return
+	}
 	lang.Init(os.Args[1:])
 	crashLog := app.KeepCrashes()
 	// The window takes the main thread; Say runs beside it and draws into
@@ -65,6 +68,7 @@ func run() error {
 	ui.SetChooseFile(desk.ChooseFile)                     // the system's file chooser (none here: typed)
 	ui.StartHome(quit)                                    // the menu in the window, the first of its views: the one in use
 	(&trayApp{}).initTray(trayFile(), s.Quit, tones.Menu) // Say's icon in the Dock or the tray (tray.go)
+	publishProfile(opts.ConfigPath)
 	return s.Serve()
 }
 

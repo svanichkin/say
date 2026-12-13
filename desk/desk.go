@@ -12,6 +12,7 @@ import (
 
 	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/say/desk/skin"
+	"github.com/svanichkin/say/menus"
 )
 
 // Options is what the program gives the desk: the icon's picture (a PNG,
@@ -33,6 +34,10 @@ type Options struct {
 	Window   func()
 	Away     func()
 	Beside   func(on bool)
+	// Place and SetPlace: Say's window's place (points from its screen's
+	// top left, its content's size), one for both looks' windows.
+	Place    func() (x, y, w, h int, ok bool)
+	SetPlace func(x, y, w, h int)
 	At       func() []string
 	Go       func(keys []string)
 }
@@ -167,16 +172,21 @@ func (d *Desk) SetSkin(name string) {
 	d.skin, d.tray = name, trayOf(name, d)
 	t := d.tray
 	d.mu.Unlock()
+	// A look is chosen where it is chosen (menus.LookPlace): the other goes
+	// on there, the system's as it shows the columns in their place.
 	if own && name == skin.Classic {
-		at := systemAt()
 		showSystem(false)
 		d.o.Window()
-		d.o.Go(at)
+		d.o.Go(menus.LookPlace())
 	} else if name == skin.System && HasWindow() {
 		if at := d.o.At(); at != nil && systemWindow(d) { // Say's window was on the screen
 			d.o.Away()
 			showSystem(true)
-			systemGo(at)
+			place := menus.LookPlace()
+			if systemInPlace {
+				place = menus.InPlaceOf(place)
+			}
+			systemGo(place)
 		}
 	}
 	old.Stop()

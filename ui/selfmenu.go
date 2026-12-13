@@ -127,13 +127,15 @@ func writeMenu(cv *canvas, slot hud.Rect, col []menus.Item, cur int, accent [3]i
 			divider = sepRow - top + 1
 		}
 		_, round := look.FaceShape(1, 0) // the view's shape, as with the video
-		writePixelPane(cv, nil, slot, peer, round, true, divider, homeDashRows(col, first-top+1))
+		writePixelPane(cv, nil, slot, peer, round, look.Edge{}, look.Shine{}, true, divider, homeDashRows(col, first-top+1))
 	}
 	blank := strings.Repeat(" ", slot.Cols)
 	for r := 0; r < slot.Rows; r++ {
 		cv.at(top+r, left).ink(resetInk).text(blank)
 	}
-	if !pixelMode {
+	if gfxHUD { // in the image, with the pane's frame
+		gfxLines(peer, max(0, sepRow-top+1), homeDashRows(col, first-top))
+	} else if !pixelMode {
 		for row, line := range homeLines(col, first, slot.Cols) { // above hanging up, over a block set apart
 			if row > bottom {
 				continue

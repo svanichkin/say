@@ -63,7 +63,7 @@ final class Ringing: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         ], intentIdentifiers: [])])
         let c = UNMutableNotificationContent()
         c.title = r.head
-        c.body = [r.who.name ?? "", r.who.host].filter { !$0.isEmpty }.joined(separator: "\n")
+        c.body = r.who.displayName
         c.categoryIdentifier = id
         c.interruptionLevel = .timeSensitive // as time sensitive where the app may be (else as active)
         center.add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
@@ -98,39 +98,22 @@ final class Ringing: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     }
 }
 
-/// A call coming in, as a call dialled is shown: the picture, the name,
-/// the address and the heading, and the three answers as round buttons
-/// with their words: green takes it, the grey ghost's takes it in ghost
-/// mode, red declines.
+/// A call coming in, on the screen of a call dialled (CallingView): red
+/// declines, the shield takes it in ghost mode, green takes it; their words
+/// as the pointer stays on them.
 struct RingView: View {
     let ring: RingNow
 
     var body: some View {
-        VStack(spacing: 16) {
-            Spacer()
-            Portrait(who: ring.who, size: 120)
-            Text(ring.who.name ?? ring.who.host).font(.largeTitle.weight(.semibold)).multilineTextAlignment(.center)
-            Text([ring.head, ring.who.name == nil ? "" : ring.who.host].filter { !$0.isEmpty }.joined(separator: "\n"))
-                .font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Spacer()
-            HStack(alignment: .top, spacing: 40) {
-                choice(ring.decline, icon: "xmark", look: .end) { Ringing.shared.answer(yes: false, ghost: false) }
-                choice(ring.ghost, icon: "eye.trianglebadge.exclamationmark.fill", look: .grey) {
-                    Ringing.shared.answer(yes: true, ghost: true)
-                }
-                choice(ring.accept, icon: "video.fill", look: .accept) { Ringing.shared.answer(yes: true, ghost: false) }
-            }
-            .padding(.bottom, 48)
+        CallingView(avatar: ring.who.avatar, name: ring.who.name ?? ring.who.host, label: ring.who.label, head: ring.head) {
+            choice(ring.decline, icon: "phone.down.fill", tint: .red) { Ringing.shared.answer(yes: false, ghost: false) }
+            choice(ring.ghost, icon: "shield.lefthalf.filled", tint: nil) { Ringing.shared.answer(yes: true, ghost: true) }
+            choice(ring.accept, icon: "video.fill", tint: .green) { Ringing.shared.answer(yes: true, ghost: false) }
         }
-        .padding(.horizontal, 24)
-        .frame(maxWidth: .infinity)
-        .background(Color.page.ignoresSafeArea())
+        .background { ThreadBackdrop(offset: 0) }
     }
 
-    private func choice(_ text: String, icon: String, look: RoundButton.Look, _ action: @escaping () -> Void) -> some View {
-        VStack(spacing: 8) {
-            RoundButton(icon: icon, look: look, size: 72, action: action)
-            Text(text).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(width: 120)
-        }
+    private func choice(_ text: String, icon: String, tint: Color?, _ action: @escaping () -> Void) -> some View {
+        CallingButton(icon: icon, tint: tint, action: action).help(text).accessibilityLabel(text)
     }
 }

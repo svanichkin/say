@@ -10,6 +10,56 @@ import (
 	"testing"
 )
 
+func bob(a *homeApp) portrait { return a.cardPortrait(a.Store().Snapshot().ByUID("BOB")) }
+
+// A picture chosen in a new card's form shows there at once, is written with
+// the card (a person's, ours), and can be taken off before.
+func TestPhotoOfNewCard(t *testing.T) {
+	a := newHome(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
+	was := menuApp
+	menuApp = a // Photo asks the menu shown
+	defer func() { menuApp = was }()
+	file := filepath.Join(t.TempDir(), "anna.png")
+	f, _ := os.Create(file)
+	png.Encode(f, image.NewRGBA(image.Rect(0, 0, 40, 30)))
+	f.Close()
+
+	plus := item(t, a.contactsMenu(), "+")
+	plus.Enter()
+	item(t, plus.Open(), "given").Field.Set("Anna")
+	first := plus.Open()[0]
+	if !first.Picture || first.Avatar.Tag != "" || first.Avatar.Initials != "A" {
+		t.Fatalf("the form's picture: %+v %+v", first, first.Avatar)
+	}
+	first.Open()[0].Field.Submit(file)
+	first = plus.Open()[0]
+	if first.Avatar.Tag == "" || len(Photo(first.Avatar.UID, first.Avatar.Tag)) == 0 {
+		t.Fatalf("the picture chosen not shown: %+v", first.Avatar)
+	}
+	item(t, first.Open(), "del").Do()
+	if first = plus.Open()[0]; first.Avatar.Tag != "" {
+		t.Fatal("the picture taken off still shown")
+	}
+	first.Open()[0].Field.Submit(file)
+	item(t, plus.Open(), "addr:0").Field.Set("[201::5]")
+	plus.Leave()
+	if ps := a.Store().Snapshot().People; len(ps) != 1 || ps[0].PhotoTag() == "" || len(a.Store().Photo(ps[0].UID)) == 0 {
+		t.Fatalf("the card made without its picture: %+v", ps)
+	}
+
+	a.createMeMenu()[0].Open()[0].Field.Submit(file) // ours, before its name
+	item(t, a.createMeMenu(), "given").Field.Set("Me")
+	me := a.Store().Snapshot().Me
+	if me == nil || me.PhotoTag() == "" || a.createMeMenu()[0].Avatar.UID != me.UID {
+		t.Fatalf("our card made without its picture: %+v", me)
+	}
+	item(t, a.createMeMenu()[0].Open(), "del").Do()
+	item(t, a.createMeMenu(), "family").Field.Set("Too")
+	if me = a.Store().Snapshot().Me; me.PhotoTag() != "" || me.Family != "Too" {
+		t.Fatalf("the picture taken off is back: %+v", me)
+	}
+}
+
 // A picture chosen for a person goes on their card (its PHOTO, JPEG), the
 // first item of the card shows it; − takes it off; not a picture, nothing.
 func TestPhotoMenu(t *testing.T) {
@@ -20,7 +70,7 @@ func TestPhotoMenu(t *testing.T) {
 	if it := a.personMenu("BOB")[0]; !it.Picture || it.Avatar == nil || it.Avatar.Tag != "" || it.Open == nil {
 		t.Fatalf("the card's first item: %+v", it)
 	}
-	if got := keysOf(a.photoMenu("BOB")); got != "file camera < x" {
+	if got := keysOf(a.photoMenu(bob(a))); got != "file camera < x" {
 		t.Fatalf("no picture yet: %s", got)
 	}
 	img := image.NewRGBA(image.Rect(0, 0, 40, 30))
@@ -33,11 +83,11 @@ func TestPhotoMenu(t *testing.T) {
 	png.Encode(f, img)
 	f.Close()
 
-	a.photoMenu("BOB")[0].Field.Submit("nonsense.png") // not a picture: nothing
+	a.photoMenu(bob(a))[0].Field.Submit("nonsense.png") // not a picture: nothing
 	if a.Store().Snapshot().ByUID("BOB").PhotoTag() != "" {
 		t.Fatal("a picture from nothing")
 	}
-	a.photoMenu("BOB")[0].Field.Submit(pic)
+	a.photoMenu(bob(a))[0].Field.Submit(pic)
 	tag := a.Store().Snapshot().ByUID("BOB").PhotoTag()
 	data, _ := os.ReadFile(card)
 	if tag == "" || !strings.Contains(string(data), "PHOTO;ENCODING=b;TYPE=JPEG:") || a.personMenu("BOB")[0].Avatar.Tag != tag {
@@ -46,7 +96,7 @@ func TestPhotoMenu(t *testing.T) {
 	if p := a.Store().Photo("BOB"); len(p) == 0 {
 		t.Fatal("the picture written is not read")
 	}
-	m := a.photoMenu("BOB")
+	m := a.photoMenu(bob(a))
 	if got := keysOf(m); got != "file camera del < x" {
 		t.Fatalf("with a picture: %s", got)
 	}
@@ -71,7 +121,7 @@ func TestBrowsePictures(t *testing.T) {
 	f, _ := os.Create(filepath.Join(pics, "Me.PNG"))
 	png.Encode(f, image.NewRGBA(image.Rect(0, 0, 20, 20)))
 	f.Close()
-	items := a.browsePictures("BOB", pics)
+	items := a.browsePictures(bob(a), pics)
 	if got := keysOf(items); got != "dir:Trip pic:Me.PNG < x" {
 		t.Fatalf("the folder: %s", got)
 	}

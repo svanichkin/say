@@ -128,6 +128,82 @@ type Item struct {
 	Field   *Field      `json:"field,omitempty"`
 	Avatar  *api.Avatar `json:"avatar,omitempty"`  // a person's picture, at the row's right
 	Picture bool        `json:"picture,omitempty"` // the item is its avatar alone, round, the column's width
+	Name    string      `json:"name,omitempty"`    // its name alone (Text tells what is chosen after it)
+	Enters  bool        `json:"enters,omitempty"`  // MenuEnter does something as its column (or its section in place) is shown
+	// InPlace: the column it opens may be shown in its place, Items its
+	// items (done by their paths under it): "choice", one of them, the one
+	// ticked chosen (the system's picker); "scale", such values in order
+	// (a slider over them); "section", its items under its
+	// name (those ticked one after another a choice of their own, one in
+	// place within it a section after it); "": a column of its own.
+	InPlace string `json:"inline,omitempty"` // not Inline: an Objective-C word (gomobile)
+	Items   []Item `json:"items,omitempty"`
+	More    []Item `json:"more,omitempty"` // a choice's: what its column does besides (set apart after them: Записать), done by their paths
+}
+
+// LookPlace is where the look is chosen (Settings → Интерфейс → its
+// choice): a look chosen, the other goes on there.
+func LookPlace() []string { return []string{"settings", "interface", "skin"} }
+
+// InPlaceOf is keys (a column's, from the first) as a look that shows the
+// columns marked Inline in their place has them: those left out.
+func InPlaceOf(keys []string) []string {
+	for len(keys) > 0 {
+		col, err := column(keys[:len(keys)-1])
+		if err != nil {
+			break
+		}
+		if it, ok := find(col, keys[len(keys)-1]); !ok || !it.Inline {
+			break
+		}
+		keys = keys[:len(keys)-1]
+	}
+	return keys
+}
+
+// inlineOf is how the column it opens may be shown in its place
+// (Item.InPlace), and its items without < and x: only one marked Inline;
+// a choice when each is done with a tap (no column of its own, no field,
+// not a switch, nothing it deletes) and one of them is ticked, those under
+// the line (+, −) left out: the column's own, not choices; else a section.
+func inlineOf(it menu.Item) (kind string, items, more []menu.Item) {
+	if !it.Inline && !it.Scale || it.Open == nil {
+		return "", nil, nil
+	}
+	var col, choices []menu.Item
+	choice, ticked := true, 0
+	for _, c := range it.Open() {
+		if c.Back || c.Close {
+			continue
+		}
+		col = append(col, c)
+		switch {
+		case c.Bottom:
+			continue
+		case c.Apart && len(choices) > 0 || len(more) > 0: // what it does besides, set apart after them
+			if c.Do == nil || c.Open != nil || c.Field != nil {
+				choice = false
+			}
+			more = append(more, c)
+			continue
+		}
+		choices = append(choices, c)
+		choice = choice && c.Do != nil && c.Open == nil && c.Field == nil && c.State == "" && c.Act == "" && !c.Danger
+		if c.Tick {
+			ticked++
+		}
+	}
+	switch {
+	case len(col) == 0:
+		return "", nil, nil
+	case choice && ticked == 1 && it.Scale:
+		return "scale", choices, nil
+	case choice && ticked == 1:
+		return "choice", choices, more
+	case it.Scale:
+		return "", nil, nil // not values to slide over: its column
+	}
+	return "section", col, nil
 }
 
 // Field is an item's editable value (MenuSet).
@@ -379,7 +455,14 @@ func itemOf(it menu.Item) Item {
 		Online: it.Online, Offline: it.Offline, Asking: it.Asking, Here: it.Here, State: it.State, Act: it.Act, Opens: it.Open != nil, Leaf: it.Leaf,
 		Does: it.Do != nil, Camera: it.Camera, Whole: it.Whole, Hovers: it.Hover != nil, Flash: it.Flash,
 		Danger: it.Danger, Confirm: it.Confirm, Off: it.Off, Back: it.Back, Close: it.Close, CloseTo: it.CloseTo,
-		Need: it.Need, Filled: it.Filled, Apart: it.Apart, Icon: it.Icon, Short: it.Short, Picture: it.Picture, Share: it.Share != nil}
+		Need: it.Need, Filled: it.Filled, Apart: it.Apart, Icon: it.Icon, Short: it.Short, Picture: it.Picture, Share: it.Share != nil,
+		Name: it.Name, Enters: it.Enter != nil}
+	if kind, col, more := inlineOf(it); kind != "" {
+		out.InPlace, out.Items = kind, itemsOf(col)
+		if len(more) > 0 {
+			out.More = itemsOf(more)
+		}
+	}
 	if f := it.Field; f != nil {
 		out.Field = &Field{Value: f.Value, Placeholder: f.Placeholder, Suffix: f.Suffix, Submit: f.Submit != nil, Need: f.Need, Live: f.Live, Choose: f.Choose, Max: f.Max, Step: f.Step}
 	}

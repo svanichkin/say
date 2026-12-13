@@ -1,6 +1,9 @@
 package hud
 
-import "math"
+import (
+	"math"
+	"sort"
+)
 
 // Radius is the radius of corners round of 100 round on a picture w x h: at
 // 100 half its shorter side.
@@ -10,7 +13,10 @@ func Radius(w, h float64, round int) float64 { return min(w, h) / 2 * float64(ro
 // laid out along the straight sides goes round it: a side's stretch, 0..1
 // along it, is the contour's from the middle of one corner to the middle of
 // the next, and what stands out of the side stands out of the contour.
-type bend struct{ x, y, w, h, r float64 }
+type bend struct {
+	x, y, w, h, r float64
+	ring          *ring // a form's outline in place of the rounded corners (nil: none)
+}
 
 // frame bends f, laid out round the rectangle with no corner cuts.
 func (b bend) frame(f *Frame) {
@@ -85,6 +91,10 @@ func (b bend) at(s side, p Pt) Pt {
 	case right:
 		length, along, out = b.h, p[1]-b.y, p[0]-b.x-b.w
 	}
+	if b.ring != nil {
+		q := b.ring.at(s, along/length, out)
+		return Pt{b.x + q[0], b.y + q[1]}
+	}
 	// The same on the contour: half a corner, the straight, half a corner.
 	half, straight := math.Pi/4*b.r, length-2*b.r
 	on := max(0, min(1, along/length)) * (straight + 2*half)
@@ -107,6 +117,72 @@ func (b bend) at(s side, p Pt) Pt {
 		return Pt{b.x - out, b.y + along}
 	}
 	return Pt{b.x + b.w + out, b.y + along}
+}
+
+// Form is a picture's form (look.Edge): where its outline is on one w by h,
+// its corners round of 100 round, at an angle from the middle, clockwise from
+// the top, out pixels outside it.
+type Form interface {
+	Ring(w, h float64, round int) func(angle, out float64) (x, y float64)
+}
+
+// ring is a form's outline measured: how far along it each of its angles is.
+type ring struct {
+	of      func(angle, out float64) (x, y float64)
+	along   [ringSteps + 1]float64 // from the top, clockwise
+	corners [4]float64             // the rectangle's corners, along it: clockwise from the top left one (below 0)
+}
+
+const ringSteps = 720
+
+func ringOf(form Form, w, h float64, round int) *ring {
+	r := &ring{of: form.Ring(w, h, round)}
+	x0, y0 := r.of(0, 0)
+	_, low := r.of(math.Pi, 0)
+	px, py := x0, y0
+	for i := 1; i <= ringSteps; i++ {
+		x, y := r.of(2*math.Pi*float64(i)/ringSteps, 0)
+		r.along[i] = r.along[i-1] + math.Hypot(x-px, y-py)
+		px, py = x, y
+	}
+	cx, cy := x0, (y0+low)/2
+	for i, c := range [4]Pt{{0, 0}, {w, 0}, {w, h}, {0, h}} {
+		a := math.Atan2(c[0]-cx, cy-c[1])
+		if a < 0 {
+			a += 2 * math.Pi
+		}
+		k := a / (2 * math.Pi) * ringSteps
+		n := min(int(k), ringSteps-1)
+		r.corners[i] = r.along[n] + (r.along[n+1]-r.along[n])*(k-float64(n))
+	}
+	r.corners[0] -= r.along[ringSteps]
+	return r
+}
+
+// at is the point on of the way (0 to 1) along side s of the rectangle, out
+// of the form as far as it is out of the side.
+func (r *ring) at(s side, on, out float64) Pt {
+	on = max(0, min(1, on))
+	all := r.along[ringSteps]
+	var from, to float64
+	switch s {
+	case top:
+		from, to = r.corners[0], r.corners[1]
+	case right:
+		from, to = r.corners[1], r.corners[2]
+	case bottom: // from the left
+		from, to = r.corners[3], r.corners[2]
+	default: // from the top
+		from, to = r.corners[0]+all, r.corners[3]
+	}
+	d := math.Mod(from+(to-from)*on+all, all)
+	n := min(max(1, sort.SearchFloat64s(r.along[:], d)), ringSteps)
+	k := float64(n)
+	if step := r.along[n] - r.along[n-1]; step > 0 {
+		k -= (r.along[n] - d) / step
+	}
+	x, y := r.of(2*math.Pi*k/ringSteps, out)
+	return Pt{x, y}
 }
 
 // cutOff is what the rectangle x, y, w, h loses to its frame's inner line:

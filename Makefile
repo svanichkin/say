@@ -34,7 +34,7 @@ HOST_BIN := $(BIN_DIR)/$(TERM_NAME)$(call EXE,$(HOST_OS))
 HOST_APP := $(BIN_DIR)/app/$(APP_NAME)$(call EXE,$(HOST_OS))
 # The window has a window of its own and no console (Windows: the GUI
 # subsystem); the systems where there is one.
-APP_OS := darwin windows plan9
+APP_OS := darwin windows plan9 linux
 APP_LDFLAGS = $(if $(filter windows,$(1)),-ldflags "$(LDFLAGS) -H windowsgui",)
 
 TARGETS := \
@@ -73,12 +73,12 @@ icons:
 	sh scripts/windows-icon.sh
 
 # install-desktop: Say in the desktop's menu (Linux, BSD): its launcher and
-# icon for this user. The launcher opens Say in a terminal; say must be on
-# the PATH.
+# icon for this user: the window's (Linux; Say on the PATH), else the one that
+# opens say in a terminal (say on the PATH).
 DATA_HOME ?= $(HOME)/.local/share
 install-desktop:
 	mkdir -p $(DATA_HOME)/applications $(DATA_HOME)/icons/hicolor/256x256/apps $(DATA_HOME)/icons/hicolor/48x48/apps
-	install -m 644 packaging/linux/say.desktop $(DATA_HOME)/applications/say.desktop
+	install -m 644 packaging/linux/$(if $(filter linux,$(HOST_OS)),io.github.svanichkin.say.desktop,say.desktop) $(DATA_HOME)/applications/
 	install -m 644 gui/icon/icon-256.png $(DATA_HOME)/icons/hicolor/256x256/apps/say.png
 	install -m 644 gui/icon/icon-48.png $(DATA_HOME)/icons/hicolor/48x48/apps/say.png
 

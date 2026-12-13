@@ -39,14 +39,14 @@ func TestNewPersonPairs(t *testing.T) {
 		}
 		t.Fatalf("the form: %s, not %s", keys(), want)
 	}
-	wait("given family middle nick label:0 addr:0 < x")
+	wait("photo given family middle nick label:0 addr:0 < x")
 	MenuSet(`["contacts","+","label:0"]`, "home")
 	MenuSet(`["contacts","+","addr:0"]`, "[201::5]")
-	wait("given family middle nick label:0 addr:0 label:1 addr:1 < x")
+	wait("photo given family middle nick label:0 addr:0 label:1 addr:1 < x")
 	MenuSet(`["contacts","+","addr:1"]`, "[201::6]")
-	wait("given family middle nick label:0 addr:0 label:1 addr:1 label:2 addr:2 < x")
+	wait("photo given family middle nick label:0 addr:0 label:1 addr:1 label:2 addr:2 < x")
 	MenuSet(`["contacts","+","addr:0"]`, "") // erased: its pair goes
-	wait("given family middle nick label:0 addr:0 label:1 addr:1 < x")
+	wait("photo given family middle nick label:0 addr:0 label:1 addr:1 < x")
 	if c := items(t, form); c["addr:0"].Field.Value != "201::6" {
 		t.Fatalf("the first pair now: %q", c["addr:0"].Field.Value)
 	}

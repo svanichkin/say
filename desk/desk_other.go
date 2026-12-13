@@ -1,4 +1,4 @@
-//go:build (!darwin && !windows) || ios
+//go:build (!darwin && !windows && !(linux && !android && cgo)) || ios
 
 package desk
 
@@ -16,8 +16,9 @@ func diallingSystem()                          {}
 func callSystem(bool)                          {}
 func ringingSystem(string, string, bool, bool) {}
 func ringingOverSystem()                       {}
-func systemAt() []string                       { return nil }
 func systemGo([]string)                        {}
+
+const systemInPlace = false
 
 // OnAgain: not told here.
 func OnAgain(func()) {}

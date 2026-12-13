@@ -1,4 +1,4 @@
-//go:build darwin || windows
+//go:build darwin || windows || (linux && !android && cgo)
 
 package gui
 
@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -64,6 +65,66 @@ func currentPlace() (p windowPlace, ok bool) {
 	return p, p.W > 0 && p.H > 0
 }
 
+// The system window can open before the first game tick. Publish the
+// saved geometry before starting the app, and keep native changes available
+// immediately, even when the classic window is hidden.
+var shared struct {
+	sync.Mutex
+	seen    windowPlace
+	pending bool
+}
+
+// Place returns the latest content rectangle in screen points.
+func Place() (x, y, w, h int, ok bool) {
+	shared.Lock()
+	defer shared.Unlock()
+	p := shared.seen
+	return p.X, p.Y, p.W, p.H, p.W > 0 && p.H > 0
+}
+
+// SetPlace runs on AppKit's thread. Only the game loop can resize the
+// classic window, since Ebitengine may wait for the main thread.
+func SetPlace(x, y, w, h int) {
+	if w <= 0 || h <= 0 {
+		return
+	}
+	shared.Lock()
+	shared.seen, shared.pending = windowPlace{x, y, w, h}, true
+	shared.Unlock()
+}
+
+func (k *placeKeeper) restore(path string) (windowPlace, bool) {
+	p, ok := loadPlace(path)
+	k.path, k.saved, k.seen = path, p, p
+	shared.Lock()
+	shared.seen, shared.pending = p, false
+	shared.Unlock()
+	return p, ok
+}
+
+// A hidden classic window may report a different size due to its own
+// constraints. Never use that size in place of the system window's.
+func latestPlace() windowPlace {
+	shared.Lock()
+	if shared.pending {
+		p := shared.seen
+		shared.Unlock()
+		return p
+	}
+	shared.Unlock()
+	var classic windowPlace
+	var visible bool
+	if ebiten.IsWindowVisible() {
+		classic, visible = currentPlace()
+	}
+	shared.Lock()
+	defer shared.Unlock()
+	if visible && !shared.pending {
+		shared.seen = classic
+	}
+	return shared.seen
+}
+
 // placeKeeper notes the window's moves and writes the place once it settles.
 type placeKeeper struct {
 	path    string
@@ -77,10 +138,21 @@ func (k *placeKeeper) update(now time.Time) {
 	if k.path == "" {
 		return
 	}
-	p, ok := currentPlace()
-	if !ok {
-		return
+	shared.Lock()
+	want, pending := shared.seen, shared.pending
+	shared.pending = false
+	shared.Unlock()
+	if pending {
+		ebiten.SetWindowPosition(want.X, want.Y)
+		ebiten.SetWindowSize(want.W, want.H)
+		// AppKit reports the final size at the end of a live resize.
+		// Save it now, even if the window closes before the settle delay.
+		if want.W != k.seen.W || want.H != k.seen.H {
+			k.seen = want
+			k.write(want)
+		}
 	}
+	p := latestPlace()
 	if p != k.seen {
 		k.seen, k.changed = p, now
 		return
@@ -95,7 +167,7 @@ func (k *placeKeeper) flush() {
 	if k.path == "" {
 		return
 	}
-	if p, ok := currentPlace(); ok {
+	if p := latestPlace(); p.W > 0 && p.H > 0 {
 		k.write(p)
 	}
 }

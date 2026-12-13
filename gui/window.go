@@ -1,4 +1,4 @@
-//go:build darwin || windows
+//go:build darwin || windows || (linux && !android && cgo)
 
 package gui
 
@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log"
 	"math"
+	"os"
 	"regexp"
 	"runtime"
 	"strings"
@@ -126,9 +127,10 @@ func phoneCell(scale float64, width int) int {
 
 func (g *game) Update() error {
 	if g.done.Load() {
-		return ebiten.Termination
+		g.place.flush()
+		return end()
 	}
-	if ebiten.IsWindowBeingClosed() && !g.closing {
+	if !g.closing && (quitAsked() || ebiten.IsWindowBeingClosed()) {
 		g.place.flush()
 		if quitting() {
 			g.closing = true
@@ -152,11 +154,12 @@ func (g *game) Update() error {
 		// Say did not stop in time: the window goes anyway, and with it the
 		// process (Run returns).
 		log.Printf("[gui] Say did not stop within %v of closing the window: quitting", closeWait)
-		return ebiten.Termination
+		return end()
 	}
-	if !g.closing {
-		g.place.update(time.Now())
+	if g.closing {
+		return nil
 	}
+	g.place.update(time.Now())
 	g.hidden = appHidden() || ebiten.IsWindowMinimized()
 	windowHidden.Store(g.hidden)
 	g.keys()
@@ -458,12 +461,27 @@ func (g *game) hover() {
 	}
 }
 
+// end ends the window, and Say with it. With the window off the screen (the
+// system look's, the tray's) the process ends here: handed to Ebitengine's
+// end, the window was taken down by showing it first (a white window for a
+// moment after Quit).
+func end() error {
+	if !ebiten.IsWindowVisible() {
+		os.Exit(0)
+	}
+	return ebiten.Termination
+}
+
 // quitting reports whether closing the window is quitting Say: Quit in the
 // Dock or the app menu, Cmd+Q (Alt+F4 on Windows closes the window, as its
 // button does).
 func quitting() bool {
 	return quitAsked() || ebiten.IsKeyPressed(ebiten.KeyMeta) && ebiten.IsKeyPressed(ebiten.KeyQ)
 }
+
+// Quitting reports whether Say was asked to quit (the Dock's Quit, the app
+// menu's, Cmd+Q).
+func Quitting() bool { return quitAsked() }
 
 // HideWindow takes the window off the screen, Say going on, waiting for
 // calls (macOS: the app hidden, its Dock icon brings it back; Windows: to

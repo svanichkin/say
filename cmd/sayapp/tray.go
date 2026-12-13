@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/svanichkin/say/app"
 	"github.com/svanichkin/say/desk"
@@ -130,7 +131,9 @@ func (a *trayApp) startTray() {
 			api.SetScreen(nil) // calls are shown in the system look's window, as on a phone
 			gui.TakeAway()
 		},
-		Beside: gui.Beside,
+		Beside:   gui.Beside,
+		Place:    gui.Place,
+		SetPlace: gui.SetPlace,
 		At: func() []string {
 			if gui.Hidden() {
 				return nil
@@ -144,7 +147,24 @@ func (a *trayApp) startTray() {
 	a.tray.desk = d
 	a.tray.mu.Unlock()
 	desk.OnOpen(func(s string, file bool) { a.opened(d, s, file) })
-	desk.OnAgain(a.open)
+	// Opened again (its Dock icon): the window, a moment later, unless Say is
+	// quitting meanwhile (the Dock sends it as Quit is chosen there too:
+	// the window came on the screen as Say went).
+	desk.OnAgain(func() {
+		time.Sleep(reopenWait)
+		if !gui.Quitting() {
+			a.open()
+		}
+	})
+	// A call beginning or ringing brings the window back in the look in use:
+	// the system's its own (Say's not shown first, then taken away).
+	ui.SetShowWindow(func() {
+		if d.Skin() == skin.System && desk.HasWindow() {
+			d.Open()
+		} else {
+			gui.ShowWindow()
+		}
+	})
 	app.OnCall(d.Call)
 	app.OnRing(d)
 	if name == skin.System && desk.HasWindow() {
@@ -171,6 +191,9 @@ func (a *trayApp) opened(d *desk.Desk, s string, file bool) {
 	}
 	d.Show()
 }
+
+// reopenWait is how long an «open again» waits for a Quit that may follow it.
+const reopenWait = 400 * time.Millisecond
 
 // open shows Say's window in the look chosen.
 func (a *trayApp) open() {

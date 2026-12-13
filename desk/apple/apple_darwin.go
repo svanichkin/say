@@ -35,18 +35,24 @@ import (
 type Options struct {
 	Sound func(name string)
 	Shown func(on bool)
+	// Place and SetPlace: Say's window's place, the classic look's (points
+	// from its screen's top left, its content's size): this one opens there,
+	// and that one follows this one's.
+	Place    func() (x, y, w, h int, ok bool)
+	SetPlace func(x, y, w, h int)
 }
 
 var (
 	mu       sync.Mutex
 	opts     Options
 	menu     *menus.MenuListener
-	watching = map[int]*api.Watching{}
+	watching = map[int]*api.Watching{} // our video on the screens (nil: the window is not seen, the camera let go)
 	opened   bool
 	inCall   bool
 	rings    *ring    // the call ringing (nil: none)
 	at       []string // the menu's column the window shows (menu.shown)
 	shown    bool     // the window is on the screen
+	away     bool     // it is minimized
 )
 
 // Library is the file of the screens, in the app's bundle ("": not there).
@@ -150,7 +156,12 @@ type ring struct {
 // with its three answers, and the window's screen of them (none chosen
 // first: ghostFirst is the menu's).
 func Ringing(who, host string, peerGhost, _ bool) {
-	r := &ring{Who: api.Peer{Name: who, Host: host, Avatar: api.PortraitOf(host)},
+	peer := api.Peer{Name: who, Host: host}
+	if a, err := api.TheApp(); err == nil {
+		_, label, person := a.PersonAt(host)
+		peer.Label, peer.Avatar = label, api.AvatarOf(person)
+	}
+	r := &ring{Who: peer,
 		Head: lang.T(lang.IncomingCall), Accept: lang.T(lang.AnswerPlain), Ghost: lang.T(lang.AnswerGhost),
 		Decline: lang.T(lang.Decline)}
 	if peerGhost {
@@ -232,6 +243,33 @@ type frames int
 
 func (id frames) Frame(w, h int, rgba []byte) { tell("frame", rgba, int(id), w, h) }
 
+// watchOwn has our video watched for the screens that show it (on), or not
+// while the window is not seen: the screens in it do not know they are not.
+func watchOwn(on bool) {
+	mu.Lock()
+	var begin []int
+	for id, w := range watching {
+		if on && w == nil {
+			begin = append(begin, id)
+		} else if !on && w != nil {
+			watching[id] = nil
+			go w.Stop() // a frame being told waits for the screens, they for this
+		}
+	}
+	mu.Unlock()
+	for _, id := range begin {
+		w := api.WatchOwn(frames(id))
+		mu.Lock()
+		if was, ok := watching[id]; ok && was == nil && shown && !away {
+			watching[id], w = w, nil
+		}
+		mu.Unlock()
+		if w != nil { // gone meanwhile
+			go w.Stop()
+		}
+	}
+}
+
 func options() Options {
 	mu.Lock()
 	defer mu.Unlock()
@@ -304,10 +342,12 @@ func init() {
 		"api.CallAddress": func(a arguments) answer {
 			return acts(func() error { return api.CallAddress(a.text(0), a.int(1), a.on(2)) })
 		},
-		"menus.GhostMode": func(arguments) answer { return value(menus.GhostMode()) },
-		"api.HangUp":      func(arguments) answer { return does(api.HangUp) },
-		"api.Photo":       func(a arguments) answer { return answer{bytes: api.Photo(a.text(0), a.text(1))} },
-		"api.Noise":       func(a arguments) answer { return answer{bytes: api.Noise(a.int(0), a.int(1))} },
+		"menus.Connected":     func(arguments) answer { return value(menus.Connected()) },
+		"menus.ConnectedText": func(arguments) answer { return value(menus.ConnectedText()) },
+		"menus.GhostMode":     func(arguments) answer { return value(menus.GhostMode()) },
+		"api.HangUp":          func(arguments) answer { return does(api.HangUp) },
+		"menus.Photo":         func(a arguments) answer { return answer{bytes: menus.Photo(a.text(0), a.text(1))} },
+		"api.Noise":           func(a arguments) answer { return answer{bytes: api.Noise(a.int(0), a.int(1))} },
 
 		"menu.listen": func(arguments) answer {
 			l := menus.ListenMenu(events{})
@@ -343,11 +383,11 @@ func init() {
 			return fails(l.Shown(a.text(0)))
 		},
 		"watch.own": func(a arguments) answer {
-			id := a.int(0)
-			w := api.WatchOwn(frames(id))
 			mu.Lock()
-			watching[id] = w
+			watching[a.int(0)] = nil
+			on := shown && !away
 			mu.Unlock()
+			watchOwn(on)
 			return answer{}
 		},
 		"watch.stop": func(a arguments) answer {
@@ -355,13 +395,38 @@ func init() {
 			w := watching[a.int(0)]
 			delete(watching, a.int(0))
 			mu.Unlock()
-			go w.Stop() // a frame being told waits for the screens, they for this
+			if w != nil {
+				go w.Stop() // a frame being told waits for the screens, they for this
+			}
+			return answer{}
+		},
+		"window.away": func(a arguments) answer { // minimized, or back
+			mu.Lock()
+			away = a.on(0)
+			on := shown && !away
+			mu.Unlock()
+			watchOwn(on)
+			return answer{}
+		},
+		"window.place": func(a arguments) answer {
+			if f := options().Place; f != nil {
+				if x, y, w, h, ok := f(); ok {
+					return value([]int{x, y, w, h})
+				}
+			}
+			return answer{}
+		},
+		"window.placed": func(a arguments) answer {
+			if f := options().SetPlace; f != nil {
+				f(a.int(0), a.int(1), a.int(2), a.int(3))
+			}
 			return answer{}
 		},
 		"window.shown": func(a arguments) answer {
 			mu.Lock()
-			shown = a.on(0)
+			shown, away = a.on(0), false
 			mu.Unlock()
+			watchOwn(a.on(0))
 			if a.on(0) {
 				use()
 				api.SetVideo(video{})
@@ -401,24 +466,36 @@ func init() {
 		"callview.Layout": func(a arguments) answer {
 			return value(callview.Layout(a.int(0), a.int(1), a.int(2), a.int(3), a.on(4)))
 		},
-		"callview.Snap":        func(a arguments) answer { return value(callview.Snap(a.int(0), a.int(1))) },
-		"callview.Turn":        func(a arguments) answer { callview.Turn(a.text(0)); return answer{} },
-		"callview.On":          func(a arguments) answer { return value(callview.On(a.text(0))) },
-		"callview.Caption":     func(a arguments) answer { return value(callview.Caption(a.on(0))) },
-		"callview.Ping":        func(arguments) answer { return value(callview.Ping()) },
-		"callview.Who":         func(arguments) answer { return value(callview.Who()) },
-		"callview.Dialing":     func(arguments) answer { return value(callview.Dialing()) },
-		"callview.Joining":     func(arguments) answer { return value(callview.Joining()) },
-		"callview.JoinSkip":    func(arguments) answer { return does(callview.JoinSkip) },
-		"callview.Messages":    func(arguments) answer { return value(callview.Messages()) },
-		"callview.Input":       func(arguments) answer { return value(callview.Input()) },
-		"callview.CanSend":     func(arguments) answer { return value(callview.CanSend()) },
-		"callview.Placeholder": func(arguments) answer { return value(callview.Placeholder()) },
-		"callview.SetInput":    func(a arguments) answer { callview.SetInput(a.text(0)); return answer{} },
-		"callview.Send":        func(arguments) answer { return does(callview.Send) },
-		"callview.SendFile":    func(a arguments) answer { return value(callview.SendFile(a.text(0))) },
-		"callview.FaceRatio":   func(a arguments) answer { return value(callview.FaceRatio(a.num(0))) },
-		"callview.FaceRound":   func(a arguments) answer { return value(callview.FaceRound(a.int(0))) },
+		"callview.Snap":            func(a arguments) answer { return value(callview.Snap(a.int(0), a.int(1))) },
+		"callview.Turn":            func(a arguments) answer { callview.Turn(a.text(0)); return answer{} },
+		"callview.On":              func(a arguments) answer { return value(callview.On(a.text(0))) },
+		"callview.Caption":         func(a arguments) answer { return value(callview.Caption(a.on(0))) },
+		"callview.Ping":            func(arguments) answer { return value(callview.Ping()) },
+		"callview.Who":             func(arguments) answer { return value(callview.Who()) },
+		"callview.Dialing":         func(arguments) answer { return value(callview.Dialing()) },
+		"callview.Joining":         func(arguments) answer { return value(callview.Joining()) },
+		"callview.JoinSkip":        func(arguments) answer { return does(callview.JoinSkip) },
+		"callview.Messages":        func(arguments) answer { return value(callview.Messages()) },
+		"callview.Input":           func(arguments) answer { return value(callview.Input()) },
+		"callview.CanSend":         func(arguments) answer { return value(callview.CanSend()) },
+		"callview.Placeholder":     func(arguments) answer { return value(callview.Placeholder()) },
+		"callview.SetInput":        func(a arguments) answer { callview.SetInput(a.text(0)); return answer{} },
+		"callview.Send":            func(arguments) answer { return does(callview.Send) },
+		"callview.SendFile":        func(a arguments) answer { return value(callview.SendFile(a.text(0))) },
+		"callview.FaceRatio":       func(a arguments) answer { return value(callview.FaceRatio(a.num(0))) },
+		"callview.FaceRound":       func(a arguments) answer { return value(callview.FaceRound(a.int(0))) },
+		"callview.FaceEdge":        func(arguments) answer { return value(callview.FaceEdge()) },
+		"callview.FaceNeon":        func(arguments) answer { return value(callview.FaceNeon()) },
+		"callview.FaceSplitColour": func(a arguments) answer { return value(callview.FaceSplitColour(a.int(0), a.int(1))) },
+		"callview.FaceSplit":       func(arguments) answer { return value(callview.FaceSplit()) },
+		"callview.FaceHue":         func(arguments) answer { return value(callview.FaceHue()) },
+		"callview.FaceMotion":      func(arguments) answer { return value(callview.FaceMotion()) },
+		"callview.FaceMask": func(a arguments) answer {
+			return answer{bytes: callview.FaceMask(a.text(0), a.int(1), a.int(2), a.int(3), a.num(4))}
+		},
+		"callview.FaceGlow": func(a arguments) answer {
+			return answer{bytes: callview.FaceGlow(a.text(0), a.int(1), a.int(2), a.int(3), a.int(4), a.int(5), a.int(6), a.num(7))}
+		},
 		"callview.AttachPhoto": func(arguments) answer { return value(callview.AttachPhoto()) },
 		"callview.AttachFile":  func(arguments) answer { return value(callview.AttachFile()) },
 	}

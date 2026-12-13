@@ -110,8 +110,10 @@ own **Call** calls it alone.
 ## Pictures
 
 The picture on a card (a vCard's `PHOTO`, or the system book's) is shown at
-the right of its person in the list, its middle cut to the golden ratio
-(wider than tall), its corners round; without one, the initials. A terminal
+the right of its person in the list, its middle cut to the shape chosen in
+**Appearance** (until one is: the golden ratio, wider than tall, its corners
+round); without one, the initials. It can be set as the card is made: a new
+contact's form begins with it. A terminal
 shows the initials.
 
 ## Who is online

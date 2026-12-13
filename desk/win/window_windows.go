@@ -3,44 +3,49 @@
 package win
 
 import (
-	"github.com/svanichkin/say/menus"
+	"slices"
 	"strconv"
-	"strings"
-	"unsafe"
 
 	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/saycore/api"
 )
 
-// Say's window: the menu's first column at the left (a list, as Settings'
-// pages), the column opened from it at the right: its title, back to the
-// column before, and its items as Windows' controls, one under another,
-// scrolled when they do not fit. Everything the user does goes to the
-// model; what it shows is the model's as it changes.
+// Say's window, laid out as the Mac's: the menu's first column as tabs at
+// the top, the tab's items at the left (nav_windows.go), the one chosen at
+// the right: its title, back where a column was opened from it, and its
+// items as Windows' controls, one under another, scrolled when they do not
+// fit. Everything the user does goes to the model; what it shows is the
+// model's as it changes.
 
 // Options is what the window tells: shown (on the screen, or no more).
 type Options struct {
 	Shown func(on bool)
+	// Place and SetPlace: Say's window's place, one for both looks' (place_windows.go).
+	Place    func() (x, y, w, h int, ok bool)
+	SetPlace func(x, y, w, h int)
 }
 
 var wnd struct {
-	m     *model.Menu
-	o     Options
-	main  hwnd
-	nav   hwnd // the first column's list
-	pane  hwnd // the column on top, scrolled
-	head  hwnd // its title
-	back  hwnd // back to the column before
-	rows  []row
-	shape string // the rows' kinds and keys: made again only when it changes
-	keys  []string
-	navAt []int  // the first column's items in the list, by their place in it
-	top   int    // the pane scrolled down by
-	tall  int    // the pane's rows, as high as they are
-	cards []rect // where the cards under fields were drawn
-	dirty bool   // drawn again soon (the model changed)
-	shown bool
-	dpi   uint32
+	m       *model.Menu
+	o       Options
+	main    hwnd
+	bar     hwnd // the tabs, over the rest
+	nav     hwnd // the tab's items
+	foot    hwnd // under them: the network's mark
+	pane    hwnd // the column on top, scrolled
+	head    hwnd // its title
+	back    hwnd // back to the column before
+	backOn  bool // it is shown
+	rows    []row
+	shape   string // the rows' kinds and keys: made again only when it changes
+	place   string // the page at the right: its column's keys, the item it is of
+	top     int    // the pane scrolled down by
+	tall    int    // the pane's rows, as high as they are
+	cards   []rect // where the cards under fields were drawn
+	dirty   bool   // drawn again soon (the model changed)
+	sliding bool   // a track bar is held: the rows are made again when it is let go
+	shown   bool
+	dpi     uint32
 }
 
 // Open makes Say's window for m (once), hidden.
@@ -54,20 +59,14 @@ func Open(m *model.Menu, o Options) {
 		handlers[wnd.main] = mainProc
 		wnd.dpi = uint32(call(pGetDpiForWindow, wnd.main))
 		makeFonts(wnd.dpi)
+		applyTheme(windowsPalette())
 		move(wnd.main, px(120, wnd.dpi), px(80, wnd.dpi), px(900, wnd.dpi), px(640, wnd.dpi))
 		backdrop := uint32(dwmsbtMain) // Windows 11's Mica behind the window's frame
 		call(pDwmSetWindowAttribute, wnd.main, dwmwaBackdrop, ptr(&backdrop), 4)
-		wnd.nav = create(0, "SysListView32", "", wsChild|wsVisible|wsTabStop|lvsReport|lvsNoColumnHeader|lvsSingleSel|lvsShowSelAlways, 0, 0, 0, 0, wnd.main)
-		call(pSetWindowTheme, wnd.nav, uintptr(unsafe.Pointer(utf16("Explorer"))), 0)
-		send(wnd.nav, lvmSetExtendedStyle, lvsExFullRowSelect|lvsExDoubleBuffer, lvsExFullRowSelect|lvsExDoubleBuffer)
-		send(wnd.nav, wmSetFont, fonts.nav, 1)
-		send(wnd.nav, lvmSetBkColor, 0, cPage) // the list on the page's grey, as Settings'
-		send(wnd.nav, lvmSetTextBkColor, 0, cPage)
-		col := lvColumn{Mask: lvcfWidth, Cx: int32(px(220, wnd.dpi))}
-		send(wnd.nav, lvmInsertColumn, 0, ptr(&col))
+		makeNav()
 		wnd.pane = create(wsExControlParent, "SayPane", "", wsChild|wsVisible|wsVScroll|wsClipChildren, 0, 0, 0, 0, wnd.main)
 		handlers[wnd.pane] = paneProc
-		wnd.back = control(wnd.pane, "BUTTON", "", bsPushButton|wsTabStop, idBack)
+		wnd.back = control(wnd.pane, "BUTTON", "\uE72B", bsOwnerDraw|wsTabStop, idBack)
 		send(wnd.back, wmSetFont, fonts.icon, 1)
 		wnd.head = control(wnd.pane, "STATIC", "", ssLeft|ssNoPrefix|ssEndEllipsis, 0)
 		send(wnd.head, wmSetFont, fonts.head, 1)
@@ -87,9 +86,14 @@ func Window(on bool) {
 			if call(pIsIconic, wnd.main) != 0 {
 				call(pShowWindow, wnd.main, swRestore)
 			}
+			if !wnd.shown {
+				takePlace()
+			}
+			startJoining()
 			call(pShowWindow, wnd.main, swShow)
 			call(pSetForegroundWindow, wnd.main)
 		} else {
+			tellPlace()
 			call(pShowWindow, wnd.main, swHide)
 		}
 		shown(on)
@@ -110,9 +114,6 @@ func shown(on bool) {
 	}
 	if on {
 		wnd.m.Use()
-		if cs := wnd.m.Columns(); len(cs) == 1 && cs[0].Items[cs[0].Cur].Opens { // a page open at the right: the first column's chosen one
-			wnd.m.Enter()
-		}
 		redraw()
 	}
 	if f := wnd.o.Shown; f != nil {
@@ -136,11 +137,35 @@ func Changed() {
 
 func mainProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 	switch m {
+	case 0x001A, 0x0015, 0x031A: // WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED
+		applyTheme(windowsPalette())
+		return 0, false
 	case wmClose: // hidden, Say goes on waiting for calls
+		tellPlace()
 		call(pShowWindow, wnd.main, swHide)
 		shown(false)
 		return 0, true
+	case wmTimer:
+		if wp == joinTimer {
+			askJoining()
+			return 0, true
+		}
+		return 0, false
+	case wmEnterSizeMove:
+		moving = true
+		return 0, true
+	case wmExitSizeMove:
+		moving = false
+		tellPlace()
+		return 0, true
+	case wmMove:
+		tellPlace()
+		return 0, true
 	case wmSize:
+		const minimized = 1
+		wnd.m.SetVisible(wnd.shown && wp != minimized) // minimized: our camera let go
+		tellPlace()
+		placeJoining()
 		layout()
 		if talk.panel != 0 {
 			placeCall()
@@ -155,16 +180,27 @@ func mainProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 		makeFonts(wnd.dpi)
 		r := at[rect](lp)
 		move(wnd.main, int(r.Left), int(r.Top), int(r.Right-r.Left), int(r.Bottom-r.Top))
-		send(wnd.nav, wmSetFont, fonts.nav, 1)
+		navFonts()
+		layout()
+		for _, w := range []hwnd{wnd.bar, wnd.nav, wnd.foot} {
+			call(pInvalidateRect, w, 0, 1)
+		}
 		send(wnd.back, wmSetFont, fonts.icon, 1)
 		send(wnd.head, wmSetFont, fonts.head, 1)
+		if dial.edit != 0 {
+			send(dial.edit, wmSetFont, fonts.text, 1)
+		}
+		if talk.panel != 0 {
+			callFonts()
+			fillCall()
+			chatTo(chat.top)
+		}
 		wnd.shape = "" // every row made again in the new fonts
 		redraw()
 		return 0, true
 	case wmNotify:
-		h := at[nmListView](lp)
-		if h.Hdr.From == wnd.nav && h.Hdr.Code == lvnItemChanged && h.NewState&lvisSelected != 0 && h.OldState&lvisSelected == 0 {
-			navChose(int(h.Item))
+		if at[nmHdr](lp).From == wnd.nav {
+			return navNotify(lp), true
 		}
 		return 0, false
 	case wmCtlColorStat:
@@ -173,136 +209,40 @@ func mainProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 	return 0, false
 }
 
-// layout puts the list and the pane where the window's size has them.
+// layout puts the tabs, the list and the pane where the window's size has them.
 func layout() {
 	w, h := clientSize(wnd.main)
-	navW := px(260, wnd.dpi)
-	move(wnd.nav, 0, 0, navW, h)
-	move(wnd.pane, navW, 0, w-navW, h)
+	if w <= 0 || h <= 0 {
+		return
+	}
+	navW, barH, footH := min(px(220, wnd.dpi), w/3), px(48, wnd.dpi), px(44, wnd.dpi)
+	move(wnd.bar, 0, 0, w, barH)
+	move(wnd.nav, 0, barH, navW, max(1, h-barH-footH))
+	move(wnd.foot, 0, h-footH, navW, footH)
+	placeTabs()
+	placeParts()
+	move(wnd.pane, navW, barH, w-navW, max(1, h-barH))
 	placeRows()
-}
-
-// navChose: an item of the first column chosen in the list: its column
-// opened at the right (the one open closed first).
-func navChose(at int) {
-	if at < 0 || at >= len(wnd.navAt) {
-		return
-	}
-	i := wnd.navAt[at]
-	cs := wnd.m.Columns()
-	if cs[0].Cur == i && (len(cs) > 1 || cs[0].Items[i].Field != nil) {
-		return // the list told what the model already has
-	}
-	if cs[0].Items[i].Field != nil { // the address to call: its own page, nothing entered
-		if len(cs) > 1 {
-			wnd.m.ClickIn(0, i)
-		} else {
-			wnd.m.Choose(i)
-		}
-		return
-	}
-	if len(cs) == 1 {
-		wnd.m.Click(i)
-		return
-	}
-	wnd.m.ClickIn(0, i)
-	wnd.m.Enter()
 }
 
 // redraw shows the model as it is now.
 func redraw() {
-	if wnd.main == 0 || talk.on || talk.dial || talk.ring != nil { // the call's screen is shown
+	if wnd.main == 0 || joining.on || talk.on || talk.dial || talk.ring != nil { // the call's screen is shown
 		return
 	}
-	cs := wnd.m.Columns()
-	drawNav(cs[0])
-	top := cs[len(cs)-1]
-	title := ""
-	if len(cs) > 1 {
-		parent := cs[len(cs)-2]
-		last := top.Keys[len(top.Keys)-1]
-		for _, it := range parent.Items {
-			if it.Key == last {
-				title = it.Text
-			}
-		}
-		if wnd.keys == nil || strings.Join(wnd.keys, "\x00") != strings.Join(top.Keys, "\x00") {
-			wnd.top = 0 // another column: from its top
-		}
-		wnd.keys = top.Keys
-	} else {
-		top = model.Column{}
+	s := nav.way.Now(wnd.shown)
+	drawTabs(s.Columns[0])
+	drawParts(s.Columns)
+	if s.Place != wnd.place {
+		wnd.place, wnd.top = s.Place, 0 // another page: from its top
 	}
-	page := cs[0].Items[cs[0].Cur]
-	onDial := len(cs) == 1 && page.Field != nil
-	if onDial {
-		title = navName(page)
-	}
-	showDial(onDial, page)
-	whole := false
-	if len(cs) > 1 {
-		parent := cs[len(cs)-2]
-		whole = parent.Cur < len(parent.Items) && parent.Items[parent.Cur].Whole
-	}
-	showOwn(!onDial && wnd.m.Camera(), whole)
-	setText(wnd.head, title)
-	call(pShowWindow, wnd.back, uintptr(b2i(len(cs) > 2, swShow, swHide)))
-	setText(wnd.main, firstNonEmpty(title, "Say"))
-	drawRows(len(cs)-1, top)
-}
-
-// drawNav fills the list with the first column's items that are pages, as
-// the Mac's tabs: those opening a column and the address to call (not Open
-// Say and Quit, the icon's; nor x); their short names, the chosen one selected.
-func drawNav(c model.Column) {
-	var at []int
-	var names []string
-	for i, it := range c.Items {
-		if !it.Opens && it.Field == nil {
-			continue
-		}
-		at = append(at, i)
-		names = append(names, navName(it))
-	}
-	if !same(names, navNames) {
-		send(wnd.nav, lvmDeleteAllItems, 0, 0)
-		for k, n := range names {
-			item := lvItem{Mask: lvifText, Item: int32(k), Text: utf16(n)}
-			send(wnd.nav, lvmInsertItem, 0, ptr(&item))
-		}
-		navNames = names
-	}
-	wnd.navAt = at
-	for k, i := range at {
-		if i == c.Cur {
-			state := lvItem{StateMask: lvisSelected | lvisFocused, State: lvisSelected | lvisFocused}
-			send(wnd.nav, lvmSetItemState, uintptr(k), ptr(&state))
-		}
-	}
-}
-
-var navNames []string
-
-// navName is a page's name in the list: its short one (a tab's), its text,
-// a field's placeholder.
-func navName(it menus.Item) string {
-	ph := ""
-	if it.Field != nil {
-		ph = it.Field.Placeholder
-	}
-	return firstNonEmpty(it.Short, it.Text, ph)
-}
-
-func same(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
+	showDial(s.Dial, s.From)
+	showOwn(!s.Dial && wnd.m.Camera(), s.From.Whole)
+	setText(wnd.head, s.Title)
+	wnd.backOn = s.Back
+	call(pShowWindow, wnd.back, uintptr(b2i(wnd.backOn, swShow, swHide)))
+	setText(wnd.main, firstNonEmpty(s.Title, "Say"))
+	drawRows(s.Lines)
 }
 
 func firstNonEmpty(s ...string) string {
@@ -327,12 +267,11 @@ func set(i int, done bool) {
 		return
 	}
 	r := wnd.rows[i]
-	if r.edit == 0 {
+	if r.kind != model.RowField {
 		return
 	}
 	v := text(r.edit)
-	keys := append(append([]string(nil), wnd.keys...), r.it.Key)
-	wnd.m.SetField(keys, v, done)
+	wnd.m.SetField(append(slices.Clone(r.line.Keys), r.it.Key), v, done)
 	if done && r.it.Field.Submit {
 		setText(r.edit, "")
 	}
@@ -340,10 +279,10 @@ func set(i int, done bool) {
 
 // slid: the track bar of row i moved to pos.
 func slid(i, pos int) {
-	if i < 0 || i >= len(wnd.rows) || wnd.rows[i].it.Field == nil {
+	r := wnd.rows[i]
+	if r.line.Scale {
+		chose(i, pos)
 		return
 	}
-	r := wnd.rows[i]
-	keys := append(append([]string(nil), wnd.keys...), r.it.Key)
-	wnd.m.SetField(keys, strconv.Itoa(pos), false)
+	wnd.m.SetField(append(slices.Clone(r.line.Keys), r.it.Key), strconv.Itoa(pos), false)
 }

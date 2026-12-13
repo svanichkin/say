@@ -1,0 +1,22 @@
+// What Go cannot call of GTK itself: casts, variadic functions, signals.
+#ifndef SAY_GTK_H
+#define SAY_GTK_H
+#include <adwaita.h>
+#include <stdint.h>
+
+void say_connect(gpointer object, const char *signal, uintptr_t id);
+void say_idle(void);
+void say_timeout(guint ms, uintptr_t id);
+GdkTexture *say_texture(const void *pixels, int w, int h);
+void say_letters(unsigned char *rgba, int w, int h, const char *text, int size);
+void say_figure(unsigned char *rgba, int w, int h, int size);
+void say_css(const char *css);
+void say_label_look(GtkWidget *label, int lines, float align);
+void say_focus_leave(GtkWidget *w, uintptr_t id);
+void say_clicked(GtkWidget *w, uintptr_t id);
+void say_choose(GtkWindow *parent, int folder, int images, uintptr_t id);
+void say_notify(GApplication *app, const char *title, const char *body, const char *accept, const char *ghost, const char *decline);
+void say_action(GApplication *app, const char *name, uintptr_t id);
+
+static inline GtkWidget *say_child(GtkWidget *w) { return gtk_widget_get_first_child(w); }
+#endif

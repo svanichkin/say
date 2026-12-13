@@ -10,6 +10,12 @@ enum Platform {
     static let wide = true
     /// Say's own look is shown, not this one: never asked here, the program opens links itself.
     static let classic = false
+    /// A tab of parts (the settings) shown as a list at the left, the part
+    /// chosen at the right (SidebarTab).
+    static let sidebar = true
+    /// Messages' thread's backdrop behind the columns (ThreadBackdrop), the
+    /// waves behind a list of parts only.
+    static let threadBehind = true
 
     static func copy(_ text: String) {
         NSPasteboard.general.clearContents()
@@ -56,6 +62,27 @@ struct ColumnList<Rows: View>: View {
         ScrollView {
             VStack(spacing: 16) { rows() }.padding(20).frame(maxWidth: 720).frame(maxWidth: .infinity)
         }
+        .onAppear { FieldFocus.follow() }
+    }
+}
+
+/// A field typed in is left as anything else is clicked, or the list
+/// scrolled: as a phone's keyboard goes (what was typed is kept as it is
+/// left: MenuField).
+enum FieldFocus {
+    private static var monitor: Any?
+
+    static func follow() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .scrollWheel]) { e in
+            guard let w = e.window, w.firstResponder is NSTextView else { return e } // typing: the field's editor
+            if e.type == .scrollWheel {
+                w.makeFirstResponder(nil)
+            } else if let v = w.contentView?.hitTest(e.locationInWindow), !(v is NSTextView || v is NSTextField) {
+                w.makeFirstResponder(nil)
+            }
+            return e
+        }
     }
 }
 
@@ -69,23 +96,42 @@ struct Block<Rows: View>: View {
     }
 }
 
+/// A block under its name (a column's switches in their item's place).
+struct HeadedBlock<Rows: View>: View {
+    let title: String
+    @ViewBuilder let rows: () -> Rows
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !title.isEmpty { Text(title).font(.headline).padding(.leading, 4) }
+            Block { rows() } // as any block's: each row its own padding and line
+        }
+    }
+}
+
+/// A switch: its name at the left, the system's check box at the right.
+struct SwitchLine: View {
+    let title: String
+    @Binding var on: Bool
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer(minLength: 8)
+            Toggle("", isOn: $on).labelsHidden().toggleStyle(.checkbox)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { on.toggle() } // the whole line turns it, as a choice's
+    }
+}
+
+extension View {
+    /// A field: the system's text field.
+    func plainInput() -> some View { textFieldStyle(.roundedBorder) }
+}
+
 /// A block with nothing behind it (a picture, round buttons).
 struct Bare<Rows: View>: View {
     @ViewBuilder let rows: () -> Rows
     var body: some View { rows().frame(maxWidth: .infinity) }
-}
-
-/// A field with its name, as the system's settings have it: the name at the
-/// left, the value at the right.
-struct NamedField: View {
-    let name: String
-    @Binding var text: String
-    var body: some View {
-        HStack(spacing: 12) {
-            Text(name)
-            TextField("", text: $text).multilineTextAlignment(.trailing).accessibilityLabel(name)
-        }
-    }
 }
 
 extension View {
@@ -121,6 +167,62 @@ extension View {
             }
         }
     }
+}
+
+extension View {
+    /// The list of parts at the left: made wider or narrower by its edge,
+    /// the width kept for every tab and the next start; never hidden.
+    func keptSidebar() -> some View {
+        background(KeptSidebar())
+            .modifier(NoSidebarToggle())
+            .navigationSplitViewColumnWidth(min: 180, ideal: KeptSidebar.width, max: 360)
+    }
+}
+
+private struct NoSidebarToggle: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 14.0, *) { content.toolbar(removing: .sidebarToggle) } else { content }
+    }
+}
+
+/// Finds the split view it is in: its first part is not let collapse (SwiftUI
+/// lets its edge be dragged until it is gone), its width is kept.
+private struct KeptSidebar: NSViewRepresentable {
+    private static let key = "sidebarWidth"
+    static var width: CGFloat {
+        let w = UserDefaults.standard.double(forKey: key)
+        return w > 0 ? min(max(180, w), 360) : 220
+    }
+
+    final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            DispatchQueue.main.async { [weak self] in self?.hold() } // the split view made by then
+        }
+
+        override func layout() {
+            super.layout()
+            hold()
+            if window?.inLiveResize == false, NSEvent.pressedMouseButtons & 1 == 1, bounds.width >= 180 { // dragged by its edge
+                UserDefaults.standard.set(Double(bounds.width), forKey: KeptSidebar.key)
+            }
+        }
+
+        private func hold() {
+            var v = superview
+            while let at = v {
+                if let split = at as? NSSplitView, let c = split.delegate as? NSSplitViewController, let first = c.splitViewItems.first {
+                    if first.canCollapse { first.canCollapse = false }
+                    if first.isCollapsed { first.isCollapsed = false }
+                    return
+                }
+                v = at.superview
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ v: Probe, context: Context) {}
 }
 
 /// A tab: its key, its words, its icon.

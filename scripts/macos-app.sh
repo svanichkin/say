@@ -108,9 +108,11 @@ EOF
 # identifier and certificate, and a build anew keeps what it was allowed
 # (the microphone, the camera, the contacts). Ad hoc otherwise: known by
 # its code's hash, each build asks again.
+# No time from Apple's server: it needs the internet, and only a release
+# wants it (notarize.sh signs anew with it).
 id=${SAY_DEV_ID:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/Developer ID Application/ { d = $2 } /Apple Development/ && !a { a = $2 } END { print d ? d : a }')}
 for lib in "$app"/Contents/Frameworks/*.dylib; do
-	[ ! -f "$lib" ] || codesign --force --sign "${id:--}" "$lib"
+	[ ! -f "$lib" ] || codesign --force --timestamp=none --sign "${id:--}" "$lib"
 done
-codesign --force --sign "${id:--}" --identifier io.github.svanichkin.say "$app"
+codesign --force --timestamp=none --sign "${id:--}" --identifier io.github.svanichkin.say "$app"
 echo "$app"

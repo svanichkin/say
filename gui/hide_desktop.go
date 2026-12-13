@@ -1,10 +1,10 @@
-//go:build windows
+//go:build windows || (linux && !android && cgo)
 
 package gui
 
 import "github.com/hajimehoshi/ebiten/v2"
 
-// On Windows the window hides itself (Say's icon in the notification area
+// On Windows and Linux the window hides itself (Say's icon in the notification area
 // brings it back) and is shown again restored.
 func hideApp() { ebiten.SetWindowVisible(false) }
 

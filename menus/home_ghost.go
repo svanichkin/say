@@ -24,21 +24,18 @@ import (
 // it while its knobs are tuned, each value heard as the cursor comes onto
 // it, the loop not restarted.
 
-// ghostMenu is the ghost mode's settings.
-func (a *homeApp) ghostMenu() []menu.Item {
-	return []menu.Item{
-		{Key: "voices", Text: lang.T(lang.GhostVoice) + chosenVoice(), Open: a.ghostVoicesMenu, Leave: ghostPreview.stop},
-		{Key: "look", Text: lang.T(lang.GhostLook), Open: a.ghostLookMenu, Camera: true}, // our camera over it (ghost_look.go)
-		menu.BackItem(), menu.CloseItem(),
-	}
+// voiceItem is Settings → Голос: ghost mode's voices (its picture's are in
+// Внешность: ghostLookItems).
+func (a *homeApp) voiceItem() menu.Item {
+	return menu.Item{Key: "voices", Text: lang.T(lang.GhostVoice) + chosenVoice(), Name: lang.T(lang.GhostVoice), Open: a.ghostVoicesMenu, Leave: ghostPreview.stop}
 }
 
-// ghostLookMenu is the picture's settings: what it hides and with what, each
-// as "name value", opening its choices; for the eyes, whether their rectangle
-// turns with them (Enter turns it).
-func (a *homeApp) ghostLookMenu() []menu.Item {
+// ghostLookItems are the picture's settings (in Внешность): what it hides
+// and with what, each as "name value", opening its choices; for the eyes,
+// whether their rectangle turns with them (Enter turns it).
+func (a *homeApp) ghostLookItems() []menu.Item {
 	items := []menu.Item{
-		{Key: "cover", Text: lang.T(lang.GhostCover) + " " + lang.T(ghostCoverName[ghost.Cover()]), Open: func() []menu.Item {
+		{Key: "cover", Text: lang.T(lang.GhostCover) + " " + lang.T(ghostCoverName[ghost.Cover()]), Name: lang.T(lang.GhostCover), Inline: true, Open: func() []menu.Item {
 			return ghostChoiceMenu(ghost.Covers, ghostCoverName, ghost.Cover(), ghost.SetCover, func(v, was string) { ghost.Try(true, v, was) })
 		}},
 	}
@@ -47,10 +44,9 @@ func (a *homeApp) ghostLookMenu() []menu.Item {
 		items = append(items, menu.Item{Key: "tilt", Text: lang.T(lang.GhostTilt), State: menu.SwitchOf(on), Do: func() { ghost.SetTilt(!on) }})
 	}
 	return append(items,
-		menu.Item{Key: "fill", Text: lang.T(lang.GhostFill) + " " + lang.T(ghostFillName[ghost.Fill()]), Open: func() []menu.Item {
+		menu.Item{Key: "fill", Text: lang.T(lang.GhostFill) + " " + lang.T(ghostFillName[ghost.Fill()]), Name: lang.T(lang.GhostFill), Inline: true, Open: func() []menu.Item {
 			return ghostChoiceMenu(ghost.Fills, ghostFillName, ghost.Fill(), ghost.SetFill, func(v, was string) { ghost.Try(false, v, was) })
-		}},
-		menu.BackItem(), menu.CloseItem())
+		}})
 }
 
 // What ghost mode's picture hides and with what, by their keys.
@@ -88,13 +84,14 @@ func ghostVoiceName(v ghost.Voice) string {
 // and + to add one.
 func (a *homeApp) ghostVoicesMenu() []menu.Item {
 	chosen := ghost.Chosen()
-	items := []menu.Item{{Key: "sample", Text: lang.T(lang.GhostSample) + " " + lang.T(ghostSampleName[ghost.Sample()]), Open: a.ghostSampleMenu, Leave: ghostPreview.stop}}
+	items := []menu.Item{{Key: "sample", Text: lang.T(lang.GhostSample) + " " + lang.T(ghostSampleName[ghost.Sample()]), Name: lang.T(lang.GhostSample), Inline: true, Open: a.ghostSampleMenu, Leave: ghostPreview.stop}}
 	for i, v := range ghost.Voices() {
 		id := v.ID
 		var token atomic.Int64 // Hover and Unhover may run on different goroutines
 		items = append(items, menu.Item{
 			Key: "v:" + id, Text: ghostVoiceName(v), Tick: id == chosen, Start: id == chosen, Apart: i == 0, // set off from Образец
 			Open:    func() []menu.Item { return a.ghostKnobsMenu(id) },
+			Do:      func() { ghost.Choose(id) }, // chosen without its knobs (a system look's menu of them)
 			Enter:   func() { ghostEnterVoice(id) },
 			Leave:   ghostLeaveVoice,
 			Hover:   func() { token.Store(ghostPreview.play(ghost.NamePCM(id), ptr(ghostParams(id)), false)) },
@@ -164,7 +161,7 @@ func (a *homeApp) ghostKnobsMenu(id string) []menu.Item {
 		k := k
 		cur := v.Values[k.Key]
 		items = append(items, menu.Item{
-			Key: "k:" + k.Key, Text: lang.T(ghostKnobName[k.Key]) + " " + ghostFormat(k, cur),
+			Key: "k:" + k.Key, Text: lang.T(ghostKnobName[k.Key]) + " " + ghostFormat(k, cur), Name: lang.T(ghostKnobName[k.Key]), Scale: true,
 			Open: func() []menu.Item { return a.ghostValuesMenu(id, k) },
 			// the values column closed: what was heard is what is kept
 			Leave: func() { ghostPreview.set(ghostParams(id)) },
@@ -251,10 +248,10 @@ func (a *homeApp) ghostSampleMenu() []menu.Item {
 	}
 	add(ghost.SampleFemale, lang.GhostSampleFemale)
 	add(ghost.SampleMale, lang.GhostSampleMale)
-	if len(ghost.OwnSample()) > 0 {
-		add(ghost.SampleOwn, lang.GhostSampleOwn)
+	add(ghost.SampleOwn, lang.GhostSampleOwn) // none recorded yet: heard as the male one until Записать
+	if cur == ghost.SampleOwn {               // our own chosen: it is recorded (again)
+		items = append(items, menu.Item{Key: "record", Text: lang.T(lang.GhostRecord), Apart: true, Do: ghostRecord})
 	}
-	items = append(items, menu.Item{Key: "record", Text: lang.T(lang.GhostRecord), Apart: true, Do: ghostRecord})
 	return append(items, menu.BackItem(), menu.CloseItem())
 }
 

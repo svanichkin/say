@@ -74,7 +74,13 @@ struct JoinView: View {
         }
         .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.page.ignoresSafeArea())
+        .background {
+            if Platform.threadBehind {
+                ThreadBackdrop()
+            } else {
+                Color.page.ignoresSafeArea()
+            }
+        }
         .contentShape(Rectangle())
         .onTapGesture { Joining.shared.skip() }
     }

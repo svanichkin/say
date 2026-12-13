@@ -50,9 +50,9 @@ struct Root: View {
     /// window made by hand.
     private var title: String {
         let _ = menu.version
-        if let r = ringing.now { return r.who.name ?? r.who.host }
+        if let r = ringing.now { return r.who.displayName }
         if joining.now != nil, !core.inCall, !menu.dialing { return "Say" }
-        if core.inCall || menu.dialing { return model.who?.name ?? "Say" }
+        if core.inCall || menu.dialing { return model.who?.displayName ?? "Say" }
         let tabs = menu.column([])
         let it = tabs.first { $0.key == menu.tab } ?? tabs.first { $0.start == true } ?? tabs.first
         let open = menu.paths[it?.key ?? ""]?.last?.title ?? ""
@@ -76,11 +76,11 @@ final class SayWindow: NSObject, NSWindowDelegate {
             w.setContentSize(NSSize(width: 820, height: 640))
             w.isReleasedWhenClosed = false
             w.delegate = self
-            if !w.setFrameUsingName("SaySystem") { w.center() }
-            w.setFrameAutosaveName("SaySystem")
+            w.center()
             window = w
             w.title = named
         }
+        if let w = window, !w.isVisible { place(w) } // where Say's other window was, as large
         editMenu()
         Ringing.shared.ask()
         Ringing.shared.refresh() // a call ringing as it opens: its answers
@@ -98,13 +98,51 @@ final class SayWindow: NSObject, NSWindowDelegate {
         window?.title = s
     }
 
-    func hide() { window?.orderOut(nil); Go.ask("window.shown", false) }
+    func hide() {
+        if let w = window {
+            placed(w)
+            w.orderOut(nil)
+        }
+        Go.ask("window.shown", false)
+    }
+
+    /// The window put where Say's window (the classic look's) is, as large:
+    /// one place for both looks (Go: points from its screen's top left).
+    private func place(_ w: NSWindow) {
+        guard let p = Go.ask("window.place").value as? [NSNumber], p.count == 4,
+              let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        let x = CGFloat(p[0].doubleValue), y = CGFloat(p[1].doubleValue)
+        let width = max(480, CGFloat(p[2].doubleValue)), height = max(480, CGFloat(p[3].doubleValue))
+        let content = NSRect(x: screen.frame.minX + x, y: screen.frame.maxY - y - height, width: width, height: height)
+        w.setFrame(w.frameRect(forContentRect: content), display: false)
+    }
+
+    /// Its place told to Go: Say's other window, hidden, follows it.
+    private func placed(_ w: NSWindow) {
+        guard w.isVisible, !w.isMiniaturized, !w.styleMask.contains(.fullScreen),
+              let screen = w.screen ?? NSScreen.main else { return }
+        let c = w.contentRect(forFrameRect: w.frame)
+        Go.ask("window.placed", Int(c.minX - screen.frame.minX), Int(screen.frame.maxY - c.maxY), Int(c.width), Int(c.height))
+    }
+
+    // In the Dock our camera is let go, as with the window closed.
+    func windowDidMiniaturize(_ n: Notification) { Go.ask("window.away", true) }
+    func windowDidDeminiaturize(_ n: Notification) { Go.ask("window.away", false) }
+
+    func windowDidMove(_ n: Notification) { if let w = n.object as? NSWindow { placed(w) } }
+    func windowDidResize(_ n: Notification) {
+        if let w = n.object as? NSWindow, !w.inLiveResize { placed(w) }
+    }
+    func windowDidEndLiveResize(_ n: Notification) { if let w = n.object as? NSWindow { placed(w) } }
 
     /// The window is on the screen, Say in front.
     var inFront: Bool { NSApp.isActive && window?.isVisible == true }
 
-    /// Closed by its button: Say goes on, waiting for calls.
+    /// Closing ends the call. Hiding to switch looks keeps it running.
     func windowShouldClose(_ w: NSWindow) -> Bool {
+        if Core.shared.inCall || SayMenu.shared.dialing {
+            ApiHangUp()
+        }
         hide()
         return false
     }

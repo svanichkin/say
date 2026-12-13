@@ -12,7 +12,7 @@ text cells and the frames in lines.
 
 | Program | Where | Draws in |
 | --- | --- | --- |
-| `Say` (`Say.app` on macOS, `Say.exe` on Windows) | macOS, Windows, Plan 9 (a rio window of its own, drawterm too) | a window of its own: pixels, the tray, the system's file choosers |
+| `Say` (`Say.app` on macOS, `Say.exe` on Windows) | macOS, Windows, Linux (GTK 4.14, libadwaita 1.5), Plan 9 (a rio window of its own, drawterm too) | a window of its own: pixels, the tray, the system's file choosers |
 | `say` | any terminal: macOS, Linux, the BSDs, Windows' console, Plan 9's `vt` (16 colours), over SSH | the terminal's text cells |
 
 Why two: what draws them differs, not the system. A terminal is there
@@ -55,7 +55,7 @@ has **Open Say** and **Quit**.
 - **System**: Say's menu under the icon, the same as the window's, in
   macOS's own look: a panel of native rows, the contacts (a green or red dot
   before each), the settings, then **Open Say** and **Quit**; `<`, `+`, `−`
-  and `x` at the bottom, a long list scrolls. In ghost mode's
+  and `x` at the bottom, a long list scrolls. In
   **Appearance** your camera's picture stands over that menu.
 
   Say's window is then macOS's own too: the iPhone's and iPad's screens
@@ -66,9 +66,9 @@ has **Open Say** and **Quit**.
   it opens the window with the same three answers, and without the
   permission to notify the window opens by itself.
 
-  On Windows the system look is a window like Windows' Settings: the
-  pages (Contacts, Call, Settings) in a list at the left, the chosen page
-  at the right as cards. A switch is a toggle, a choice made has a check,
+  On Windows the system look is a window of Windows' own controls, laid
+  out as the Mac's: the tabs (Contacts, Call, Settings) along the top, the
+  tab's parts in a list at the left, the chosen one at the right in rows. A switch is a toggle, a choice made has a check,
   a row that opens another has a chevron. People's faces take the shape
   chosen in **Face shape**, their initials when there is no picture. A call
   dialled, ringing or on fills the window: faces, video, switches, chat. An
@@ -98,7 +98,8 @@ dots behind their text, as an old monitor; fainter in inactive columns.
 
 ## Terminal
 
-The terminal needs 24-bit colour for the frames (most terminals today).
+The terminal needs 24-bit colour for the frames (most terminals today). One
+that shows images (kitty, Ghostty) has the window's frames, the menus' too.
 `-colors 16` uses the 16 ANSI colours with dithering and a plain layout, for
 terminals without it, such as Plan 9's `vt` (the default there). On Windows,
 started by a double click, Say reopens itself in Windows Terminal when it is
@@ -115,9 +116,17 @@ one.
 
 ## Linux and BSD desktops
 
+On Linux the system look is a window of GNOME's own controls (GTK 4,
+libadwaita), light or dark as the desktop is, laid out as the Mac's: the tabs
+in the header bar, the tab's parts at the left, the one chosen at the right. A
+call coming in is also a notification with its three answers. Closing the
+window hides it; Say's icon in the panel (KDE, Ubuntu, GNOME with
+AppIndicator) or Say started again brings it back, **Quit** is in the icon's
+menu and in the window's.
+
 `make install-desktop` puts Say into the desktop's menu for this user (a
-launcher and the icon; `say` must be on the `PATH`). The launcher opens Say in
-a terminal. Started without a terminal in a graphical session (a double
+launcher and the icon): on Linux the window (`Say` must be on the `PATH`), on
+a BSD `say` in a terminal. Started without a terminal in a graphical session (a double
 click in a file manager), Say reopens itself in one: `$TERMINAL`, then
 `x-terminal-emulator`, then the common terminals (GNOME's, Konsole, Xfce's,
 kitty, Ghostty, Alacritty, WezTerm, foot, xterm).

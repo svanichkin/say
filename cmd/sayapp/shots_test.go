@@ -154,12 +154,12 @@ func TestShots(t *testing.T) {
 
 	ui.StartHome(func() {})
 	ui.ShowHome(true)
-	ui.ShotJoining(true, shotSelf, &api.Net{Peers: 16, Nodes: 1})
+	ui.ShotJoining(true, 16, 0)
 	shot("joining", low)
 	if *shotsGUI {
 		shotAt("joining-phone", 42, 46)
 	}
-	ui.ShotJoining(false, "", nil)
+	ui.ShotJoining(false, 0, 0)
 	shot("home", low)
 	if *shotsGUI {
 		shotAt("home-phone", 42, 46)
@@ -196,10 +196,8 @@ func TestShots(t *testing.T) {
 	// The shape people are shown in: its slider, then each place in it.
 	shape := func(name string, f look.Face) {
 		look.SetFace(f)
-		ui.HomeGo("settings", "face")
-		if pressKeys(t, keys.Down); !f.Wide {
-			pressKeys(t, keys.Down)
-		}
+		ui.HomeGo("settings", "look")
+		pressKeys(t, keys.Down) // its first slider
 		camera(cols, rows)
 		shot("face-"+name, rows)
 		if *shotsGUI {
@@ -212,19 +210,20 @@ func TestShots(t *testing.T) {
 	}
 	ui.HomeGo("contacts", "p:JORDANJordan Lee", "dev:0")
 	shot("device", low)
-	menus.SetSettings(model.FaceSettings)
-	shape("wide", look.Face{Wide: true, Round: 45})
+	menus.SetAppearance(model.FaceItems)
+	shape("wide", look.Face{Form: look.FormWide, Round: 45})
 	shape("circle", look.Face{Round: 100})
+	shape("neon", look.Face{Form: look.FormHexagon, Round: 20, Fade: 35, Curve: look.CurveDots, Grain: 12, Split: 60, SplitHue: 120, Neon: 80, Hue: 190})
 	look.KeepFace("") // none chosen again
-	menus.SetSettings(nil)
+	menus.SetAppearance(nil)
 
 	// Ghost mode: a voice and its settings (heard nowhere), and Appearance
 	// with the camera's picture covered (no camera started).
 	menus.DemoGhostSound(func(func([]int16), int) func() { return func() {} })
 	defer menus.DemoGhostSound(nil)
-	ui.HomeGo("settings", "ghost", "voices", "v:ghost")
+	ui.HomeGo("settings", "voices", "v:ghost")
 	shot("ghost-voice", rows)
-	ui.HomeGo("settings", "ghost", "look")
+	ui.HomeGo("settings", "look")
 	camera(cols, rows)
 	shot("ghost-look", rows)
 	ui.HomeGo()
@@ -266,7 +265,7 @@ func TestShots(t *testing.T) {
 		ui.Shot(cols, rows)
 		ui.ShotVideo(self, peer, cols, rows)
 	}
-	for name, f := range map[string]look.Face{"wide": {Wide: true, Round: 50}, "circle": {Round: 100}} {
+	for name, f := range map[string]look.Face{"wide": {Form: look.FormWide, Round: 50}, "circle": {Round: 100}} {
 		look.SetFace(f)
 		ui.Shot(cols, rows)
 		ui.ShotVideo(self, peer, cols, rows)

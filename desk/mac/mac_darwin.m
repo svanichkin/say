@@ -16,6 +16,13 @@ static NSImage *deskIcon;
 static BOOL deskTrayOn;
 static BOOL deskWatching;
 
+// deskSettled: a window of Say's has been on the screen since the start, or
+// deskStartWait has gone; before, the Dock's icon is not taken away (Say
+// starting with its window: the icon gone and back as the window came).
+static BOOL deskSettled;
+static CFAbsoluteTime deskStarted;
+static const double deskStartWait = 3;
+
 // deskPolicy: in the Dock always, or, in the tray, only while the window is
 // on the screen (the app not hidden).
 static void deskPolicy(void) {
@@ -26,11 +33,26 @@ static void deskPolicy(void) {
 			seen = YES;
 		}
 	}
+	if (deskStarted == 0) {
+		deskStarted = CFAbsoluteTimeGetCurrent();
+	}
+	if (seen || CFAbsoluteTimeGetCurrent() - deskStarted >= deskStartWait) {
+		deskSettled = YES;
+	}
+	if (!deskSettled) { // starting: the window may be on its way; asked again once the wait is over
+		dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(deskStartWait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ deskPolicy(); });
+		return;
+	}
 	if (deskTrayOn && ([NSApp isHidden] || !seen)) {
 		p = NSApplicationActivationPolicyAccessory;
 	}
 	if (NSApp.activationPolicy != p) {
 		[NSApp setActivationPolicy:p];
+		if (p == NSApplicationActivationPolicyRegular) {
+			// back in the Dock: its icon given again (the system shows a blank
+			// one for an app turned regular as it runs, in the Dock and Cmd+Tab)
+			NSApp.applicationIconImage = [NSImage imageNamed:NSImageNameApplicationIcon];
+		}
 	}
 }
 
@@ -244,7 +266,7 @@ void deskTray(int on) {
 // round its corners are (0 to 100), "pic": the row is that picture alone, as
 // wide as the column}, ...], "cur": the chosen row}.
 
-static const CGFloat deskRowH = 22, deskLineH = 11, deskPadV = 5, deskPadH = 5, deskMarkW = 22, deskAvatarH = 18;
+static const CGFloat deskRowH = 22, deskLineH = 11, deskPadV = 5, deskPadH = 5, deskMarkW = 22;
 static const CGFloat deskPicPad = 12; // round a picture row's picture, each side
 
 // deskRatio is a row's picture's width to its height; deskRadius the radius
@@ -254,13 +276,13 @@ static CGFloat deskRatio(NSDictionary *d) {
 	return r > 0 ? r : 1;
 }
 
-static CGFloat deskRadius(NSDictionary *d, CGFloat w, CGFloat h) {
-	return MIN(w, h) / 2 * [d[@"rd"] doubleValue] / 100;
+// deskInside is how large a picture of that ratio is in a square side wide.
+static NSSize deskInside(CGFloat side, CGFloat ratio) {
+	return NSMakeSize(round(side * MIN(1, ratio)), round(side / MAX(1, ratio)));
 }
 
-// deskAvatarW is the width of a row's picture at its right.
-static CGFloat deskAvatarW(NSDictionary *d) {
-	return round(deskAvatarH * deskRatio(d));
+static CGFloat deskRadius(NSDictionary *d, CGFloat w, CGFloat h) {
+	return MIN(w, h) / 2 * [d[@"rd"] doubleValue] / 100;
 }
 
 // deskRowHeight is row d's height in a column width wide: a picture's, as
@@ -270,7 +292,7 @@ static CGFloat deskRowHeight(NSDictionary *d, CGFloat width) {
 	if (![d[@"pic"] boolValue]) {
 		return deskRowH;
 	}
-	return MAX(deskRowH, (width - 2 * deskPadH - 2 * deskPicPad) / deskRatio(d) + 2 * deskPicPad);
+	return MAX(deskRowH, deskInside(width - 2 * deskPadH - 2 * deskPicPad, deskRatio(d)).height + 2 * deskPicPad);
 }
 
 // deskPhoto is a row's picture, made once for its key.
@@ -292,33 +314,123 @@ static NSImage *deskPhoto(NSDictionary *d) {
 	return img;
 }
 
-// deskAvatarAt draws a row's person at x in r, its corners round: their
-// picture, or their initials on grey.
-static void deskPortrait(NSDictionary *d, NSRect a, CGFloat radius, CGFloat size);
-
-static void deskAvatarAt(NSDictionary *d, NSRect r, CGFloat x) {
-	CGFloat w = deskAvatarW(d);
-	deskPortrait(d, NSMakeRect(x, NSMidY(r) - deskAvatarH / 2, w, deskAvatarH), deskRadius(d, w, deskAvatarH), 11);
+// deskImage is an image of data, w x h pixels RGBA, premultiplied.
+static CGImageRef deskImage(NSData *data, int w, int h) CF_RETURNS_RETAINED {
+	CGDataProviderRef provider = CGDataProviderCreateWithCFData((__bridge CFDataRef)data);
+	CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+	CGImageRef img = CGImageCreate(w, h, 8, 32, w*4, rgb, (CGBitmapInfo)kCGImageAlphaPremultipliedLast, provider, NULL, true, kCGRenderingIntentDefault);
+	CGColorSpaceRelease(rgb);
+	CGDataProviderRelease(provider);
+	return img;
 }
 
-// deskPortrait draws a person in a, its corners radius round: their
-// picture, or their initials (size points) on grey.
-static void deskPortrait(NSDictionary *d, NSRect a, CGFloat radius, CGFloat size) {
-	NSBezierPath *circle = [NSBezierPath bezierPathWithRoundedRect:a xRadius:radius yRadius:radius];
-	NSImage *img = deskPhoto(d);
+// deskWorn is what the shape people are shown in puts on a picture of size
+// ("edge", "rd"): its mask, or its neon ("neon", "hue"), deskPicPad wider on
+// each side. Main queue only; kept across the camera's frames.
+static CGImageRef deskWorn(NSDictionary *d, NSSize size, BOOL neon) {
+	NSString *edge = d[@"edge"] ?: @"";
+	if (size.width <= 0 || size.height <= 0 || (neon ? [d[@"neon"] intValue] <= 0 : !edge.length)) return NULL;
+	CGFloat k = neon ? 2 : MIN(2, 256 / MAX(size.width, size.height));
+	int m = neon ? lround(deskPicPad*k) : 0;
+	int w = MAX(1, lround(size.width*k)) + 2*m, h = MAX(1, lround(size.height*k)) + 2*m;
+	int radius = MAX(0, [d[@"rd"] intValue]), hue = [d[@"hue"] intValue], power = neon ? [d[@"neon"] intValue] : 0;
+	static NSCache *cache;
+	if (!cache) {
+		cache = [NSCache new];
+		cache.countLimit = 16;
+	}
+	NSArray *key = @[@(w), @(h), @(radius), edge, @(hue), @(power)];
+	id cached = [cache objectForKey:key];
+	if (!cached) {
+		NSMutableData *data = [NSMutableData dataWithLength:w*h*4];
+		if (neon) {
+			deskGlowPixels(data.mutableBytes, w, h, m, radius, (char *)edge.UTF8String, hue, power);
+		} else {
+			deskEdgePixels(data.mutableBytes, w, h, radius, (char *)edge.UTF8String);
+		}
+		cached = CFBridgingRelease(deskImage(data, w, h));
+		if (cached) [cache setObject:cached forKey:key];
+	}
+	return (__bridge CGImageRef)cached;
+}
+
+// deskDrawn is what draw draws on w x h points, at 2x; done (if any) changes its pixels.
+static CGImageRef deskDrawn(CGFloat w, CGFloat h, void (^draw)(CGContextRef), void (^done)(void *, int, int)) CF_RETURNS_RETAINED {
+	int pw = lround(w*2), ph = lround(h*2);
+	NSMutableData *data = [NSMutableData dataWithLength:pw*ph*4];
+	CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+	CGContextRef c = CGBitmapContextCreate(data.mutableBytes, pw, ph, 8, pw*4, rgb, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+	CGColorSpaceRelease(rgb);
+	CGContextScaleCTM(c, 2, 2);
 	[NSGraphicsContext saveGraphicsState];
-	[circle addClip];
+	NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:c flipped:NO];
+	draw(c);
+	[NSGraphicsContext restoreGraphicsState];
+	CGContextFlush(c);
+	CGContextRelease(c);
+	if (done) done(data.mutableBytes, pw, ph);
+	return deskImage(data, pw, ph);
+}
+
+// deskFace is a picture of size as draw draws it (in the rectangle given)
+// with all it wears, in this order: its colours moved apart, cut to the
+// shape people are shown in, its edge going clear, the neon over it; pad
+// wider on each side (the neon's room: deskPicPad).
+static CGImageRef deskFace(NSDictionary *d, NSSize size, CGFloat pad, void (^draw)(NSRect)) CF_RETURNS_RETAINED {
+	double split = [d[@"split"] doubleValue];
+	int hue = [d[@"splitHue"] intValue];
+	CGImageRef picture = deskDrawn(size.width, size.height, ^(CGContextRef c) {
+		draw(NSMakeRect(0, 0, size.width, size.height));
+	}, split > 0 ? ^(void *pix, int w, int h) { deskSplitPixels(pix, w, h, lround(split*2), hue); } : nil);
+	NSRect a = NSMakeRect(pad, pad, size.width, size.height);
+	CGFloat radius = [d[@"rd"] intValue] < 0 ? 6 : deskRadius(d, size.width, size.height);
+	CGImageRef face = deskDrawn(size.width + 2*pad, size.height + 2*pad, ^(CGContextRef c) {
+		CGContextSaveGState(c);
+		CGImageRef mask = deskWorn(d, size, NO);
+		if (mask) {
+			CGContextClipToMask(c, a, mask);
+		} else {
+			[[NSBezierPath bezierPathWithRoundedRect:a xRadius:radius yRadius:radius] addClip];
+		}
+		CGContextDrawImage(c, a, picture);
+		CGContextRestoreGState(c);
+		CGImageRef neon = deskWorn(d, size, YES);
+		if (neon) CGContextDrawImage(c, NSInsetRect(a, -deskPicPad, -deskPicPad), neon);
+	}, nil);
+	CGImageRelease(picture);
+	return face;
+}
+
+// deskPerson draws a person in a: their picture, or their initials (size
+// points) on grey.
+static void deskPerson(NSDictionary *d, NSRect a, CGFloat size) {
+	NSImage *img = deskPhoto(d);
 	if (img != nil) {
 		[img drawInRect:a fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
-	} else {
-		[[NSColor systemGrayColor] setFill];
-		[circle fill];
-		NSString *in = d[@"in"];
-		NSDictionary *at = @{NSFontAttributeName: [NSFont systemFontOfSize:size weight:NSFontWeightSemibold],
-			NSForegroundColorAttributeName: [NSColor whiteColor]};
-		NSSize s = [in sizeWithAttributes:at];
-		[in drawAtPoint:NSMakePoint(NSMidX(a) - s.width / 2, NSMidY(a) - s.height / 2) withAttributes:at];
+		return;
 	}
+	[[NSColor systemGrayColor] setFill];
+	NSRectFill(a);
+	NSString *in = d[@"in"];
+	NSDictionary *at = @{NSFontAttributeName: [NSFont systemFontOfSize:size weight:NSFontWeightSemibold],
+		NSForegroundColorAttributeName: [NSColor whiteColor]};
+	NSSize s = [in sizeWithAttributes:at];
+	[in drawAtPoint:NSMakePoint(NSMidX(a) - s.width / 2, NSMidY(a) - s.height / 2) withAttributes:at];
+}
+
+// deskPortrait draws a person in a, its corners radius round; the picture
+// alone in its row ("pic") in the shape people are shown in.
+static void deskPortrait(NSDictionary *d, NSRect a, CGFloat radius, CGFloat size) {
+	if ([d[@"pic"] boolValue]) {
+		CGImageRef img = deskFace(d, a.size, deskPicPad, ^(NSRect r) { deskPerson(d, r, size); });
+		NSRect all = NSInsetRect(a, -deskPicPad, -deskPicPad);
+		[[[NSImage alloc] initWithCGImage:img size:all.size] drawInRect:all fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
+		CGImageRelease(img);
+		return;
+	}
+	[NSGraphicsContext saveGraphicsState];
+	[[NSBezierPath bezierPathWithRoundedRect:a xRadius:radius yRadius:radius] addClip];
+	deskPerson(d, a, size);
 	[NSGraphicsContext restoreGraphicsState];
 }
 
@@ -369,8 +481,18 @@ static void deskPortrait(NSDictionary *d, NSRect a, CGFloat radius, CGFloat size
 + (Class)cellClass { return [DeskFieldCell class]; }
 @end
 
+// DeskSlider is a slider row's slider: the mouse moves it, the keys stay
+// the list's (← and → move it through Go, as the other skins').
+@interface DeskSlider : NSSlider
+@end
+
+@implementation DeskSlider
+- (BOOL)acceptsFirstResponder { return NO; }
+@end
+
 @interface DeskList : NSView <NSTextFieldDelegate>
 @property(strong) NSArray *rows;
+@property(strong) NSMutableDictionary<NSNumber *, DeskSlider *> *sliders;
 @property NSInteger cur;
 @property(strong) NSMutableDictionary<NSNumber *, NSTextField *> *fields;
 @property NSInteger told;  // the field whose value went to Go last (-1: none), not told twice
@@ -451,7 +573,8 @@ static NSFont *deskFont(void) { return [NSFont menuFontOfSize:0]; }
 			continue; // blinking: gone; a field: its own view
 		}
 		if ([d[@"pic"] boolValue]) { // the picture alone, in the middle
-			CGFloat w = r.size.width - 2 * deskPicPad, h = w / deskRatio(d);
+			NSSize in = deskInside(r.size.width - 2 * deskPicPad, deskRatio(d));
+			CGFloat w = in.width, h = in.height;
 			deskPortrait(d, NSMakeRect(NSMidX(r) - w / 2, NSMidY(r) - h / 2, w, h), deskRadius(d, w, h), round(h * 0.35));
 			continue;
 		}
@@ -469,7 +592,11 @@ static NSFont *deskFont(void) { return [NSFont menuFontOfSize:0]; }
 		}
 		CGFloat tx = r.origin.x + deskMarkW;
 		if (d[@"ak"] != nil || d[@"in"] != nil) { // at the row's right
-			deskAvatarAt(d, r, NSMaxX(r) - 6 - deskAvatarW(d));
+			// Only the row clips the outer corners of the square thumbnail.
+			[NSGraphicsContext saveGraphicsState];
+			[[NSBezierPath bezierPathWithRoundedRect:r xRadius:4 yRadius:4] addClip];
+			deskPortrait(d, NSMakeRect(NSMaxX(r) - deskRowH, NSMinY(r), deskRowH, deskRowH), 0, 11);
+			[NSGraphicsContext restoreGraphicsState];
 		}
 		if ([d[@"ar"] boolValue]) { // it opens further: a chevron at the right
 			NSImage *sym = [[NSImage imageWithSystemSymbolName:@"chevron.right" accessibilityDescription:nil]
@@ -486,7 +613,7 @@ static NSFont *deskFont(void) { return [NSFont menuFontOfSize:0]; }
 		}
 		NSString *ic = d[@"ic"];
 		if (ic.length > 0) { // a call's icon at the row's right, the text's colour
-			NSString *name = [ic isEqualToString:@"ghost"] ? @"eye.trianglebadge.exclamationmark.fill" : [ic isEqualToString:@"video"] ? @"video.fill" : [ic isEqualToString:@"copy"] ? @"doc.on.doc" : [ic isEqualToString:@"trash"] ? @"trash" : [ic isEqualToString:@"share"] ? @"square.and.arrow.up" : @"phone.fill";
+			NSString *name = [ic isEqualToString:@"ghost"] ? @"shield.lefthalf.filled" : [ic isEqualToString:@"video"] ? @"video.fill" : [ic isEqualToString:@"copy"] ? @"doc.on.doc" : [ic isEqualToString:@"trash"] ? @"trash" : [ic isEqualToString:@"share"] ? @"square.and.arrow.up" : @"phone.fill";
 			NSImage *sym = [[NSImage imageWithSystemSymbolName:name accessibilityDescription:nil]
 				imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithPointSize:13 weight:NSFontWeightRegular]];
 			NSImage *tinted = [NSImage imageWithSize:sym.size flipped:NO drawingHandler:^BOOL(NSRect rect) {
@@ -499,6 +626,11 @@ static NSFont *deskFont(void) { return [NSFont menuFontOfSize:0]; }
 			NSRect ir = NSMakeRect(ix, NSMidY(r) - sym.size.height / 2, sym.size.width, sym.size.height);
 			[tinted drawInRect:ir fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
 		}
+		if ([d[@"sl"] boolValue]) { // a slider: its number at the right, the slider between (its own view)
+			NSString *v = [NSString stringWithFormat:@"%@%@", d[@"v"] ?: @"0", d[@"su"] ?: @""];
+			CGFloat vw = [v sizeWithAttributes:at].width;
+			[v drawAtPoint:NSMakePoint(NSMaxX(r) - 8 - vw, ty) withAttributes:at];
+		}
 		if ([d[@"ctr"] boolValue]) { // +, −, <, x: in the middle
 			tx = NSMidX(r) - [(NSString *)d[@"t"] sizeWithAttributes:at].width / 2;
 		}
@@ -509,6 +641,7 @@ static NSFont *deskFont(void) { return [NSFont menuFontOfSize:0]; }
 // layoutFields puts a text field on each field row (kept by its row) and
 // gives the chosen one the keys.
 - (void)layoutFields {
+	[self layoutSliders];
 	if (self.fields == nil) {
 		self.fields = [NSMutableDictionary dictionary];
 	}
@@ -565,6 +698,56 @@ static NSFont *deskFont(void) { return [NSFont menuFontOfSize:0]; }
 	} else if (want == nil && inField) {
 		[self.window makeFirstResponder:self]; // ends the typing: told
 	}
+}
+
+// deskSlideValueW is the room a slider's number takes at its right.
+static const CGFloat deskSlideValueW = 44, deskSlideW = 120;
+
+// layoutSliders puts the system's slider on each slider row (kept by its
+// row), between its name and its number.
+- (void)layoutSliders {
+	if (self.sliders == nil) {
+		self.sliders = [NSMutableDictionary dictionary];
+	}
+	NSMutableSet *keep = [NSMutableSet set];
+	for (NSInteger k = 0; k < (NSInteger)self.rows.count; k++) {
+		NSDictionary *d = self.rows[k];
+		if (![d[@"sl"] boolValue]) {
+			continue;
+		}
+		[keep addObject:@(k)];
+		DeskSlider *s = self.sliders[@(k)];
+		if (s == nil) {
+			s = [DeskSlider sliderWithValue:0 minValue:0 maxValue:100 target:self action:@selector(slid:)];
+			s.continuous = YES;
+			s.controlSize = NSControlSizeSmall;
+			self.sliders[@(k)] = s;
+			[self addSubview:s];
+		}
+		s.tag = self.first + k;
+		s.maxValue = [d[@"sm"] doubleValue];
+		NSRect row = [self rowRect:k];
+		CGFloat sh = 16;
+		s.frame = NSMakeRect(NSMaxX(row) - 8 - deskSlideValueW - deskSlideW, NSMidY(row) - sh / 2, deskSlideW, sh);
+		s.hidden = [d[@"g"] boolValue];
+		if (!s.highlighted) { // not while dragged
+			s.integerValue = [d[@"v"] integerValue];
+		}
+	}
+	for (NSNumber *k in self.sliders.allKeys) {
+		if (![keep containsObject:k]) {
+			[self.sliders[k] removeFromSuperview];
+			[self.sliders removeObjectForKey:k];
+		}
+	}
+}
+
+// slid: a slider moved, its value to Go at its step, as a field's.
+- (void)slid:(DeskSlider *)s {
+	NSInteger row = s.tag - self.first;
+	NSInteger step = row >= 0 && row < (NSInteger)self.rows.count ? MAX(1, [self.rows[row][@"ss"] integerValue]) : 1;
+	NSInteger v = (NSInteger)round(s.doubleValue / step) * step;
+	deskField((int)s.tag, (char *)[NSString stringWithFormat:@"%ld", (long)v].UTF8String, 0);
 }
 
 - (void)tell:(NSTextField *)f done:(BOOL)done {
@@ -643,8 +826,11 @@ static NSSize deskListSize(NSArray *rows, CGFloat pad, CGFloat wide) {
 		if ([d[@"f"] boolValue]) {
 			tw = MAX(tw, 200);
 		}
+		if ([d[@"sl"] boolValue]) {
+			tw += deskSlideW + deskSlideValueW + 12;
+		}
 		if (d[@"ak"] != nil || d[@"in"] != nil) {
-			tw += deskAvatarW(d) + 6;
+			tw += deskRowH;
 		}
 		if ([(NSString *)d[@"ic"] length] > 0 || [d[@"ar"] boolValue]) {
 			tw += 24;
@@ -743,7 +929,10 @@ void deskListShow(const char *json, const void *pix, int pw, int ph, int place) 
 		CGFloat w = MAX(us.width, ls.width);
 		us = deskListSize(upper, deskPadV, w);
 		BOOL video = [col[@"video"] boolValue];
-		CGFloat vh = video ? round((w - 2 * deskPadH) / deskRatio(col)) + deskPadV : 0; // our video over the rows, in its shape
+		CGFloat pad = [col[@"neon"] intValue] > 0 ? deskPicPad : 0; // room for its neon
+		CGFloat side = w - 2 * deskPadH; // our video's place over the rows: the same whatever its shape
+		NSSize vs = deskInside(side - 2 * deskPicPad, deskRatio(col));
+		CGFloat vh = video ? side + deskPadV : 0;
 		CGFloat uh = MAX(MIN(us.height, deskRoom() - ls.height - vh), deskRowH + deskPadV);
 		deskList.rows = upper;
 		deskList.first = 0;
@@ -757,21 +946,43 @@ void deskListShow(const char *json, const void *pix, int pw, int ph, int place) 
 		deskScroll.frame = NSMakeRect(0, ls.height, w, uh);
 		deskVideo.hidden = !video;
 		if (video) {
-			deskVideo.frame = NSMakeRect(deskPadH, ls.height + uh, w - 2 * deskPadH, vh - deskPadV);
-			deskVideo.layer.cornerRadius = [col[@"rd"] intValue] < 0 ? 6 : deskRadius(col, w - 2 * deskPadH, vh - deskPadV);
-			if (picture != nil) {
-				CGDataProviderRef dp = CGDataProviderCreateWithCFData((__bridge CFDataRef)picture);
-				CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
-				CGImageRef img = CGImageCreate(pw, ph, 8, 32, pw * 4, cs,
-					kCGBitmapByteOrderDefault | kCGImageAlphaPremultipliedLast, dp, NULL, false, kCGRenderingIntentDefault);
-				CGColorSpaceRelease(cs);
-				CGDataProviderRelease(dp);
-				[CATransaction begin];
-				[CATransaction setDisableActions:YES];
-				deskVideo.layer.contents = (__bridge id)img;
-				[CATransaction commit];
-				CGImageRelease(img);
+			deskVideo.frame = NSMakeRect(w / 2 - vs.width / 2 - pad, ls.height + uh + side / 2 - vs.height / 2 - pad, vs.width + 2 * pad, vs.height + 2 * pad);
+			static id frame; // the last one: a step in the menu brings none
+			if (!deskVideo.layer.contents) {
+				frame = nil; // the video begins again
 			}
+			if (picture != nil) {
+				frame = CFBridgingRelease(deskImage(picture, pw, ph));
+			}
+			[CATransaction begin];
+			[CATransaction setDisableActions:YES];
+			CALayer *layer = deskVideo.layer;
+			if (pad > 0 || [col[@"split"] doubleValue] > 0) { // drawn with all it wears
+				id img = frame;
+				CGImageRef face = deskFace(col, vs, pad, ^(NSRect a) {
+					[[NSColor blackColor] setFill];
+					NSRectFill(a);
+					if (img != nil) { // its middle kept, the edges cut
+						CGImageRef f = (__bridge CGImageRef)img;
+						CGFloat iw = CGImageGetWidth(f), ih = CGImageGetHeight(f), k = MAX(a.size.width / iw, a.size.height / ih);
+						CGContextDrawImage(NSGraphicsContext.currentContext.CGContext, NSMakeRect(NSMidX(a) - iw * k / 2, NSMidY(a) - ih * k / 2, iw * k, ih * k), f);
+					}
+				});
+				layer.contents = CFBridgingRelease(face);
+				layer.mask = nil;
+				layer.cornerRadius = 0;
+				layer.backgroundColor = NULL;
+			} else {
+				CGImageRef edge = deskWorn(col, vs, NO);
+				CALayer *mask = edge ? layer.mask ?: [CALayer layer] : nil;
+				mask.frame = deskVideo.bounds;
+				mask.contents = (__bridge id)edge;
+				layer.mask = mask;
+				layer.cornerRadius = [col[@"rd"] intValue] < 0 ? 6 : deskRadius(col, vs.width, vs.height);
+				layer.backgroundColor = [NSColor blackColor].CGColor;
+				layer.contents = frame;
+			}
+			[CATransaction commit];
 		} else {
 			deskVideo.layer.contents = nil;
 		}
@@ -793,14 +1004,16 @@ void deskListShow(const char *json, const void *pix, int pw, int ph, int place) 
 }
 
 // deskChooseFile shows the system's chooser of a file of kind ("image": a
-// picture); the path chosen goes to deskChosen ("": none). A picture not
+// picture; "folder": a folder); the path chosen goes to deskChosen ("": none). A picture not
 // JPEG, PNG or GIF (HEIC) is made a JPEG in the temporary folder.
 void deskChooseFile(const char *kind) {
 	NSString *k = [NSString stringWithUTF8String:kind];
 	dispatch_async(dispatch_get_main_queue(), ^{
 		NSOpenPanel *p = [NSOpenPanel openPanel];
-		p.canChooseFiles = YES;
-		p.canChooseDirectories = NO;
+		BOOL folder = [k isEqualToString:@"folder"]; // a folder: folders only
+		p.canChooseFiles = !folder;
+		p.canChooseDirectories = folder;
+		p.canCreateDirectories = folder;
 		p.allowsMultipleSelection = NO;
 		BOOL image = [k isEqualToString:@"image"];
 		if (image) p.allowedContentTypes = @[UTTypeImage];

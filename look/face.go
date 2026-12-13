@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log"
 	"os"
+	"slices"
 	"sync"
 )
 
@@ -11,45 +12,150 @@ import (
 // pictures wherever one is drawn, and the camera's views. Chosen false (it
 // was never set): each place keeps the shape of its own.
 type Face struct {
-	Chosen bool `json:"chosen"`
-	Wide   bool `json:"wide"`  // a rectangle by the golden ratio; else a square
-	Round  int  `json:"round"` // how round its corners are, 0 to 100: half its shorter side (a square: a circle)
+	Chosen bool   `json:"chosen"`
+	Form   string `json:"form"`   // FormSquare and the rest
+	Round  int    `json:"round"`  // how round its corners are, 0 to 100: half its shorter side (a square: a circle)
+	Points int    `json:"points"` // a star's points, a flower's petals
+	Deep   int    `json:"deep"`   // how deep between them, 0 to 100
+	// Its edge going into transparency: over Fade of 100 of the way from the
+	// edge to the middle (0: sharp), as Curve goes (CurveLinear and the
+	// rest); its grains' size and how scattered they are, 0 to 100.
+	Fade    int `json:"fade"`
+	Curve   int `json:"curve"`
+	Grain   int `json:"grain"`
+	Scatter int `json:"scatter"`
+	// The picture's colours moved apart, to the left and
+	// to the right (0: not, to 100: SplitMost points), which ones by a hue
+	// in degrees (SplitColours, by SplitTurn); the outline as a neon tube (0: none, to 100) of a
+	// hue in degrees; how fast the edge and the neon move (0: still, to 100).
+	Split    int `json:"split"`
+	SplitHue int `json:"splitHue"`
+	Neon     int `json:"neon"`
+	Hue      int `json:"hue"`
+	Motion   int `json:"motion"`
+}
+
+// SplitMost is how far, in points, a picture's colours move at most.
+const SplitMost = 12
+
+// MinPoints and MaxPoints are how many points a star can have.
+const (
+	MinPoints = 3
+	MaxPoints = 12
+)
+
+// faceFirst is what the settings start from.
+var faceFirst = Face{Form: FormSquare, Points: 5, Deep: 50, Curve: CurveLinear, Grain: 30, Scatter: 60, Hue: 190}
+
+// fit brings f into its bounds.
+func (f Face) fit() Face {
+	if !slices.Contains(Forms, f.Form) {
+		f.Form = FormSquare
+	}
+	for _, v := range []*int{&f.Round, &f.Deep, &f.Fade, &f.Grain, &f.Scatter, &f.Split, &f.Neon, &f.Motion} {
+		*v = min(max(0, *v), 100)
+	}
+	f.Points = min(max(MinPoints, f.Points), MaxPoints)
+	f.Hue = min(max(0, f.Hue), 360)
+	f.SplitHue = (min(max(0, f.SplitHue), 360) + SplitTurn/2) / SplitTurn * SplitTurn % 360
+	if f.Curve < 0 || f.Curve >= curves {
+		f.Curve = CurveLinear
+	}
+	return f
+}
+
+// faceOf reads a shape kept; one of before the forms told a rectangle by
+// wide, and an edge's fading switched off by soft.
+func faceOf(data []byte) (Face, error) {
+	kept := struct {
+		Face
+		Wide bool  `json:"wide"`
+		Soft *bool `json:"soft"`
+	}{Face: faceFirst}
+	kept.Form = ""
+	if err := json.Unmarshal(data, &kept); err != nil {
+		return faceFirst, err
+	}
+	if kept.Form == "" {
+		if kept.Wide {
+			kept.Form = FormWide
+		}
+		if kept.Soft == nil || !*kept.Soft {
+			kept.Fade = 0
+		}
+	}
+	return kept.fit(), nil
 }
 
 var face struct {
 	sync.Mutex
-	f    Face
-	path string
+	f     Face
+	tried *Face // shown in f's place (TryFace; nil: none)
+	path  string
 }
+
+func init() { face.f = faceFirst }
 
 // KeepFace reads the shape kept in path, and keeps it there from now on
 // ("": nowhere).
 func KeepFace(path string) {
 	face.Lock()
 	defer face.Unlock()
-	face.path, face.f = path, Face{}
+	face.path, face.f, face.tried = path, faceFirst, nil
 	if data, err := os.ReadFile(path); err == nil {
-		var f Face
-		if json.Unmarshal(data, &f) == nil {
-			f.Round = min(max(0, f.Round), 100)
+		if f, err := faceOf(data); err == nil {
 			face.f = f
 		}
 	}
 }
 
-// FaceNow is the shape chosen.
+// FaceNow is the shape shown: the one tried, else the one chosen.
 func FaceNow() Face {
+	face.Lock()
+	defer face.Unlock()
+	if face.tried != nil {
+		return *face.tried
+	}
+	return face.f
+}
+
+// FaceChosen is the shape chosen, whatever is tried.
+func FaceChosen() Face {
 	face.Lock()
 	defer face.Unlock()
 	return face.f
 }
 
-// SetFace chooses the shape.
-func SetFace(f Face) {
-	f.Chosen, f.Round = true, min(max(0, f.Round), 100)
+// TryFace shows f without choosing it (the cursor on it in a menu), until
+// EndTry of it, another tried or one chosen.
+func TryFace(f Face) {
+	f = f.fit()
+	f.Chosen = true
 	face.Lock()
 	defer face.Unlock()
-	face.f = f
+	if face.tried = &f; f == face.f {
+		face.tried = nil
+	}
+}
+
+// EndTry shows the shape chosen again, if f is the one tried.
+func EndTry(f Face) {
+	f = f.fit()
+	f.Chosen = true
+	face.Lock()
+	defer face.Unlock()
+	if face.tried != nil && *face.tried == f {
+		face.tried = nil
+	}
+}
+
+// SetFace chooses the shape.
+func SetFace(f Face) {
+	f = f.fit()
+	f.Chosen = true
+	face.Lock()
+	defer face.Unlock()
+	face.f, face.tried = f, nil
 	if face.path == "" {
 		return
 	}
@@ -64,11 +170,27 @@ func SetFace(f Face) {
 // until one is chosen.
 func FaceShape(own float64, ownRound int) (ratio float64, round int) {
 	f := FaceNow()
-	switch {
-	case !f.Chosen:
+	if !f.Chosen {
 		return own, ownRound
-	case f.Wide:
-		return Golden, f.Round
 	}
-	return 1, f.Round
+	round = f.Round
+	if !Rounds(f.Form) {
+		round = 100 // all round: what is drawn round it bends as far
+	}
+	switch f.Form {
+	case FormWide, FormOval:
+		return Golden, round
+	case FormTall, FormOvalTall:
+		return 1 / Golden, round
+	}
+	return 1, round
+}
+
+// FaceIn is how large a picture of ratio (its width to its height) is in a
+// square side wide: none of the shapes goes past it, across or down.
+func FaceIn(side, ratio float64) (w, h float64) {
+	if ratio < 1 {
+		return side * ratio, side
+	}
+	return side, side / ratio
 }

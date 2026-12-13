@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || windows
+//go:build (darwin && !ios) || windows || (linux && !android && cgo)
 
 package gui
 
@@ -51,6 +51,7 @@ func Run(app func() error, in Input) error {
 	s := ebiten.Monitor().DeviceScaleFactor()
 	g.setMetrics(s, 0)
 
+	saved, restored := g.place.restore(in.Place)
 	var appErr error
 	go func() {
 		appErr = app()
@@ -64,12 +65,10 @@ func Run(app func() error, in Input) error {
 	ebiten.SetWindowTitle("Say")
 	setWindowIcon()
 	ebiten.SetWindowSize(w, h)
-	g.place.path = in.Place
-	if p, ok := loadPlace(in.Place); ok {
+	if restored {
 		// Where it was closed, as large (no smaller than the window can be).
-		ebiten.SetWindowSize(max(p.W, minW), max(p.H, minH))
-		ebiten.SetWindowPosition(p.X, p.Y)
-		g.place.saved, g.place.seen = p, p
+		ebiten.SetWindowSize(max(saved.W, minW), max(saved.H, minH))
+		ebiten.SetWindowPosition(saved.X, saved.Y)
 	}
 	ebiten.SetWindowSizeLimits(minW, minH, -1, -1)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)

@@ -56,8 +56,8 @@ func writeChatFrame(cv *canvas, h *hudCanvas, in hud.Rect, divider int) {
 		hudBox(h, in, look.Chat(), seed, false, true)
 		return
 	}
-	gfxChat(in)
-	frame := newHUDCanvas() // its lines' cells blank
+	gfxChat(in, max(0, divider-1)) // the line has the row above to itself
+	frame := newHUDCanvas()        // its lines' cells blank
 	hudBox(frame, in, look.Chat(), seed, false, true)
 	frame.blank()
 	maps.Copy(h.cells, frame.cells)
@@ -229,7 +229,7 @@ func PixelFrame(id uint64) *codec.TextFrame {
 // writePixelPane marks a video pane on the grid: its rect
 // (1-based cells), the id of its frame and whose it is (L ours, R the
 // peer's), and, for a menu in it, the row a line goes across the top of.
-func writePixelPane(cv *canvas, frame *codec.TextFrame, at hud.Rect, remote bool, round int, menu bool, divider int, dashes []int) {
+func writePixelPane(cv *canvas, frame *codec.TextFrame, at hud.Rect, remote bool, round int, edge look.Edge, shine look.Shine, menu bool, divider int, dashes []int) {
 	pixelFrames.Lock()
 	if pixelFrames.frames == nil {
 		pixelFrames.frames = map[uint64]*codec.TextFrame{}
@@ -242,7 +242,7 @@ func writePixelPane(cv *canvas, frame *codec.TextFrame, at hud.Rect, remote bool
 	// Over: a menu in it, not video (the text windows' dots behind its
 	// items); lines across along the tops of rows (1-based): a menu's,
 	// + < x's and dashed over a block set apart.
-	cv.g.MarkPane(cells.Pane{Row: at.Row - 1, Col: at.Col - 1, Cols: at.Cols, Rows: at.Rows, Frame: id, Remote: remote, Round: round, Over: menu, Divider: divider, Dashes: dashes})
+	cv.g.MarkPane(cells.Pane{Row: at.Row - 1, Col: at.Col - 1, Cols: at.Cols, Rows: at.Rows, Frame: id, Remote: remote, Round: round, Edge: edge, Shine: shine, Over: menu, Divider: divider, Dashes: dashes})
 }
 
 // writePixelBracket marks a row for brackets on the grid: 1-based row and

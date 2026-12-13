@@ -14,6 +14,10 @@ import (
 // settings are of use without one).
 const JoinWait = 15 * time.Second
 
+// joinDone is how long the screen stays with every step done (✓) before
+// the menu: seen, not gone as the network is found (a test's own).
+var joinDone = time.Second
+
 // Join is the node coming into the network as Say starts: its heading, and
 // a line for each step, done (✓) or waited for (●).
 type Join struct {
@@ -27,20 +31,19 @@ type JoinLine struct {
 	Done bool   `json:"done"`
 }
 
-// JoinOf is how far the node is: our address once known (addr "": not
-// yet), its peers, the network found.
-func JoinOf(addr string, n *api.Net) Join {
-	j := Join{Head: lang.T(lang.JackIn)}
-	if addr != "" {
-		j.Lines = append(j.Lines, JoinLine{addr, true})
-	}
-	j.Lines = append(j.Lines, JoinLine{lang.T(lang.Peers, n.Peers), n.Peers > 0}, JoinLine{lang.T(lang.YggMesh), n.Found()})
-	return j
+// JoinOf is how far Say is, as the diagnostics tell it (Settings →
+// Diagnostics: the same lines): the network's peers found, the relay (1
+// answered, -1 not, 0 being asked).
+func JoinOf(peers, relay int) Join {
+	return Join{Head: lang.T(lang.JackIn), Lines: []JoinLine{
+		{lang.T(lang.Peers, peers), peers > 0},
+		{lang.T(lang.HomeDiagRelay), relay > 0},
+	}}
 }
 
 // Joining is JoinOf in words, a line each (Say's own look draws it): what
 // is there has ✓ before it, what is waited for ●.
-func Joining(addr string, n *api.Net) string { return JoinText(JoinOf(addr, n)) }
+func Joining(peers, relay int) string { return JoinText(JoinOf(peers, relay)) }
 
 // JoinText is j in words, a line each.
 func JoinText(j Join) string {
@@ -57,8 +60,7 @@ func JoinText(j Join) string {
 
 // Say's first screen, in every look: its node coming into the network, from
 // StartJoin (as the node starts) until it has found it, JoinWait has gone,
-// or JoinOver (the user went on, a call came). The network is asked apart
-// from the screens (api.Network waits while the node starts).
+// or JoinOver (the user went on, a call came).
 var join struct {
 	sync.Mutex
 	on      bool
@@ -78,7 +80,7 @@ func StartJoin(changed func()) {
 		join.Unlock()
 		return
 	}
-	join.on, join.now, join.changed = true, JoinOf("", &api.Net{}), changed
+	join.on, join.now, join.changed = true, JoinOf(0, 0), changed
 	join.Unlock()
 	tellJoin()
 	go watchJoin()
@@ -102,13 +104,13 @@ func JoinOver() {
 	}
 }
 
-// JoinAs shows it as it is at n, at addr (on), or no more, still: the
-// screenshots'.
-func JoinAs(on bool, addr string, n *api.Net) {
+// JoinAs shows it as it is at peers and relay (on), or no more, still:
+// the screenshots'.
+func JoinAs(on bool, peers, relay int) {
 	JoinOver()
 	if on {
 		join.Lock()
-		join.on, join.now = true, JoinOf(addr, n)
+		join.on, join.now = true, JoinOf(peers, relay)
 		join.Unlock()
 	}
 }
@@ -122,11 +124,17 @@ func tellJoin() {
 	}
 }
 
+// watchJoin follows how Say is connected until the network's peers are there
+// and the relay has answered (or not), or JoinWait.
 func watchJoin() {
 	end := time.Now().Add(JoinWait)
 	for time.Now().Before(end) {
-		n := api.Network()
-		j := JoinOf(api.Address(), n)
+		peers, relay := 0, 0
+		if a, err := api.TheApp(); err == nil {
+			peers = a.Peers()
+			relay, _ = a.Diag()
+		}
+		j := JoinOf(peers, relay)
 		join.Lock()
 		on, same := join.on, joinSame(join.now, j)
 		if on {
@@ -136,11 +144,12 @@ func watchJoin() {
 		if !on {
 			return
 		}
-		if n.Found() {
-			break
-		}
 		if !same {
 			tellJoin()
+		}
+		if peers > 0 && relay != 0 {
+			time.Sleep(joinDone) // every ✓ seen
+			break
 		}
 		time.Sleep(50 * time.Millisecond)
 	}

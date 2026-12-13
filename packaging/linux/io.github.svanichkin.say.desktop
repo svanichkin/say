@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Say
+GenericName=Video call
+GenericName[ru]=Видеозвонок
+Comment=Peer-to-peer video calls over Yggdrasil
+Comment[ru]=Видеозвонки напрямую через Yggdrasil
+Exec=Say
+Icon=say
+Terminal=false
+StartupNotify=true
+StartupWMClass=io.github.svanichkin.say
+Categories=Network;Chat;VideoConference;AudioVideo;
+Keywords=call;video;voice;chat;yggdrasil;p2p;

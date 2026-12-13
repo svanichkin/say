@@ -52,6 +52,14 @@ final class CallScreenModel: NSObject, ObservableObject, CallviewEventsProtocol 
         var label: String?
         var host: String
         var avatar: MenuItem.Avatar?
+
+        var displayName: String {
+            let person = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let title = person.isEmpty ? host : person
+            let device = label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !device.isEmpty, device != title else { return title }
+            return "\(title) · \(device)"
+        }
     }
     struct Dial: Decodable {
         var head: String
@@ -96,7 +104,8 @@ struct CallScreen: View {
                 CallView()
             }
         }
-        .background(Color.page.ignoresSafeArea())
+        // a Mac's: Messages' thread's backdrop, as the menu's right side
+        .background { if Platform.threadBehind { ThreadBackdrop(offset: 0) } else { Color.page.ignoresSafeArea() } }
     }
 }
 
@@ -107,20 +116,102 @@ struct DialView: View {
     let dial: CallScreenModel.Dial?
 
     var body: some View {
+        CallingView(avatar: who?.avatar, name: who?.name ?? dial?.target ?? "", label: who?.label,
+                    head: dial?.head, detail: dial?.detail) {
+            #if os(macOS)
+            CallingButton(icon: "phone.down.fill", tint: .red) { ApiHangUp() }.keyboardShortcut(.cancelAction)
+            #else
+            EndButton { ApiHangUp() }
+            #endif
+        }
+    }
+}
+
+/// A call not yet talked, made or coming in: the person's picture, their
+/// name, what goes on, and the round buttons for it.
+struct CallingView<Buttons: View>: View {
+    let avatar: MenuItem.Avatar?
+    let name: String
+    let label: String?
+    let head: String?
+    var detail: String?
+    @ViewBuilder let buttons: () -> Buttons
+
+    var body: some View {
+        #if os(macOS)
+        GeometryReader { g in
+            let compact = g.size.height < 500
+            VStack(spacing: 0) {
+                PictureView(avatar: avatar)
+                    .padding(.bottom, compact ? 0 : 8)
+                    .layoutPriority(-1)
+                Text(name)
+                    .font(.largeTitle.weight(.semibold))
+                    .lineLimit(2).truncationMode(.middle)
+                if let label, !label.isEmpty {
+                    Text(label).font(.title3).foregroundStyle(.secondary)
+                        .lineLimit(1).padding(.top, 4)
+                }
+                VStack(spacing: 4) {
+                    if let head, !head.isEmpty {
+                        Text(head).font(.headline)
+                    }
+                    if let detail, !detail.isEmpty {
+                        Text(detail).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                }
+                .padding(.top, compact ? 10 : 18)
+                HStack(spacing: 40) { buttons() }
+                    .padding(.top, compact ? 12 : min(44, g.size.height * 0.055))
+            }
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 12)
+            .frame(width: g.size.width, height: g.size.height)
+        }
+        #else
         VStack(spacing: 16) {
             Spacer()
-            Portrait(who: who, size: 120)
-            Text(who?.name ?? dial?.target ?? "").font(.largeTitle.weight(.semibold)).multilineTextAlignment(.center)
-            if let label = who?.label, !label.isEmpty { Text(label).font(.title3).foregroundStyle(.secondary) }
-            Text([dial?.head ?? "", dial?.detail ?? ""].filter { !$0.isEmpty }.joined(separator: "\n"))
+            PictureView(avatar: avatar).layoutPriority(-1)
+            Text(name).font(.largeTitle.weight(.semibold)).multilineTextAlignment(.center)
+            if let label, !label.isEmpty { Text(label).font(.title3).foregroundStyle(.secondary) }
+            Text([head ?? "", detail ?? ""].filter { !$0.isEmpty }.joined(separator: "\n"))
                 .font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Spacer()
-            EndButton { ApiHangUp() }.padding(.bottom, 48)
+            HStack(spacing: 40) { buttons() }.padding(.bottom, 48)
         }
         .padding(.horizontal, 24)
         .frame(maxWidth: .infinity)
+        #endif
     }
 }
+
+#if os(macOS)
+/// A round button of such a call: of its colour, else (nil) of glass.
+struct CallingButton: View {
+    let icon: String
+    let tint: Color?
+    let action: () -> Void
+
+    var body: some View {
+        if #available(macOS 26.0, *) {
+            let button = Button(action: action) {
+                Image(systemName: icon)
+                    .font(.system(size: 26, weight: .semibold))
+                    .frame(width: 44, height: 44)
+            }
+            .buttonBorderShape(.circle)
+            if let tint {
+                button.buttonStyle(.glassProminent).tint(tint).background(Circle().fill(tint))
+            } else {
+                button.buttonStyle(.glass)
+            }
+        } else {
+            RoundButton(icon: icon, look: tint == nil ? .plain : tint == .red ? .end : .accept, size: 64, action: action)
+        }
+    }
+}
+#endif
 
 /// A person's picture, in the shape people are shown in (its own: a circle),
 /// as large whatever its shape: their card's, else their initials, else a
@@ -134,21 +225,27 @@ struct Portrait: View {
     private var height: CGFloat { size / ratio.squareRoot() }
 
     var body: some View {
+        PortraitImage(who: who, width: width, height: height)
+            .faceShape(round: round)
+    }
+}
+
+/// A centre crop without a mask. A full-size portrait uses the video's mask.
+private struct PortraitImage: View {
+    let who: CallScreenModel.Who?
+    let width, height: CGFloat
+    private var size: CGFloat { (width * height).squareRoot() }
+
+    var body: some View {
         Group {
             if let image = photo {
-                Image(decorative: image, scale: 1).resizable().scaledToFill()
+                FillingImage(image: image)
             } else {
-                Rectangle().fill(Color.grey3).overlay {
-                    if let i = who?.avatar?.initials, !i.isEmpty {
-                        Text(i).font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(.white)
-                    } else {
-                        Image(systemName: "person.fill").font(.system(size: size * 0.45)).foregroundStyle(.white)
-                    }
-                }
+                Initials(text: who?.avatar?.initials, letters: size * 0.4, figure: size * 0.45)
             }
         }
         .frame(width: width, height: height)
-        .clipShape(FaceClip(round: round))
+        .clipped()
     }
 
     private var photo: CGImage? {
@@ -157,43 +254,71 @@ struct Portrait: View {
     }
 }
 
-/// A round button as FaceTime's: glass (Liquid Glass from iOS 26), its
-/// icon white; marked (a switch off, ghost mode on): its icon red, or dark
-/// on white; the end of a call red with a white cross, a call taken green; on a page, grey.
+/// Keep the symbol and its backing together so even a bright video frame
+/// behind dark-mode glass cannot wash out the controls.
 struct RoundButton: View {
-    enum Look { case plain, off, lit, end, accept, grey }
+    enum Look { case plain, off, lit, end, accept }
     let icon: String
     let look: Look
     var size: CGFloat = 52
+    var bare = false // on the menu's own backdrop, no video behind: the glass as it is, nothing filled in
     let action: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var enabled
+
+    private var dark: Bool { (scheme == .dark) != (look == .lit) }
+
+    private var ink: Color {
+        switch look {
+        case .end, .accept: return .white
+        case .off:
+            return dark ? Color(red: 1, green: 0.58, blue: 0.58) : Color(red: 0.65, green: 0.03, blue: 0.08)
+        default: return dark ? .white : .black
+        }
+    }
 
     var body: some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: size * 0.38, weight: .semibold))
-                .foregroundStyle(look == .off ? Color.red : look == .lit ? Color.black : Color.white)
+                .foregroundStyle(ink.opacity(enabled ? 1 : 0.62))
                 .frame(width: size, height: size)
                 .background { back }
+                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RoundStyle())
+    }
+
+    // Keep the backing opaque enough even when the action is unavailable.
+    private struct RoundStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label.scaleEffect(configuration.isPressed ? 0.95 : 1)
+        }
     }
 
     @ViewBuilder private var back: some View {
         switch look {
         case .end:
-            Circle().fill(Color.red)
+            Circle().fill(Color(red: 0.83, green: 0.1, blue: 0.14))
         case .accept:
-            Circle().fill(Color.green)
-        case .grey:
-            Circle().fill(Color.grey3)
-        case .lit:
-            Circle().fill(Color.white)
+            Circle().fill(Color(red: 0.02, green: 0.49, blue: 0.24))
         default:
-            if #available(iOS 26.0, macOS 26.0, *) {
-                Color.clear.glassEffect(.regular.interactive(), in: Circle())
-            } else {
-                Circle().fill(.ultraThinMaterial)
+            glass.overlay {
+                // Leave the glass rim clear. The centre sets a lower bound
+                // on contrast even when the underlying image changes.
+                if !bare || look == .lit {
+                    Circle().inset(by: 1).fill((dark ? Color.black : .white).opacity(look == .lit ? 0.85 : 0.7))
+                    Circle().strokeBorder((dark ? Color.white : .black).opacity(0.22), lineWidth: 0.75)
+                }
             }
+        }
+    }
+
+    @ViewBuilder private var glass: some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            Color.clear.glassEffect((bare ? Glass.clear : .regular).interactive(enabled), in: Circle())
+        } else {
+            Circle().fill(.ultraThinMaterial)
         }
     }
 }
@@ -230,9 +355,9 @@ struct CallView: View {
             let size = l.across ? CGSize(width: CGFloat(l.length), height: h) : CGSize(width: w, height: CGFloat(l.length))
             SnapScroll(size: CGSize(width: size.width + 2 * Self.pad, height: size.height + 2 * Self.pad), across: l.across, stops: l.stops.map { CGFloat($0) }, toEnd: editing) {
                 ZStack(alignment: .topLeading) {
-                    card(l.panes[0]) { VideoCard(pane: CallviewSelf) }
-                    card(l.panes[1]) { VideoCard(pane: CallviewPeer) }
-                    card(l.panes[2]) { ChatCard(editing: $editing) }
+                    card(l.panes[0], cut: !glows) { VideoCard(pane: CallviewSelf) }
+                    card(l.panes[1], cut: !glows) { VideoCard(pane: CallviewPeer) }
+                    card(l.panes[2], cut: true) { ChatCard(editing: $editing) }
                 }
                 .frame(width: size.width, height: size.height, alignment: .topLeading) // the cards where the core put them
                 .padding(Self.pad)
@@ -251,18 +376,21 @@ struct CallView: View {
         return .init(panes: Array(repeating: .init(x: 0, y: 0, w: Int(w), h: Int(h)), count: 3), across: false, length: Int(h), stops: [0])
     }
 
-    private func card<V: View>(_ r: CallScreenModel.Layout.Rect, @ViewBuilder _ v: () -> V) -> some View {
+    /// The views' neon outline shines past their edges: not cut to the card then (the picture has its own shape).
+    private var glows: Bool { CallviewFaceNeon() > 0 }
+
+    private func card<V: View>(_ r: CallScreenModel.Layout.Rect, cut: Bool, @ViewBuilder _ v: () -> V) -> some View {
         v()
             .frame(width: CGFloat(r.w), height: CGFloat(r.h))
-            .clipShape(RoundedRectangle(cornerRadius: Self.corner, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: cut ? Self.corner : 0, style: .continuous).inset(by: cut ? 0 : -FaceImage.margin))
+            .contentShape(Rectangle())
             .offset(x: CGFloat(r.x), y: CGFloat(r.y))
     }
 }
 
 /// A view's card: its picture filling it; over it, at the right, its
 /// switches as round buttons (ours: the camera, the microphone, ghost mode
-/// and the end of the call; the peer's: its video and its sound), and the
-/// peer's name with its picture at the top.
+/// and the end of the call; the peer's: its video and its sound).
 struct VideoCard: View {
     let pane: Int
     @ObservedObject var model = CallScreenModel.shared
@@ -271,45 +399,42 @@ struct VideoCard: View {
 
     var body: some View {
         Picture(peer: peer, who: model.who, on: CallviewOn(peer ? ApiCallVideo : ApiCallCamera))
-        .clipShape(FaceClip(round: CallviewFaceRound(0))) // the picture alone: the buttons over it stay whole
-        .overlay(alignment: .topLeading) {
-            if peer, let who = model.who {
-                HStack(spacing: 8) {
-                    Portrait(who: who, size: 28)
-                    Text(who.name ?? who.host).font(.subheadline.weight(.semibold)).lineLimit(1)
-                }
-                .padding(.leading, 4).padding(.trailing, 12).padding(.vertical, 4)
-                .background { GlassCapsule() }
-                .padding(10)
-            }
-        }
-        .overlay(alignment: .trailing) {
-            // The switches; i over them shows the figures (this view's,
+        .faceShape(round: CallviewFaceRound(0), large: true) // the picture alone: the buttons over it stay whole
+        // A scaled-to-fill picture can extend over the other card's buttons even when clipped.
+        .allowsHitTesting(false)
+        .overlay {
+            // The switches, as large as the card has room for (five of ours
+            // in a low card: smaller, never past its top and bottom); i over them shows the figures (this view's,
             // kept from call to call) at the left of what they go with:
             // the route and the ping by i, the frames a second and the
             // video's rate by the camera's switch (the peer's: its
             // video's), the sound's by the microphone's (its sound's).
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
-                let c = info ? model.caption(peer: peer) : nil
-                let p = info ? model.ping : nil
-                VStack(alignment: .trailing, spacing: 10) {
-                    row([p?.path ?? "", p?.latency ?? ""].filter { !$0.isEmpty }.joined(separator: " ")) {
-                        RoundButton(icon: "info", look: info ? .lit : .plain) { info.toggle() }
-                    }
-                    if peer {
-                        row(c?.fps, c?.video) { Switch(key: ApiCallVideo, on: "eye.fill", off: "eye.slash.fill") }
-                        row(c?.audio) { Switch(key: ApiCallSound, on: "speaker.wave.2.fill", off: "speaker.slash.fill") }
-                    } else {
-                        row(c?.fps, c?.video) { Switch(key: ApiCallCamera, on: "video.fill", off: "video.slash.fill") }
-                        row(c?.audio) { Switch(key: ApiCallMic, on: "mic.fill", off: "mic.slash.fill") }
-                        RoundButton(icon: "eye.trianglebadge.exclamationmark.fill", look: CallviewOn(ApiCallGhost) ? .lit : .plain) {
-                            CallviewTurn(ApiCallGhost)
+            GeometryReader { g in
+                let n: CGFloat = peer ? 3 : 5, gap: CGFloat = 10
+                let s = max(24, min(52, (g.size.height - 2 * gap - (n - 1) * gap) / n))
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    let c = info ? model.caption(peer: peer) : nil
+                    let p = info ? model.ping : nil
+                    VStack(alignment: .trailing, spacing: gap) {
+                        row([p?.path ?? "", p?.latency ?? ""].filter { !$0.isEmpty }.joined(separator: " ")) {
+                            RoundButton(icon: "info", look: info ? .lit : .plain, size: s) { info.toggle() }
                         }
-                        EndButton(size: 52) { CallviewTurn(ApiCallHangUp) }
+                        if peer {
+                            row(c?.fps, c?.video) { Switch(key: ApiCallVideo, on: "eye.fill", off: "eye.slash.fill", size: s) }
+                            row(c?.audio) { Switch(key: ApiCallSound, on: "speaker.wave.2.fill", off: "speaker.slash.fill", size: s) }
+                        } else {
+                            row(c?.fps, c?.video) { Switch(key: ApiCallCamera, on: "video.fill", off: "video.slash.fill", size: s) }
+                            row(c?.audio) { Switch(key: ApiCallMic, on: "mic.fill", off: "mic.slash.fill", size: s) }
+                            RoundButton(icon: "shield.lefthalf.filled", look: CallviewOn(ApiCallGhost) ? .lit : .plain, size: s) {
+                                CallviewTurn(ApiCallGhost)
+                            }
+                            EndButton(size: s) { CallviewTurn(ApiCallHangUp) }
+                        }
                     }
                 }
+                .padding(gap)
+                .frame(width: g.size.width, height: g.size.height, alignment: .trailing)
             }
-            .padding(10)
         }
     }
 
@@ -368,9 +493,13 @@ struct Picture: View {
         Color.black
             .overlay {
                 if on, let image = peer ? frames.peer : frames.me {
-                    Image(decorative: image, scale: 1).resizable().scaledToFill()
+                    FillingImage(image: image)
+                } else if !CallviewFaceEdge().isEmpty {
+                    GeometryReader { g in
+                        PortraitImage(who: peer ? who : nil, width: g.size.width, height: g.size.height)
+                    }
                 } else {
-                    Snow().overlay { // the portrait half the card, as Say's window draws it (look.PortraitSide)
+                    Snow().overlay {
                         GeometryReader { g in
                             Portrait(who: peer ? who : nil, size: min(g.size.width, g.size.height) / 2)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -390,7 +519,7 @@ struct Snow: View {
         TimelineView(.animation) { _ in
             let w = Int(ApiVideoWidth), h = Int(ApiVideoHeight)
             if let image = PeerVideo.shared.image(w, h, ApiNoise(w, h)) {
-                Image(decorative: image, scale: 1).interpolation(.none).resizable().scaledToFill()
+                FillingImage(image: image, smooth: false)
             }
         }
         .clipped()
@@ -403,11 +532,12 @@ struct Switch: View {
     let key: String
     let on: String
     let off: String
+    var size: CGFloat = 52
     @ObservedObject var model = CallScreenModel.shared
 
     var body: some View {
         let isOn = CallviewOn(key)
-        RoundButton(icon: isOn ? on : off, look: isOn ? .plain : .off) { CallviewTurn(key) }
+        RoundButton(icon: isOn ? on : off, look: isOn ? .plain : .off, size: size) { CallviewTurn(key) }
     }
 }
 
@@ -458,7 +588,9 @@ struct ChatCard: View {
                     .onChange(of: text) { CallviewSetInput($0) }
                     .onSubmit(send)
                 Button(action: send) {
-                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 32))
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 32))
+                        .foregroundStyle(.white, Color(red: 0.04, green: 0.35, blue: 0.78))
                 }
                 .iconButton()
                 .disabled(!CallviewCanSend() || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

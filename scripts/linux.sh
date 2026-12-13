@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# linux.sh: Say for Linux in a container (Docker, packaging/linux/Dockerfile),
+# from any system. Only view runs Say itself; no camera and no sound there.
+#
+#   check        vet of the window's packages, the tests on a display and a
+#                session's bus of their own (the panel's icon, Say started again)
+#   build        bin/linux-<arch>/say and bin/linux-<arch>/app/Say
+#   shots [dark] the system look's pages into bin/linux-shots/
+#   view         Say itself on a desktop in the browser, until Ctrl+C (its
+#                settings kept in the volume say-linux-home)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+image=say-linux
+docker image inspect $image >/dev/null 2>&1 || docker build -t $image packaging/linux
+# the replaced modules and the module cache are the host's
+mods=$(PATH=/opt/homebrew/bin:$PATH go env GOMODCACHE)
+run() {
+	docker run --rm -i --init -v "$PWD:/w" -v "$mods:/root/go/pkg/mod" -v say-linux-cache:/root/.cache -w /w \
+		-e GOFLAGS="-tags=nobignum -mod=mod" -e GSK_RENDERER=cairo -e GTK_A11Y=none "$@"
+}
+tests() { echo 'export XDG_RUNTIME_DIR=$(mktemp -d); go test -c -o /tmp/t ./desk/gtk && cd desk/gtk && timeout 120 dbus-run-session -- xvfb-run -a -s "-screen 0 900x640x24" /tmp/t -test.timeout 100s -test.run'; }
+case "${1:-}" in
+check)
+	run $image bash -c 'go vet ./gui ./desk/... ./cmd/sayapp'
+	run -e SAY_BUS=1 $image bash -c "$(tests) 'TestBus'" | grep -E '^(---|ok|PASS|FAIL|    )'
+	;;
+build)
+	run $image bash -c 'make build-linux/$(go env GOARCH) && ls -l bin/linux-$(go env GOARCH) bin/linux-$(go env GOARCH)/app'
+	;;
+shots)
+	rm -rf bin/linux-shots && mkdir -p bin/linux-shots
+	run -e SAY_SHOTS=/w/bin/linux-shots ${2:+-e ADW_DEBUG_COLOR_SCHEME=prefer-$2} $image bash -c "$(tests) 'TestShots' -test.v" | grep -E '^(---|PASS|FAIL|    )'
+	ls "$PWD"/bin/linux-shots/*
+	;;
+view)
+	app=bin/linux-$(docker image inspect -f '{{.Architecture}}' $image)/app
+	[ -x "$app/Say" ] || "$0" build
+	page="http://localhost:6080/vnc.html?autoconnect=1&resize=scale"
+	echo "Say for Linux: $page (Ctrl+C ends it)"
+	(until curl -fs -o /dev/null http://localhost:6080/vnc.html; do sleep 1; done; open "$page" 2>/dev/null || xdg-open "$page") &
+	trap "kill $! 2>/dev/null || true" EXIT
+	# seen from this computer only
+	docker run --rm -it --init -p 127.0.0.1:6080:6080 -v "$PWD/$app:/say:ro" -v say-linux-home:/root \
+		-e GSK_RENDERER=cairo -e LIBGL_ALWAYS_SOFTWARE=1 $image bash -c '
+		export XDG_RUNTIME_DIR=$(mktemp -d) DISPLAY=:1
+		Xvfb :1 -screen 0 1280x800x24 >/dev/null 2>&1 &
+		until [ -S /tmp/.X11-unix/X1 ]; do sleep 0.1; done
+		openbox >/dev/null 2>&1 &
+		x11vnc -display :1 -localhost -forever -shared -nopw -quiet >/dev/null 2>&1 &
+		websockify --web /usr/share/novnc 6080 localhost:5900 >/dev/null 2>&1 &
+		exec dbus-run-session -- "$@"' view ${SAY_VIEW:-/say/Say}
+	;;
+*)
+	sed -n '2,11p' "$0"
+	exit 2
+	;;
+esac

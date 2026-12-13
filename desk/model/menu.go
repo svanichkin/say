@@ -8,6 +8,7 @@ package model
 import (
 	"encoding/json"
 	"github.com/svanichkin/say/menus"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -339,13 +340,14 @@ func (m *Menu) Camera() bool {
 }
 
 // SetVisible: the view shows the menu (true) or not (a call, the call's
-// status, the panel closed): what the cursor is on is heard only while it
-// shows (Hover).
+// status, the panel closed, the window hidden or minimized): what the cursor
+// is on is heard only while it shows (Hover), and our camera is on only then.
 func (m *Menu) SetVisible(on bool) {
 	m.mu.Lock()
 	m.hidden = !on
 	m.mu.Unlock()
 	m.hover()
+	m.camera()
 }
 
 // ---- what the user does ----
@@ -496,6 +498,92 @@ func (m *Menu) ClickIn(col, i int) {
 	}
 }
 
+// Open shows the column at keys in place of the one shown, as a click in a
+// view that has the first columns side by side (tabs, a tab's parts, the
+// part chosen): the columns on the way to it stay open, the others are left
+// (a form to fill blinks first), the new ones entered. An item on the way
+// that opens none is only chosen. heard: with one sound (not where the view
+// itself goes on to a tab's part). It reports whether the column is shown.
+func (m *Menu) Open(keys []string, heard bool) bool {
+	m.Use()
+	m.mu.Lock()
+	d := 0
+	for d < len(keys) && d+1 < len(m.cols) && m.cols[d+1].Keys[d] == keys[d] {
+		d++
+	}
+	if d == len(keys) && len(m.cols) == d+1 {
+		m.mu.Unlock()
+		return true
+	}
+	if len(m.cols) > d+1 && !m.mayLeaveLocked() {
+		m.mu.Unlock()
+		m.playSound()
+		return false
+	}
+	set := m.setFieldLocked()
+	m.armed = ""
+	var leave []func()
+	for len(m.cols) > d+1 {
+		leave = append(leave, m.popLocked())
+	}
+	m.mu.Unlock()
+	if set != nil {
+		set()
+	}
+	for _, f := range leave {
+		f()
+	}
+	if len(leave) > 0 {
+		m.refresh() // what was set or left may have changed the column under it
+	}
+	name := "open"
+	for d < len(keys) {
+		add, ok := m.openNext(keys[d])
+		if !ok {
+			break
+		}
+		if add {
+			name = "add"
+		}
+		d++
+	}
+	if heard {
+		m.sound(name)
+	}
+	m.refresh()
+	return d == len(keys)
+}
+
+// openNext chooses item key of the column on top and opens its column (ok
+// false: it opens none); add: the item adds (+).
+func (m *Menu) openNext(key string) (add, ok bool) {
+	m.mu.Lock()
+	top := &m.cols[len(m.cols)-1]
+	i := slices.IndexFunc(top.Items, func(it menus.Item) bool { return it.Key == key })
+	if !choosable(top.Items, i) {
+		m.mu.Unlock()
+		return false, false
+	}
+	top.Cur = i
+	it := top.Items[i]
+	if !it.Opens || it.Off || it.Field != nil {
+		m.mu.Unlock()
+		return false, false
+	}
+	path := m.pathLocked(key)
+	col := m.columnAt(append(append([]string(nil), top.Keys...), key), "")
+	ok = !it.Leaf || !onlyNav(col.Items)
+	if ok {
+		m.cols = append(m.cols, col)
+	}
+	m.mu.Unlock()
+	if ok {
+		m.shown(path) // first: a way down the core opens on entering goes from here
+	}
+	menus.MenuEnter(path)
+	return it.Act == menus.ActAdd, ok
+}
+
 // Enter does the item chosen: a field typed in (or what was typed set, or
 // done), a column opened, an item done (a delete pressed twice), < and x.
 func (m *Menu) Enter() {
@@ -570,10 +658,7 @@ func (m *Menu) Enter() {
 	case it.Does:
 		m.armed = ""
 		m.soundLocked(it.Sound)
-		if it.Flash != "" {
-			m.flashes[path] = flash{it.Flash, time.Now().Add(flashTime)}
-			time.AfterFunc(flashTime+50*time.Millisecond, m.changed)
-		}
+		m.flashLocked(path, it)
 		act = func() { menus.MenuDo(path) }
 	}
 	m.mu.Unlock()
@@ -582,6 +667,14 @@ func (m *Menu) Enter() {
 		act()
 	}
 	m.refresh()
+}
+
+// flashLocked shows the item's flash for a moment after it is done.
+func (m *Menu) flashLocked(path string, it menus.Item) {
+	if it.Flash != "" {
+		m.flashes[path] = flash{it.Flash, time.Now().Add(flashTime)}
+		time.AfterFunc(flashTime+50*time.Millisecond, m.changed)
+	}
 }
 
 // Back leaves the column on top (Esc, ←), what was typed in its field set:
@@ -1231,14 +1324,17 @@ func (m *Menu) cameraWantedLocked() bool {
 	return false
 }
 
+// watchSelf gives our video's frames until stopped (a test has no camera).
+var watchSelf = api.WatchSelf
+
 // camera watches our video while it is wanted, and stops when it is not.
 func (m *Menu) camera() {
 	m.mu.Lock()
-	want := m.cameraWantedLocked() && m.asked
+	want := m.cameraWantedLocked() && m.asked && !m.hidden
 	var stop func()
 	switch {
 	case want && m.pic.stop == nil:
-		m.pic.stop = api.WatchSelf(m.frame)
+		m.pic.stop = watchSelf(m.frame)
 	case !want && m.pic.stop != nil:
 		stop = m.pic.stop
 		m.pic = picture{}

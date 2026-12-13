@@ -3,6 +3,7 @@
 package win
 
 import (
+	"image"
 	"sync"
 	"syscall"
 	"unsafe"
@@ -21,81 +22,105 @@ var (
 	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
 	uxtheme  = windows.NewLazySystemDLL("uxtheme.dll")
 	dwmapi   = windows.NewLazySystemDLL("dwmapi.dll")
+	ole32    = windows.NewLazySystemDLL("ole32.dll")
 
-	pRegisterClassEx       = user32.NewProc("RegisterClassExW")
-	pCreateWindowEx        = user32.NewProc("CreateWindowExW")
-	pDefWindowProc         = user32.NewProc("DefWindowProcW")
-	pDestroyWindow         = user32.NewProc("DestroyWindow")
-	pShowWindow            = user32.NewProc("ShowWindow")
-	pSetFocus              = user32.NewProc("SetFocus")
-	pMessageBeep           = user32.NewProc("MessageBeep")
-	pSetForegroundWindow   = user32.NewProc("SetForegroundWindow")
-	pGetMessage            = user32.NewProc("GetMessageW")
-	pTranslateMessage      = user32.NewProc("TranslateMessage")
-	pDispatchMessage       = user32.NewProc("DispatchMessageW")
-	pIsDialogMessage       = user32.NewProc("IsDialogMessageW")
-	pPostMessage           = user32.NewProc("PostMessageW")
-	pSendMessage           = user32.NewProc("SendMessageW")
-	pSetWindowText         = user32.NewProc("SetWindowTextW")
-	pGetWindowText         = user32.NewProc("GetWindowTextW")
-	pGetWindowTextLength   = user32.NewProc("GetWindowTextLengthW")
-	pMoveWindow            = user32.NewProc("MoveWindow")
-	pGetClientRect         = user32.NewProc("GetClientRect")
-	pInvalidateRect        = user32.NewProc("InvalidateRect")
-	pBeginPaint            = user32.NewProc("BeginPaint")
-	pEndPaint              = user32.NewProc("EndPaint")
-	pFillRect              = user32.NewProc("FillRect")
-	pLoadCursor            = user32.NewProc("LoadCursorW")
-	pLoadIcon              = user32.NewProc("LoadIconW")
-	pCreatePopupMenu       = user32.NewProc("CreatePopupMenu")
-	pAppendMenu            = user32.NewProc("AppendMenuW")
-	pTrackPopupMenu        = user32.NewProc("TrackPopupMenu")
-	pDestroyMenu           = user32.NewProc("DestroyMenu")
-	pGetCursorPos          = user32.NewProc("GetCursorPos")
-	pEnableWindow          = user32.NewProc("EnableWindow")
-	pGetFocus              = user32.NewProc("GetFocus")
-	pGetDpiForWindow       = user32.NewProc("GetDpiForWindow")
-	pSetScrollInfo         = user32.NewProc("SetScrollInfo")
-	pCreateIconIndirect    = user32.NewProc("CreateIconIndirect")
-	pDestroyIcon           = user32.NewProc("DestroyIcon")
-	pIsWindowVisible       = user32.NewProc("IsWindowVisible")
-	pSetTimer              = user32.NewProc("SetTimer")
-	pKillTimer             = user32.NewProc("KillTimer")
-	pSystemParametersInfo  = user32.NewProc("SystemParametersInfoForDpi")
-	pGetSysColorBrush      = user32.NewProc("GetSysColorBrush")
-	pGetSysColor           = user32.NewProc("GetSysColor")
-	pSetWindowLongPtr      = user32.NewProc("SetWindowLongPtrW")
-	pCallWindowProc        = user32.NewProc("CallWindowProcW")
-	pGetParent             = user32.NewProc("GetParent")
-	pGetDlgCtrlID          = user32.NewProc("GetDlgCtrlID")
-	pDrawText              = user32.NewProc("DrawTextW")
-	pIsIconic              = user32.NewProc("IsIconic")
-	pCreateFontIndirect    = gdi32.NewProc("CreateFontIndirectW")
-	pDeleteObject          = gdi32.NewProc("DeleteObject")
-	pSelectObject          = gdi32.NewProc("SelectObject")
-	pCreateDIBSection      = gdi32.NewProc("CreateDIBSection")
-	pCreateBitmap          = gdi32.NewProc("CreateBitmap")
-	pStretchDIBits         = gdi32.NewProc("StretchDIBits")
-	pSetBkMode             = gdi32.NewProc("SetBkMode")
-	pSetTextColor          = gdi32.NewProc("SetTextColor")
-	pSetStretchBltMode     = gdi32.NewProc("SetStretchBltMode")
-	pShellNotifyIcon       = shell32.NewProc("Shell_NotifyIconW")
-	pInitCommonControlsEx  = comctl32.NewProc("InitCommonControlsEx")
-	pGetOpenFileName       = comdlg32.NewProc("GetOpenFileNameW")
-	pGetModuleHandle       = kernel32.NewProc("GetModuleHandleW")
-	pSetWindowTheme        = uxtheme.NewProc("SetWindowTheme")
-	pDwmSetWindowAttribute = dwmapi.NewProc("DwmSetWindowAttribute")
-	pCreateSolidBrush      = gdi32.NewProc("CreateSolidBrush")
-	pCreatePen             = gdi32.NewProc("CreatePen")
-	pCreateCompatibleDC    = gdi32.NewProc("CreateCompatibleDC")
-	pDeleteDC              = gdi32.NewProc("DeleteDC")
-	pGdiFlush              = gdi32.NewProc("GdiFlush")
-	pCreateRoundRectRgn    = gdi32.NewProc("CreateRoundRectRgn")
-	pSelectClipRgn         = gdi32.NewProc("SelectClipRgn")
-	pRoundRect             = gdi32.NewProc("RoundRect")
-	pEllipse               = gdi32.NewProc("Ellipse")
-	pDrawIconEx            = user32.NewProc("DrawIconEx")
-	pDrawFocusRect         = user32.NewProc("DrawFocusRect")
+	pRegisterClassEx         = user32.NewProc("RegisterClassExW")
+	pCreateWindowEx          = user32.NewProc("CreateWindowExW")
+	pDefWindowProc           = user32.NewProc("DefWindowProcW")
+	pDestroyWindow           = user32.NewProc("DestroyWindow")
+	pShowWindow              = user32.NewProc("ShowWindow")
+	pSetFocus                = user32.NewProc("SetFocus")
+	pMessageBeep             = user32.NewProc("MessageBeep")
+	pSetForegroundWindow     = user32.NewProc("SetForegroundWindow")
+	pGetMessage              = user32.NewProc("GetMessageW")
+	pTranslateMessage        = user32.NewProc("TranslateMessage")
+	pDispatchMessage         = user32.NewProc("DispatchMessageW")
+	pIsDialogMessage         = user32.NewProc("IsDialogMessageW")
+	pPostMessage             = user32.NewProc("PostMessageW")
+	pSendMessage             = user32.NewProc("SendMessageW")
+	pSetWindowText           = user32.NewProc("SetWindowTextW")
+	pGetWindowText           = user32.NewProc("GetWindowTextW")
+	pGetWindowTextLength     = user32.NewProc("GetWindowTextLengthW")
+	pMoveWindow              = user32.NewProc("MoveWindow")
+	pGetClientRect           = user32.NewProc("GetClientRect")
+	pInvalidateRect          = user32.NewProc("InvalidateRect")
+	pBeginPaint              = user32.NewProc("BeginPaint")
+	pEndPaint                = user32.NewProc("EndPaint")
+	pFillRect                = user32.NewProc("FillRect")
+	pLoadCursor              = user32.NewProc("LoadCursorW")
+	pLoadIcon                = user32.NewProc("LoadIconW")
+	pCreatePopupMenu         = user32.NewProc("CreatePopupMenu")
+	pAppendMenu              = user32.NewProc("AppendMenuW")
+	pTrackPopupMenu          = user32.NewProc("TrackPopupMenu")
+	pGetWindowRect           = user32.NewProc("GetWindowRect")
+	pDestroyMenu             = user32.NewProc("DestroyMenu")
+	pGetCursorPos            = user32.NewProc("GetCursorPos")
+	pEnableWindow            = user32.NewProc("EnableWindow")
+	pGetFocus                = user32.NewProc("GetFocus")
+	pGetDpiForWindow         = user32.NewProc("GetDpiForWindow")
+	pSetScrollInfo           = user32.NewProc("SetScrollInfo")
+	pCreateIconIndirect      = user32.NewProc("CreateIconIndirect")
+	pDestroyIcon             = user32.NewProc("DestroyIcon")
+	pIsWindowVisible         = user32.NewProc("IsWindowVisible")
+	pSetTimer                = user32.NewProc("SetTimer")
+	pKillTimer               = user32.NewProc("KillTimer")
+	pSystemParametersInfo    = user32.NewProc("SystemParametersInfoForDpi")
+	pGetSysColorBrush        = user32.NewProc("GetSysColorBrush")
+	pGetSysColor             = user32.NewProc("GetSysColor")
+	pSetWindowLongPtr        = user32.NewProc("SetWindowLongPtrW")
+	pCallWindowProc          = user32.NewProc("CallWindowProcW")
+	pGetParent               = user32.NewProc("GetParent")
+	pGetDlgCtrlID            = user32.NewProc("GetDlgCtrlID")
+	pDrawText                = user32.NewProc("DrawTextW")
+	pIsIconic                = user32.NewProc("IsIconic")
+	pCreateFontIndirect      = gdi32.NewProc("CreateFontIndirectW")
+	pDeleteObject            = gdi32.NewProc("DeleteObject")
+	pSelectObject            = gdi32.NewProc("SelectObject")
+	pCreateDIBSection        = gdi32.NewProc("CreateDIBSection")
+	pCreateBitmap            = gdi32.NewProc("CreateBitmap")
+	pStretchDIBits           = gdi32.NewProc("StretchDIBits")
+	pSetBkMode               = gdi32.NewProc("SetBkMode")
+	pSetTextColor            = gdi32.NewProc("SetTextColor")
+	pSetStretchBltMode       = gdi32.NewProc("SetStretchBltMode")
+	pShellNotifyIcon         = shell32.NewProc("Shell_NotifyIconW")
+	pInitCommonControlsEx    = comctl32.NewProc("InitCommonControlsEx")
+	pImageListCreate         = comctl32.NewProc("ImageList_Create")
+	pImageListDraw           = comctl32.NewProc("ImageList_Draw")
+	pImageListDestroy        = comctl32.NewProc("ImageList_Destroy")
+	pImageListRemove         = comctl32.NewProc("ImageList_Remove")
+	pImageListReplaceIcon    = comctl32.NewProc("ImageList_ReplaceIcon")
+	pGetOpenFileName         = comdlg32.NewProc("GetOpenFileNameW")
+	pSHBrowseForFolder       = shell32.NewProc("SHBrowseForFolderW")
+	pSHGetPathFromIDList     = shell32.NewProc("SHGetPathFromIDListW")
+	pCoInitializeEx          = ole32.NewProc("CoInitializeEx")
+	pCoTaskMemFree           = ole32.NewProc("CoTaskMemFree")
+	pGetModuleHandle         = kernel32.NewProc("GetModuleHandleW")
+	pSetWindowTheme          = uxtheme.NewProc("SetWindowTheme")
+	pDwmSetWindowAttribute   = dwmapi.NewProc("DwmSetWindowAttribute")
+	pCreateSolidBrush        = gdi32.NewProc("CreateSolidBrush")
+	pCreateDIBPatternBrushPt = gdi32.NewProc("CreateDIBPatternBrushPt")
+	pSetBrushOrgEx           = gdi32.NewProc("SetBrushOrgEx")
+	pGetViewportOrgEx        = gdi32.NewProc("GetViewportOrgEx")
+	pCreatePen               = gdi32.NewProc("CreatePen")
+	pCreateCompatibleDC      = gdi32.NewProc("CreateCompatibleDC")
+	pDeleteDC                = gdi32.NewProc("DeleteDC")
+	pGdiFlush                = gdi32.NewProc("GdiFlush")
+	pCreateRoundRectRgn      = gdi32.NewProc("CreateRoundRectRgn")
+	pSelectClipRgn           = gdi32.NewProc("SelectClipRgn")
+	pRoundRect               = gdi32.NewProc("RoundRect")
+	pGetDC                   = user32.NewProc("GetDC")
+	pReleaseDC               = user32.NewProc("ReleaseDC")
+	pBitBlt                  = gdi32.NewProc("BitBlt")
+	pClientToScreen          = user32.NewProc("ClientToScreen")
+	pIsZoomed                = user32.NewProc("IsZoomed")
+	pMonitorFromWindow       = user32.NewProc("MonitorFromWindow")
+	pMonitorFromRect         = user32.NewProc("MonitorFromRect")
+	pGetMonitorInfo          = user32.NewProc("GetMonitorInfoW")
+	pMoveToEx                = gdi32.NewProc("MoveToEx")
+	pLineTo                  = gdi32.NewProc("LineTo")
+	pEllipse                 = gdi32.NewProc("Ellipse")
+	pDrawIconEx              = user32.NewProc("DrawIconEx")
+	pDrawFocusRect           = user32.NewProc("DrawFocusRect")
 )
 
 type hwnd = uintptr
@@ -103,7 +128,11 @@ type hwnd = uintptr
 // Messages, styles and the rest, as the Windows headers have them.
 const (
 	wmDestroy       = 0x0002
+	wmMove          = 0x0003
 	wmSize          = 0x0005
+	wmEnterSizeMove = 0x0231
+	wmExitSizeMove  = 0x0232
+	wmPrintClient   = 0x0318
 	wmSetFocus      = 0x0007
 	wmPaint         = 0x000F
 	wmClose         = 0x0010
@@ -162,6 +191,9 @@ const (
 	dtSingleLine      = 0x0020
 	dtNoPrefix        = 0x0800
 	dtCalcRect        = 0x0400
+	ssNotify          = 0x0100
+	dtWordBreak       = 0x0010
+	dtEditControl     = 0x2000
 	dtEndEllipsis     = 0x8000
 	diNormal          = 0x0003
 	psSolid           = 0
@@ -174,7 +206,6 @@ const (
 	ssRight           = 0x0002
 	ssBitmap          = 0x000E
 	ssCenterImage     = 0x0200
-	ssNotify          = 0x0100
 	ssEndEllipsis     = 0x4000
 	ssNoPrefix        = 0x0080
 	tbsHorz           = 0x0000
@@ -238,6 +269,9 @@ const (
 	spiNCMetric = 0x0029
 
 	mfString     = 0x0000
+	mfGrayed     = 0x0001
+	mfChecked    = 0x0008
+	wmUser       = 0x0400
 	mfSeparator  = 0x0800
 	tpmReturnCmd = 0x0100
 	tpmRightBtn  = 0x0002
@@ -280,7 +314,90 @@ const (
 	lvisFocused         = 0x0001
 	lvisSelected        = 0x0002
 	lvnItemChanged      = ^uint32(100) // LVN_FIRST - 1: -101
+	cdrfSkipDefault     = 0x04
+	ildTransparent      = 1
+	wmQueryUIState      = 0x0129
+	uisfHideFocus       = 1
+	lvmSetImageList     = lvmFirst + 3
+	lvmGetItemRect      = lvmFirst + 14
+	lvmEnsureVisible    = lvmFirst + 19
+	lvmRedrawItems      = lvmFirst + 21
+	lvmSetColumnWidth   = lvmFirst + 30
+	lvmSetTextColor     = lvmFirst + 36
+	lvmGetItemState     = lvmFirst + 44
+	lvmSetItemText      = lvmFirst + 116
+	lvsilSmall          = 1
+	ilcColor32          = 0x20
+	nmClick             = ^uint32(1)  // NM_CLICK: -2
+	nmCustomDraw        = ^uint32(11) // NM_CUSTOMDRAW: -12
+	cddsPrePaint        = 1
+	wmSetRedraw         = 0x000B
 )
+
+// A toolbar.
+const (
+	tbstyleFlat        = 0x0800
+	tbstyleTransparent = 0x8000
+	ccsNoResize        = 0x0004
+	ccsNoParentAlign   = 0x0008
+	ccsNoDivider       = 0x0040
+	btnsCheckGroup     = 0x06
+	btnsAutoSize       = 0x10
+	btnsShowText       = 0x40
+	tbstateEnabled     = 0x04
+	tbCheckButton      = 0x0402
+	tbIsChecked        = 0x040A
+	tbDeleteButton     = 0x0416
+	tbButtonStructSize = 0x041E
+	tbSetBitmapSize    = 0x0420
+	tbAutoSize         = 0x0421
+	tbAddButtons       = 0x0444
+	tbGetMaxSize       = 0x0453
+	tbSetPadding       = 0x0457
+	cddsItemPrePaint   = 0x00010001
+	cdrfNotifyItem     = 0x20
+	cdisSelected       = 0x01
+	cdisChecked        = 0x08
+	cdisHot            = 0x40
+	tbcdrfNoEdges      = 0x00010000
+	tbcdrfNoOffset     = 0x00040000
+	tbcdrfNoBackground = 0x00400000
+	tbcdrfUseColours   = 0x00800000
+)
+
+// tbButton is TBBUTTON.
+type tbButton struct {
+	Bitmap, Command int32
+	State, Style    byte
+	_               [6]byte
+	Data            uintptr
+	Text            *uint16
+}
+
+// nmBarDraw is NMTBCUSTOMDRAW: a toolbar, or its button, about to be drawn.
+type nmBarDraw struct {
+	nmListDraw
+	Mono, Lines, Pen uintptr
+	Text             uint32
+	BtnFace          uint32
+	BtnHighlight     uint32
+	HotTrack         uint32
+	TextRc           rect
+	StringMode       int32
+	HotStringMode    int32
+	ListGap          int32
+}
+
+// nmListDraw is NMCUSTOMDRAW: a list about to be drawn.
+type nmListDraw struct {
+	Hdr   nmHdr
+	Stage uint32
+	DC    uintptr
+	Rc    rect
+	Spec  uintptr
+	State uint32
+	Param uintptr
+}
 
 type lvColumn struct {
 	Mask      uint32
@@ -467,6 +584,24 @@ type initCommonControlsEx struct {
 	ICC  uint32
 }
 
+// browseInfo is BROWSEINFOW: the folder chooser's (SHBrowseForFolderW).
+type browseInfo struct {
+	Owner       hwnd
+	Root        uintptr
+	DisplayName *uint16
+	Title       *uint16
+	Flags       uint32
+	Callback    uintptr
+	Param       uintptr
+	Image       int32
+}
+
+const (
+	bifReturnOnlyFSDirs = 0x0001
+	bifNewDialogStyle   = 0x0040 // resizable, with a new folder's button (COM on the thread)
+	coinitApartment     = 0x2
+)
+
 type openFileName struct {
 	StructSize    uint32
 	Owner         hwnd
@@ -495,6 +630,12 @@ type openFileName struct {
 
 func call(p *windows.LazyProc, a ...uintptr) uintptr {
 	r, _, _ := p.Call(a...)
+	return r
+}
+
+// callAt calls the function at address p (one Windows gives by number alone).
+func callAt(p uintptr, a ...uintptr) uintptr {
+	r, _, _ := syscall.SyscallN(p, a...)
 	return r
 }
 
@@ -552,9 +693,23 @@ func move(w hwnd, x, y, width, height int) {
 	}
 	placed[w] = at
 	call(pMoveWindow, w, uintptr(x), uintptr(y), uintptr(width), uintptr(height), 1)
+	// Moved on its page (not with it, scrolled): what is behind it is another
+	// piece of the pattern.
+	if on, _ := standsOn(w); on != stood[w] {
+		stood[w] = on
+		invalidate(w)
+	}
 }
 
-var placed = map[hwnd]rect{} // where move put each window (the UI thread's)
+// forget: w is destroyed, its handle may come again, for another.
+func forget(w hwnd) {
+	untip(w)
+	delete(placed, w)
+	delete(stood, w)
+}
+
+var placed = map[hwnd]rect{}       // where move put each window (the UI thread's)
+var stood = map[hwnd]image.Point{} // where that is on its page (standsOn)
 
 func clientSize(w hwnd) (int, int) {
 	var r rect

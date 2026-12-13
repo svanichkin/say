@@ -57,6 +57,10 @@ func Go(keys []string) {
 // "": any) over Say's window and gives the path chosen to done (not called:
 // none chosen).
 func ChooseFile(kind string, done func(path string)) {
+	if kind == "folder" {
+		chooseFolder(done)
+		return
+	}
 	do(func() {
 		filter := "*.*\x00*.*\x00\x00"
 		if kind == "image" {
@@ -86,4 +90,25 @@ func notify(title, body string) {
 	copy(nid.InfoTitle[:63], syscall.StringToUTF16(title))
 	copy(nid.Info[:255], syscall.StringToUTF16(body))
 	call(pShellNotifyIcon, nimModify, ptr(&nid))
+}
+
+// chooseFolder is Windows' chooser of folders; the path chosen goes to done
+// (none: nothing).
+func chooseFolder(done func(path string)) {
+	do(func() {
+		call(pCoInitializeEx, 0, coinitApartment) // the new dialog's COM, on the window's thread (again: nothing)
+		name := make([]uint16, 260)
+		bi := browseInfo{Owner: wnd.main, DisplayName: &name[0], Flags: bifReturnOnlyFSDirs | bifNewDialogStyle}
+		pidl := call(pSHBrowseForFolder, ptr(&bi))
+		if pidl == 0 {
+			return
+		}
+		defer call(pCoTaskMemFree, pidl)
+		buf := make([]uint16, 1024)
+		if call(pSHGetPathFromIDList, pidl, ptr(&buf[0])) == 0 {
+			return
+		}
+		path := syscall.UTF16ToString(buf)
+		go done(path)
+	})
 }

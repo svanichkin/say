@@ -542,9 +542,9 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 	left := centre - width/2
 	if home.m.Camera() {
 		ratio, round := homeCamShape(home.m.Whole())
-		if cc, cr, m, ok := homeCamPlace(cur.items, cur.cur, width, top, bottom, ratio); ok {
+		if cc, cr, under, m, ok := homeCamPlace(cur.items, cur.cur, width, top, bottom, ratio); ok {
 			mid = m
-			writeHomeCam(cv, mid-homeSlot(cur.items, cur.cur), left+width/2, cc, cr, cols, round)
+			writeHomeCam(cv, mid-homeSlot(cur.items, cur.cur)-under, left+width/2, cc, cr, cols, round)
 		}
 	}
 	for i, it := range cur.items {
@@ -772,6 +772,18 @@ func homeMenuFrame(cv *canvas, items []menus.Item, cur, l, r, mid, top, bottom, 
 			divider = homePadRows() + homeSlot(items, sep) + 1
 		}
 		cv.g.MarkMenu(cells.Pane{Row: first - 1, Col: l + home.shift - 1, Cols: w, Rows: last - first + 1, Seed: seed, Colour: rgb(colour), Divider: divider, Dashes: homeDashRows(items, homePadRows()+1)})
+		return
+	}
+	if gfxHUD { // as the window's, an image; a line across has a row of its own
+		divider := 0
+		if sep := model.NavFrom(items); sep >= 0 {
+			divider = homePadRows() + homeSlot(items, sep)
+		}
+		gfxMenus = append(gfxMenus, gfxMenu{
+			pane: hud.Pane{Rect: hud.Rect{Row: first - 1, Col: l + home.shift - 1, Cols: w, Rows: last - first + 1}, Content: true,
+				Seed: seed, Colour: rgba(colour), Divider: divider, Dashes: homeDashRows(items, homePadRows()), OwnRows: true},
+			top: top - 1, bottom: bottom - 1,
+		})
 		return
 	}
 	if first-1 >= top {

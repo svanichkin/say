@@ -7,6 +7,7 @@ package cells
 
 import (
 	"cmp"
+	"github.com/svanichkin/say/look"
 	"image/color"
 	"slices"
 	"unicode"
@@ -38,6 +39,8 @@ type Cell struct {
 // Pane is a rect over the cells the window frames: a video pane (its
 // frame's id, ours or the peer's), the chat, a menu's column.
 type Pane struct {
+	Edge                 look.Edge
+	Shine                look.Shine
 	Row, Col, Cols, Rows int
 	Frame                uint64
 	Remote               bool
@@ -61,12 +64,19 @@ type Pane struct {
 	Dashes []int
 }
 
+// Neon reports whether p's frame is its neon: round its form, in its colour.
+func (p Pane) Neon() bool { return p.Shine.Neon > 0 && !p.Menu && !p.Chat }
+
+// Formed reports whether p's frame goes round its form: a neon's, or where
+// the form is no rectangle.
+func (p Pane) Formed() bool { return p.Neon() || p.Edge.Shaped() && !p.Menu && !p.Chat }
+
 // Same reports whether p and q are the same pane, marked again.
 func (p Pane) Same(q Pane) bool {
 	return p.Row == q.Row && p.Col == q.Col && p.Cols == q.Cols && p.Rows == q.Rows && p.Frame == q.Frame &&
 		p.Remote == q.Remote && p.Caption == q.Caption && p.Chat == q.Chat && p.Menu == q.Menu &&
 		p.Content == q.Content && p.Seed == q.Seed && p.Colour == q.Colour && p.Divider == q.Divider &&
-		p.Over == q.Over && p.Round == q.Round && slices.Equal(p.Dashes, q.Dashes)
+		p.Edge == q.Edge && p.Shine == q.Shine && p.Over == q.Over && p.Round == q.Round && slices.Equal(p.Dashes, q.Dashes)
 }
 
 // Bracket is a row bracketed in the window: a block at each end and a
@@ -88,6 +98,8 @@ func (b Bracket) Equal(o Bracket) bool {
 // picture's key ("": none), the initials shown without one, on a dim box of
 // Colour, in Colour.
 type Avatar struct {
+	Edge           look.Edge
+	Shine          look.Shine
 	Row, Col, Cols int
 	Rows           int     // more than one: the picture alone, in its cells (an item of its own)
 	Ratio          float64 // its width to its height

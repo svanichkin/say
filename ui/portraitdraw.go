@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"image/color"
+	"image/draw"
 	"math"
 	"sync"
 
@@ -13,9 +14,12 @@ import (
 )
 
 // portraitSize is the size of the portrait put on a picture w x h
-// (drawPortrait), the size to load a person's picture at: half its smaller
-// side, in the shape people are shown in (its own: a circle).
+// (drawPortrait). Soft edges use the entire pane. A sharp portrait sits
+// in the middle of the snow, half the shorter side.
 func portraitSize(w, h int) (pw, ph int) {
+	if look.PictureEdge().On() {
+		return w, h
+	}
 	ratio, _ := look.FaceShape(1, 100)
 	side := float64(min(w, h)) / 2
 	return int(side * math.Sqrt(ratio)), int(side / math.Sqrt(ratio)) // as large whatever its shape
@@ -30,25 +34,32 @@ func drawPortrait(p *codec.Pixels, img image.Image) {
 	}
 	_, round := look.FaceShape(1, 100)
 	w, h := portraitSize(p.W, p.H)
-	faceIn(p, img, w, h, round, figure)
+	faceIn(p, img, w, h, round, look.PictureEdge(), figure)
 }
 
 // faceIn puts img w x h in the middle of p, its corners round of 100 round,
 // its edge smooth; nil: blank's colours.
-func faceIn(p *codec.Pixels, img image.Image, w, h, round int, blank func(x, y, w, h int) (yy, cb, cr byte)) {
+func faceIn(p *codec.Pixels, img image.Image, w, h, round int, edge look.Edge, blank func(x, y, w, h int) (yy, cb, cr byte)) {
 	if min(w, h) < 4 {
 		return
 	}
 	w, h = min(w, p.W), min(h, p.H)
 	x0, y0 := (p.W-w)/2, (p.H-h)/2
 	r := hud.Radius(float64(w), float64(h), round)
+	var mask []byte
+	if edge.On() {
+		mask = make([]byte, w*h)
+		edge.Each(w, h, round, func(x, y int, a byte) { mask[y*w+x] = a })
+	}
 	for y := range h {
 		for x := range w {
 			// coverage of the pixel by the shape, its edge a pixel wide
 			fx, fy := float64(x)+0.5, float64(y)+0.5
 			cx, cy := min(max(r, fx), float64(w)-r), min(max(r, fy), float64(h)-r)
 			cov := 1.0
-			if r > 0 && fx != cx && fy != cy || round == 100 && w == h {
+			if mask != nil {
+				cov = float64(mask[y*w+x]) / 255
+			} else if r > 0 && fx != cx && fy != cy || round == 100 && w == h {
 				cov = r - math.Hypot(fx-cx, fy-cy) + 0.5
 			}
 			if cov <= 0 {
@@ -86,21 +97,24 @@ func mix(a, b byte, t float64) byte { return byte(float64(a)*(1-t) + float64(b)*
 
 // PictureTextFrame is a person's picture alone (a menu's item of its own)
 // in the terminal's cells, drawn as video is: as wide as cols cells, tall
-// pixels tall (rows hold it), its corners round of 100 round, on back; img
-// (nil: fill, the initials for its middle).
-func pictureTextFrame(cols, rows int, img image.Image, tall, round int, back, fill [3]int) *codec.TextFrame {
-	if cols <= 0 || rows <= 0 {
+// pixels tall (rows hold it), dressed in s, on back; img (nil: fill, the
+// initials for its middle).
+func pictureTextFrame(cols, rows int, img image.Image, tall int, s suit, back, fill [3]int) *codec.TextFrame {
+	if cols <= 0 || rows <= 0 || tall <= 0 {
 		return nil
 	}
 	w, h := cols*4, rows*8
-	p := &codec.Pixels{W: w, H: h, Y: make([]byte, w*h), Cb: make([]byte, w*h), Cr: make([]byte, w*h)}
-	by, bcb, bcr := color.RGBToYCbCr(uint8(back[0]), uint8(back[1]), uint8(back[2]))
-	for i := range p.Y {
-		p.Y[i], p.Cb[i], p.Cr[i] = by, bcb, bcr
+	tall = min(h, tall)
+	pic := image.NewRGBA(image.Rect(0, 0, w, tall))
+	draw.Draw(pic, pic.Rect, image.NewUniform(rgb(fill)), image.Point{}, draw.Src)
+	if img != nil {
+		draw.Draw(pic, pic.Rect, img, img.Bounds().Min, draw.Over)
 	}
-	fy, fcb, fcr := color.RGBToYCbCr(uint8(fill[0]), uint8(fill[1]), uint8(fill[2]))
-	faceIn(p, img, w, min(h, tall), round, func(int, int, int, int) (byte, byte, byte) { return fy, fcb, fcr })
-	return cellsOf(p, cols, rows)
+	s.dress(pic.Pix, w, tall, back)
+	whole := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(whole, whole.Rect, image.NewUniform(rgb(back)), image.Point{}, draw.Src)
+	draw.Draw(whole, pic.Rect.Add(image.Pt(0, (h-tall)/2)), pic, image.Point{}, draw.Src)
+	return cellsOf(pixelsOf(whole.Pix, w, h), cols, rows)
 }
 
 // PortraitTextFrame is the no-signal noise with a person's picture

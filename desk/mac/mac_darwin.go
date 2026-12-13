@@ -22,6 +22,7 @@ extern int deskSharing;
 import "C"
 
 import (
+	"github.com/svanichkin/say/look"
 	"image"
 	"sync"
 	"unsafe"
@@ -290,4 +291,19 @@ func deskField(i C.int, value *C.char, done C.int) {
 			h.Field(n, v, d)
 		}
 	})
+}
+
+//export deskEdgePixels
+func deskEdgePixels(dst unsafe.Pointer, w, h, round C.int, edge *C.char) {
+	look.EdgeOf(C.GoString(edge)).Mask(unsafe.Slice((*byte)(dst), 4*int(w)*int(h)), int(w), int(h), int(round), 0)
+}
+
+//export deskGlowPixels
+func deskGlowPixels(dst unsafe.Pointer, w, h, margin, round C.int, edge *C.char, hue, power C.int) {
+	look.EdgeOf(C.GoString(edge)).Glow(unsafe.Slice((*byte)(dst), 4*int(w)*int(h)), int(w), int(h), int(margin), int(round), int(hue), int(power), 0)
+}
+
+//export deskSplitPixels
+func deskSplitPixels(pix unsafe.Pointer, w, h, by, hue C.int) {
+	look.Split(unsafe.Slice((*byte)(pix), 4*int(w)*int(h)), int(w), int(h), int(by), int(hue))
 }

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/say/look"
 )
 
 // Frames in a terminal are drawn as the window draws its own, in lines:
@@ -139,4 +140,83 @@ func (fl frameLines) draw(h *hudCanvas, top, left, cols, rows int, c [3]int) {
 	h.set(top, right, fl.corner(1), c)
 	h.set(bottom, right, fl.corner(2), c)
 	h.set(bottom, left, fl.corner(3), c)
+}
+
+// formCells are the cells of a picture cols x rows its form (round: its
+// corners) takes half of or more.
+func formCells(edge look.Edge, round, cols, rows int) []bool {
+	w := cols * 4
+	mask := suit{edge: edge.Bare(), round: round}.layer(w, rows*8, false)
+	in := make([]bool, cols*rows)
+	for i := range in {
+		sum := 0
+		for k := range 32 {
+			sum += int(mask[((i/cols*8+k/4)*w+i%cols*4+k%4)*4+3])
+		}
+		in[i] = sum >= 16*255
+	}
+	return in
+}
+
+// The line's characters where it turns, by its weight there: going right and
+// down, left and down, left and up, right and up.
+var turns = [...][4]rune{
+	lineThin:    {'╭', '╮', '╯', '╰'},
+	lineHeavy:   {'┏', '┓', '┛', '┗'},
+	lineStriped: {'┏', '┓', '┛', '┗'},
+	lineDouble:  {'╔', '╗', '╝', '╚'},
+}
+
+// drawRound puts the frame round the cells shown of the pane in: its line
+// goes through the cells next to them, with the weights the rectangle's side
+// has there. The pane's other cells are blank (blank false: left as they are).
+func (fl frameLines) drawRound(h *hudCanvas, in hud.Rect, shown []bool, blank bool, c [3]int) {
+	is := func(row, col int) bool {
+		return row >= 0 && row < in.Rows && col >= 0 && col < in.Cols && shown[row*in.Cols+col]
+	}
+	// Between four cells (row, col the lower right one): inside the line
+	// when one of them is shown. The line is where inside meets outside.
+	inside := func(row, col int) bool {
+		return is(row-1, col-1) || is(row-1, col) || is(row, col-1) || is(row, col)
+	}
+	for row := -1; row <= in.Rows; row++ {
+		for col := -1; col <= in.Cols; col++ {
+			if is(row, col) {
+				continue
+			}
+			ul, ur, dl, dr := inside(row, col), inside(row, col+1), inside(row+1, col), inside(row+1, col+1)
+			up, down, left, right := ul != ur, dl != dr, ul != dl, ur != dr
+			across := fl.weight(0, (float64(col)+0.5)/float64(in.Cols))
+			if ul || ur {
+				across = fl.weight(2, (float64(col)+0.5)/float64(in.Cols))
+			}
+			r := ' '
+			switch {
+			case up && down && left && right:
+				r = '┼'
+			case left && right:
+				r = hLines[across]
+			case up && down:
+				side := 3
+				if ul {
+					side = 1
+				}
+				r = vLines[fl.weight(side, (float64(row)+0.5)/float64(in.Rows))]
+			case right && down:
+				r = turns[across][0]
+			case left && down:
+				r = turns[across][1]
+			case left && up:
+				r = turns[across][2]
+			case right && up:
+				r = turns[across][3]
+			default: // the line is not here
+				if !blank || ul && dr || // inside: the edge's thin cells
+					row < 0 || row == in.Rows || col < 0 || col == in.Cols {
+					continue
+				}
+			}
+			h.set(in.Row+row, in.Col+col, r, c)
+		}
+	}
 }

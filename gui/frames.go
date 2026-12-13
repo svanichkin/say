@@ -1,4 +1,4 @@
-//go:build darwin || windows
+//go:build darwin || windows || (linux && !android && cgo)
 
 package gui
 
@@ -16,6 +16,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/say/look"
 )
 
 // The frames' geometry is package hud's, shared with the terminal, which
@@ -26,6 +27,9 @@ func (g *game) frameOf(p cells.Pane, caption string, st hud.Style) hud.Frame {
 	r := hud.Rect{Row: p.Row, Col: p.Col, Cols: p.Cols, Rows: p.Rows}
 	if p.Content { // half a row of room round what is in it
 		return hud.ContentFrameOf(g.grid(), r, p.Remote, caption, st)
+	}
+	if p.Formed() {
+		return hud.ShapedFrameOf(g.grid(), r, p.Remote, caption, st, p.Edge.Bare(), p.Round, p.Neon())
 	}
 	return hud.FrameOf(g.grid(), r, p.Remote, caption, st, p.Round)
 }
@@ -82,8 +86,10 @@ type frameLayoutKey struct {
 	remote, chat, menu   bool
 	content              bool
 	divider              int
-	dashes               string // the dashed lines' rows
-	round                int    // how round its corners are
+	dashes               string    // the dashed lines' rows
+	round                int       // how round its corners are
+	neon                 bool      // round the form
+	edge                 look.Edge // it
 }
 
 type cachedPaneFrame struct {
@@ -141,11 +147,18 @@ func (g *game) drawPanes(dst *ebiten.Image, panes []cells.Pane) {
 		pw, ph := float64(p.Cols*g.cw), float64(p.Rows*g.ch)
 		k := math.Min(pw/iw, ph/ih)
 		fx, fy := px+(pw-iw*k)/2, py+(ph-ih*k)/2
+		box := image.Pt(int(iw*k+0.5), int(ih*k+0.5))
+		pi := g.r.paneImgs[[2]int{p.Row, p.Col}]
+		as := suit{edge: p.Edge, round: p.Round, shine: p.Shine, whole: cutHere(p)}
+		if sc, ok := currentScan(); ok {
+			as.scan, as.at = g.scanImage(sc), image.Pt(int(fx+0.5), int(fy+0.5))
+		}
+		f, neon := pi.put(f, pi.frame, as, box, g.ch)
 		// The image's own pixels to the frame's cells (a picture in pixels
 		// at its size), bilinear as the cells' rasterizePixels was.
 		sx, sy := float64(f.Bounds().Dx())/iw, float64(f.Bounds().Dy())/ih
 		filter := ebiten.FilterNearest
-		if pixels {
+		if pixels && as.scan == nil { // with the pattern it is as large as shown
 			filter = ebiten.FilterLinear
 		}
 		vs, is := polygon(fr.Inner)
@@ -155,15 +168,7 @@ func (g *game) drawPanes(dst *ebiten.Image, panes []cells.Pane) {
 			vs[i].ColorR, vs[i].ColorG, vs[i].ColorB, vs[i].ColorA = 1, 1, 1, 1
 		}
 		dst.DrawTriangles(vs, is, f, &ebiten.DrawTrianglesOptions{Filter: filter, FillRule: ebiten.FillRuleNonZero})
-		if sc, ok := currentScan(); ok {
-			// The effect's scan lines, in the screen's pixels: as fine in
-			// every pane.
-			for i := range vs {
-				vs[i].SrcX, vs[i].SrcY = vs[i].DstX, vs[i].DstY
-			}
-			dst.DrawTriangles(vs, is, g.scanImage(sc), &ebiten.DrawTrianglesOptions{Filter: ebiten.FilterNearest,
-				FillRule: ebiten.FillRuleNonZero, Address: ebiten.AddressRepeat})
-		}
+		drawNeon(dst, neon, fx, fy, box, g.ch)
 	}
 }
 
@@ -240,7 +245,7 @@ func (g *game) drawFrames(w, h int, panes []cells.Pane) {
 		// changes every second, is written over it (drawCaptions).
 		layout := g.paneFrameKey(p)
 		layout.caption = strconv.Itoa(utf8.RuneCountInString(p.Caption))
-		key.panes = append(key.panes, paneKey{layout, g.paneColour(p)})
+		key.panes = append(key.panes, paneKey{layout, g.frameColour(p)})
 	}
 	if r.frameLayer == nil || !key.equal(r.framesDrawn) {
 		r.frameLayer = grown(r.frameLayer, w, h)
@@ -260,7 +265,7 @@ func (g *game) drawFrames(w, h int, panes []cells.Pane) {
 func (g *game) frameShapes(p cells.Pane) {
 	r := &g.r
 	fr := g.paneFrame(p)
-	c := g.paneColour(p)
+	c := g.frameColour(p)
 	u := float64(g.cw)
 	dimmer := hud.Dimmer(c)
 	var dim, bright, cuts, label, dimGlow, glow shapeBatch
@@ -268,8 +273,8 @@ func (g *game) frameShapes(p cells.Pane) {
 		dim.add(ps, 1)
 	}
 	inner, outer, trace := hud.Widths(u)
-	dim.loop(fr.Inner, inner, 1)
-	dimGlow.loop(fr.Inner, inner*2, glowScale)
+	dim.loop(fr.Line, inner, 1)
+	dimGlow.loop(fr.Line, inner*2, glowScale)
 	if p.Divider > 0 { // a menu's line above + and < and x (hanging up), as the inner line
 		if a, b, ok := hud.Divider(g.grid(), hud.Rect{Row: p.Row, Col: p.Col, Cols: p.Cols, Rows: p.Rows}, p.Divider-1, fr.Inner); ok {
 			dim.line(a, b, inner, 1)
@@ -464,9 +469,17 @@ func (b *shapeBatch) erase(img, white *ebiten.Image) {
 	img.DrawTriangles(b.vs, b.is, white, &ebiten.DrawTrianglesOptions{AntiAlias: true, FillRule: ebiten.FillRuleNonZero, Blend: ebiten.BlendDestinationOut})
 }
 
+// frameColour is the colour of a pane's frame: the neon's, where it is one.
+func (g *game) frameColour(p cells.Pane) color.RGBA {
+	if p.Neon() {
+		return look.HueColour(p.Shine.Hue)
+	}
+	return g.paneColour(p)
+}
+
 // paneFrameKey is what a pane's frame geometry follows from.
 func (g *game) paneFrameKey(p cells.Pane) frameLayoutKey {
-	return frameLayoutKey{p.Row, p.Col, p.Cols, p.Rows, g.cw, g.ch, g.ox, g.oy, p.Caption, g.paneSeed(p), p.Remote, p.Chat, p.Menu, p.Content, p.Divider, fmt.Sprint(p.Dashes), p.Round}
+	return frameLayoutKey{p.Row, p.Col, p.Cols, p.Rows, g.cw, g.ch, g.ox, g.oy, p.Caption, g.paneSeed(p), p.Remote, p.Chat, p.Menu, p.Content, p.Divider, fmt.Sprint(p.Dashes), p.Round, p.Neon(), frameForm(p)}
 }
 
 // drawCaptions writes the captions on their plates: with glow, in their
@@ -475,7 +488,7 @@ func (g *game) paneFrameKey(p cells.Pane) frameLayoutKey {
 func (g *game) drawCaptions(dst *ebiten.Image, panes []cells.Pane, glow bool) {
 	for _, p := range panes {
 		if fr := g.paneFrame(p); fr.Label != nil {
-			c := g.paneColour(p)
+			c := g.frameColour(p)
 			if !glow {
 				c = whiter(c, 0.75) // a neon sign: white letters, the glow in colour
 			}

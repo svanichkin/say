@@ -1,5 +1,5 @@
-// Package photo is people's pictures as Say shows them: the card's (the core
-// gives it as the card has it, api.Photo), its middle in the shape asked,
+// Package photo is people's pictures as Say shows them: the card's (as the
+// card has it, menus.Photo), its middle in the shape asked,
 // scaled to it. Round corners and circles are the screens' own.
 package photo
 
@@ -11,6 +11,7 @@ import (
 	_ "image/png"
 	"sync"
 
+	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/saycore/api"
 	"golang.org/x/image/draw"
 )
@@ -38,7 +39,7 @@ func Of(a *api.Avatar, w, h int) image.Image {
 	if ok {
 		return img
 	}
-	if src, _, err := image.Decode(bytes.NewReader(api.Photo(a.UID, a.Tag))); err == nil {
+	if src, _, err := image.Decode(bytes.NewReader(menus.Photo(a.UID, a.Tag))); err == nil {
 		img = cut(src, w, h)
 	}
 	kept.Lock()

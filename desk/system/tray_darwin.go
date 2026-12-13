@@ -28,12 +28,29 @@ func NewTray(m *model.Menu) *tray.Tray { return tray.New(m, view{}) }
 
 type view struct{}
 
+// worn is what the shape people are shown in puts on a picture: the mask of
+// its edge (look.Edge.Key), how far apart its colours are (points) and which
+// (look.SplitColours' hue), its neon outline and that's hue.
+type worn struct {
+	Edge     string  `json:"edge,omitempty"`
+	Split    float64 `json:"split,omitempty"`
+	SplitHue int     `json:"splitHue,omitempty"`
+	Neon     int     `json:"neon,omitempty"`
+	Hue      int     `json:"hue,omitempty"`
+}
+
+func wornNow() worn {
+	f := look.FaceNow()
+	return worn{Edge: look.PictureEdge().Key(), Split: float64(f.Split) * look.SplitMost / 100, SplitHue: f.SplitHue, Neon: f.Neon, Hue: f.Hue}
+}
+
 // row is an item as the native list takes it: its text, its mark and the
 // mark's colour ("green", "red" or none), text red (closes, deletes) or
 // green (adds), can be chosen, a field (its value, its placeholder), gone
 // (blinking), a line above it and centred (the items under it: +, −,
 // <, x).
 type row struct {
+	worn
 	Text        string `json:"t"`
 	Mark        string `json:"m,omitempty"`
 	MarkColour  string `json:"mc,omitempty"`
@@ -45,9 +62,8 @@ type row struct {
 	Gone        bool   `json:"g,omitempty"`
 	Line        bool   `json:"l,omitempty"`
 	Centre      bool   `json:"ctr,omitempty"`
-	// A person's picture at the row's right, Ratio as wide as tall, its
-	// corners Round of 100 round (look.FaceShape): Photo, its PNG
-	// (named by PhotoKey: the same picture, the same key), else Initials.
+	// A square thumbnail or a standalone picture (Ratio, Round and Edge).
+	// PhotoKey identifies the PNG. Without a photo, show Initials.
 	Photo    []byte  `json:"av,omitempty"`
 	PhotoKey string  `json:"ak,omitempty"`
 	Initials string  `json:"in,omitempty"`
@@ -56,17 +72,24 @@ type row struct {
 	Icon     string  `json:"ic,omitempty"`  // "phone", "video", "ghost": a call's icon at the row's right
 	Arrow    bool    `json:"ar,omitempty"`  // it opens a column of its own: > at the right
 	Picture  bool    `json:"pic,omitempty"` // the row is the person's picture alone, the column's width
+	// A slider (model.Slides): its name in Text, the system's slider for
+	// Value (from 0 to Max, Step at a time), the number and Suffix at the
+	// right; moved, it tells as a field does (deskField).
+	Slide  bool   `json:"sl,omitempty"`
+	Max    int    `json:"sm,omitempty"`
+	Step   int    `json:"ss,omitempty"`
+	Suffix string `json:"su,omitempty"`
 }
 
-// avatarPt is an avatar's height in the panel, in points (the row's, less
-// a gap above and below). picturePt: a picture row's width at most (the
-// column's less its padding).
+// Small avatars are square and fill the row height (deskRowH).
+// A standalone picture keeps the user’s face settings.
 const (
-	avatarPt  = 18
+	avatarPt  = 22
 	picturePt = 240
 )
 
 type column struct {
+	worn
 	Rows  []row `json:"rows"`
 	Cur   int   `json:"cur"`
 	Video bool  `json:"video,omitempty"` // our video over the rows
@@ -119,14 +142,13 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 			r.Text, r.Icon = "", "share"
 		}
 		if a := it.Avatar; a != nil {
-			ratio, round := look.FaceShape(look.Golden, 50)
-			w, h := avatarPt*ratio, float64(avatarPt)
+			w, h := float64(avatarPt), float64(avatarPt)
 			if it.Picture {
 				r.Text, r.Picture = "", true
-				ratio, round = look.FaceShape(1, 100)
-				w, h = picturePt, picturePt/ratio
+				r.Ratio, r.Round = look.FaceShape(1, 100)
+				r.worn = wornNow()
+				w, h = picturePt, picturePt/r.Ratio
 			}
-			r.Ratio, r.Round = ratio, round
 			pw, ph := int(w*scale+0.5), int(h*scale+0.5)
 			key := a.UID + "/" + a.Tag + "/" + strconv.Itoa(pw) + "x" + strconv.Itoa(ph)
 			if a.Tag != "" {
@@ -144,6 +166,9 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 		}
 		if it.Field != nil && it.Field.Choose != "" { // a file chosen by the system's chooser: a row, not typed in
 			r.Text = it.Field.Placeholder
+		} else if model.Slides(it) {
+			r.Text, r.Slide, r.Value = it.Field.Placeholder, true, it.Field.Value
+			r.Max, r.Step, r.Suffix = it.Field.Max, max(1, it.Field.Step), it.Field.Suffix
 		} else if model.Types(it) {
 			r.Field, r.Value, r.Placeholder = true, it.Field.Value, it.Field.Placeholder
 			if i == c.Cur {
@@ -158,6 +183,7 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 	pw, ph, px, want, ok := m.Picture()
 	out.Video = want
 	if out.Ratio, out.Round = 352.0/288, -1; !m.Whole() { // whole: a picture is taken from it
+		out.worn = wornNow()
 		out.Ratio, out.Round = look.FaceShape(out.Ratio, -1)
 	}
 	var pic *image.RGBA

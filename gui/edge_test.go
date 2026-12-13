@@ -1,0 +1,68 @@
+package gui
+
+import (
+	"github.com/svanichkin/say/cells"
+	"github.com/svanichkin/say/look"
+	"github.com/svanichkin/saycore/codec"
+	"image/color"
+	"testing"
+)
+
+func TestAvatarEdge(t *testing.T) {
+	a := cells.Avatar{Colour: color.RGBA{255, 255, 255, 255}, Edge: look.Edge{Fade: 100}}
+	pic := avatarPicture(Input{}, a, 100, 100, 16)
+	if l, c := pic.RGBAAt(0, 50), pic.RGBAAt(50, 50); l.A > 5 || c.A < 250 || l.R > l.A {
+		t.Fatal(l, c)
+	}
+}
+
+func TestSoftPaneEdgeChange(t *testing.T) {
+	f := testFrame(20, 10, 128)
+	in := Input{Frame: func(uint64) *codec.TextFrame { return f }, FrameRGB: func(byte, byte, byte) (byte, byte, byte) { return 255, 255, 255 }}
+	font := testSoftFont(t)
+	base := newSoftRenderer(font, 8, 16)
+	px := newSoftPixels(in, font, 8, 16)
+	g := cells.New(40, 20)
+	dirty := base.draw(g.Cols, g.Rows, g.Cells)
+	p := cells.Pane{Row: 3, Col: 6, Cols: 20, Rows: 10, Frame: 1}
+	draw := func(e look.Edge) byte {
+		p.Edge = e
+		px.update(base, []cells.Pane{p}, nil, nil, dirty)
+		dirty = nil
+		return px.out[((3*16+80)*px.w+6*8+22)*softBytes]
+	}
+	sharp := draw(look.Edge{})
+	soft := draw(look.Edge{Fade: 100})
+	exp := draw(look.Edge{Fade: 100, Curve: look.CurveExp})
+	if restored := draw(look.Edge{}); sharp != restored || soft >= sharp || exp >= soft {
+		t.Fatal(sharp, soft, exp, restored)
+	}
+}
+
+// The neon's frame cuts nothing: a picture is cut to its form by itself, with
+// no fading too, and the effect's pattern with it.
+func TestNeonPaneIsCut(t *testing.T) {
+	was := videoScan.Load()
+	defer videoScan.Store(was)
+	videoScan.Store(&effectScan{dots: 0.9})
+	f := testFrame(20, 10, 128)
+	in := Input{Frame: func(uint64) *codec.TextFrame { return f }, FrameRGB: func(byte, byte, byte) (byte, byte, byte) { return 255, 255, 255 }}
+	font := testSoftFont(t)
+	for _, split := range []int{0, 60} {
+		base := newSoftRenderer(font, 8, 16)
+		px := newSoftPixels(in, font, 8, 16)
+		g := cells.New(40, 20)
+		p := cells.Pane{Row: 3, Col: 6, Cols: 20, Rows: 10, Frame: 1, Round: 100, Shine: look.Shine{Neon: 10, Split: split}}
+		px.update(base, []cells.Pane{p}, nil, nil, base.draw(g.Cols, g.Rows, g.Cells))
+		for y := range 16 { // the pane's corner, well outside the circle
+			for x := range 16 {
+				if v := px.out[((3*16+y)*px.w+6*8+x)*softBytes]; v > waveGrey {
+					t.Fatalf("split %d: %d, %d is %d: not cut", split, x, y, v)
+				}
+			}
+		}
+		if v := px.out[((3*16+80)*px.w+6*8+81)*softBytes]; v < 100 {
+			t.Fatalf("split %d: the middle is %d", split, v)
+		}
+	}
+}

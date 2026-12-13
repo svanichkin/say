@@ -107,6 +107,26 @@ func hudBox(h *hudCanvas, in hud.Rect, c [3]int, seed uint64, mirror, chat bool)
 	frameLinesOf(seed, chat, mirror).draw(h, in.Row-1, in.Col-1, in.Cols+2, in.Rows+2, c)
 }
 
+// hudPane frames a video pane in: its rectangle, or where its picture is
+// cut to a form (round: its corners), a line winding round that; a neon's in
+// its colour.
+func hudPane(h *hudCanvas, in hud.Rect, remote bool, round int, edge look.Edge, shine look.Shine) {
+	self, peer, _ := look.Seeds()
+	c, seed := look.Self(), self
+	if remote {
+		c, seed = look.Peer(), peer
+	}
+	if shine.Neon > 0 {
+		n := look.HueColour(shine.Hue)
+		c = [3]int{int(n.R), int(n.G), int(n.B)}
+	}
+	if !edge.Shaped() && round == 0 || in.Cols < 4 || in.Rows < 2 {
+		hudBox(h, in, c, seed, remote, false)
+		return
+	}
+	frameLinesOf(seed, false, remote).drawRound(h, in, formCells(edge, round, in.Cols, in.Rows), shine.Neon == 0, c)
+}
+
 // frameCols is in as wide as its frame in a terminal's lines, a column out
 // each side; in the window, and in the image, in itself.
 func frameCols(in hud.Rect) hud.Rect {

@@ -14,15 +14,24 @@ import (
 // opens is open, our camera's picture stands over it, as it is (as over ghost
 // mode's Appearance, nothing covered).
 type Own struct {
-	Key    string
-	Text   string
-	Tick   bool // the one chosen among its column's
-	Start  bool // chosen as its column opens
-	Apart  bool // a block of its own begins with it
-	Do     func()
-	Open   func() []Own
-	Slide  *Slide
-	Camera bool
+	Key   string
+	Text  string
+	Tick  bool // the one chosen among its column's
+	Start bool // chosen as its column opens
+	Apart bool // a block of its own begins with it
+	Do    func()
+	// Hover and Unhover: the cursor came onto it, and left it (menu.Item's).
+	Hover, Unhover func()
+	Open           func() []Own
+	Slide          *Slide
+	Camera         bool
+	// Name and InPlace (Inline) as an item's (menu.Item): its name alone, where Text
+	// tells what is chosen after it; its column shown in its place (a
+	// system look's).
+	Name    string
+	InPlace bool
+	// Toggle: a switch, On whether it is on (Do turns it).
+	Toggle, On bool
 }
 
 // Slide is a number from 0 to Max moved on a slider, Step at a time; Set is
@@ -31,6 +40,20 @@ type Slide struct {
 	Value, Max, Step int
 	Suffix           string // after the number ("%")
 	Set              func(v int)
+}
+
+// SetAppearance puts the app's own items in Settings → Внешность, before
+// ghost mode's (the shape people are shown in); nil: none.
+func SetAppearance(items func() []Own) {
+	menuMu.Lock()
+	defer menuMu.Unlock()
+	menuHooks.Appearance = nil
+	if items != nil {
+		menuHooks.Appearance = func() []menu.Item { return ownItems(items()) }
+	}
+	if menuApp != nil {
+		menuApp.SetHooks(menuHooks)
+	}
 }
 
 // SetSettings puts the app's own items in the settings: items gives them as
@@ -50,12 +73,16 @@ func SetSettings(items func() []Own) {
 func ownItems(own []Own) []menu.Item {
 	var out []menu.Item
 	for _, o := range own {
-		it := menu.Item{Key: o.Key, Text: o.Text, Tick: o.Tick, Start: o.Start, Apart: o.Apart}
+		it := menu.Item{Key: o.Key, Text: o.Text, Tick: o.Tick, Start: o.Start, Apart: o.Apart, Name: o.Name, Inline: o.InPlace,
+			Hover: o.Hover, Unhover: o.Unhover}
 		if o.Do != nil {
 			it.Do = func() { o.Do(); menu.Refresh() }
 		}
 		if o.Open != nil {
 			it.Open = func() []menu.Item { return append(ownItems(o.Open()), menu.BackItem(), menu.CloseItem()) }
+		}
+		if o.Toggle {
+			it.State = menu.SwitchOf(o.On)
 		}
 		if o.Camera {
 			it.Camera, it.Enter, it.Leave = true, func() { api.SelfBare(true) }, func() { api.SelfBare(false) }

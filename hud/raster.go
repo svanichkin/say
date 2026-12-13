@@ -26,6 +26,9 @@ type Pane struct {
 	Dashes       []int  // dashed lines across it, as Divider's (Dashes), along the tops of these rows (1-based as Divider): a block set apart
 	Round        int    // how round its corners are, 0 (cut) to 100 (FrameOf)
 	Content      bool   // its rect is content's (a menu, the status, the chat): ContentFrameOf
+	Form         Form   // its frame goes round it (nil: round the rect): ShapedFrameOf
+	Neon         bool   // its form's edge is a neon tube
+	OwnRows      bool   // Divider and Dashes have rows of their own (a terminal's): through their middles
 }
 
 // Frame lays out a pane's frame: content's with half a row round it.
@@ -33,6 +36,9 @@ func (p Pane) Frame(gr Grid) Frame {
 	st := StyleOf(p.Seed, p.Chat)
 	if p.Content {
 		return ContentFrameOf(gr, p.Rect, p.Remote, p.Caption, st)
+	}
+	if p.Form != nil {
+		return ShapedFrameOf(gr, p.Rect, p.Remote, p.Caption, st, p.Form, p.Round, p.Neon)
 	}
 	return FrameOf(gr, p.Rect, p.Remote, p.Caption, st, p.Round)
 }
@@ -218,8 +224,11 @@ func (r *raster) frame(gr Grid, p Pane) {
 	inner, outer, trace := Widths(u)
 	var dim, bright, cuts, label, dimGlow, glow [][]Pt
 	dim = append(dim, fr.Rails...)
-	dim = append(dim, Loop(fr.Inner, inner)...)
-	dimGlow = append(dimGlow, Loop(fr.Inner, inner*2)...)
+	dim = append(dim, Loop(fr.Line, inner)...)
+	dimGlow = append(dimGlow, Loop(fr.Line, inner*2)...)
+	if p.OwnRows {
+		gr.OY += gr.CH / 2
+	}
 	if p.Divider > 0 {
 		if a, b, ok := Divider(gr, p.Rect, p.Divider-1, fr.Inner); ok {
 			dim = append(dim, Line(a, b, inner))

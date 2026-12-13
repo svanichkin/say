@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 )
 
 // Item is a line of the menu.
@@ -59,6 +58,17 @@ type Item struct {
 	Apart bool
 	// Short: its name where there is little room (a tab's), "": Text.
 	Short string
+	// Name: its name alone, where Text tells what is chosen after it
+	// ("Вид Системный": "Вид"); "": Text.
+	Name string
+	// Inline: a system look may show the column it opens in its place, as
+	// the system's own choice (its items ticked: one of them) or switches
+	// (menus.Item.Inline): a column with no camera, nothing done as it is
+	// entered or left.
+	Inline bool
+	// Scale: its column is its values in order, one ticked (a knob's):
+	// a system look may show it as a slider over them in its place.
+	Scale bool
 	// Icon: its icon at the right ("phone": a voice call, "video": a video
 	// call, "ghost": one in ghost mode, an app may draw them as round
 	// buttons; "copy": it copies).
@@ -262,24 +272,9 @@ func BackItem() Item  { return Item{Key: "<", Back: true} }
 func CloseItem() Item { return Item{Key: "x", Close: true} }
 
 // Avatar is a person's picture: their card's (UID, Tag naming the picture
-// as it is; "" none: Initials instead). Photo gives it.
+// as it is; "" none: Initials instead). menus.Photo gives it.
 type Avatar struct {
 	UID, Tag, Initials string
-}
-
-var photos atomic.Pointer[func(uid string) []byte]
-
-// SetPhotos is where the cards' pictures are had (the contacts' store).
-func SetPhotos(f func(uid string) []byte) { photos.Store(&f) }
-
-// Photo is the picture of the avatar's card as the card has it (JPEG, PNG,
-// GIF; nil: none): a screen cuts and scales it as it likes.
-func Photo(a *Avatar) []byte {
-	f := photos.Load()
-	if a == nil || a.Tag == "" || f == nil {
-		return nil
-	}
-	return (*f)(a.UID)
 }
 
 // DoSound is what doing an item is (Enter on it) in its column, for the

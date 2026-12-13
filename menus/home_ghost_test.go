@@ -20,7 +20,7 @@ func TestGhostCoverMenu(t *testing.T) {
 	}
 	a := &homeApp{}
 	item := func(key string) menu.Item {
-		for _, it := range a.ghostLookMenu() {
+		for _, it := range a.ghostLookItems() {
 			if it.Key == key {
 				return it
 			}
@@ -28,8 +28,8 @@ func TestGhostCoverMenu(t *testing.T) {
 		t.Fatal("no item", key)
 		return menu.Item{}
 	}
-	if it := a.ghostMenu()[1]; it.Text != "Внешность" || it.Open == nil || len(a.ghostMenu()) != 4 {
-		t.Fatal("no Внешность after Голос", it.Text)
+	if it := a.appearanceItem(); it.Text != "Внешность" || it.Open == nil || !it.Camera {
+		t.Fatal("no Внешность", it.Text)
 	}
 	if it := item("cover"); it.Text != "Скрывать Глаза" || !it.Open()[0].Tick {
 		t.Fatal(it.Text)
@@ -43,7 +43,7 @@ func TestGhostCoverMenu(t *testing.T) {
 		t.Fatal("not turned off")
 	}
 	item("cover").Open()[1].Do()
-	for _, it := range a.ghostLookMenu() {
+	for _, it := range a.ghostLookItems() {
 		if it.Key == "tilt" {
 			t.Fatal("the eyes' switch over the face")
 		}

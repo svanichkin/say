@@ -1,4 +1,4 @@
-//go:build darwin || windows
+//go:build darwin || windows || (linux && !android && cgo)
 
 package gui
 
@@ -60,7 +60,7 @@ func (g *game) drawGlints(dst *ebiten.Image, panes []cells.Pane) {
 		if len(set.live) == 0 {
 			continue
 		}
-		frame := g.paneColour(p)
+		frame := g.frameColour(p)
 		steps := g.glintImages(g.brickColour(frame), frame)
 		if steps == nil {
 			continue // being made

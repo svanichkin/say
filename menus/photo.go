@@ -3,11 +3,13 @@ package menus
 import (
 	"github.com/svanichkin/saycore/api"
 	"github.com/svanichkin/saycore/core/app"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/svanichkin/say/lang"
@@ -16,27 +18,82 @@ import (
 	"github.com/svanichkin/saycore/contacts"
 )
 
-// photoMenu: the person's picture (their card's first item opens it): a
+// portrait is the picture a menu changes: as it is now, and where another
+// is put (nil: none): a card's, or a card's being made.
+type portrait struct {
+	avatar *menu.Avatar
+	put    func(jpeg []byte)
+}
+
+// cardPortrait is the picture on the card p.
+func (a *homeApp) cardPortrait(p *contacts.Person) portrait {
+	update := a.updater(p.UID)
+	return portrait{avatar(p), func(jpeg []byte) { update(func(p *contacts.Person) { p.SetPhoto(jpeg) }) }}
+}
+
+// draftPortrait is the picture of the card being made in the form: kept with
+// the rest typed there until the card is written (draft.card).
+func (a *homeApp) draftPortrait(form string, dr *draft) portrait {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var p contacts.Person
+	dr.names(&p)
+	av := &menu.Avatar{UID: draftUID + form, Initials: p.Initials()}
+	if dr.photo != nil {
+		av.Tag = strconv.FormatUint(uint64(crc32.ChecksumIEEE(dr.photo)), 36)
+	}
+	return portrait{av, func(jpeg []byte) {
+		a.mu.Lock()
+		dr.photo = jpeg
+		a.mu.Unlock()
+	}}
+}
+
+// draftUID begins an avatar's UID in a form: no card has it yet.
+const draftUID = "draft:"
+
+// Photo is an avatar's picture (its uid and tag) as its card has it, or the
+// form the card is being made in (JPEG, PNG, GIF; nil: none): a screen cuts
+// and scales it as it likes.
+func Photo(uid, tag string) []byte {
+	form, making := strings.CutPrefix(uid, draftUID)
+	if !making {
+		return api.Photo(uid, tag)
+	}
+	a, err := theMenu()
+	if err != nil {
+		return nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if dr := a.drafts[form]; dr != nil {
+		return dr.photo
+	}
+	return nil
+}
+
+// photoItem is a card's first item, the person's picture: it opens photoMenu.
+func (a *homeApp) photoItem(pic portrait) menu.Item {
+	return menu.Item{Key: "photo", Text: lang.T(lang.HomePhoto), Avatar: pic.avatar, Picture: true, Open: func() []menu.Item { return a.photoMenu(pic) }}
+}
+
+// photoMenu: the person's picture (photoItem opens it): a
 // file chosen for it (the screen's own chooser, else its path typed), one
 // taken by our camera (shotMenu), and, while there is one, − under the line taking
 // it off the card. A picture put on goes back to the card.
-func (a *homeApp) photoMenu(uid string) []menu.Item {
-	p := a.Store().Snapshot().ByUID(uid)
-	if p == nil {
-		return []menu.Item{menu.BackItem(), menu.CloseItem()}
-	}
+func (a *homeApp) photoMenu(pic portrait) []menu.Item {
 	items := []menu.Item{
 		{Key: "file", Field: &menu.Field{Placeholder: lang.T(lang.HomePhotoFile), Choose: "image", Submit: func(path string) {
-			a.putPhotoFile(uid, path, "file")
-		}}, Open: func() []menu.Item { return a.browsePictures(uid, fsRoot()) }, Enter: func() {
+			a.putPhotoFile(pic, path, "file")
+		}}, Open: func() []menu.Item { return a.browsePictures(pic, fsRoot()) }, Enter: func() {
 			a.newBrowse()
 			menu.Get().Descend(pathKeys(picturesDir()))
 		}},
-		{Key: "camera", Text: lang.T(lang.HomePhotoCamera), Camera: true, Whole: true, Open: func() []menu.Item { return a.shotMenu(uid) },
+		{Key: "camera", Text: lang.T(lang.HomePhotoCamera), Camera: true, Whole: true, Open: func() []menu.Item { return a.shotMenu(pic) },
 			Enter: func() { api.SelfPlain(true) }, Leave: func() { api.SelfPlain(false) }},
 	}
-	if p.PhotoTag() != "" {
-		items = append(items, deleteItem(func() { a.putPhoto(uid, nil) }))
+	if pic.avatar.Tag != "" {
+		items = append(items, deleteItem(func() { a.putPhoto(pic, nil) }))
 	}
 	return append(items, menu.BackItem(), menu.CloseItem())
 }
@@ -44,7 +101,7 @@ func (a *homeApp) photoMenu(uid string) []menu.Item {
 // browsePictures is a folder's folders and pictures, for a screen without
 // a chooser of its own: going into a folder opens it, Enter on a picture
 // puts it on the card; < goes back up, x back to the picture's menu.
-func (a *homeApp) browsePictures(uid, dir string) []menu.Item {
+func (a *homeApp) browsePictures(pic portrait, dir string) []menu.Item {
 	list := a.listDir(dir)
 	start := picturesDir()
 	var items []menu.Item
@@ -55,14 +112,14 @@ func (a *homeApp) browsePictures(uid, dir string) []menu.Item {
 		if strings.HasPrefix(name, ".") && !onWay {
 			continue
 		}
-		items = append(items, menu.Item{Key: "dir:" + name, Text: name, Start: onWay, Open: func() []menu.Item { return a.browsePictures(uid, sub) }})
+		items = append(items, menu.Item{Key: "dir:" + name, Text: name, Start: onWay, Open: func() []menu.Item { return a.browsePictures(pic, sub) }})
 	}
 	for _, name := range list.pictures {
 		if strings.HasPrefix(name, ".") {
 			continue
 		}
 		path := filepath.Join(dir, name)
-		items = append(items, menu.Item{Key: "pic:" + name, Text: name, Do: func() { a.putPhotoFile(uid, path, "pic:"+name) }})
+		items = append(items, menu.Item{Key: "pic:" + name, Text: name, Do: func() { a.putPhotoFile(pic, path, "pic:"+name) }})
 	}
 	return append(items, menu.BackItem(), menu.Item{Key: "x", Close: true, CloseTo: "file"})
 }
@@ -88,7 +145,7 @@ func isPicture(name string) bool {
 
 // putPhotoFile puts the picture in the file at path on the card; not a
 // picture, the item key blinks.
-func (a *homeApp) putPhotoFile(uid, path, key string) {
+func (a *homeApp) putPhotoFile(pic portrait, path, key string) {
 	data, err := os.ReadFile(app.ExpandHome(strings.TrimSpace(path)))
 	jpeg := contacts.SquarePhoto(data)
 	if err != nil || jpeg == nil {
@@ -96,12 +153,12 @@ func (a *homeApp) putPhotoFile(uid, path, key string) {
 		menu.Get().Blink(key)
 		return
 	}
-	a.putPhoto(uid, jpeg)
+	a.putPhoto(pic, jpeg)
 }
 
 // putPhoto writes the picture (nil: none) on the card and goes back to it.
-func (a *homeApp) putPhoto(uid string, jpeg []byte) {
-	a.updater(uid)(func(p *contacts.Person) { p.SetPhoto(jpeg) })
+func (a *homeApp) putPhoto(pic portrait, jpeg []byte) {
+	pic.put(jpeg)
 	menu.Get().BackTo("photo")
 }
 
@@ -109,7 +166,7 @@ func (a *homeApp) putPhoto(uid string, jpeg []byte) {
 // the column (the camera as it is, its middle square kept: selfview's
 // SetPlain), Take; a frame taken, held in the video: ✓ Save (on the card,
 // back to it) or Retake (the camera again). Leaving keeps nothing.
-func (a *homeApp) shotMenu(uid string) []menu.Item {
+func (a *homeApp) shotMenu(pic portrait) []menu.Item {
 	if !api.SelfTaken() {
 		return []menu.Item{
 			{Key: "shoot", Text: lang.T(lang.HomePhotoShoot), Do: func() {
@@ -132,7 +189,7 @@ func (a *homeApp) shotMenu(uid string) []menu.Item {
 			x, y, side := sq.X, sq.Y, sq.Side
 			img := frameImage(f).(*image.RGBA).SubImage(image.Rect(x, y, x+side, y+side))
 			if jpeg := contacts.SquareOf(img); jpeg != nil {
-				a.putPhoto(uid, jpeg)
+				a.putPhoto(pic, jpeg)
 			}
 		}},
 		{Key: "retake", Text: lang.T(lang.HomePhotoRetake), Do: func() {

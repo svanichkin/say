@@ -72,6 +72,9 @@ func hideApp() {
 }
 
 func showApp() {
+	if quitAsked() { // Say is going: its window not brought up on its way out
+		return
+	}
 	ebiten.SetWindowVisible(true)
 	C.sayShowApp()
 }

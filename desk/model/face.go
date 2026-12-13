@@ -1,33 +1,137 @@
 package model
 
 import (
+	"runtime"
+	"strconv"
+
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/say/menus"
 )
 
-// FaceSettings is the shape people are shown in (look.Face) in the settings
-// (menus.SetSettings): a square or a rectangle, and how round its corners
-// are, our camera over them in the shape as it is chosen.
-func FaceSettings() []menus.Own {
-	return []menus.Own{{Key: "face", Text: lang.T(lang.Face), Camera: true, Open: func() []menus.Own {
-		f := look.FaceNow()
-		form := func(key string, text string, wide bool) menus.Own {
-			on := f.Chosen && f.Wide == wide
-			return menus.Own{Key: key, Text: text, Tick: on, Start: on, Do: func() {
-				f := look.FaceNow()
-				f.Wide = wide
-				look.SetFace(f)
-			}}
+// FaceItems are the shape people are shown in (look.Face) in Settings →
+// Внешность (menus.SetAppearance), our camera over them in it as it is
+// chosen: its form with what that form has, how wide its edge goes into
+// transparency (0: sharp) with how and what that has, the picture's colours
+// moved apart, its neon and their motion. What does nothing as it is chosen
+// is not there.
+func FaceItems() []menus.Own {
+	f := look.FaceChosen()
+	items := []menus.Own{faceForm(f)}
+	if look.Pointed(f.Form) {
+		items = append(items, facePoints(f),
+			faceSlide("deep", lang.FaceDeep, func(f *look.Face) *int { return &f.Deep }))
+	}
+	if look.Rounds(f.Form) {
+		items = append(items, faceSlide("round", lang.FaceRound, func(f *look.Face) *int { return &f.Round }))
+	}
+	items = append(items, faceSlide("fade", lang.FaceFade, func(f *look.Face) *int { return &f.Fade }))
+	if f.Fade > 0 {
+		items = append(items, faceEffect(f))
+		if look.Grained(f.Curve) {
+			items = append(items, faceSlide("grain", lang.FaceGrain, func(f *look.Face) *int { return &f.Grain }))
 		}
-		return []menus.Own{
-			form("square", lang.T(lang.FaceSquare), false),
-			form("wide", lang.T(lang.FaceWide), true),
-			{Key: "round", Text: lang.T(lang.FaceRound), Apart: true, Slide: &menus.Slide{Value: f.Round, Max: 100, Step: 5, Suffix: "%", Set: func(v int) {
-				f := look.FaceNow()
-				f.Round = v
-				look.SetFace(f)
-			}}},
+		if look.Scattered(f.Curve) {
+			items = append(items, faceSlide("scatter", lang.FaceScatter, func(f *look.Face) *int { return &f.Scatter }))
 		}
+	}
+	items = append(items, faceSlide("split", lang.FaceSplit, func(f *look.Face) *int { return &f.Split }))
+	if f.Split > 0 {
+		colours := faceHue("splitHue", lang.FaceSplitHue, func(f *look.Face) *int { return &f.SplitHue })
+		colours.Slide.Max, colours.Slide.Step = 360-look.SplitTurn, look.SplitTurn
+		items = append(items, colours)
+	}
+	items = append(items, faceSlide("neon", lang.FaceNeon, func(f *look.Face) *int { return &f.Neon }))
+	if f.Neon > 0 {
+		items = append(items, faceHue("hue", lang.FaceNeonHue, func(f *look.Face) *int { return &f.Hue }))
+	}
+	if (f.Neon > 0 || f.Fade > 0) && runtime.GOOS != "plan9" { // no GPU there: still
+		items = append(items, faceSlide("motion", lang.FaceMotion, func(f *look.Face) *int { return &f.Motion }))
+	}
+	return items
+}
+
+// faceSet changes the face chosen.
+func faceSet(change func(f *look.Face)) {
+	f := look.FaceChosen()
+	change(&f)
+	look.SetFace(f)
+}
+
+// faceSlide is a slider of 0 to 100 of the face's number of gives.
+func faceSlide(key string, name lang.Key, of func(f *look.Face) *int) menus.Own {
+	f := look.FaceChosen()
+	return menus.Own{Key: key, Text: lang.T(name), Slide: &menus.Slide{Value: *of(&f), Max: 100, Step: 5, Suffix: "%", Set: func(v int) {
+		faceSet(func(f *look.Face) { *of(f) = v })
 	}}}
+}
+
+// faceHue is a slider of a hue, in degrees.
+func faceHue(key string, name lang.Key, of func(f *look.Face) *int) menus.Own {
+	it := faceSlide(key, name, of)
+	it.Slide.Max, it.Slide.Step, it.Slide.Suffix = 360, 10, "°"
+	return it
+}
+
+// faceChoice is one of several, shown in its place: the one chosen after its name.
+func faceChoice(key string, name lang.Key, of []menus.Own) menus.Own {
+	text := lang.T(name)
+	for _, o := range of {
+		if o.Tick {
+			text += " " + o.Text
+		}
+	}
+	return menus.Own{Key: key, Text: text, Name: lang.T(name), InPlace: true, Open: func() []menus.Own { return of }}
+}
+
+// faceOne is one of a choice: shown while the cursor is on it, chosen as it is done.
+func faceOne(key, text string, on bool, change func(f *look.Face)) menus.Own {
+	with := func() look.Face {
+		f := look.FaceChosen()
+		change(&f)
+		return f
+	}
+	return menus.Own{Key: key, Text: text, Tick: on, Start: on, Do: func() { faceSet(change) },
+		Hover: func() { look.TryFace(with()) }, Unhover: func() { look.EndTry(with()) }}
+}
+
+var faceForms = map[string]lang.Key{
+	look.FormSquare: lang.FaceSquare, look.FormWide: lang.FaceWide, look.FormTall: lang.FaceTall,
+	look.FormOval: lang.FaceOval, look.FormOvalTall: lang.FaceOvalTall, look.FormTriangle: lang.FaceTriangle,
+	look.FormHexagon: lang.FaceHexagon, look.FormStar: lang.FaceStar, look.FormFlower: lang.FaceFlower,
+	look.FormHeart: lang.FaceHeart,
+}
+
+func faceForm(f look.Face) menus.Own {
+	var of []menus.Own
+	for _, form := range look.Forms {
+		of = append(of, faceOne(form, lang.T(faceForms[form]), f.Form == form, func(f *look.Face) { f.Form = form }))
+	}
+	return faceChoice("form", lang.Face, of)
+}
+
+func facePoints(f look.Face) menus.Own {
+	var of []menus.Own
+	for n := look.MinPoints; n <= look.MaxPoints; n++ {
+		of = append(of, faceOne(strconv.Itoa(n), strconv.Itoa(n), f.Points == n, func(f *look.Face) { f.Points = n }))
+	}
+	return faceChoice("points", lang.FacePoints, of)
+}
+
+// faceEffects are the ways an edge fades, by look's Curve.
+var faceEffects = []struct {
+	key  string
+	name lang.Key
+}{
+	look.CurveLinear: {"linear", lang.FaceLinear}, look.CurveExp: {"exp", lang.FaceExp}, look.CurveExpInverse: {"expInverse", lang.FaceExpInverse},
+	look.CurvePixels: {"pixels", lang.FacePixels}, look.CurveDots: {"dots", lang.FaceDots}, look.CurveStripes: {"stripes", lang.FaceStripes},
+	look.CurveTorn: {"torn", lang.FaceTorn},
+}
+
+func faceEffect(f look.Face) menus.Own {
+	var of []menus.Own
+	for c, e := range faceEffects {
+		of = append(of, faceOne(e.key, lang.T(e.name), f.Curve == c, func(f *look.Face) { f.Curve = c }))
+	}
+	return faceChoice("curve", lang.FaceCurve, of)
 }

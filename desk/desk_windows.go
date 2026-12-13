@@ -13,7 +13,7 @@ func HasWindow() bool { return true }
 
 // systemWindow readies it, drawing the desk's menu.
 func systemWindow(d *Desk) bool {
-	win.Open(d.menu, win.Options{Shown: d.shown})
+	win.Open(d.menu, win.Options{Shown: d.shown, Place: d.o.Place, SetPlace: d.o.SetPlace})
 	return true
 }
 
@@ -24,8 +24,11 @@ func ringingSystem(who, host string, peerGhost, ghostFirst bool) {
 	win.Ringing(who, host, peerGhost, ghostFirst)
 }
 func ringingOverSystem()   { win.RingingOver() }
-func systemAt() []string   { return win.At() }
 func systemGo(at []string) { win.Go(at) }
+
+// systemInPlace: Windows' look shows every column of its own (not yet in
+// place).
+const systemInPlace = false
 
 // OnAgain: Say.exe started again is not told here.
 func OnAgain(func()) {}

@@ -4,7 +4,7 @@ package win
 
 import (
 	"fmt"
-	"github.com/svanichkin/say/look"
+	"github.com/svanichkin/say/desk/paint"
 	"image"
 	"strings"
 	"sync"
@@ -12,42 +12,46 @@ import (
 
 	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/say/lang"
+	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/saycore/api"
 )
 
-// A call in Say's window, in place of the menu (the same screens as a
-// Mac's in the system look, of Windows' controls):
-//   - dialled: who, where the call is (model.Dial), the button that ends it;
-//   - coming in: who calls, Accept, Accept in ghost mode, Decline (the ring
-//     is Say's own), Windows' notification beside it when the window is not
-//     in front;
+// A call in Say's window, in place of the menu (the Mac's screens,
+// desk/apple/CallScreen.swift, of Windows' controls):
+//   - dialled, or coming in: the person's picture, their name, what goes on,
+//     and round buttons: the end; decline, accept in ghost mode, accept (the
+//     ring is Say's own), Windows' notification beside it when the window is
+//     not in front;
 //   - talking: the two views laid out as every call's (model.LayoutCall: side
-//     by side, the chat across both under them), each with its caption, our
-//     switches (microphone, camera, ghost mode) and the peer's (sound, video)
-//     as Windows' toggle buttons, the end of the call; the chat: what was
-//     said, the line, send, a file.
+//     by side, the chat across both under them), each a card with its
+//     switches over it at the right (view_windows.go); the chat: what was
+//     said as bubbles (chat_windows.go), the line, send, a file.
 
 var talk struct {
-	c      *model.Call
-	on     bool // a call is on
-	dial   bool // a call is being dialled
-	ring   *ringing
-	panel  hwnd
-	views  [2]hwnd // ours, the peer's
-	caps   [2]hwnd
-	keys   [5]hwnd // mic, camera, ghost | sound, video
-	end    hwnd
-	chat   hwnd
-	line   hwnd
-	send   hwnd
-	attach hwnd
-	face   hwnd   // the dialled or ringing call: their face (the Mac's Portrait)
-	faced  string // whose face it shows, in which shape
-	faceH  int    // its height
-	head   hwnd   // who
-	about  hwnd   // and where it is
-	choose [3]hwnd
-	said   int // the chat's lines shown
+	c       *model.Call
+	on      bool // a call is on
+	dial    bool // a call is being dialled
+	ring    *ringing
+	panel   hwnd
+	views   [2]hwnd // ours, the peer's
+	keys    [5]hwnd // mic, camera, ghost | sound, video (on their views)
+	info    [2]hwnd // i of each view: its figures shown, or not
+	figures [2]bool
+	end     hwnd // the call's, on our view
+	cancel  hwnd // the dialling's
+	chat    hwnd
+	line    hwnd
+	send    hwnd
+	attach  hwnd
+	card    rect   // the chat's, under its controls
+	face    hwnd   // the dialled or ringing call: their face
+	faced   string // whose face it shows, in which shape
+	facePic portrayed
+	faceH   int     // its height
+	words   [4]hwnd // who; which device; what goes on; more of it
+	choose  [3]hwnd
+	tick    int          // the snow's timer's
+	said    []model.Line // the chat's lines shown
 }
 
 type ringing struct {
@@ -67,13 +71,16 @@ const (
 	idAccept
 	idGhost
 	idDecline
+	idStop // the dialling's end
+	idInfo // + the view
+	idInfoPeer
 	idKey // + the switch
 )
 
 var switches = [5]string{api.CallMic, api.CallCamera, api.CallGhost, api.CallSound, api.CallVideo}
 
 // Windows' icons for them.
-var switchGlyphs = [5]string{"", "", "", "", ""}
+var switchGlyphs = [5]string{"\uE720", signVideo, signGhost, "\uE767", "\uE890"} // Microphone, …, Volume, View
 
 // frames are the views' last pictures (BGRA, top down), by view.
 var frames struct {
@@ -189,16 +196,27 @@ func callScreen() {
 	if busy && talk.panel == 0 {
 		makeCall()
 	}
+	show := func(w hwnd, on bool) { call(pShowWindow, w, uintptr(b2i(on, swShow, swHide))) }
+	first := joining.on && !busy // Say's first screen: into the network
+	for _, w := range []hwnd{wnd.bar, wnd.nav, wnd.foot, wnd.pane} {
+		show(w, !busy && !first)
+	}
+	if joining.pane != 0 {
+		show(joining.pane, first)
+	}
+	if first {
+		setText(wnd.main, "Say")
+	}
 	if talk.panel == 0 {
+		wnd.shape = ""
+		redraw()
 		return
 	}
-	show := func(w hwnd, on bool) { call(pShowWindow, w, uintptr(b2i(on, swShow, swHide))) }
-	show(wnd.nav, !busy)
-	show(wnd.pane, !busy)
 	show(talk.panel, busy)
 	if !busy {
 		call(pKillTimer, talk.panel, 1)
 		call(pKillTimer, talk.panel, snowTimer)
+		shineOn(talk.panel, false)
 		wnd.shape = ""
 		redraw()
 		return
@@ -209,16 +227,15 @@ func callScreen() {
 	} else {
 		call(pKillTimer, talk.panel, snowTimer)
 	}
-	for _, w := range append(append(append([]hwnd{}, talk.views[:]...), talk.caps[:]...), talk.chat, talk.line, talk.send, talk.attach) {
+	shineOn(talk.panel, !talking) // the face's; a view's moves with its frames or its snow
+	for _, w := range []hwnd{talk.views[0], talk.views[1], talk.chat, talk.line, talk.send, talk.attach} {
 		show(w, talking)
 	}
-	for _, w := range talk.keys {
-		show(w, talking)
-	}
-	show(talk.end, talk.ring == nil)
+	show(talk.cancel, !talking && talk.ring == nil)
 	show(talk.face, !talking)
-	show(talk.head, !talking)
-	show(talk.about, !talking)
+	for _, w := range talk.words {
+		show(w, !talking)
+	}
 	for _, w := range talk.choose {
 		show(w, talk.ring != nil)
 	}
@@ -234,42 +251,51 @@ func makeCall() {
 	talk.panel = create(wsExControlParent, "SayPane", "", wsChild|wsClipChildren, 0, 0, 0, 0, wnd.main)
 	handlers[talk.panel] = callProc
 	for i := range talk.views {
-		talk.views[i] = create(0, "SayPane", "", wsChild|wsVisible, 0, 0, 0, 0, talk.panel)
-		i := i
-		handlers[talk.views[i]] = func(m uint32, wp, lp uintptr) (uintptr, bool) {
-			if m == wmPaint {
-				paintView(talk.views[i], i)
-				return 0, true
-			}
-			if m == wmEraseBkgnd {
-				return 1, true
-			}
-			return 0, false
-		}
-		talk.caps[i] = control(talk.panel, "STATIC", "", ssCenter|ssNoPrefix, 0)
+		talk.views[i] = create(wsExControlParent, "SayPane", "", wsChild|wsVisible|wsClipChildren, 0, 0, 0, 0, talk.panel)
+		handlers[talk.views[i]] = func(m uint32, wp, lp uintptr) (uintptr, bool) { return viewProc(i, m, wp, lp) }
+	}
+	round := func(in hwnd, id int) hwnd { return control(in, "BUTTON", "", bsOwnerDraw|wsTabStop, id) }
+	for i := range talk.info {
+		talk.info[i] = round(talk.views[i], idInfo+i)
 	}
 	for i := range talk.keys {
-		talk.keys[i] = control(talk.panel, "BUTTON", switchGlyphs[i], bsCheckBox|bsPushLike|wsTabStop, idKey+i)
-		send(talk.keys[i], wmSetFont, fonts.icon, 1)
+		talk.keys[i] = round(talk.views[b2i(i < 3, 0, 1)], idKey+i)
 	}
-	talk.end = control(talk.panel, "BUTTON", "", bsPushButton|wsTabStop, idEnd)
-	send(talk.end, wmSetFont, fonts.icon, 1)
-	talk.chat = create(wsExClientEdge, "EDIT", "", wsChild|wsVScroll|esMultiline|esReadOnly|esAutoVScroll, 0, 0, 0, 0, talk.panel)
-	send(talk.chat, wmSetFont, fonts.text, 1)
-	talk.line = create(wsExClientEdge, "EDIT", "", wsChild|wsTabStop|esAutoHScroll, 0, 0, 0, 0, talk.panel)
+	talk.end = round(talk.views[0], idEnd)
+	talk.cancel = round(talk.panel, idStop)
+	talk.chat = create(0, "SayPane", "", wsChild|wsVScroll, 0, 0, 0, 0, talk.panel)
+	handlers[talk.chat] = chatProc
+	talk.attach = round(talk.panel, idAttach)
+	talk.line = create(0, "EDIT", "", wsChild|wsTabStop|esAutoHScroll, 0, 0, 0, 0, talk.panel)
 	setID(talk.line, idLine)
-	send(talk.line, wmSetFont, fonts.text, 1)
-	talk.send = control(talk.panel, "BUTTON", "", bsPushButton|wsTabStop, idSend)
-	send(talk.send, wmSetFont, fonts.icon, 1)
-	talk.attach = control(talk.panel, "BUTTON", "", bsPushButton|wsTabStop, idAttach)
-	send(talk.attach, wmSetFont, fonts.icon, 1)
-	talk.face = control(talk.panel, "STATIC", "", ssBitmap|ssCenterImage, 0)
-	talk.head = control(talk.panel, "STATIC", "", ssCenter|ssNoPrefix|ssEndEllipsis, 0)
-	send(talk.head, wmSetFont, fonts.head, 1)
-	talk.about = control(talk.panel, "STATIC", "", ssCenter|ssNoPrefix, 0)
-	for i, id := range []int{idDecline, idGhost, idAccept} {
-		talk.choose[i] = control(talk.panel, "BUTTON", "", bsPushButton|wsTabStop, id)
+	talk.send = round(talk.panel, idSend)
+	talk.face = control(talk.panel, "STATIC", "", ssOwnerDraw, 0)
+	for i := range talk.words {
+		talk.words[i] = control(talk.panel, "STATIC", "", ssCenter|ssNoPrefix|ssEndEllipsis, 0)
 	}
+	for i, id := range []int{idDecline, idGhost, idAccept} {
+		talk.choose[i] = round(talk.panel, id)
+	}
+	callFonts()
+}
+
+// callFonts gives the call's controls the window's fonts (another screen's: again).
+func callFonts() {
+	for i, f := range []uintptr{fonts.head, fonts.nav, fonts.part, fonts.text} {
+		send(talk.words[i], wmSetFont, f, 1)
+	}
+	send(talk.line, wmSetFont, fonts.nav, 1)
+}
+
+// say puts the words of a call not yet talked under the picture.
+func say(words ...string) {
+	for i, w := range talk.words {
+		if text(w) != words[i] {
+			setText(w, words[i])
+			invalidate(w)
+		}
+	}
+	placeCall()
 }
 
 // fillCall puts the call as it is now into the controls.
@@ -280,13 +306,17 @@ func fillCall() {
 	switch {
 	case talk.ring != nil:
 		r := talk.ring
-		setFace(api.PortraitOf(r.host))
-		setText(talk.head, firstNonEmpty(r.who, r.host))
-		setText(talk.about, r.head+"\n"+r.host)
-		setText(talk.choose[0], r.no)
-		setText(talk.choose[1], r.ghost)
-		setText(talk.choose[2], r.accept)
-		setText(wnd.main, firstNonEmpty(r.who, r.host))
+		peer := talk.c.Peer()
+		if peer.Host != r.host {
+			peer = api.Peer{Host: r.host, Avatar: api.PortraitOf(r.host)}
+		}
+		peer.Name = firstNonEmpty(peer.Name, r.who)
+		setFace(peer.Avatar)
+		say(firstNonEmpty(peer.Name, r.host), peer.Label, r.head, "")
+		tip(talk.choose[0], r.no)
+		tip(talk.choose[1], r.ghost)
+		tip(talk.choose[2], r.accept)
+		setText(wnd.main, model.PeerName(peer))
 	case talk.dial:
 		d, ok := talk.c.Dialing()
 		if !ok {
@@ -294,41 +324,21 @@ func fillCall() {
 		}
 		who := talk.c.Peer()
 		setFace(who.Avatar)
-		setText(talk.head, firstNonEmpty(who.Name, d.Target))
-		setText(talk.about, strings.TrimSpace(d.Head+"\n"+d.Detail))
+		say(firstNonEmpty(who.Name, d.Target), who.Label, d.Head, d.Detail)
 		setText(wnd.main, firstNonEmpty(who.Name, d.Target, "Say"))
 	case talk.on:
 		who := talk.c.Peer()
-		setText(wnd.main, firstNonEmpty(who.Name, who.Host, "Say"))
-		for i := range talk.caps {
-			c := talk.c.Caption(i == 1)
-			setText(talk.caps[i], c.Line)
+		setText(wnd.main, model.PeerName(who))
+		for _, b := range append(append([]hwnd{talk.end}, talk.keys[:]...), talk.info[:]...) {
+			invalidate(b)
 		}
-		for i, k := range switches {
-			send(talk.keys[i], bmSetCheck, b2u(talk.c.On(k)), 0)
-		}
-		lines := talk.c.Messages()
-		if len(lines) != talk.said {
-			var b strings.Builder
-			for _, l := range lines {
-				if l.Local {
-					b.WriteString("› ")
-				} else {
-					b.WriteString("‹ ")
-				}
-				b.WriteString(strings.ReplaceAll(l.Text, "\n", "\r\n  "))
-				b.WriteString("\r\n")
-			}
-			setText(talk.chat, b.String())
-			send(talk.chat, emLineScroll, 0, uintptr(len(lines)*4)) // the last at the bottom
-			talk.said = len(lines)
-		}
+		chatSaid(talk.c.Messages())
 		in, can := talk.c.Input()
 		if call(pGetFocus) != talk.line && text(talk.line) != in {
 			setText(talk.line, in)
 		}
 		send(talk.line, emSetCue, 1, uintptr(unsafe.Pointer(utf16(talk.c.Placeholder()))))
-		enable(talk.send, can)
+		enable(talk.send, can && strings.TrimSpace(text(talk.line)) != "")
 		enable(talk.attach, can)
 	}
 }
@@ -336,63 +346,146 @@ func fillCall() {
 // placeCall lays the call's screen out in the window.
 func placeCall() {
 	w, h := clientSize(wnd.main)
-	move(talk.panel, 0, 0, w, h)
-	pad, gap := px(16, wnd.dpi), px(12, wnd.dpi)
-	big := px(56, wnd.dpi)
-	if !talk.on || talk.ring != nil {
-		fy := max(pad, h/3-talk.faceH-px(16, wnd.dpi))
-		move(talk.face, pad, fy, w-2*pad, talk.faceH)
-		move(talk.head, pad, h/3, w-2*pad, px(44, wnd.dpi))
-		move(talk.about, pad, h/3+px(52, wnd.dpi), w-2*pad, px(48, wnd.dpi))
-		y := h - pad - big - px(24, wnd.dpi)
-		if talk.ring != nil {
-			bw := px(180, wnd.dpi)
-			x := (w - 3*bw - 2*gap) / 2
-			for _, b := range talk.choose {
-				move(b, x, y, bw, big)
-				x += bw + gap
-			}
-		} else {
-			move(talk.end, (w-big)/2, y, big, big)
-		}
+	if w <= 0 || h <= 0 {
 		return
 	}
-	keysH := px(40, wnd.dpi)
-	capH := px(20, wnd.dpi)
-	l := model.LayoutCall(w-2*pad, h-2*pad-keysH-capH-gap, px(160, wnd.dpi), gap, true)
-	for i := 0; i < 2; i++ {
+	move(talk.panel, 0, 0, w, h)
+	if !talk.on || talk.ring != nil {
+		placeCalling(w, h)
+		return
+	}
+	pad, gap := px(12, wnd.dpi), px(12, wnd.dpi)
+	l := model.LayoutCall(w-2*pad, h-2*pad, min(w, h)/3, gap, true)
+	for i, v := range talk.views {
 		r := l.Panes[i]
-		move(talk.views[i], pad+r.X, pad+r.Y, r.W, r.H)
-		move(talk.caps[i], pad+r.X, pad+r.Y+r.H+px(2, wnd.dpi), r.W, capH)
+		move(v, pad+r.X, pad+r.Y, r.W, r.H)
+		placeSwitches(i, r.W, r.H)
 	}
-	// Our switches under our view, the peer's under theirs, the end in the middle.
-	kw := px(48, wnd.dpi)
-	ky := pad + l.Panes[0].Y + l.Panes[0].H + capH + px(6, wnd.dpi)
-	for i := 0; i < 3; i++ {
-		move(talk.keys[i], pad+l.Panes[0].X+i*(kw+gap/2), ky, kw, keysH)
-	}
-	for i := 3; i < 5; i++ {
-		move(talk.keys[i], pad+l.Panes[1].X+l.Panes[1].W-(5-i)*(kw+gap/2), ky, kw, keysH)
-	}
-	move(talk.end, (w-kw)/2, ky, kw, keysH)
 	c := l.Panes[2]
-	cy := ky + keysH + gap
-	lineH := px(32, wnd.dpi)
-	ch := max(px(60, wnd.dpi), pad+c.Y+c.H+keysH+capH-cy-lineH-gap)
-	move(talk.chat, pad+c.X, cy, c.W, ch)
-	bw := px(40, wnd.dpi)
-	move(talk.attach, pad+c.X, cy+ch+gap/2, bw, lineH)
-	move(talk.line, pad+c.X+bw+gap/2, cy+ch+gap/2, c.W-2*bw-gap, lineH)
-	move(talk.send, pad+c.X+c.W-bw, cy+ch+gap/2, bw, lineH)
+	card := rect{int32(pad + c.X), int32(pad + c.Y), int32(pad + c.X + c.W), int32(pad + c.Y + c.H)}
+	if card != talk.card {
+		talk.card = card
+		call(pInvalidateRect, talk.panel, 0, 1)
+	}
+	in, side := px(10, wnd.dpi), px(36, wnd.dpi)
+	x, right, y := int(card.Left)+in, int(card.Right)-in, int(card.Bottom)-in-side
+	move(talk.chat, x, int(card.Top)+in, right-x, max(1, y-in-int(card.Top)-in))
+	move(talk.attach, x, y, side, side)
+	move(talk.send, right-side, y, side, side)
+	lh := px(20, wnd.dpi)
+	lx := x + side + px(22, wnd.dpi) // the capsule's round end before it
+	move(talk.line, lx, y+(side-lh)/2, max(1, right-side-px(22, wnd.dpi)-lx), lh)
+}
+
+// placeCalling: the picture, the words and the buttons in the window's
+// middle, the picture smaller where there is no room (the Mac's CallingView).
+func placeCalling(w, h int) {
+	pad, big := px(24, wnd.dpi), px(64, wnd.dpi)
+	gap, over := px(18, wnd.dpi), min(px(44, wnd.dpi), h*55/1000)
+	if h < px(500, wnd.dpi) {
+		gap, over = px(10, wnd.dpi), px(12, wnd.dpi)
+	}
+	highs := [4]int{px(40, wnd.dpi), px(24, wnd.dpi), px(22, wnd.dpi), px(20, wnd.dpi)}
+	tall := 0
+	for i, word := range talk.words {
+		if i > 0 && text(word) == "" {
+			highs[i] = 0
+		}
+		tall += highs[i]
+	}
+	rest := px(8, wnd.dpi) + tall + gap + over + big
+	face := max(1, min(talk.faceH, h-rest-2*px(12, wnd.dpi)))
+	y := max(px(12, wnd.dpi), (h-face-rest)/2)
+	move(talk.face, pad, y, w-2*pad, face)
+	y += face + px(8, wnd.dpi)
+	for i, word := range talk.words {
+		if i == 2 {
+			y += gap
+		}
+		move(word, pad, y, w-2*pad, highs[i])
+		y += highs[i]
+	}
+	y += over
+	buttons := talk.choose[:]
+	if talk.ring == nil {
+		buttons = []hwnd{talk.cancel}
+	}
+	apart := px(40, wnd.dpi)
+	x := (w - len(buttons)*big - (len(buttons)-1)*apart) / 2
+	for _, b := range buttons {
+		move(b, x, y, big, big)
+		x += big + apart
+	}
 }
 
 func callProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 	switch m {
+	case wmEraseBkgnd:
+		var rc rect
+		call(pGetClientRect, talk.panel, ptr(&rc))
+		surface(wp, talk.panel, rc)
+		if talk.on && talk.ring == nil {
+			chatCard(wp)
+			showGlow(wp, 0)
+			showGlow(wp, 1)
+		}
+		return 1, true
+	case wmDrawItem:
+		d := at[drawItem](lp)
+		switch d.Ctl {
+		case talk.face:
+			talk.facePic.draw(d)
+		case talk.end:
+			roundButton(d, signClose, roundEnd)
+		case talk.cancel:
+			roundButton(d, signHangUp, roundEnd)
+		case talk.send:
+			roundButton(d, signSend, roundSend)
+		case talk.attach:
+			actionOn(d, signAttach, normal, theme.cCard)
+		case talk.info[0], talk.info[1]:
+			roundButton(d, signInfo, ghostLook(talk.figures[d.ID-idInfo]))
+		case talk.choose[0]:
+			roundButton(d, signHangUp, roundEnd)
+		case talk.choose[1]:
+			roundButton(d, signGhost, roundPlain)
+		case talk.choose[2]:
+			roundButton(d, signVideo, roundAccept)
+		default:
+			i := int(d.ID) - idKey
+			if i < 0 || i >= len(switches) {
+				return 0, false
+			}
+			look := roundPlain
+			on := talk.c.On(switches[i])
+			if switches[i] == api.CallGhost {
+				look = ghostLook(on)
+			} else if !on {
+				look = roundOff
+			}
+			roundButton(d, switchGlyphs[i], look)
+		}
+		return 1, true
 	case wmSize:
 		placeCall()
 		return 0, true
-	case wmTimer: // the call being dialled: where it is; over: the menu
+	case wmTimer:
+		if wp == shineTimer {
+			invalidate(talk.face)
+			return 0, true
+		}
+		// the call being dialled: where it is; over: the menu
 		if wp == snowTimer { // a view with no video: its snow moves
+			every := 1
+			if look.PictureEdge().On() { // no snow: the face, moving as its shape does, or still
+				if look.PictureShine().Motion == 0 {
+					return 0, true
+				}
+				every = 3
+			}
+			if talk.tick++; talk.tick%every != 0 {
+				return 0, true
+			}
 			frames.Lock()
 			for i, p := range frames.px {
 				if p == nil {
@@ -414,7 +507,10 @@ func callProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 	case wmCommand:
 		id, code := int(loword(wp)), int(hiword(wp))
 		switch {
-		case id == idEnd:
+		case id == idInfo, id == idInfoPeer:
+			talk.figures[id-idInfo] = !talk.figures[id-idInfo]
+			invalidate(talk.views[id-idInfo])
+		case id == idEnd, id == idStop:
 			go talk.c.HangUp()
 		case id == idAccept:
 			answer(true, false)
@@ -428,16 +524,27 @@ func callProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 			setText(talk.line, "")
 		case id == idAttach:
 			ChooseFile("", func(path string) { talk.c.SendFile(path) })
+		case id == idLine && (code == 0x100 || code == 0x200):
+			call(pInvalidateRect, talk.panel, 0, 1)
 		case id == idLine && code == enChange:
 			talk.c.SetInput(text(talk.line))
+			_, can := talk.c.Input()
+			enable(talk.send, can && strings.TrimSpace(text(talk.line)) != "")
 		case id >= idKey && id < idKey+len(switches):
 			talk.c.Turn(switches[id-idKey])
 			fillCall()
 		}
 		return 0, true
-	case wmCtlColorStat, wmCtlColorBtn: // on the page's grey, as the menu's
+	case wmCtlColorEdit:
+		return editColours(wp), true
+	case wmCtlColorStat, wmCtlColorBtn:
+		ink := theme.cText
+		if lp == talk.words[1] || lp == talk.words[3] {
+			ink = theme.cGrey
+		}
+		call(pSetTextColor, wp, uintptr(ink))
 		call(pSetBkMode, wp, transparent)
-		return brushOf(cPage), true
+		return groundBrush(wp, lp), true
 	}
 	return 0, false
 }
@@ -445,100 +552,18 @@ func callProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 // setFace shows a's face over who the call is with (made again only for
 // another face, or another shape).
 func setFace(a *api.Avatar) {
-	key := fmt.Sprint(a, faceNow())
-	if a != nil {
-		key = fmt.Sprint(*a, faceNow())
-	}
+	key := fmt.Sprint(a, paint.ShapeNow(), wnd.dpi)
 	if key == talk.faced {
 		return
 	}
 	talk.faced = key
-	img := portrait(a, px(120, wnd.dpi))
-	talk.faceH = img.Bounds().Dy()
-	if old := send(talk.face, stmSetImage, imageBitmap, dibOf(img)); old != 0 {
-		call(pDeleteObject, old)
-	}
+	talk.facePic = cardFace(a)
+	_, talk.faceH = talk.facePic.size()
+	invalidate(talk.face)
 	placeCall()
 }
 
-// paintView draws view i's last picture, as large as fits and in the
-// middle, black around it, in the shape people are shown in (its corners:
-// Face shape's roundness); none: the peer's face in the middle (ours: the
-// figure); the peer's: their face and name at its top left, as the Mac's.
-func paintView(w hwnd, i int) {
-	var ps paintStruct
-	dc := call(pBeginPaint, w, ptr(&ps))
-	defer call(pEndPaint, w, ptr(&ps))
-	vw, vh := clientSize(w)
-	call(pFillRect, dc, ptr(&rect{0, 0, int32(vw), int32(vh)}), brushOf(cPage))
-	_, round := look.FaceShape(1, 0)
-	d := min(vw, vh) * round / 100 // the corners' diameter
-	rgn := call(pCreateRoundRectRgn, 0, 0, uintptr(vw+1), uintptr(vh+1), uintptr(d), uintptr(d))
-	call(pSelectClipRgn, dc, rgn)
-	defer func() {
-		call(pSelectClipRgn, dc, 0)
-		call(pDeleteObject, rgn)
-	}()
-	call(pFillRect, dc, ptr(&rect{0, 0, int32(vw), int32(vh)}), blackBrush())
-	frames.Lock()
-	fw, fh, px := frames.w[i], frames.h[i], frames.px[i]
-	if px != nil && fw > 0 && fh > 0 {
-		dw, dh := vw, vw*fh/fw
-		if dh > vh {
-			dw, dh = vh*fw/fh, vh
-		}
-		bi := bitmapInfoHeader{Width: int32(fw), Height: -int32(fh), Planes: 1, BitCount: 32}
-		bi.Size = uint32(unsafe.Sizeof(bi))
-		call(pSetStretchBltMode, dc, halftone)
-		call(pStretchDIBits, dc, uintptr((vw-dw)/2), uintptr((vh-dh)/2), uintptr(dw), uintptr(dh),
-			0, 0, uintptr(fw), uintptr(fh), ptr(&px[0]), ptr(&bi), 0, srcCopy)
-	}
-	frames.Unlock()
-	if talk.c == nil {
-		return
-	}
-	var who api.Peer
-	if i == 1 {
-		who = talk.c.Peer()
-	}
-	if px == nil { // the snow, moving (the panel's timer), their face over it
-		base := image.NewRGBA(image.Rect(0, 0, vw, vh))
-		if n := api.Noise(api.VideoWidth, api.VideoHeight); len(n) >= api.VideoWidth*api.VideoHeight*4 {
-			fill(base, n, api.VideoWidth, api.VideoHeight)
-		}
-		face := portrait(who.Avatar, min(vw, vh)/2)
-		over(base, face, (vw-face.Bounds().Dx())/2, (vh-face.Bounds().Dy())/2)
-		drawImage(dc, base, 0, 0)
-	}
-	if i == 1 {
-		nameTag(dc, who)
-	}
-}
-
-// nameTag is the peer's face and name in a dark pill at the view's top left.
-func nameTag(dc uintptr, who api.Peer) {
-	name := firstNonEmpty(who.Name, who.Host)
-	m, size := px(10, wnd.dpi), px(28, wnd.dpi)
-	call(pSelectObject, dc, fonts.text)
-	t := rect{0, 0, int32(px(260, wnd.dpi)), int32(size)}
-	call(pDrawText, dc, uintptr(unsafe.Pointer(utf16(name))), ^uintptr(0), ptr(&t), dtCalcRect|dtSingleLine|dtNoPrefix)
-	tw := min(int(t.Right), px(260, wnd.dpi))
-	pw, ph := px(4, wnd.dpi)+size+px(8, wnd.dpi)+tw+px(12, wnd.dpi), size+px(8, wnd.dpi)
-	call(pSelectObject, dc, penOf(cPill))
-	call(pSelectObject, dc, brushOf(cPill))
-	call(pRoundRect, dc, uintptr(m), uintptr(m), uintptr(m+pw), uintptr(m+ph), uintptr(ph), uintptr(ph))
-	img := flat(portrait(who.Avatar, size), cPill)
-	drawImage(dc, img, m+px(4, wnd.dpi)+(size-img.Bounds().Dx())/2, m+px(4, wnd.dpi)+(size-img.Bounds().Dy())/2)
-	call(pSetBkMode, dc, transparent)
-	call(pSetTextColor, dc, cWhite)
-	x := m + px(4, wnd.dpi) + size + px(8, wnd.dpi)
-	tr := rect{int32(x), int32(m), int32(x + tw), int32(m + ph)}
-	call(pDrawText, dc, uintptr(unsafe.Pointer(utf16(name))), ^uintptr(0), ptr(&tr), dtLeft|dtVCenter|dtSingleLine|dtEndEllipsis|dtNoPrefix)
-}
-
 const snowTimer = 2 // the panel's timer for the views' snow (1: the dialling's)
-
-const cPill = 0x303030 // the name's pill over a video
 
 // drawImage draws img (opaque) with its top left at x, y.
 func drawImage(dc uintptr, img *image.RGBA, x, y int) {
@@ -554,13 +579,4 @@ func drawImage(dc uintptr, img *image.RGBA, x, y int) {
 	bi.Size = uint32(unsafe.Sizeof(bi))
 	call(pStretchDIBits, dc, uintptr(x), uintptr(y), uintptr(w), uintptr(h),
 		0, 0, uintptr(w), uintptr(h), ptr(&px[0]), ptr(&bi), 0, srcCopy)
-}
-
-var black uintptr
-
-func blackBrush() uintptr {
-	if black == 0 {
-		black = call(pCreateSolidBrush, 0)
-	}
-	return black
 }

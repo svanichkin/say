@@ -84,9 +84,10 @@ type Session struct {
 // window is off the screen (nil: a terminal, always shown).
 func Open(opts *AppOptions, hidden func() bool) (s *Session, err error) {
 	s = &Session{opts: opts}
+	sess := s // s is nil on an error's return: what it opened is closed all the same
 	defer func() {
 		if err != nil {
-			s.Close()
+			sess.Close()
 		}
 	}()
 	release, err := conf.LockConfig(opts.ConfigPath)
@@ -130,11 +131,6 @@ func Open(opts *AppOptions, hidden func() bool) (s *Session, err error) {
 	s.closes = append(s.closes, s.cancel)
 	ui.SetInterrupt(s.cancel) // Ctrl+C and the window's close button: no signal needed (Windows has none)
 
-	initialStatus := lang.T(lang.BootServer)
-	if opts.Mode == ModeClient {
-		initialStatus = lang.T(lang.BootClient)
-	}
-
 	// The core (api): the node's key in the configuration, the switches
 	// beside it (the command line's off over them), the calls' sound and
 	// picture.
@@ -176,15 +172,15 @@ func Open(opts *AppOptions, hidden func() bool) (s *Session, err error) {
 	if hidden == nil { // a terminal: its screen is Say's alone from here
 		s.closes = append(s.closes, keepStderr())
 	}
+	ui.Join() // first its way into the network, then the home screen
 	ui.EnsureRenderer(s.ctx)
-	ui.SetStatusMessage(initialStatus)
 	tones.Warm()                     // a call's ring starts at once
 	api.SetGhostColour(look.Self)    // ghost mode's cover in our colour: Say's accent
 	menus.SetSounds(&tones.Caller{}) // what the caller hears: the ring, the fail sound
 	ui.SetMenuSound(tones.Menu)      // the menus' sounds, over whatever plays
 	look.KeepFace(strings.TrimSuffix(opts.ConfigPath, filepath.Ext(opts.ConfigPath)) + "-face.json")
-	menus.SetSettings(model.FaceSettings) // the shape people are shown in
-	menus.SetClipboard(clip.System{})     // what the menu copies: the system's clipboard
+	menus.SetAppearance(model.FaceItems) // the shape people are shown in, in Внешность
+	menus.SetClipboard(clip.System{})    // what the menu copies: the system's clipboard
 	ui.SetHomeCamera(ghostLook(hidden))
 
 	// The address book: the home screen's, and callers' names. Waiting for
@@ -222,7 +218,6 @@ func (s *Session) Serve() error {
 	if opts.Mode != ModeClient {
 		ui.ShowHome(true)
 	}
-	ui.Join() // first its way into the network, then the home screen
 	// The node, the menu on it: our card to whoever we talk to, the relay,
 	// who is online (api).
 	if err := api.Start(); err != nil {
@@ -230,15 +225,24 @@ func (s *Session) Serve() error {
 	}
 	defer api.Stop()
 	ui.SetStatusMessage(lang.T(lang.JackIn) + "\n" + lang.T(lang.YggMesh))
+	online := true
 	if err := api.WaitOnline(s.ctx, 30*time.Second); err != nil {
 		if errors.Is(err, context.Canceled) {
 			return nil
 		}
-		return s.failed(err)
+		if opts.Mode == ModeClient {
+			return s.failed(err)
+		}
+		// No internet now: Say stays, its menu there, and takes calls once
+		// the node finds the network.
+		log.Printf("[p2p] %v: waiting for the network", err)
+		online = false
 	}
 	localAddr := strings.TrimSpace(api.Address())
-	logs.LogV("[p2p] online %s", api.PeerAddr(localAddr, opts.ListenPort))
-	if opts.DialAddr == "" && localAddr != "" {
+	if online {
+		logs.LogV("[p2p] online %s", api.PeerAddr(localAddr, opts.ListenPort))
+	}
+	if online && opts.DialAddr == "" && localAddr != "" {
 		hint := sayHint(localAddr, opts.ListenPort)
 		ui.SetCopyableStatus(lang.T(lang.NodeOnline)+"\n"+hint+"\n"+lang.T(lang.HandOver), hint)
 	}

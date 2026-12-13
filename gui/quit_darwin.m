@@ -1,32 +1,33 @@
 //go:build darwin && !ios
 
 #import <Cocoa/Cocoa.h>
+#include <stdatomic.h>
 
-// Quitting, told from closing the window: the window's close button hides
-// it, while Quit (the Dock's, the app menu's, Cmd+Q) quits. All of them come
-// to the window as a close (the window system's terminate: is turned into
-// one), so a Quit marks itself first: the Dock's sends the quit Apple
-// event, the app menu's item calls terminate: — both are taken here.
-
-static volatile int sayQuitAsked;
+// Let the game loop stop Say directly. Passing Quit through terminate:
+// routes it through the classic window even when the system window is in use.
+static atomic_int sayQuitAsked;
 
 @interface SayQuitter : NSObject
 @end
 
 @implementation SayQuitter
 - (void)quit:(id)sender {
-	sayQuitAsked = 1;
-	[NSApp terminate:sender];
+	if (atomic_exchange(&sayQuitAsked, 1)) return;
+	for (NSWindow *window in NSApp.windows) {
+		if ((window.styleMask & NSWindowStyleMaskTitled) && ![window isKindOfClass:NSPanel.class]) {
+			window.animationBehavior = NSWindowAnimationBehaviorNone;
+			[window orderOut:nil];
+		}
+	}
 }
 - (void)quitEvent:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)reply {
-	sayQuitAsked = 1;
-	[NSApp terminate:nil];
+	[self quit:nil];
 }
 @end
 
 static SayQuitter *sayQuitter;
 
-int sayQuitting(void) { return sayQuitAsked; }
+int sayQuitting(void) { return atomic_load(&sayQuitAsked); }
 
 void sayCatchQuit(void) {
 	dispatch_async(dispatch_get_main_queue(), ^{

@@ -30,7 +30,7 @@ step() { # name, then the command; shows its first lines on failure
 		failed=1
 	fi
 }
-unformatted=$(gofmt -l . 2>/dev/null | grep -v '^vendor/' | grep -v '^third_party/')
+unformatted=$(gofmt -l . 2>/dev/null | grep -vE '^(vendor|third_party|bin)/')
 if [ -n "$unformatted" ]; then
 	echo "✗ gofmt: $unformatted"
 	failed=1
@@ -112,6 +112,8 @@ if [ -z "${SKIP_CROSS:-}" ]; then
 	step "linux" env GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go vet ./keys
 fi
 if [ $failed -eq 0 ]; then
-	echo "ок: fmt, vet, тесты (${pkgs[*]}), граница desk, ui, программ, терминала и mobile, windows, plan9, linux"
+	cross=", windows, plan9, linux"
+	[ -n "${SKIP_CROSS:-}" ] && cross=" (без сборок для других систем)"
+	echo "ок: fmt, vet, тесты (${pkgs[*]}), граница desk, ui, программ, терминала и mobile$cross"
 fi
 exit $failed

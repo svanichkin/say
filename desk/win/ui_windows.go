@@ -59,10 +59,11 @@ func loop(ready chan struct{}) {
 	icc := initCommonControlsEx{ICC: iccStandard}
 	icc.Size = uint32(unsafe.Sizeof(icc))
 	call(pInitCommonControlsEx, ptr(&icc))
+	menusTheme()
 	register("SayRunner", 0)
 	register("SayWindow", colorWindow+1)
-	register("SayPane", brushOf(cPage)) // Settings' grey page
-	const hwndMessage = ^uintptr(2)     // HWND_MESSAGE: -3
+	register("SayPane", brushOf(theme.cPage)) // Settings' grey page
+	const hwndMessage = ^uintptr(2)           // HWND_MESSAGE: -3
 	runner = create(0, "SayRunner", "", 0, 0, 0, 0, 0, hwndMessage)
 	handlers[runner] = runnerProc
 	close(ready)
@@ -71,6 +72,7 @@ func loop(ready chan struct{}) {
 		if r := int32(call(pGetMessage, ptr(&m), 0, 0, 0)); r <= 0 {
 			return
 		}
+		trackHover(m)
 		if dialog != 0 && call(pIsDialogMessage, dialog, ptr(&m)) != 0 {
 			continue
 		}
@@ -143,13 +145,15 @@ func wndProc(w hwnd, m uint32, wp, lp uintptr) uintptr {
 var fonts struct {
 	dpi                   uint32
 	text, head, nav, icon uintptr
+	part                  uintptr // a section's name
+	sign, small           uintptr // an icon in a round button, a chevron
 }
 
 func makeFonts(dpi uint32) {
 	if fonts.dpi == dpi {
 		return
 	}
-	for _, f := range []uintptr{fonts.text, fonts.head, fonts.nav, fonts.icon} {
+	for _, f := range []uintptr{fonts.text, fonts.head, fonts.nav, fonts.icon, fonts.part, fonts.sign, fonts.small} {
 		if f != 0 {
 			call(pDeleteObject, f)
 		}
@@ -160,13 +164,16 @@ func makeFonts(dpi uint32) {
 	lf := ncm.MessageFont
 	fonts.text = call(pCreateFontIndirect, ptr(&lf))
 	nav := lf
-	nav.Height = lf.Height * 7 / 6
+	nav.Height = -int32(px(14, dpi))
 	fonts.nav = call(pCreateFontIndirect, ptr(&nav))
+	part := nav
+	part.Weight = 600
+	fonts.part = call(pCreateFontIndirect, ptr(&part))
 	head := lf
-	head.Height, head.Weight = lf.Height*2, 600
+	head.Height, head.Weight = -int32(px(26, dpi)), 600
 	fonts.head = call(pCreateFontIndirect, ptr(&head))
 	icon := lf
-	icon.Height = lf.Height * 4 / 3
+	icon.Height = -int32(px(16, dpi))
 	name := "Segoe Fluent Icons"
 	if !hasFluentIcons() {
 		name = "Segoe MDL2 Assets"
@@ -174,6 +181,10 @@ func makeFonts(dpi uint32) {
 	icon.FaceName = [32]uint16{}
 	copy(icon.FaceName[:], syscall.StringToUTF16(name))
 	fonts.icon = call(pCreateFontIndirect, ptr(&icon))
+	icon.Height = -int32(px(22, dpi))
+	fonts.sign = call(pCreateFontIndirect, ptr(&icon))
+	icon.Height = -int32(px(10, dpi))
+	fonts.small = call(pCreateFontIndirect, ptr(&icon))
 	fonts.dpi = dpi
 }
 

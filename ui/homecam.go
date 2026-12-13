@@ -71,29 +71,30 @@ func homeCamShape(whole bool) (ratio float64, round int) {
 }
 
 // homeCamPlace is the picture over the middle column (width cells of items,
-// the chosen one cur), ratio as wide as tall: its size, and the screen's middle row moved so that
-// the picture and the column, with their frames and a blank row between,
+// the chosen one cur), ratio as wide as tall: its size in a place that is the
+// same whatever the ratio (the column stays where it is as the shape is
+// chosen), the rows left under it there, and the screen's middle row moved so that
+// the place and the column, with their frames and a blank row between,
 // stand centred between top and bottom; ok false: no room.
-func homeCamPlace(items []menus.Item, cur, width, top, bottom int, ratio float64) (cols, rows, mid int, ok bool) {
+func homeCamPlace(items []menus.Item, cur, width, top, bottom int, ratio float64) (cols, rows, under, mid int, ok bool) {
 	if len(items) == 0 {
-		return 0, 0, 0, false
+		return 0, 0, 0, 0, false
 	}
 	above := homeSlot(items, cur)
 	below := homeSlot(items, len(items)-1) - above
-	cols = width + 2*homePadCols()            // the column's frame's inner width
-	rows = int(float64(cols)/(2*ratio) + 0.5) // a cell twice as tall as wide
-	if most := bottom - top - 5 - above - below; rows > most {
-		rows = most
-		cols = int(float64(rows) * 2 * ratio)
-	}
-	if rows < homeCamMinRows {
-		return 0, 0, 0, false
+	// Its place: a square as wide as the column's frame inside (a cell twice as
+	// tall as wide), or as there is room for.
+	place := min((width+2*homePadCols())/2, bottom-top-5-above-below)
+	w, h := look.FaceIn(float64(place), ratio)
+	cols, rows = int(2*w+0.5), int(h+0.5)
+	if place < homeCamMinRows {
+		return 0, 0, 0, 0, false
 	}
 	// From the picture's frame's top (the first item's row, less the
 	// column's frame, a blank row, the picture's frame and the picture) to
 	// the column's frame's bottom.
-	mid = (top+bottom)/2 + (above+rows+3-below)/2
-	return cols, rows, mid, true
+	mid = (top+bottom)/2 + (above+place+3-below)/2
+	return cols, rows, (place - rows) / 2, mid, true
 }
 
 // writeHomeCam draws the picture, its bottom row 4 rows over first (the
@@ -112,16 +113,29 @@ func writeHomeCam(cv *canvas, first, centre, cols, rows, screenCols, round int) 
 	if start != nil {
 		go start()
 	}
-	if !pixelMode {
-		// The window frames its panes itself; here in lines, as a call's.
+	switch {
+	case pixelMode: // the window frames its panes itself
+	case gfxHUD: // as an image, as a call's; drawn anew as its shape is chosen
+		edge, shine := look.PictureEdge(), look.PictureShine()
+		if home.m.Whole() {
+			edge, shine = look.Edge{}, look.Shine{}
+		}
+		gfxCam.Panes = []hud.Pane{gfxPane(place, false, round, edge, shine)}
+		hudVideoMask = gfxVideoMask(gfxCam, gfxGrid(cv.g.Cols, cv.g.Rows))
+		defer func() { hudVideoMask = nil }()
+	default: // in lines, as a call's
 		h := newHUDCanvas()
-		selfSeed, _, _ := look.Seeds()
-		self, _ := look.Self(), look.Peer()
-		hudBox(h, place, self, selfSeed, false, false)
+		edge, shine := look.PictureEdge(), look.PictureShine()
+		if home.m.Whole() {
+			edge, shine = look.Edge{}, look.Shine{}
+		}
+		hudPane(h, place, false, round, edge, shine)
 		h.draw(cv)
+		hudVideoMask = h
+		defer func() { hudVideoMask = nil }()
 	}
 	if frame != nil && !pixelMode && (frame.Cols != cols || frame.Rows != rows) {
 		frame = nil // made for a size gone
 	}
-	writeVideo(cv, frame, at, localFrameType, lang.T(lang.NoSignal)+" CAM", time.Now(), place, round)
+	writeVideo(cv, frame, at, localFrameType, lang.T(lang.NoSignal)+" CAM", time.Now(), place, round, home.m.Whole())
 }

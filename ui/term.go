@@ -721,9 +721,10 @@ func screenCanvas(cols, rows int) *canvas {
 			renderConnectionScreen(cv, cols, rows, lang.T(lang.LinkActive)+"\n"+lang.T(lang.TooSmall))
 		}
 	} else if HomeShown() {
-		setSelfMenu(false)          // the call's menu goes with the call
-		updateNoiseAnimation(false) // and its panes' noise: no redraws for it
+		setSelfMenu(false) // the call's menu goes with the call
+		homeMoving = false
 		renderHomeScreen(cv, cols, rows)
+		updateNoiseAnimation(homeMoving) // the call's panes' noise is gone; a picture in motion
 	} else {
 		setSelfMenu(false) // the call's menu goes with the call
 		updateNoiseAnimation(false)
@@ -781,21 +782,32 @@ func renderChatScreen(cv *canvas, cols, rows int) bool {
 	var canvas *hudCanvas
 	if termHUD {
 		canvas = newHUDCanvas()
-		selfSeed, peerSeed, _ := look.Seeds()
-		self, peer := look.Self(), look.Peer()
-		hudBox(canvas, places.Self, self, selfSeed, false, false)
-		hudBox(canvas, places.Peer, peer, peerSeed, true, false)
+		_, round := look.FaceShape(1, 0)
+		pane := func(in hud.Rect, remote, menu bool) {
+			round, edge, shine := round, look.PictureEdge(), look.PictureShine()
+			if menu { // its frame round the items
+				edge, shine = look.Edge{}, look.Shine{}
+			}
+			if gfxHUD {
+				gfxScene.Panes = append(gfxScene.Panes, gfxPane(in, remote, round, edge, shine))
+				round, edge = 0, look.Edge{} // in characters its cells alone, to stay blank
+			} else if menu {
+				round = 0
+			}
+			hudPane(canvas, in, remote, round, edge, shine)
+		}
+		if gfxHUD {
+			gfxBegin()
+		}
+		pane(places.Self, false, selfMenuOpen())
+		pane(places.Peer, true, peerMenuOpen())
 		hudWindowBorder(canvas, cols, rows)
 		if gfxHUD {
 			// The frames go as an image: their cells stay blank, and
 			// so do the video's cells outside the frames' inner line.
-			gfxBegin()
-			_, round := look.FaceShape(1, 0)
-			gfxPane(places.Self, false, round)
-			gfxPane(places.Peer, true, round)
 			gfxBorder()
 			canvas.blank()
-			for k, c := range gfxVideoMask(gfxGrid(cols, rows)).cells {
+			for k, c := range gfxVideoMask(gfxScene, gfxGrid(cols, rows)).cells {
 				canvas.cells[k] = c
 			}
 		}
@@ -1041,12 +1053,13 @@ func writeVideoCaption(cv *canvas, at hud.Rect, caption string, remote bool) (sp
 // TV test card, labelled NO SIGNAL. It reports whether the pane has no signal.
 func writeChatPane(cv *canvas, frame *codec.TextFrame, updatedAt time.Time, frameType, label string, now time.Time, slot hud.Rect) bool {
 	_, round := look.FaceShape(1, 0)
-	return writeVideo(cv, frame, updatedAt, frameType, label, now, slot, round)
+	return writeVideo(cv, frame, updatedAt, frameType, label, now, slot, round, false)
 }
 
 // writeVideo is writeChatPane with the pane's corners round of 100 round (in
-// the window: the frame's, the video cut to them).
-func writeVideo(cv *canvas, frame *codec.TextFrame, updatedAt time.Time, frameType, label string, now time.Time, slot hud.Rect, round int) bool {
+// the window, and in a terminal whose frames are an image: the frame's, the
+// video cut to them; a frame in characters stays as it is, the video is cut).
+func writeVideo(cv *canvas, frame *codec.TextFrame, updatedAt time.Time, frameType, label string, now time.Time, slot hud.Rect, round int, whole bool) bool {
 	top, left := slot.Row, slot.Col
 	idle := frame == nil || (!updatedAt.IsZero() && now.Sub(updatedAt) > api.FreezeAfter)
 	card := false // the TV's test card, not the snow with the person's picture
@@ -1067,11 +1080,17 @@ func writeVideo(cv *canvas, frame *codec.TextFrame, updatedAt time.Time, frameTy
 	} else {
 		updateIdlePatternSlot(frameType, false, now)
 	}
+	edge, shine := look.Edge{}, look.Shine{}
+	// Fade the entire composite, including the snow behind an idle portrait.
+	if !whole {
+		edge, shine = look.PictureEdge(), look.PictureShine()
+	}
+	cut := !gfxHUD || shine.Neon > 0 // a neon's frame goes round the form and cuts nothing
 	if pixelMode {
 		// The window draws the frame itself, fitted to the pane.
-		writePixelPane(cv, frame, slot, frameType == remoteFrameType, round, false, 0, nil)
+		writePixelPane(cv, frame, slot, frameType == remoteFrameType, round, edge, shine, false, 0, nil)
 	} else if frame != nil && frame.Cols == slot.Cols && frame.Rows == slot.Rows {
-		writeTextFrameRegion(cv, frame, top, left, 0, 0, frame.Cols, frame.Rows)
+		writeTextFrameRegion(cv, dressCells(frame, suitNow(edge, shine, round, cut)), top, left, 0, 0, frame.Cols, frame.Rows)
 	} else {
 		// The peer may still be encoding for a previous slot size: blank the
 		// pane and centre what fits.
@@ -1082,7 +1101,7 @@ func writeVideo(cv *canvas, frame *codec.TextFrame, updatedAt time.Time, frameTy
 		if frame != nil {
 			visCols, visRows := min(frame.Cols, slot.Cols), min(frame.Rows, slot.Rows)
 			offCol, offRow := max(0, (frame.Cols-slot.Cols)/2), max(0, (frame.Rows-slot.Rows)/2)
-			writeTextFrameRegion(cv, frame, top+(slot.Rows-visRows)/2, left+(slot.Cols-visCols)/2, offCol, offRow, visCols, visRows)
+			writeTextFrameRegion(cv, dressCells(frame, suitNow(edge, shine, round, cut)), top+(slot.Rows-visRows)/2, left+(slot.Cols-visCols)/2, offCol, offRow, visCols, visRows)
 		}
 	}
 	if idle {
@@ -1318,7 +1337,7 @@ func buildStatusScreen(cv *canvas, cols, rows int, message string) {
 		}
 		in := writePixelStatusFrame(cv, h, blockCols, len(lines), startRow, cols, rows, divider)
 		cancelFrom, cancelTo = in.Col, in.Col+in.Cols-1
-		if cancelLine >= 0 && in.Cols > 0 && termHUD {
+		if cancelLine >= 0 && in.Cols > 0 && termHUD && !gfxHUD { // an image has it (writeChatFrame)
 			row := startRow + cancelLine - 1 // the line's own row, joined to the sides
 			for c := cancelFrom; c <= cancelTo; c++ {
 				h.set(row, c, '─', look.Chat())

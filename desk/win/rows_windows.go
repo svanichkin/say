@@ -3,34 +3,43 @@
 package win
 
 import (
+	"github.com/svanichkin/say/desk/paint"
 	"github.com/svanichkin/say/menus"
-	"image"
 	"reflect"
+	"slices"
 	"strconv"
-	"strings"
+	"unsafe"
 
 	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/saycore/api"
 )
 
-// A row is an item of the column on top as Windows' controls:
+// A row is a line of the page (model.Page) as Windows' controls:
 //   - one that opens a column, does something, is a person, a switch, a
 //     choice or words alone: a card, as Settings' rows (card_windows.go);
 //   - a field: a card, its name at the left, an edit field at the right
 //     (Enter gives it, as leaving it);
-//     a file of a kind: a command link that opens Windows' chooser;
+//   - a file or a folder to choose, what is copied: a card, its words, the
+//     button that does it at the right;
 //   - a slider: a card, its name, a track bar, its value;
-//   - the items under the line (+, delete, copy, share): buttons in a row
-//     at the end, their signs Windows' icons; a delete's second press reads
-//     its Confirm. < and x are not rows: the window's back button and the
-//     list at the left are theirs;
+//   - a choice among several: a card, its name, a button that opens
+//     Windows' menu of them (choice_windows.go), at its right a pencil opening the one chosen, what can be done besides;
+//   - the items under the line (+, delete, copy, share): buttons at
+//     the right of the bar over the page, their signs Windows' icons; a delete's second press reads
+//     its Confirm. < and x are not rows: the window's back button, the tabs
+//     and the list at the left are theirs;
+//   - the ways to call a person, ghost mode's switch with them: round buttons
+//     in a row (round_windows.go);
 //   - a person's picture alone: the picture.
 type row struct {
-	kind  int
+	kind  model.RowKind
 	it    menus.Item
-	i     int    // its item's place in the column
+	line  model.PageLine
+	head  hwnd   // the section's name over it
+	more  []hwnd // a choice's buttons: what can be done besides
+	open  hwnd   // a choice's pencil
 	ctl   hwnd   // the control (a field's: its name)
-	edit  hwnd   // a field's edit, a slider's track bar
+	edit  hwnd   // a field's edit, a slider's track bar, a choice's button
 	value hwnd   // a slider's value
 	text  string // a card's words
 	shown string // the words it was last drawn with
@@ -38,66 +47,38 @@ type row struct {
 	icon  uintptr
 	iw    int // its face's width, device pixels (its height: ih)
 	ih    int
-	shape [2]int // the face's shape it was drawn in (faceNow)
-	high  int    // its height, device pixels
+	face  portrayed   // a picture's
+	shape paint.Shape // the face's shape it was drawn in
+	high  int         // its height, device pixels
 }
-
-const (
-	kLink  = iota // a card that does something
-	kCheck        // a card with a switch
-	kField
-	kSlider
-	kLabel
-	kPicture
-	kBar
-)
 
 const (
 	idBack = 100
-	idRow  = 1000 // + 4 × row, + the control's part
+	idRow  = 1000 // + rowIDs × row, + the control's part
+	rowIDs = 16
+
+	partOpen = 3 // a choice's pencil
+	partMore = 4 // and on: what can be done besides
 )
 
-// kindOf is the row an item makes.
-func kindOf(it menus.Item) int {
-	switch {
-	case it.Bottom || it.Act != "" && it.Text == "":
-		return kBar
-	case it.Picture:
-		return kPicture
-	case it.Field != nil && it.Field.Choose != "":
-		return kLink
-	case model.Slides(it):
-		return kSlider
-	case model.Types(it):
-		return kField
-	case it.State != "":
-		return kCheck
-	case it.Opens || it.Does || it.Icon != "" || it.Avatar != nil || model.Chosen(it):
-		return kLink
-	}
-	return kLabel
-}
-
-// drawRows shows column c (at index at of the model's columns) in the pane:
-// made again when its rows are others, else changed in place.
-func drawRows(at int, c model.Column) {
-	var at2 []int // the items shown, by their place in the column
-	for i, it := range c.Items {
-		if !it.Back && !it.Close {
-			at2 = append(at2, i)
+// drawRows shows the page's lines in the pane: made again when its rows are
+// others, else changed in place.
+func drawRows(lines []model.PageLine) {
+	kinds, like := model.Rows(lines)
+	if like != wnd.shape {
+		if wnd.sliding { // those still there shown as they are now
+			for i := range wnd.rows {
+				if k := model.SameRow(lines, kinds, wnd.rows[i].line, wnd.rows[i].kind); k >= 0 {
+					fillRow(&wnd.rows[i], lines[k])
+				}
+			}
+			return
 		}
-	}
-	var shape strings.Builder
-	for _, i := range at2 {
-		it := c.Items[i]
-		shape.WriteString(strconv.Itoa(kindOf(it)) + it.Key + "\x00")
-	}
-	if shape.String() != wnd.shape {
 		for _, r := range wnd.rows {
-			for _, w := range []hwnd{r.ctl, r.edit, r.value} {
+			for _, w := range append([]hwnd{r.ctl, r.edit, r.value, r.head, r.open}, r.more...) {
 				if w != 0 {
 					call(pDestroyWindow, w)
-					delete(placed, w) // its handle may come again, for another
+					forget(w)
 				}
 			}
 			if r.icon != 0 {
@@ -105,100 +86,173 @@ func drawRows(at int, c model.Column) {
 			}
 		}
 		wnd.rows = wnd.rows[:0]
-		for k, i := range at2 {
-			r := makeRow(k, c.Items[i])
-			r.i = i
-			wnd.rows = append(wnd.rows, r)
+		for i, l := range lines {
+			wnd.rows = append(wnd.rows, makeRow(i, kinds[i], l))
 		}
-		wnd.shape = shape.String()
+		wnd.shape = like
 	}
-	for k, i := range at2 {
-		fillRow(&wnd.rows[k], at, c.Items[i])
+	pictures := false
+	for i, l := range lines {
+		fillRow(&wnd.rows[i], l)
+		pictures = pictures || wnd.rows[i].kind == model.RowPicture
 	}
+	placeTabs()
 	placeRows()
+	shineOn(wnd.pane, pictures)
 }
 
-func makeRow(i int, it menus.Item) row {
-	r := row{kind: kindOf(it), it: it}
-	id := idRow + 4*i
+func makeRow(i int, kind model.RowKind, l model.PageLine) row {
+	it := l.Item
+	r := row{kind: kind, it: it, line: l}
+	id := idRow + rowIDs*i
+	name := func() hwnd {
+		w := control(wnd.pane, "STATIC", "", ssLeft|ssNoPrefix|ssEndEllipsis, id)
+		send(w, wmSetFont, fonts.nav, 1)
+		return w
+	}
+	if l.Head != "" {
+		r.head = control(wnd.pane, "STATIC", l.Head, ssLeft|ssNoPrefix|ssEndEllipsis, 0)
+		send(r.head, wmSetFont, fonts.part, 1)
+	}
 	switch r.kind {
-	case kLink, kCheck:
+	case model.RowLink, model.RowCheck:
 		r.ctl = control(wnd.pane, "BUTTON", "", bsOwnerDraw|wsTabStop, id)
-	case kField:
-		r.ctl = control(wnd.pane, "STATIC", "", ssLeft|ssNoPrefix|ssEndEllipsis, id)
-		send(r.ctl, wmSetFont, fonts.nav, 1)
-		r.edit = create(wsExClientEdge, "EDIT", "", wsChild|wsVisible|wsTabStop|esAutoHScroll, 0, 0, 0, 0, wnd.pane)
+	case model.RowField:
+		r.ctl = name()
+		r.edit = create(0, "EDIT", "", wsChild|wsVisible|wsTabStop|esAutoHScroll, 0, 0, 0, 0, wnd.pane)
 		setID(r.edit, id+1)
 		send(r.edit, wmSetFont, fonts.text, 1)
-	case kSlider:
-		r.ctl = control(wnd.pane, "STATIC", "", ssLeft|ssNoPrefix|ssEndEllipsis, id)
-		send(r.ctl, wmSetFont, fonts.nav, 1)
+	case model.RowSlider:
+		r.ctl = name()
 		r.edit = control(wnd.pane, "msctls_trackbar32", "", wsTabStop|tbsHorz|tbsNoTicks|tbsBoth, id+1)
 		r.value = control(wnd.pane, "STATIC", "", ssRight|ssNoPrefix, id+2)
 		send(r.value, wmSetFont, fonts.nav, 1)
-		send(r.edit, tbmSetRange, 1, uintptr(it.Field.Max)<<16)
-		step := max(1, it.Field.Step)
+		most, step := len(l.Choices)-1, 1
+		if !l.Scale {
+			most, step = it.Field.Max, max(1, it.Field.Step)
+		}
+		send(r.edit, tbmSetRange, 1, uintptr(most)<<16)
 		send(r.edit, tbmSetLine, 0, uintptr(step))
 		send(r.edit, tbmSetPage, 0, uintptr(step))
-	case kPicture:
-		r.ctl = control(wnd.pane, "STATIC", "", ssBitmap|ssCenterImage, id)
-	case kBar:
-		r.ctl = control(wnd.pane, "BUTTON", "", bsPushButton|wsTabStop, id)
+	case model.RowChoice:
+		r.ctl = name()
+		r.edit = control(wnd.pane, "BUTTON", "", bsOwnerDraw|wsTabStop, id+1)
+		if l.Edit {
+			r.open = control(wnd.pane, "BUTTON", "\uE70F", bsOwnerDraw|wsTabStop, id+partOpen) // Edit
+		}
+		for k := range min(len(l.More), rowIDs-partMore) {
+			r.more = append(r.more, control(wnd.pane, "BUTTON", "", bsOwnerDraw|wsTabStop, id+partMore+k))
+		}
+	case model.RowAct:
+		r.ctl = name()
+		r.open = control(wnd.pane, "BUTTON", "", bsOwnerDraw|wsTabStop, id+partOpen)
+	case model.RowPicture: // pressed: another one chosen
+		r.ctl = control(wnd.pane, "STATIC", "", ssOwnerDraw|ssNotify, id)
+	case model.RowBar:
+		r.ctl = control(wnd.bar, "BUTTON", "", bsOwnerDraw|wsTabStop, id)
+	case model.RowRound:
+		r.ctl = control(wnd.pane, "BUTTON", "", bsOwnerDraw|wsTabStop, id)
 	default: // words alone: a card, nothing done when it is clicked
-		r.ctl = control(wnd.pane, "BUTTON", "", bsOwnerDraw, id)
+		r.ctl = control(wnd.pane, "STATIC", "", ssOwnerDraw, id)
 	}
 	return r
 }
 
+// clicked: row i pressed.
+func clicked(i int) { nav.way.Press(wnd.rows[i].line) }
+
+// chose: the slider of row i moved to value k.
+func chose(i, k int) {
+	if l := wnd.rows[i].line; k >= 0 && k < len(l.Choices) && !l.Choices[k].Tick {
+		wnd.m.Do(l.Keys, l.Choices[k])
+	}
+}
+
 // fillRow puts item it into the row's controls (it may have changed: its
 // text, a switch, who is online).
-func fillRow(r *row, at int, it menus.Item) {
-	was := r.it
-	r.it = it
-	shown, _ := wnd.m.Shown(at, it)
+func fillRow(r *row, l model.PageLine) {
+	was, it := r.it, l.Item
+	r.it, r.line = it, l
+	shown, _ := wnd.m.ShownAt(l.Keys, it)
 	switch r.kind {
-	case kLink, kCheck, kLabel:
+	case model.RowLink, model.RowCheck, model.RowLabel:
 		r.text = shown
-		if it.Field != nil && it.Field.Choose != "" {
-			r.text = it.Field.Placeholder
-		}
 		setText(r.ctl, r.text) // what a screen reader says
-		if it.Avatar != nil && (r.icon == 0 || !sameAvatar(was, it) || r.shape != faceNow()) {
+		if it.Avatar != nil && (r.icon == 0 || !model.SameFace(was, it) || r.shape != paint.ShapeNow()) {
 			if r.icon != 0 {
 				call(pDestroyIcon, r.icon)
 			}
-			var img *image.RGBA
-			img, r.iw, r.ih = rowFace(it.Avatar, px(40, wnd.dpi))
+			img := paint.RowFace(it.Avatar, px(42, wnd.dpi), px(14, wnd.dpi))
+			r.iw, r.ih = img.Rect.Dx(), img.Rect.Dy()
 			r.icon = iconOf(img)
-			r.shape = faceNow()
+			r.shape = paint.ShapeNow()
 			r.shown = "" // drawn again with it
 		}
 		if r.shown != r.text || !reflect.DeepEqual(was, it) {
 			r.shown = r.text
 			call(pInvalidateRect, r.ctl, 0, 0) // drawn again only when it changed (not with each frame of our video)
 		}
-	case kField:
-		setText(r.ctl, it.Field.Placeholder+suffix(it.Field))
+	case model.RowField:
+		setText(r.ctl, model.FieldName(it.Field))
 		if call(pGetFocus) != r.edit && text(r.edit) != it.Field.Value { // not while typed in
 			setText(r.edit, it.Field.Value)
 		}
-	case kSlider:
+	case model.RowAct:
+		words, sign := it.Text, signCopy
+		if it.Field != nil {
+			words, sign = it.Field.Placeholder, signPicture
+			if it.Field.Choose == "folder" {
+				sign = signFolder
+			}
+		} else if shown != it.Text { // done: its flash
+			sign = signDone
+			tip(r.open, shown)
+		}
+		setText(r.ctl, words)
+		if r.text != sign {
+			r.text = sign
+			invalidate(r.open)
+		}
+		enable(r.open, !it.Off)
+	case model.RowChoice:
+		setText(r.ctl, model.ItemName(it))
+		at := model.Ticked(l.Choices)
+		if name, _ := wnd.m.ShownAt(l.Keys, l.Choices[at]); text(r.edit) != name {
+			setText(r.edit, name)
+			invalidate(r.edit)
+		}
+		for k, w := range r.more {
+			name, _ := wnd.m.ShownAt(l.Keys, l.More[k])
+			if text(w) != name {
+				setText(w, name)
+				invalidate(w)
+			}
+		}
+	case model.RowSlider:
+		if l.Scale {
+			at := model.Ticked(l.Choices)
+			setText(r.ctl, model.ItemName(it))
+			send(r.edit, tbmSetPos, 1, uintptr(at))
+			setText(r.value, l.Choices[at].Text)
+			break
+		}
 		setText(r.ctl, it.Field.Placeholder)
 		v, _ := strconv.Atoi(it.Field.Value)
 		send(r.edit, tbmSetPos, 1, uintptr(v))
 		setText(r.value, it.Field.Value+it.Field.Suffix)
-	case kPicture:
-		if r.icon == 0 || !sameAvatar(was, it) || r.shape != faceNow() {
-			if r.icon != 0 {
-				call(pDeleteObject, r.icon)
-			}
-			img := cardFace(it.Avatar, px(160, wnd.dpi))
-			r.iw, r.ih = img.Bounds().Dx(), img.Bounds().Dy()
-			r.icon = dibOf(img)
-			r.shape = faceNow()
-			send(r.ctl, stmSetImage, imageBitmap, r.icon)
+	case model.RowPicture:
+		if r.face.img == nil || !model.SameFace(was, it) || r.shape != paint.ShapeNow() {
+			r.face = cardFace(it.Avatar)
+			r.iw, r.ih = r.face.size()
+			r.shape = paint.ShapeNow()
+			invalidate(r.ctl)
 		}
-	case kBar:
+	case model.RowRound:
+		tip(r.ctl, shown)
+		if was.State != it.State {
+			invalidate(r.ctl)
+		}
+	case model.RowBar:
 		setText(r.ctl, barText(it, shown))
 		font := fonts.text
 		if barIcon(it, shown) {
@@ -212,20 +266,13 @@ func fillRow(r *row, at int, it menus.Item) {
 	}
 }
 
-func suffix(f *menus.Field) string {
-	if f.Suffix == "" {
-		return ""
-	}
-	return ", " + strings.TrimSpace(f.Suffix)
-}
-
 // Windows' icons (Segoe Fluent Icons) for the items under the line.
 var glyphs = map[string]string{
-	menus.ActAdd:    "",
-	menus.ActDelete: "",
-	menus.ActShare:  "",
-	menus.ActCopy:   "",
-	menus.ActSave:   "",
+	menus.ActAdd:    "\uE710",
+	menus.ActDelete: "\uE74D",
+	menus.ActShare:  "\uE72D",
+	menus.ActCopy:   "\uE8C8",
+	menus.ActSave:   "\uE74E",
 }
 
 // barIcon: the item under the line reads its sign (an icon), not words (a
@@ -242,13 +289,6 @@ func barText(it menus.Item, shown string) string {
 	return shown
 }
 
-func sameAvatar(a, b menus.Item) bool {
-	if a.Avatar == nil || b.Avatar == nil {
-		return false
-	}
-	return *a.Avatar == *b.Avatar && a.Online == b.Online && a.Offline == b.Offline && a.Asking == b.Asking && a.Here == b.Here
-}
-
 // placeRows lays the rows out one under another from the pane's top (its
 // title and back first), scrolled by wnd.top.
 func placeRows() {
@@ -261,69 +301,89 @@ func placeRows() {
 	line := px(32, wnd.dpi)
 	y := pad - wnd.top
 	x := pad
-	if call(pIsWindowVisible, wnd.back) != 0 {
+	if wnd.backOn {
 		move(wnd.back, x, y, line, line)
 		x += line + gap
 	}
-	move(wnd.head, x, y, w-x-pad, px(40, wnd.dpi))
-	y += px(56, wnd.dpi)
 	inner := min(w-2*pad, px(1000, wnd.dpi)) // as wide as Settings' cards go
+	move(wnd.head, x, y, max(1, pad+inner-x), px(40, wnd.dpi))
+	y += px(56, wnd.dpi)
 	if dial.on {
 		y = placeDial(pad, y, inner)
 	}
-	if own.view != 0 && call(pIsWindowVisible, own.view) != 0 { // our video over the column
+	if own.on { // our video over the column
 		ow, oh := ownSize()
-		move(own.view, pad, y, ow, oh)
-		y += oh + px(16, wnd.dpi)
+		ow, oh = ow+2*ownRound(), oh+2*ownRound()
+		room := px(paint.PictureSide+2*paint.GlowRound, wnd.dpi) // the same whatever its shape: what is under it stays
+		move(own.view, pad+(inner-ow)/2, y+(room-oh)/2, ow, oh)
+		y += room
 	}
-	barX := pad
+	var round []hwnd
 	for i := range wnd.rows {
 		r := &wnd.rows[i]
-		if i > 0 && r.it.Apart && r.kind != kBar {
-			y += px(20, wnd.dpi) // a block of its own
+		if r.kind == model.RowBar {
+			continue
 		}
-		switch r.kind {
-		case kBar:
-			if i == 0 || wnd.rows[i-1].kind != kBar {
-				y += px(12, wnd.dpi)
-				barX = pad
-			}
-			bw := px(44, wnd.dpi)
-			if t := text(r.ctl); len([]rune(t)) > 1 {
-				bw = px(16, wnd.dpi) + px(8, wnd.dpi)*len([]rune(t))
-			}
-			move(r.ctl, barX, y, bw, line)
-			barX += bw + gap
-			if i == len(wnd.rows)-1 || wnd.rows[i+1].kind != kBar {
-				y += line + gap
+		if r.kind == model.RowRound { // one row of them, laid out with its last
+			round = append(round, r.ctl)
+			if i+1 == len(wnd.rows) || wnd.rows[i+1].kind != model.RowRound {
+				y = placeRound(pad, y+gap, inner, round) + px(16, wnd.dpi)
+				round = nil
 			}
 			continue
-		case kLink, kCheck, kLabel:
-			r.high = px(48, wnd.dpi)
+		}
+		if i > 0 && r.line.Apart {
+			y += px(20, wnd.dpi) // a block of its own
+		}
+		if r.head != 0 {
+			move(r.head, pad, y, inner, px(22, wnd.dpi))
+			y += px(28, wnd.dpi)
+		}
+		switch r.kind {
+		case model.RowLink, model.RowCheck, model.RowLabel:
+			r.high = px(56, wnd.dpi)
 			move(r.ctl, pad, y, inner, r.high)
 			y += r.high + px(4, wnd.dpi) // cards nearly touch
 			continue
-		case kField, kSlider: // a card: the name at the left, the control at the right
+		case model.RowField, model.RowSlider, model.RowChoice, model.RowAct: // a card: the name at the left, the control at the right
 			r.high = px(56, wnd.dpi)
 			r.card = rect{int32(pad), int32(y), int32(pad + inner), int32(y + r.high)}
 			in := px(16, wnd.dpi)
 			mid := y + r.high/2
 			cw := min(inner/2, px(360, wnd.dpi)) // the control's width
 			right := pad + inner - in
-			if r.kind == kSlider {
+			if r.kind == model.RowAct {
+				right -= line
+				move(r.open, right, mid-line/2, line, line)
+				right += cw // no control but the button: the words up to it
+			} else if r.kind == model.RowChoice {
+				for k := len(r.more) - 1; k >= 0; k-- {
+					bw := buttonWide(text(r.more[k]))
+					right -= bw
+					move(r.more[k], right, mid-line/2, bw, line)
+					right -= gap
+				}
+				if r.open != 0 {
+					right -= line
+					move(r.open, right, mid-line/2, line, line)
+					right -= gap
+				}
+				cw = min(cw, px(260, wnd.dpi), max(px(80, wnd.dpi), (right-pad-in)*3/5))
+				move(r.edit, right-cw, mid-line/2, cw, line)
+			} else if r.kind == model.RowSlider {
 				vw := px(48, wnd.dpi)
 				move(r.value, right-vw, mid-px(10, wnd.dpi), vw, px(20, wnd.dpi))
 				right -= vw + gap
 				move(r.edit, right-cw, mid-line/2, cw, line)
 			} else {
-				move(r.edit, right-cw, mid-px(13, wnd.dpi), cw, px(26, wnd.dpi))
+				move(r.edit, right-cw+gap, mid-px(9, wnd.dpi), max(1, cw-2*gap), px(19, wnd.dpi))
 			}
 			move(r.ctl, pad+in, mid-px(11, wnd.dpi), right-cw-gap-pad-in, px(22, wnd.dpi))
 			y += r.high + px(4, wnd.dpi)
 			continue
-		case kPicture: // at the left, where the cards begin, as Settings' own picture
+		case model.RowPicture:
 			r.high = max(r.ih, px(40, wnd.dpi))
-			move(r.ctl, pad, y, max(r.iw, px(40, wnd.dpi)), r.high)
+			move(r.ctl, pad+(inner-r.iw)/2, y, max(r.iw, px(40, wnd.dpi)), r.high)
 			r.high += px(8, wnd.dpi)
 		}
 		y += r.high + gap
@@ -338,24 +398,84 @@ func placeRows() {
 		call(pInvalidateRect, wnd.pane, 0, 1)
 	}
 	scrollTo(wnd.top, h)
+	// Showing or hiding the scrollbar changes the available card width.
+	if width, _ := clientSize(wnd.pane); width != w {
+		placeRows()
+	}
+}
+
+// buttonWide is how wide a button of words is (a sign: square).
+func buttonWide(t string) int {
+	if len([]rune(t)) <= 1 {
+		return px(32, wnd.dpi)
+	}
+	return wide(t, fonts.text) + px(24, wnd.dpi)
+}
+
+// wide is how wide s is in font.
+func wide(s string, font uintptr) int {
+	dc := call(pCreateCompatibleDC, 0)
+	defer call(pDeleteDC, dc)
+	old := call(pSelectObject, dc, font)
+	var r rect
+	call(pDrawText, dc, uintptr(unsafe.Pointer(utf16(s))), ^uintptr(0), ptr(&r), dtCalcRect|dtSingleLine|dtNoPrefix)
+	call(pSelectObject, dc, old)
+	return int(r.Right - r.Left)
 }
 
 // scrollTo scrolls the pane to top (as far as the rows go), its bar told.
 func scrollTo(top, h int) {
-	top = max(0, min(top, wnd.tall-h))
-	si := scrollInfo{Mask: sifAll, Max: int32(wnd.tall), Page: uint32(h), Pos: int32(top)}
-	si.Size = uint32(28)
-	call(pSetScrollInfo, wnd.pane, sbVert, ptr(&si), 1)
+	top = scrollBar(wnd.pane, top, h, wnd.tall)
 	if top != wnd.top {
 		wnd.top = top
 		placeRows()
+		call(pInvalidateRect, wnd.pane, 0, 1) // the pattern behind the cards goes with them
 	}
+}
+
+// scrollBar sets the bar of w, h high, its content tall, scrolled to top; as
+// far as it goes.
+func scrollBar(w hwnd, top, h, tall int) int {
+	top = max(0, min(top, tall-h))
+	si := scrollInfo{Mask: sifAll, Max: int32(max(0, tall-1)), Page: uint32(h), Pos: int32(top)}
+	si.Size = uint32(28)
+	call(pSetScrollInfo, w, sbVert, ptr(&si), 1)
+	return top
+}
+
+// barTo is where a scroll bar's message takes what is scrolled to top.
+func barTo(wp uintptr, top, h, tall int) int {
+	switch loword(wp) {
+	case sbLineUp:
+		return top - px(40, wnd.dpi)
+	case sbLineDown:
+		return top + px(40, wnd.dpi)
+	case sbPageUp:
+		return top - h
+	case sbPageDown:
+		return top + h
+	case sbThumbTrk, sbThumbPos:
+		return int(hiword(wp))
+	case sbTop:
+		return 0
+	case sbBottom:
+		return tall
+	}
+	return top
+}
+
+// wheelTo is where the mouse's wheel takes it.
+func wheelTo(wp uintptr, top int) int {
+	return top - int(int16(hiword(wp)))*px(48, wnd.dpi)/wheelDelta
 }
 
 func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 	switch m {
 	case wmCommand:
 		id, code := int(loword(wp)), int(hiword(wp))
+		if code == 0x100 || code == 0x200 {
+			call(pInvalidateRect, wnd.pane, 0, 1)
+		}
 		if id == idBack && code == bnClicked {
 			wnd.m.Back()
 			return 0, true
@@ -375,54 +495,105 @@ func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 			}
 			return 0, true
 		}
-		i, part := (id-idRow)/4, (id-idRow)%4
+		i, part := (id-idRow)/rowIDs, (id-idRow)%rowIDs
 		if id < idRow || i >= len(wnd.rows) {
 			return 0, false
 		}
 		switch {
+		case wnd.rows[i].kind == model.RowChoice:
+			r := wnd.rows[i]
+			switch {
+			case part == 1 && code == bnClicked:
+				openChoice(i)
+			case part == partOpen && code == bnClicked:
+				wnd.m.Open(append(slices.Clone(r.line.Keys), r.line.Choices[model.Ticked(r.line.Choices)].Key), true)
+			case part >= partMore && part-partMore < len(r.line.More) && code == bnClicked:
+				wnd.m.Do(r.line.Keys, r.line.More[part-partMore])
+			}
+		case wnd.rows[i].kind == model.RowAct:
+			if part == partOpen && code == bnClicked {
+				clicked(i)
+			}
 		case part == 1 && code == enKillFocus:
 			set(i, false)
 		case part == 0 && code == bnClicked:
-			wnd.m.Click(wnd.rows[i].i)
+			clicked(i)
+		}
+		return 0, true
+	case wmTimer: // a picture's edge and neon move
+		for _, r := range wnd.rows {
+			if r.kind == model.RowPicture {
+				invalidate(r.ctl)
+			}
 		}
 		return 0, true
 	case wmHScroll: // a track bar moved
+		const thumbTrack, endTrack = 5, 8
+		if c := int(loword(wp)); c == endTrack && wnd.sliding {
+			wnd.sliding = false
+			Changed()
+			return 0, true
+		} else if c == thumbTrack {
+			wnd.sliding = true
+		}
 		for i, r := range wnd.rows {
-			if r.kind == kSlider && r.edit == lp {
+			if r.kind == model.RowSlider && r.edit == lp {
 				slid(i, int(send(r.edit, tbmGetPos, 0, 0)))
 			}
 		}
 		return 0, true
 	case wmVScroll:
 		_, h := clientSize(wnd.pane)
-		top := wnd.top
-		switch loword(wp) {
-		case sbLineUp:
-			top -= px(40, wnd.dpi)
-		case sbLineDown:
-			top += px(40, wnd.dpi)
-		case sbPageUp:
-			top -= h
-		case sbPageDown:
-			top += h
-		case sbThumbTrk, sbThumbPos:
-			top = int(hiword(wp))
-		case sbTop:
-			top = 0
-		case sbBottom:
-			top = wnd.tall
-		}
-		scrollTo(top, h)
+		scrollTo(barTo(wp, wnd.top, h, wnd.tall), h)
 		return 0, true
 	case wmMouseWheel:
 		_, h := clientSize(wnd.pane)
-		scrollTo(wnd.top-int(int16(hiword(wp)))*px(48, wnd.dpi)/wheelDelta, h)
+		scrollTo(wheelTo(wp, wnd.top), h)
 		return 0, true
 	case wmDrawItem:
 		d := at[drawItem](lp)
+		switch d.Ctl {
+		case wnd.back:
+			action(d, "\uE72B", normal)
+			return 1, true
+		case dial.voice:
+			roundButton(d, signVoice, roundPlain)
+			return 1, true
+		case dial.video:
+			roundButton(d, signVideo, roundPlain)
+			return 1, true
+		case dial.ghost:
+			roundButton(d, signGhost, ghostLook(dial.ghostOn))
+			return 1, true
+		}
 		for i := range wnd.rows {
+			if w := wnd.rows[i]; w.kind == model.RowAct && d.Ctl == w.open {
+				actionOn(d, w.text, normal, theme.cCard)
+				return 1, true
+			} else if w.kind == model.RowChoice && d.Ctl == w.edit {
+				drawChoice(d)
+				return 1, true
+			} else if w.kind == model.RowChoice && (d.Ctl == w.open || slices.Contains(w.more, d.Ctl)) {
+				actionOn(d, text(d.Ctl), normal, theme.cCard)
+				return 1, true
+			}
 			if wnd.rows[i].ctl == d.Ctl {
-				drawCard(d, &wnd.rows[i])
+				r := &wnd.rows[i]
+				if r.kind == model.RowPicture {
+					r.face.draw(d)
+				} else if r.kind == model.RowRound {
+					drawRound(d, r)
+				} else if r.kind == model.RowBar {
+					tone := normal
+					if r.it.Act == menus.ActDelete {
+						tone = danger
+					} else if r.it.Act == menus.ActAdd || r.it.Act == menus.ActSave {
+						tone = primary
+					}
+					action(d, text(d.Ctl), tone)
+				} else {
+					drawCard(d, r)
+				}
 				return 1, true
 			}
 		}
@@ -431,21 +602,30 @@ func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 		dc := wp
 		var all rect
 		call(pGetClientRect, wnd.pane, ptr(&all))
-		call(pFillRect, dc, ptr(&all), brushOf(cPage))
+		surface(dc, wnd.pane, all)
+		if dial.on {
+			inputPlate(dc, dial.edit, 12, 9)
+		}
 		for _, r := range wnd.rows {
-			if r.card != (rect{}) && (r.kind == kField || r.kind == kSlider) {
+			if r.card != (rect{}) && (r.kind == model.RowField || r.kind == model.RowSlider || r.kind == model.RowChoice || r.kind == model.RowAct) {
 				drawPlate(dc, r.card)
+				if r.kind == model.RowField {
+					inputPlate(dc, r.edit, 8, 7)
+				}
 			}
 		}
 		return 1, true
+	case wmCtlColorEdit:
+		return editColours(wp), true
 	case wmCtlColorStat, wmCtlColorBtn: // on the page's grey, or on a card
+		call(pSetTextColor, wp, uintptr(theme.cText))
 		call(pSetBkMode, wp, transparent)
 		for _, r := range wnd.rows {
-			if (r.kind == kField || r.kind == kSlider) && (lp == r.ctl || lp == r.edit || lp == r.value) {
-				return brushOf(cCard), true
+			if (r.kind == model.RowField || r.kind == model.RowSlider || r.kind == model.RowChoice || r.kind == model.RowAct) && (lp == r.ctl || lp == r.edit || lp == r.value) {
+				return brushOf(theme.cCard), true
 			}
 		}
-		return brushOf(cPage), true
+		return groundBrush(wp, lp), true
 	}
 	return 0, false
 }

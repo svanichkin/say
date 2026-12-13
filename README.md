@@ -94,7 +94,8 @@ The window and the terminal utility come in archives of their own:
 | macOS | `say-macos-arm64.zip` (Apple silicon), `say-macos-amd64.zip` (Intel): `Say.app`, signed and notarized; move it to Applications | `say-darwin-arm64.tar.gz`, `say-darwin-amd64.tar.gz`: `say` |
 | Windows | `say-app-windows-amd64.zip`: `Say.exe` | `say-windows-amd64.zip` (or `.tar.gz`): `say.exe` |
 | Plan 9 (amd64, 386, arm) | `say-app-plan9-<arch>.tar.gz`: `Say`, in a rio window of its own | `say-plan9-<arch>.tar.gz`: `say`, in `vt` |
-| Linux (amd64, arm64, armv7), FreeBSD, OpenBSD, NetBSD (amd64) | — (not yet) | `say-<system>-<arch>.tar.gz`: `say` |
+| Linux (amd64, arm64) | `say-app-linux-<arch>.tar.gz`: `Say`, for GTK 4.14 and libadwaita 1.5 or later (Ubuntu 24.04, Debian 13, Fedora 40) | `say-linux-<arch>.tar.gz`: `say` |
+| Linux (armv7), FreeBSD, OpenBSD, NetBSD (amd64) | — (not yet) | `say-<system>-<arch>.tar.gz`: `say` |
 
 On Linux, `amd64` runs on any x86-64 CPU and `amd64-v3` is faster on one
 with AVX2 (the install script picks).
@@ -147,7 +148,7 @@ for one coming in. While you are in it, the other side gets:
   rectangle (black, your colour, noise or a mosaic) in the camera's frame
   before it leaves your machine. A face Say cannot read for sure (turned,
   half seen) is covered whole; a frame with no face found is not sent, the
-  last covered one stands in for it. **Settings → Ghost mode → Appearance**
+  last covered one stands in for it. **Settings → Appearance**
   shows your own camera covered as the other side will see it.
 - **not your address**: no direct link is made, so neither side learns the
   other's IP address; no contact cards, no computer name and no Say version
