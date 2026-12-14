@@ -30,7 +30,12 @@ sound and goes back to the home screen. A call made from the home screen is
 tried three times before Say gives up.
 
 Say only calls devices that answered the last time it asked whether Say runs
-there (the green dot), or a phone the relay can wake: the call wakes it first.
+there (the green dot), or a phone the relay can wake. A phone whose Say
+answered lately is called directly first, and woken only if the call does not
+ring there within 2 seconds; one asleep is woken at once. The wake carries who
+calls, sealed for that phone alone (the relay, Apple and Google cannot read
+it): the phone shows the caller's name, and their picture from its Contacts,
+from the first ring.
 It asks every 30 seconds while no call is on, and at once when it starts or
 the contacts change.
 
