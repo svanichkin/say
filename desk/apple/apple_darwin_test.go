@@ -4,6 +4,7 @@ package apple
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"testing"
 )
@@ -11,7 +12,11 @@ import (
 // Every question the screens ask has its answer, and none is left over.
 func TestEveryQuestionHasItsAnswer(t *testing.T) {
 	src := ""
-	for _, f := range []string{"mac/Bridge.swift", "mac/Window.swift", "mac/Ring.swift"} {
+	files, err := filepath.Glob("mac/*.swift")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

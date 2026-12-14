@@ -2,6 +2,7 @@ package ui
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 	"image/png"
 	"os"
@@ -94,6 +95,20 @@ func TestGraphicsHUDSendsTheFramesAsAnImage(t *testing.T) {
 	if !blank(b.Row+1, b.Col+1) || !blank(b.Row+1, b.Col+b.Cols) {
 		t.Fatal("a bracket's end is drawn in characters")
 	}
+	gfxBegin()
+	removed := gfxOutput(cols, rows, false)
+	for _, id := range []int{gfxFramesID, gfxFramesID + 1, gfxBorderID} {
+		if !strings.Contains(removed, kittyDeleteID(id)) {
+			t.Fatalf("image %d not cleared: %q", id, removed)
+		}
+	}
+	t.Setenv("SAY_GRAPHICS", "")
+	t.Setenv("TMUX", "test")
+	t.Setenv("KITTY_WINDOW_ID", "1")
+	setGraphics(kittyGraphics())
+	if gfxHUD || gfxOutput(cols, rows, true) != "" {
+		t.Fatal("unsupported terminal received images")
+	}
 }
 
 func TestKittyPlaceChunks(t *testing.T) {
@@ -104,6 +119,27 @@ func TestKittyPlaceChunks(t *testing.T) {
 	}
 	if !strings.Contains(s, "c=80,r=24,m=1;") || !strings.Contains(s, "\x1b_Gm=0;") {
 		t.Fatalf("chunking: %.120q", s)
+	}
+	for _, n := range []int{0, 1, 3071, 3072, 3073, 10000} {
+		raw := make([]byte, n)
+		for i := range raw {
+			raw[i] = byte(i)
+		}
+		wire := kittyPlace(2, raw, 2, 3, 80, 24)
+		var encoded strings.Builder
+		chunks := strings.Split(wire, "\x1b_G")[1:]
+		for i, part := range chunks {
+			header, body, ok := strings.Cut(part, ";")
+			payload, _, end := strings.Cut(body, "\x1b\\")
+			if !ok || !end || len(payload) > kittyChunk || strings.HasSuffix(header, "m=0") != (i == len(chunks)-1) {
+				t.Fatalf("invalid chunk %d for %d", i, n)
+			}
+			encoded.WriteString(payload)
+		}
+		decoded, err := base64.StdEncoding.DecodeString(encoded.String())
+		if err != nil || !bytes.Equal(raw, decoded) {
+			t.Fatalf("chunk round trip %d: %v", n, err)
+		}
 	}
 }
 
@@ -147,7 +183,7 @@ func TestGraphicsCameraFrame(t *testing.T) {
 		gfxBorder()
 		if round >= 0 {
 			look.SetFace(look.Face{Form: look.FormSquare, Round: round})
-			writeHomeCam(cv, 30, 40, 40, 20, cols, round)
+			writeHomeCam(cv, 30, 40, 40, 20, cols, round, false, time.Now())
 		}
 		last = cv
 		return gfxOutput(cols, rows, false)
@@ -174,6 +210,7 @@ func TestGraphicsCameraFrame(t *testing.T) {
 // The menus' frames go as images, each sent once and then only placed: a
 // column sliding, or its list moving, sends no picture again.
 func TestGraphicsMenuFrames(t *testing.T) {
+	var layout homeLayout
 	setTermHUD(true)
 	setGraphics(true)
 	reset := func() {
@@ -182,7 +219,7 @@ func TestGraphicsMenuFrames(t *testing.T) {
 		gfx.mu.Unlock()
 	}
 	reset()
-	defer func() { setGraphics(false); setTermHUD(false); reset(); home.shift = 0; gfxMenus = nil }()
+	defer func() { setGraphics(false); setTermHUD(false); reset(); gfxMenus = nil }()
 	const cols, rows = 100, 40
 	items := []menus.Item{{Text: "One"}, {Text: "Two"}, {Text: "Three", Apart: true}, {Text: "x"}}
 	var last *canvas
@@ -190,8 +227,8 @@ func TestGraphicsMenuFrames(t *testing.T) {
 		cv := newCanvas(cols, rows)
 		cv.clearAll()
 		gfxBegin()
-		home.shift = shift
-		homeMenuFrame(cv, items, cur, 40, 60, 20, 3, 38, cols, homeFg(colour), colour, 7)
+		cv.shift = shift
+		layout.homeMenuFrame(cv, items, cur, 40, 60, 20, 3, 38, cols, homeFg(colour), colour, 7)
 		last = cv
 		return gfxOutput(cols, rows, false)
 	}

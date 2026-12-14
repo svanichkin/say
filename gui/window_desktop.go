@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || windows || (linux && !android && cgo)
+//go:build (darwin && !ios) || windows || (((linux && !android) || freebsd || netbsd) && cgo)
 
 package gui
 
@@ -21,17 +21,20 @@ const (
 )
 
 // hiddenEvery is how often the window, hidden, looks whether it is shown.
-const hiddenEvery = 200 * time.Millisecond
+const hiddenEvery = time.Second
 
 // tick asks for the window's frames: as often as what moves in it is drawn;
 // hidden, now and then.
 func (g *game) tick() {
-	for {
-		every := animateEvery
-		if windowHidden.Load() {
-			every = hiddenEvery
+	for !g.done.Load() {
+		if windowHidden.Load() && g.freed.Load() {
+			select {
+			case <-windowWake:
+			case <-time.After(hiddenEvery):
+			}
+		} else {
+			time.Sleep(animateEvery)
 		}
-		time.Sleep(every)
 		ebiten.ScheduleFrame()
 	}
 }
@@ -51,17 +54,23 @@ func Run(app func() error, in Input) error {
 	s := ebiten.Monitor().DeviceScaleFactor()
 	g.setMetrics(s, 0)
 
+	titleHeight = desktopTitleHeight()
 	saved, restored := g.place.restore(in.Place)
+	saved = contentPlace(saved, titleHeight)
 	var appErr error
 	go func() {
 		appErr = app()
 		g.done.Store(true)
+		ebiten.ScheduleFrame()
 	}()
 
 	mw, mh := ebiten.Monitor().Size()
 	w := min(int(float64(Cols*g.cw)/g.scale), mw-marginW)
 	h := min(int(float64(Rows*g.ch)/g.scale), mh-marginH)
 	minW, minH := int(float64(minCols*g.cw)/g.scale), int(float64(minRows*g.ch)/g.scale)
+	if titleHeight > 0 {
+		minW, minH = max(minW, 480), max(minH, 480-titleHeight)
+	}
 	ebiten.SetWindowTitle("Say")
 	setWindowIcon()
 	ebiten.SetWindowSize(w, h)

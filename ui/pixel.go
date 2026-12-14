@@ -3,6 +3,7 @@ package ui
 import (
 	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/say/internal/actions"
 	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/saycore/api"
 	"image/color"
@@ -122,7 +123,7 @@ func Interrupt() { interruptSelf() }
 func WindowClosed() {
 	if api.ChatConnected() {
 		api.LogV("[ui] hang up (the window closed)")
-		go api.HangUp()
+		go actions.Current().HangUp()
 		return
 	}
 	cancelDial()
@@ -224,6 +225,29 @@ func PixelFrame(id uint64) *codec.TextFrame {
 	pixelFrames.Lock()
 	defer pixelFrames.Unlock()
 	return pixelFrames.frames[id]
+}
+
+// GridFrame keeps the read-only pictures of one grid alive independently
+// of the rolling frame cache. Drop the whole value when replacing the grid.
+type GridFrame struct {
+	Grid   *cells.Grid
+	Frames map[uint64]*codec.TextFrame
+}
+
+// RetainGrid runs at handoff, before a slow renderer can fall behind.
+func RetainGrid(g *cells.Grid) GridFrame {
+	f := GridFrame{Grid: g}
+	pixelFrames.Lock()
+	defer pixelFrames.Unlock()
+	for _, p := range g.Panes {
+		if frame := pixelFrames.frames[p.Frame]; frame != nil {
+			if f.Frames == nil {
+				f.Frames = make(map[uint64]*codec.TextFrame)
+			}
+			f.Frames[p.Frame] = frame
+		}
+	}
+	return f
 }
 
 // writePixelPane marks a video pane on the grid: its rect

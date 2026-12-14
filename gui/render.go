@@ -1,4 +1,4 @@
-//go:build darwin || windows || (linux && !android && cgo)
+//go:build darwin || windows || ((linux || freebsd || netbsd) && cgo)
 
 package gui
 
@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/say/internal/uiprobe"
 	"github.com/svanichkin/say/look"
 	"image/color"
 	"log"
@@ -207,6 +208,7 @@ func (g *game) Draw(dst *ebiten.Image) {
 			return
 		}
 		g.drawnShift = g.shift
+		uiprobe.Draw.Inc()
 		video := slices.ContainsFunc(panes, func(p cells.Pane) bool { return !p.Chat && !p.Menu }) ||
 			slices.ContainsFunc(g.screen.g.Avatars(), func(a cells.Avatar) bool { return a.Shine.Motion > 0 }) // a picture in motion, as video
 		direct := video && g.over == 0 && g.shift == 0 // the whole of it is seen: no picture kept

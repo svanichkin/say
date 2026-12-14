@@ -66,8 +66,11 @@ kind (**Laptop** when it has a battery, **Phone** on a phone, else
 takes it off any other.
 
 - **In a folder**, your card is the file marked `me`: an extended attribute
-  (`me` on macOS, `user.me` on Linux, the alternate data stream `file.vcf:me`
-  on Windows) whose value is the card's UID. Renaming the file keeps the mark.
+  named `user.me` on every system, so a file carried from one to another
+  keeps it (on FreeBSD and NetBSD `me` of the user's namespace, on Windows
+  the alternate data stream `file.vcf:user.me`), whose value is the card's
+  UID. A mark under the old name `me` (macOS and Windows before) is renamed
+  when Say reads it. Renaming the file keeps the mark.
   If another program rewrites the file and loses the mark, Say puts it back on
   the one card with this device's address.
 - **In the address book**, it is the card Contacts has as yours, unless you
@@ -85,6 +88,14 @@ the system's share button where there is one) gives your card away as a
 else of the card; where nothing can share, the file is copied. A `say:` link
 (`say:[200:abcd::1]:7001`) or a `.vcf` opened with Say shows that address or
 card, ready to call.
+
+## Ghost mode on a card
+
+The shield on a card puts calls with that person in
+[ghost mode](calls.md#ghost-mode). It is kept on the card's file as another
+such attribute, `user.ghost` on every system (`file.vcf:user.ghost` on Windows):
+the addresses called so, one a line. Where a card takes no attributes (the
+system's address book, Plan 9, OpenBSD), Say keeps it beside its settings.
 
 ## Adding, editing and deleting
 

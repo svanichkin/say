@@ -112,10 +112,7 @@ func TestMeByMark(t *testing.T) {
 	geek := filepath.Join(dir, "Я.vcf")
 	writeCard(t, geek, "BEGIN:VCARD\nVERSION:3.0\nUID:ME-4\nFN:mr.Geek\nNICKNAME:mr.Geek\nEND:VCARD\n")
 	writeCard(t, filepath.Join(dir, "other.vcf"), "BEGIN:VCARD\nVERSION:3.0\nUID:ME-5\nFN:Сергей\nEND:VCARD\n")
-	name := "me"
-	if runtime.GOOS == "linux" {
-		name = "user.me"
-	}
+	name := "user.me" // on every system
 	if err := unix.Setxattr(geek, name, []byte("ME-4"), 0); err != nil {
 		t.Skip("the file system takes no attributes:", err)
 	}
@@ -191,10 +188,7 @@ func TestMarkLostOneCardWithOurAddress(t *testing.T) {
 	if sn.Me == nil || sn.Me.UID != "ME-6" || len(sn.People) != 0 {
 		t.Fatalf("our card %+v, people %d", sn.Me, len(sn.People))
 	}
-	name := "me"
-	if runtime.GOOS == "linux" {
-		name = "user.me"
-	}
+	name := "user.me" // on every system
 	if _, err := unix.Getxattr(filepath.Join(dir, "mr.Geek.vcf"), name, make([]byte, 64)); err != nil {
 		t.Fatal("not marked again:", err)
 	}
@@ -253,11 +247,11 @@ func TestPersonAndDeviceMenus(t *testing.T) {
 	if p.Given != "Robert" || p.Devices[1].Label != "mobile" {
 		t.Fatalf("after editing: %q %+v", p.Given, p.Devices)
 	}
-	a.deviceMenu("BOB", 0)[1].Field.Set("") // the home's address erased: it goes
+	a.deviceMenu("BOB", "dev:0")[1].Field.Set("") // the home's address erased: it goes
 	if p := a.Store().Snapshot().ByUID("BOB"); len(p.Devices) != 1 || p.Devices[0].Label != "mobile" {
 		t.Fatalf("after erasing: %+v", p.Devices)
 	}
-	a.deviceMenu("BOB", 0)[6].Do() // −: the last device off the card
+	a.deviceMenu("BOB", "dev:1")[6].Do() // −: the last device off the card
 	if p := a.Store().Snapshot().ByUID("BOB"); len(p.Devices) != 0 {
 		t.Fatalf("after −: %+v", p.Devices)
 	}
@@ -299,7 +293,7 @@ func TestMyCardFirst(t *testing.T) {
 	}
 	for i, d := range sn.Me.Devices {
 		if d.Host == sn.Self {
-			addr := a.deviceMenu(sn.Me.UID, i)[1]
+			addr := a.deviceMenu(sn.Me.UID, a.devices.keys(sn.Me)[i])[1]
 			if addr.Text != "[200::1]:7001" || addr.Do == nil || addr.Flash != lang.T(lang.HomeCopied) {
 				t.Fatalf("this device's address: %+v", addr)
 			}
@@ -318,8 +312,11 @@ func TestOfflineDeviceNotCalled(t *testing.T) {
 	// Bob's card has this device: it is ours (a call to the others, Share).
 	// Its devices from the eighth item on; a device's calls are its third
 	// to fifth (this device's column has none).
-	callOff := func(i int) bool { c := a.deviceMenu("BOB", i); return c[2].Off || c[3].Off || c[4].Off }
-	if m := a.personMenu("BOB"); len(m) != 15 || m[5].Key != "plain" || m[8].Offline || !m[8].Asking || m[10].Asking || m[10].Offline || !m[10].Here || callOff(0) || callOff(1) || keysOf(a.deviceMenu("BOB", 2)) != "label addr < x" {
+	callOff := func(i int) bool {
+		c := a.deviceMenu("BOB", a.devices.keys(a.Store().Snapshot().Me)[i])
+		return c[2].Off || c[3].Off || c[4].Off
+	}
+	if m := a.personMenu("BOB"); len(m) != 15 || m[5].Key != "plain" || m[8].Offline || !m[8].Asking || m[10].Asking || m[10].Offline || !m[10].Here || callOff(0) || callOff(1) || keysOf(a.deviceMenu("BOB", "dev:2")) != "label addr < x" {
 		t.Fatalf("before anyone was asked: called, grey; this device shown, not called, a grey dot: %s", keysOf(a.personMenu("BOB")))
 	}
 	a.AskPresence(func(host string, _ int) bool { return host == "201::2" })
@@ -350,7 +347,7 @@ func TestOfflineDeviceNotCalled(t *testing.T) {
 	if !found {
 		t.Fatal("Bob not in the list")
 	}
-	if !a.deviceMenu("BOB", 0)[2].Off {
+	if !a.deviceMenu("BOB", "dev:0")[2].Off {
 		t.Fatal("the offline device's call not off (Enter does nothing on it: TestOffItemNotDone)")
 	}
 }
@@ -445,3 +442,39 @@ type copier string
 
 func (c *copier) Copy(text string)     { *c = copier(text) }
 func (c *copier) CopyFile(path string) {}
+
+func TestSelectionAfterRefresh(t *testing.T) {
+	dir := t.TempDir()
+	writeCard(t, filepath.Join(dir, "bob.vcf"), "BEGIN:VCARD\nVERSION:3.0\nUID:BOB\nN:Smith;Bob;;;\nFN:Bob Smith\nitem1.URL:say:[201::1]\nitem1.X-ABLabel:phone\nitem2.URL:say:[201::2]\nitem2.X-ABLabel:phone\nEND:VCARD\n")
+	a := newHome(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
+	person := a.contactsMenu()[1]
+	card := person.Open()
+	phone := card[9]
+	if _, err := a.Store().Update("BOB", func(p *contacts.Person) {
+		p.Given = "Robert"
+		p.Devices[0], p.Devices[1] = p.Devices[1], p.Devices[0]
+	}); err != nil {
+		t.Fatal(err)
+	}
+	renamed := a.contactsMenu()[1]
+	if renamed.Key != person.Key || renamed.Text == person.Text {
+		t.Fatalf("rename: %q -> %q, key %q -> %q", person.Text, renamed.Text, person.Key, renamed.Key)
+	}
+	if got := renamed.Open()[8].Key; got != phone.Key {
+		t.Fatalf("reordered key %q, want %q", got, phone.Key)
+	}
+	if got := phone.Open()[1].Field.Value; got != "201::2" {
+		t.Fatalf("stale open: %s", got)
+	}
+	phone.Open()[1].Field.Set("[201::3]:7001")
+	if got := phone.Open()[1].Field.Value; got != "[201::3]:7001" {
+		t.Fatalf("address edit: %s", got)
+	}
+	phone.Open()[1].Field.Set("")
+	if got := keysOf(phone.Open()); got != "< x" {
+		t.Fatalf("removed device redirected: %s", got)
+	}
+	if got := renamed.Open()[8].Key; got != card[8].Key {
+		t.Fatalf("survivor changed key: %q", got)
+	}
+}

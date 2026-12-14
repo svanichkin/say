@@ -85,6 +85,58 @@ struct MenuItem: Decodable, Identifiable {
 /// The menu: the core's events, the columns pushed, what is flashed.
 final class SayMenu: NSObject, ObservableObject, MenusMenuEventsProtocol, MenusClipboardProtocol {
     static let shared = SayMenu()
+    #if os(macOS)
+    @Published private(set) var resume: MenuEdit?
+    private var editMonitor: Any?
+    // Two copies of a row can coexist during a navigation animation.
+    // The departing one must never commit the arriving one's draft.
+    // Retain the draft until the user takes over, even after focus settles.
+    func restoreEdit(_ edit: MenuEdit) {
+        finishRestore()
+        resume = edit
+        editMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
+            if let self, let window = SayWindow.shared.window, event.window === window {
+                // AppKit may have kept the same responder across the switch,
+                // so there need not have been a new focusChanged callback.
+                if self.handedOff == edit.keys { self.handedOff = nil }
+                self.finishRestore()
+            }
+            return event
+        }
+    }
+
+    private func finishRestore() {
+        if let monitor = editMonitor {
+            NSEvent.removeMonitor(monitor)
+            editMonitor = nil
+        }
+        if resume != nil { resume = nil }
+    }
+    // Handing off a draft is not leaving its field. A hidden SwiftUI
+    // row can lose focus or disappear long after the switch.
+    private var activeField: [String]?
+    private var handedOff: [String]?
+    func handOffEdits() {
+        if let keys = resume?.keys ?? activeField {
+            handedOff = keys
+            typed[keys] = nil
+        }
+        finishRestore()
+    }
+
+    func canKeep(_ keys: [String]) -> Bool {
+        resume?.keys != keys && handedOff != keys
+    }
+
+    func focusChanged(_ keys: [String], active: Bool) {
+        if active {
+            activeField = keys
+            if handedOff == keys { handedOff = nil }
+        } else if activeField == keys {
+            activeField = nil
+        }
+    }
+    #endif
     /// The first column's items are tabs: the one shown, and each one's
     /// columns opened from it.
     @Published var tab = ""
@@ -209,8 +261,22 @@ final class SayMenu: NSObject, ObservableObject, MenusMenuEventsProtocol, MenusC
     }
 
     /// The part of a tab of parts (a Mac's settings, SidebarTab) shown at the
-    /// right, by the tab's key.
-    private var parts: [String: String] = [:]
+    /// right, by the tab's key: chosen here, by a click or the core's way
+    /// (Navigate), not by the view, which may be off the window meanwhile
+    /// (the looks switching).
+    @Published private var parts: [String: String] = [:]
+    /// A tab whose part is shown over its parts: a phone's one column (a
+    /// Mac's and a tablet's show both).
+    @Published var opened: [String: Bool] = [:]
+    /// The tabs of parts show one column (a phone): the part or the parts.
+    @Published var oneColumn = false
+    #if os(macOS)
+    /// No room for the tabs in the window's bar (one column, or the part at
+    /// the right narrow): at the bottom, over what is shown.
+    @Published var tabsBelow = false
+    #endif
+
+    func part(of tab: String) -> String? { parts[tab] }
 
     /// A tab's column shown when nothing is opened over it: its part's
     /// (a Mac's settings), else its own.
@@ -245,7 +311,11 @@ final class SayMenu: NSObject, ObservableObject, MenusMenuEventsProtocol, MenusC
         moving = true
         for key in Array(paths.keys) where key != tab { path(key).wrappedValue = [] }
         moving = false
-        return tab.isEmpty ? "[]" : Self.json(paths[tab]?.last?.keys ?? [tab])
+        guard !tab.isEmpty else { return "[]" }
+        // nothing opened over the tab: its part, if it is seen (a phone's one
+        // column: only over the parts), else the tab's own column
+        let seen = opened[tab] == true || !oneColumn
+        return Self.json(paths[tab]?.last?.keys ?? (seen ? partKeys(tab) : [tab]))
     }
 
     /// The native lists shown in place of Say's window: at its column (path;
@@ -302,16 +372,30 @@ final class SayMenu: NSObject, ObservableObject, MenusMenuEventsProtocol, MenusC
               let keys = try? JSONDecoder().decode([String].self, from: data) else { return }
         onMain {
             guard let tab = keys.first else { return } // the first column: the tab as it is
+            #if os(macOS)
+            if let edit = self.resume, !edit.keys.dropLast().elementsEqual(keys) { self.finishRestore() }
+            #endif
             var paths: [MenuPath] = []
             for i in keys.indices.dropFirst() {
                 let parent = Array(keys[..<i])
-                let title = self.column(parent).first { $0.key == keys[i] }?.text ?? keys[i]
-                paths.append(MenuPath(keys: Array(keys[...i]), title: title))
+                let it = self.column(parent).first { $0.key == keys[i] }
+                if it?.inline != nil, i > 1 { break } // shown in its column's place (a choice, a section): that column is the place
+                paths.append(MenuPath(keys: Array(keys[...i]), title: it?.text ?? keys[i]))
+            }
+            // A Mac's tab of parts: the part is its right side, opened by its key.
+            var part: String?
+            if Platform.sidebar, keys.count >= 2, self.column([tab]).contains(where: { $0.key == keys[1] }) {
+                part = keys[1]
+                paths.removeFirst() // its own column is the right side: no page of it over it
             }
             self.moving = true
             self.tab = tab
             self.path(tab).wrappedValue = paths
             self.moving = false
+            if let part {
+                self.part(tab, part)
+                self.opened[tab] = true
+            }
         }
     }
 
@@ -425,7 +509,19 @@ struct MenuColumn: View {
         .modifier(ScrollingBackdrop())
         .scrollDismissesKeyboard(.immediately) // a scroll hides the keyboard
         .environment(\.cardEdited, editing)
-        .onChange(of: keys) { _ in editing = false } // another person's: read
+        .onChange(of: keys) { path in
+            #if os(macOS)
+            editing = menu.resume?.keys.dropLast().elementsEqual(path) == true
+            #else
+            editing = false
+            #endif
+        }
+        #if os(macOS)
+        .onAppear { if menu.resume?.keys.dropLast().elementsEqual(keys) == true { editing = true } }
+        .onChange(of: menu.resume) { edit in
+            if edit?.keys.dropLast().elementsEqual(keys) == true { editing = true }
+        }
+        #endif
         .onAppear { Platform.columnShown() }
         .modifier(Sharing(file: $shared))
         // A sidebar selection is the root. The add form is pushed even at depth two.
@@ -1189,17 +1285,62 @@ struct MenuField: View {
     @ObservedObject var menu = SayMenu.shared
 
     var body: some View {
-        if field.card == true { // its card's button, not one of its own
-            if cardEdited { input } else { line }
-        } else if button && !editing {
-            HStack(spacing: 8) {
-                line
-                RowIconButton(icon: "pencil") { text = field.value; editing = true }
+        Group {
+            if field.card == true { // its card's button, not one of its own
+                if cardEdited { input } else { line }
+            } else if button && !editing {
+                HStack(spacing: 8) {
+                    line
+                    RowIconButton(icon: "pencil") { text = field.value; editing = true }
+                }
+            } else {
+                input
             }
-        } else {
-            input
+        }
+        #if os(macOS)
+        .onAppear { if menu.resume?.keys == keys { editing = true } }
+        .onChange(of: menu.resume) { if $0?.keys == keys { editing = true } }
+        #endif
+    }
+
+    #if os(macOS)
+    // SwiftUI can replace the row while presenting a card. Only the
+    // mounted input may consume the edit or request the field editor.
+    @MainActor private func resume(_ edit: MenuEdit?) async {
+        guard let edit, edit.keys == keys else { return }
+        text = edit.text
+        var stable = 0
+        for _ in 0..<30 {
+            do { try await Task.sleep(nanoseconds: 40_000_000) } catch { return }
+            guard !Task.isCancelled, menu.resume == edit else { return }
+            // Reattaching the hosting controller can send the old field
+            // editor's value back through the binding. A real key or click
+            // clears menu.resume before that input reaches the field.
+            if text != edit.text {
+                text = edit.text
+                stable = 0
+                continue
+            }
+            guard let window = SayWindow.shared.window else { continue }
+            if focused, let editor = window.firstResponder as? NSTextView,
+               editor.isFieldEditor, editor.string == edit.text {
+                let range = NSRange(location: edit.offset, length: 0)
+                if editor.selectedRange() != range {
+                    editor.setSelectedRange(range)
+                    stable = 0
+                }
+                MenuEdit.report(keys, focused: true, value: text, initial: field.value)
+                stable += 1
+                if stable >= 6 { break }
+                continue
+            }
+            stable = 0
+            // A row that is being replaced can leave FocusState true
+            // while AppKit has handed the editor to a different field.
+            focused.toggle()
         }
     }
+    #endif
 
     /// Its words (its placeholder while empty).
     private var line: some View {
@@ -1215,7 +1356,22 @@ struct MenuField: View {
             .plainInput()
             .plainTyping()
             .focused($focused)
+            #if os(macOS)
+            .onAppear { if menu.resume?.keys != keys { text = field.value } }
+            .task(id: menu.resume?.id) { await resume(menu.resume) }
+            .onReceive(NotificationCenter.default.publisher(for: NSTextView.didChangeSelectionNotification)) { _ in
+                if focused { MenuEdit.report(keys, focused: true, value: text, initial: field.value) }
+            }
+            .onChange(of: focused) { active in
+                menu.focusChanged(keys, active: active)
+                MenuEdit.report(keys, focused: active, value: text, initial: field.value)
+            }
+            .onChange(of: text) { value in
+                if focused { MenuEdit.report(keys, focused: true, value: value, initial: field.value) }
+            }
+            #else
             .onAppear { text = field.value }
+            #endif
             .onSubmit {
                 menu.set(keys, text)
                 if field.submit == true { text = "" }
@@ -1223,16 +1379,35 @@ struct MenuField: View {
             }
             .onChange(of: text) { t in
                 guard field.submit != true && t != field.value else { return }
+                #if os(macOS)
+                if menu.resume?.keys == keys { return }
+                #endif
                 if field.live == true && !t.isEmpty { menu.set(keys, t) } else { menu.typing(keys, t) }
             }
-            .onChange(of: focused) { on in if !on { keep(); editing = false } } // left: what was typed kept
+            .onChange(of: focused) { on in
+                if !on {
+                    #if os(macOS)
+                    guard menu.resume?.keys != keys else { return }
+                    #endif
+                    keep()
+                    editing = false
+                }
+            } // left: what was typed kept
             .onDisappear { keep() }
-            .onAppear { if editing { DispatchQueue.main.async { focused = true } } } // its button pressed: typed in at once
+            .onAppear {
+                #if os(macOS)
+                if menu.resume?.keys == keys { return }
+                #endif
+                if editing { DispatchQueue.main.async { focused = true } }
+            }
     }
 
     /// What was typed given to the core as the field is left (a field that
     /// does something with it, an address called, only on Return).
     private func keep() {
+        #if os(macOS)
+        guard menu.canKeep(keys) else { return }
+        #endif
         if field.submit != true && text != field.value {
             menu.set(keys, text)
         }
@@ -1284,9 +1459,17 @@ struct MenuTab: View {
     @ObservedObject var menu = SayMenu.shared
     @ObservedObject var core = Core.shared
 
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var size
+    /// A phone's tab of one field (the Call tab): the field itself, no list of one part.
+    private var alone: Bool { item.field != nil && size == .compact }
+    #else
+    private let alone = false
+    #endif
+
     var body: some View {
-        if Platform.sidebar {
-            SidebarTab(item: item) // a Mac's: its parts at the left, the one chosen at the right
+        if Platform.sidebar && !alone {
+            SidebarTab(item: item) // its parts at the left, the one chosen at the right (a phone's one over the other)
         } else {
             stack
         }
@@ -1318,7 +1501,17 @@ struct MenuTab: View {
 struct SidebarTab: View {
     let item: MenuItem
     @ObservedObject var menu = SayMenu.shared
-    @State private var chosen: String?
+    @Environment(\.colorScheme) private var scheme // the system's: the right side's, the parts dark whatever it is
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var size
+    #else
+    @State private var narrow = false // the window under oneColumn: the parts, or the part over them
+    @State private var side: CGFloat = .infinity // the part's width at the right, side by side
+    /// The least width of the part at the right with the tabs in the window's bar beside its name.
+    private static let tabsAbove: CGFloat = 520
+    #endif
+    /// The width under which a Mac's window shows one column (desk/model.OneColumn: Windows' and Linux' too).
+    static let oneColumn: CGFloat = 600
 
     var body: some View {
         let _ = menu.version
@@ -1326,16 +1519,16 @@ struct SidebarTab: View {
         let column = item.field != nil ? [item] : Self.parts(menu.column([tab]))
         let plus = column.first { $0.act == "add" }
         let parts = column.filter { $0.act != "add" }
-        let at = chosen ?? (parts.first { $0.start == true } ?? parts.first)?.key
-        NavigationSplitView(columnVisibility: .constant(.all)) {
+        let at = menu.part(of: tab) ?? (parts.first { $0.start == true } ?? parts.first)?.key
+        split(tab) {
             ScrollView { // the parts: buttons on cards, the one chosen in the system's colour
                 VStack(spacing: 4) {
                     ForEach(parts) { p in
                         let on = p.key == at
                         Button {
-                            chosen = p.key
                             menu.path(tab).wrappedValue = [] // another part: what was opened in the one before closes
                             if p.field == nil { menu.part(tab, p.key) }
+                            menu.opened[tab] = true // a phone: the part over the parts
                         } label: {
                             PartButton(part: p, on: on)
                         }
@@ -1348,6 +1541,10 @@ struct SidebarTab: View {
                 ConnectionMark().font(.title2).padding(.horizontal, 16).padding(.vertical, 12)
             }
             .modifier(ScrollingBackdrop()) // our waves behind the parts
+            #if os(iOS)
+            .navigationTitle(item.short ?? item.text ?? "") // a phone's parts on a page of their own
+            .smallTitle()
+            #endif
             .environment(\.threadBehind, false)
             .environment(\.colorScheme, .dark) // the list of parts dark, whatever the system's
             .toolbar {
@@ -1355,34 +1552,94 @@ struct SidebarTab: View {
                     ToolbarItem(placement: .navigation) {
                         Button {
                             menu.path(tab).wrappedValue = [MenuPath(keys: [tab, plus.key], title: plus.text ?? "")]
+                            menu.opened[tab] = true
                         } label: { Image(systemName: "plus") }
                     }
                 }
             }
-            .keptSidebar()
         } detail: {
             NavigationStack(path: menu.path(tab)) {
                 Group {
                     if let it = parts.first(where: { $0.key == at }) { part(it, tab) }
                 }
                 .navigationTitle(parts.first { $0.key == at }.map { $0.name ?? $0.text ?? "" } ?? "")
+                .smallTitle()
+                .backButton(alone) { menu.opened[tab] = false } // one column: back to the parts
                 .navigationDestination(for: MenuPath.self) { p in
-                    MenuColumn(keys: p.keys).navigationTitle(p.title)
+                    MenuColumn(keys: p.keys).navigationTitle(p.title).smallTitle()
                 }
             }
-        }
-        // The core's own way (back where a look was chosen, a form's part):
-        // its part at the left, what is under it at the right.
-        .onChange(of: menu.paths[tab]?.first?.keys) { keys in
-            guard let keys, keys.count >= 2, keys[0] == tab, parts.contains(where: { $0.key == keys[1] }) else { return }
-            chosen = keys[1]
-            menu.part(tab, keys[1])
-            // the part's own column is the right side, not a page over it: taken off the
-            // way without leaving it (its Leave would stop what it plays: a voice's sample)
-            if keys.count == 2 { menu.paths[tab]?.removeFirst() }
+            // Its own backdrop and colours: in a phone's one column the parts'
+            // (dark, their waves) would reach it.
+            .environment(\.threadBehind, Platform.threadBehind)
+            .environment(\.colorScheme, scheme)
         }
         .onAppear { if let at, item.field == nil { menu.part(tab, at) } } // the part shown first: the core told
+        #if os(iOS)
+        .onAppear { menu.oneColumn = size == .compact }
+        .onChange(of: size) { menu.oneColumn = $0 == .compact }
+        #else
+        .background(GeometryReader { g in
+            Color.clear
+                .onAppear { measured(g.size.width) }
+                .onChange(of: g.size.width) { measured($0) }
+        })
+        #endif
     }
+
+    /// The parts and the part chosen side by side; where there is room for
+    /// one column (a phone) the part over the parts, its back button the
+    /// parts again.
+    @ViewBuilder private func split<Parts: View, Part: View>(_ tab: String, @ViewBuilder parts: () -> Parts, @ViewBuilder detail: () -> Part) -> some View {
+        #if os(macOS)
+        if narrow { // the window's own one column: the system's split has none
+            if menu.opened[tab] == true { detail() } else { NavigationStack { parts() } }
+        } else {
+            NavigationSplitView(columnVisibility: .constant(.all)) { parts().keptSidebar() } detail: {
+                detail().background(GeometryReader { g in
+                    Color.clear
+                        .onAppear { side = g.size.width; tabsPlaced() }
+                        .onChange(of: g.size.width) { side = $0; tabsPlaced() }
+                })
+            }
+        }
+        #else
+        if #available(iOS 17, *) {
+            NavigationSplitView(columnVisibility: .constant(.all), preferredCompactColumn: Binding(
+                get: { menu.opened[tab] == true ? .detail : .sidebar },
+                set: { menu.opened[tab] = $0 == .detail })) {
+                parts()
+            } detail: {
+                detail()
+            }
+        } else {
+            NavigationSplitView(columnVisibility: .constant(.all)) { parts() } detail: { detail() }
+        }
+        #endif
+    }
+
+    /// One column on a Mac: the part over the parts (back: the parts).
+    private var alone: Bool {
+        #if os(macOS)
+        narrow
+        #else
+        false // a phone's: the system's back
+        #endif
+    }
+
+    #if os(macOS)
+    private func measured(_ width: CGFloat) {
+        guard narrow != (width < Self.oneColumn) || menu.oneColumn != narrow else { return }
+        narrow = width < Self.oneColumn
+        menu.oneColumn = narrow
+        tabsPlaced()
+    }
+
+    private func tabsPlaced() {
+        let below = narrow || side < Self.tabsAbove
+        if menu.tabsBelow != below { menu.tabsBelow = below }
+    }
+    #endif
 
     /// A tab's column as its parts: without back and close, those at the bottom last.
     private static func parts(_ column: [MenuItem]) -> [MenuItem] {
@@ -1500,7 +1757,7 @@ enum CardPhoto {
 struct AvatarView: View {
     let avatar: MenuItem.Avatar
     var sidebar = false
-    static let sidebarSide: CGFloat = 32
+    static let sidebarSide = Platform.partSide
     private var ratio: CGFloat { CGFloat(CallviewFaceRatio(1)) }
     private var width: CGFloat { sidebar ? Self.sidebarSide : 42 * min(1, ratio) } // in a square of 42
     private var height: CGFloat { sidebar ? Self.sidebarSide : width / ratio }

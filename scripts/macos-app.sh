@@ -21,9 +21,9 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/en.lproj" "$app/Contents/Resources/ru.lproj"
 cp "$bin" "$app/Contents/MacOS/Say"
 cp "$(dirname "$0")/../assets/icon/Say.icns" "$app/Contents/Resources/Say.icns"
-# The system look's window (without Xcode: none, Say's own in both looks).
+# Both views use the same native window.
 for arch in $(lipo -archs "$bin"); do
-	sh "$(dirname "$0")/apple.sh" "$arch" "$app/Contents/Frameworks" || rm -rf "$app/Contents/Frameworks"
+	sh "$(dirname "$0")/apple.sh" "$arch" "$app/Contents/Frameworks"
 done
 
 # v1.3.0-dirty -> 1.3.0 (what CFBundleShortVersionString takes)

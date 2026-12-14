@@ -1,13 +1,14 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/desk/model"
+	"github.com/svanichkin/say/internal/actions"
 	"github.com/svanichkin/say/lang"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/svanichkin/say/keys"
-	"github.com/svanichkin/saycore/api"
 )
 
 func drawnItems() []statusItemAt {
@@ -22,7 +23,7 @@ func TestDialCancelX(t *testing.T) {
 	cancelled := make(chan struct{}, 4)
 	hangUp = func() { cancelled <- struct{}{} }
 	ShotDialing(true)
-	defer func() { hangUp = api.HangUp; ShotDialing(false) }()
+	defer func() { hangUp = func() { actions.Current().HangUp() }; ShotDialing(false) }()
 	setTermHUD(true)
 	defer setTermHUD(false)
 	cols, rows := 100, 20
@@ -58,7 +59,7 @@ func TestDialCancelX(t *testing.T) {
 // api.Answer, for the test's time.
 func answers(t *testing.T, got func(yes, ghost bool)) {
 	answerCall = got
-	t.Cleanup(func() { answerCall = api.Answer })
+	t.Cleanup(func() { answerCall = model.Answer })
 }
 
 func TestRinging(t *testing.T) {

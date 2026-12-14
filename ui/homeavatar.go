@@ -71,7 +71,7 @@ func writeHomeAvatar(cv *canvas, it menus.Item, row, col, cols int, style ink, c
 		return
 	}
 	ratio, round := look.FaceShape(look.Golden, 50)
-	cv.g.MarkAvatar(cells.Avatar{Edge: look.PictureEdge(), Row: row - 1, Col: col + home.shift - 1, Cols: 3, Rows: 1, Ratio: ratio, Round: round, Key: photoKey(a), Initials: initials, Colour: rgb(c)})
+	cv.g.MarkAvatar(cells.Avatar{Edge: look.PictureEdge(), Row: row - 1, Col: col + cv.shift - 1, Cols: 3, Rows: 1, Ratio: ratio, Round: round, Key: photoKey(a), Initials: initials, Colour: rgb(c)})
 }
 
 // photoKey names the avatar's picture for the window (PixelPhoto; "":
@@ -161,7 +161,7 @@ func writeHomePicture(cv *canvas, it menus.Item, row, col, width, span, top, bot
 	if pixelMode {
 		// the window cuts it to its column's frame, as video is
 		ratio, round := homePictureShape()
-		cv.g.MarkAvatar(cells.Avatar{Edge: look.PictureEdge(), Shine: look.PictureShine(), Row: row - 1, Col: col + home.shift - 1, Cols: width, Rows: span, Ratio: ratio, Round: round, Key: photoKey(a), Initials: initials, Colour: rgb(c)})
+		cv.g.MarkAvatar(cells.Avatar{Edge: look.PictureEdge(), Shine: look.PictureShine(), Row: row - 1, Col: col + cv.shift - 1, Cols: width, Rows: span, Ratio: ratio, Round: round, Key: photoKey(a), Initials: initials, Colour: rgb(c)})
 		return
 	}
 	// The circle in pixels (a cell's width, half its height), its middle
@@ -189,7 +189,7 @@ func writeHomePicture(cv *canvas, it menus.Item, row, col, width, span, top, bot
 	dressed := suitNow(look.PictureEdge(), look.PictureShine(), round, true)
 	homeMoving = homeMoving || dressed.at > 0
 	frame := pictureTextFrame(width, rows, photo.Of(a, int(w), int(h)), int(h), dressed, back, dim)
-	at := col + home.shift
+	at := col + cv.shift
 	r := hud.Radius(w, h, round)
 	for y := max(0, top-row); frame != nil && y < rows && row+y <= bottom; y++ {
 		dy := math.Max(0, math.Abs(float64(rows*4)-float64(8*y+4))-4) // the band's nearest to the middle
@@ -314,4 +314,15 @@ func homeChoiceX(it menus.Item, l int) (int, bool) {
 		return l + 2, true
 	}
 	return l, true
+}
+
+// PixelPhotoData returns the encoded picture for a separate pixel window.
+func PixelPhotoData(key string) []byte {
+	homePhotos.Lock()
+	a := homePhotos.by[key]
+	homePhotos.Unlock()
+	if a == nil {
+		return nil
+	}
+	return menus.Photo(a.UID, a.Tag)
 }

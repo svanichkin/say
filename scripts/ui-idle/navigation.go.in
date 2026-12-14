@@ -1,0 +1,580 @@
+// Isolated macOS test, compiled as the real launcher with a temporary profile.
+package main
+
+/*
+#cgo CFLAGS: -x objective-c
+#cgo LDFLAGS: -framework Cocoa -framework QuartzCore
+#import <Cocoa/Cocoa.h>
+#import <QuartzCore/QuartzCore.h>
+#include <libproc.h>
+#include <unistd.h>
+#include <stdlib.h>
+
+static int children(void) {
+    pid_t ids[32];
+    return proc_listchildpids(getpid(), ids, sizeof(ids));
+}
+
+static int verifyHost(int classic, int cursor) {
+    __block int result = 0;
+    static NSRect outer;
+    static NSInteger number;
+    dispatch_sync(dispatch_get_main_queue(), ^{
+        // Key status belongs to the foreground app. Inspect the test window's
+        // own first responder even if the user is working in another app.
+        NSWindow *w = number ? [NSApp windowWithWindowNumber:number] : NSApp.mainWindow;
+        if (!w) {
+            for (NSWindow *candidate in NSApp.windows) {
+                if (candidate.isVisible && candidate.canBecomeMainWindow) { w = candidate; break; }
+            }
+        }
+        if (!w.isVisible) { result=-5; return; }
+        if (!number) { number = w.windowNumber; outer = w.frame; }
+        if (number != w.windowNumber || !NSEqualRects(outer, w.frame)) {
+            NSLog(@"unexpected frame %@, expected %@",NSStringFromRect(w.frame),NSStringFromRect(outer));
+            return;
+        }
+        if (classic == 1 || classic == 2) {
+            if (w.toolbar) { result=-1; return; }
+            if (![w.contentView.identifier isEqualToString:@"say.classic"]) { result=-2; return; }
+            if (w.firstResponder != w.contentView) { result=-3; return; }
+            // The picture is the content layer's contents (an IOSurface).
+            CALayer *picture = nil;
+            for (CALayer *l in w.contentView.layer.sublayers) if ([l.name hasPrefix:@"say.picture"]) picture = l;
+            if (getenv("SAY_TEST_GPU") && ![picture.name isEqualToString:@"say.picture.gpu"]) { result=-9; return; }
+            if (!picture.contents || NSIsEmptyRect(picture.frame)) { result=-4; return; }
+            if (classic == 2) {
+                NSPoint point = [w.contentView convertPoint:NSMakePoint(NSMidX(picture.frame),NSMaxY(picture.frame)-24) toView:nil];
+                for (int i=0; i<2; i++) {
+                    NSEvent *mouse = [NSEvent mouseEventWithType:i?NSEventTypeLeftMouseUp:NSEventTypeLeftMouseDown
+                        location:point modifierFlags:0 timestamp:0 windowNumber:number context:nil eventNumber:i+1 clickCount:1 pressure:1];
+                    [w sendEvent:mouse];
+                }
+                result=(int)number;
+                return;
+            }
+            // Neither Right in a text row nor F1 may insert a private scalar.
+            for (NSString *key in @[@"\uF703", @"\uF704"]) {
+                NSEvent *special = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
+                    modifierFlags:NSEventModifierFlagFunction timestamp:0 windowNumber:number context:nil
+                    characters:key charactersIgnoringModifiers:key isARepeat:NO keyCode:0];
+                [w sendEvent:special];
+            }
+            NSEvent *e = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
+                modifierFlags:0 timestamp:0 windowNumber:number context:nil
+                characters:@"Ю" charactersIgnoringModifiers:@"Ю" isARepeat:NO keyCode:47];
+            [w sendEvent:e];
+        } else {
+            if (!w.toolbar) { result=-8; return; }
+            if (![w.firstResponder isKindOfClass:NSTextView.class]) { result=-6; return; }
+            NSTextView *editor = (NSTextView *)w.firstResponder;
+            if (!editor.isFieldEditor || !NSEqualRanges(editor.selectedRange, NSMakeRange(cursor, 0))) { result=-7; return; }
+            if (classic == 3) {
+                NSEvent *key = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
+                    modifierFlags:0 timestamp:0 windowNumber:number context:nil
+                    characters:@"Ф" charactersIgnoringModifiers:@"Ф" isARepeat:NO keyCode:0];
+                // Deliver through the application so local event monitors run.
+                [NSApp sendEvent:key];
+            }
+        }
+        result=(int)number;
+    });
+    return result;
+}
+
+// A drag's information as AppKit gives a view: only its pasteboard is read.
+@interface SayFakeDrag : NSObject
+@property (strong) NSPasteboard *draggingPasteboard;
+@end
+@implementation SayFakeDrag
+@end
+
+static NSWindow *sayWindow(void) {
+    for (NSWindow *w in NSApp.windows) {
+        if (w.canBecomeMainWindow && [w.contentView.identifier isEqualToString:@"say.classic"]) return w;
+    }
+    return nil;
+}
+
+// command 1: cmd-V with text on the pasteboard; 2: a file dropped; 3: cmd-Q
+// through the main menu; 4: the chooser's panels cancelled (0: none shown);
+// 5: Classic shown (its window's number, 0: not).
+static long nativeCommand(int command, const char *text) {
+    __block long result = 0;
+    NSString *s = text ? [NSString stringWithUTF8String:text] : @"";
+    dispatch_sync(dispatch_get_main_queue(), ^{
+        NSWindow *w = sayWindow();
+        switch (command) {
+        case 1: {
+            if (!w) return;
+            [NSPasteboard.generalPasteboard clearContents];
+            [NSPasteboard.generalPasteboard setString:s forType:NSPasteboardTypeString];
+            NSEvent *e = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
+                modifierFlags:NSEventModifierFlagCommand timestamp:0 windowNumber:w.windowNumber context:nil
+                characters:@"v" charactersIgnoringModifiers:@"v" isARepeat:NO keyCode:9];
+            result = [w performKeyEquivalent:e];
+            break;
+        }
+        case 2: {
+            if (!w) return;
+            NSPasteboard *pb = [NSPasteboard pasteboardWithUniqueName];
+            [pb clearContents];
+            [pb writeObjects:@[[NSURL fileURLWithPath:s]]];
+            SayFakeDrag *drag = [SayFakeDrag new];
+            drag.draggingPasteboard = pb;
+            NSView<NSDraggingDestination> *view = (NSView<NSDraggingDestination> *)w.contentView;
+            result = [view performDragOperation:(id<NSDraggingInfo>)drag];
+            [pb releaseGlobally];
+            break;
+        }
+        case 3: {
+            NSEvent *e = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
+                modifierFlags:NSEventModifierFlagCommand timestamp:0 windowNumber:0 context:nil
+                characters:@"q" charactersIgnoringModifiers:@"q" isARepeat:NO keyCode:12];
+            result = [NSApp.mainMenu performKeyEquivalent:e];
+            break;
+        }
+        case 4:
+            for (NSWindow *p in NSApp.windows) {
+                if ([p isKindOfClass:NSOpenPanel.class] && p.isVisible) { [(NSOpenPanel *)p cancel:nil]; result++; }
+            }
+            break;
+        case 5:
+            if (w && w.isVisible && !w.toolbar) result = w.windowNumber;
+            break;
+        case 10:
+            for (NSWindow *p in NSApp.windows)
+                if ([p isKindOfClass:NSClassFromString(@"DeskPanel")] && p.isVisible) result++;
+            break;
+        case 6: case 7: case 8: case 9: {
+            // The main window in either look (System's or Classic's).
+            static NSRect windowed;
+            NSWindow *main = nil;
+            for (NSWindow *c in NSApp.windows) if (c.isVisible && c.canBecomeMainWindow) { main = c; break; }
+            if (!main) return;
+            BOOL full = (main.styleMask & NSWindowStyleMaskFullScreen) != 0;
+            if (command == 6) { if (!full) windowed = main.frame; [NSApp activateIgnoringOtherApps:YES]; [main makeKeyAndOrderFront:nil]; [main toggleFullScreen:nil]; result = 1; }
+            if (command == 7) result = full ? main.windowNumber : -main.windowNumber;
+            if (command == 8) result = !full && NSEqualRects(main.frame, windowed);
+            if (command == 9) { // Classic's picture width in points, 0: not Classic
+                for (CALayer *l in main.contentView.layer.sublayers)
+                    if ([l.name hasPrefix:@"say.picture"] && l.contents) result = (long)l.frame.size.width;
+            }
+            break;
+        }
+        }
+    });
+    return result;
+}
+*/
+import "C"
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"time"
+	"unsafe"
+
+	"github.com/svanichkin/say/desk"
+	"github.com/svanichkin/say/desk/apple"
+	"github.com/svanichkin/say/desk/mac"
+	"github.com/svanichkin/say/desk/model"
+	"github.com/svanichkin/say/gui"
+	"github.com/svanichkin/say/internal/uiprobe"
+	"github.com/svanichkin/say/internal/uitest"
+	"github.com/svanichkin/say/menus"
+	"github.com/svanichkin/say/ui"
+	"github.com/svanichkin/saycore/api"
+)
+
+func main() {
+	if err := roundTrip(); err != nil {
+		log.Fatal(err)
+	}
+}
+func roundTrip() error {
+	dir, err := os.MkdirTemp("", "SayNavigation-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	for name, data := range uitest.Cards() {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+			return err
+		}
+	}
+	ui.SetPixelMode()
+	// The window's chooser of files, counted: opened once per Enter.
+	var chooses atomic.Int32
+	ui.SetChooseFile(func(kind string, done func(string)) {
+		chooses.Add(1)
+		desk.ChooseFile(kind, done)
+	})
+	return window.run(func() error {
+		if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(dir, "demo.json"), Contacts: dir, Port: 7777}); err != nil {
+			return err
+		}
+		if err := menus.StartMenu(); err != nil {
+			return err
+		}
+		if err := api.Demo(uitest.Self, func(string) bool { return false }); err != nil {
+			return err
+		}
+		ui.ShowHome(true)
+		tr := new(trayApp)
+		tr.initTray(filepath.Join(dir, "tray.json"), func() {}, func(string) {})
+		time.Sleep(time.Second)
+		want := model.Navigation{Path: []string{"contacts", "p:JORDAN"}, Selected: "given", Editing: true, Text: "А🙂я", Cursor: 2, Dirty: true}
+		wait := func(stage string, read func() model.Navigation) error {
+			for deadline := time.Now().Add(6 * time.Second); time.Now().Before(deadline); {
+				if reflect.DeepEqual(read(), want) {
+					time.Sleep(250 * time.Millisecond)
+					if reflect.DeepEqual(read(), want) {
+						log.Printf("%s verified %+v", stage, want)
+						return nil
+					}
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+			return fmt.Errorf("%s: got %+v, want %+v", stage, read(), want)
+		}
+		apple.Restore(want)
+		if err := wait("System", apple.Navigation); err != nil {
+			return err
+		}
+		check := func(classic bool) error {
+			var mode C.int
+			if classic {
+				mode = 1
+			}
+			var n C.int
+			for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); {
+				// Each test value contains exactly one surrogate pair before the caret.
+				if n = C.verifyHost(mode, C.int(want.Cursor+1)); n > 0 {
+					if count := C.children(); count != 0 {
+						return fmt.Errorf("unexpected child process count %d", count)
+					}
+					log.Printf("pid=%d window=%d classic=%t children=0", os.Getpid(), n, classic)
+					return nil
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+			return fmt.Errorf("window, frame or focus lost in classic=%t (host=%d)", classic, n)
+		}
+		if os.Getenv("SAY_UI_PLACES") == "1" {
+			return places(tr)
+		}
+		if err := check(false); err != nil {
+			return err
+		}
+		cycles := 3
+		if os.Getenv("SAY_UI_STRESS") == "1" {
+			cycles = 12
+		}
+		for turn := range cycles {
+			before := uiprobe.Read()
+			if before.PreviewStart != before.PreviewStop {
+				return fmt.Errorf("unexpected camera subscription")
+			}
+			tr.setLook(true)
+			for deadline := time.Now().Add(8 * time.Second); time.Now().Before(deadline); {
+				time.Sleep(250 * time.Millisecond)
+				if apple.At() == nil && !window.hidden() && uiprobe.Read().Grid > before.Grid {
+					break
+				}
+			}
+			if apple.At() != nil || window.hidden() || uiprobe.Read().Grid == before.Grid {
+				return fmt.Errorf("Classic not visible")
+			}
+			if err := wait("Classic", ui.HomeNavigation); err != nil {
+				return err
+			}
+			if err := check(true); err != nil {
+				return err
+			}
+			want.Text = "А🙂" + strings.Repeat("Ю", turn+1) + "я"
+			want.Cursor++
+			if err := wait("Classic edited", ui.HomeNavigation); err != nil {
+				return err
+			}
+			tr.setLook(false)
+			if err := wait("System restored", apple.Navigation); err != nil {
+				return err
+			}
+			if err := check(false); err != nil {
+				return err
+			}
+			after := uiprobe.Read()
+			ui.RequestRedraw()
+			time.Sleep(120 * time.Millisecond)
+			if !window.hidden() || uiprobe.Read().Grid != after.Grid || after.PreviewStart != after.PreviewStop {
+				return fmt.Errorf("classic still active after switch %d", turn)
+			}
+		}
+		if C.verifyHost(3, C.int(want.Cursor+1)) == 0 {
+			return fmt.Errorf("native editor unavailable")
+		}
+		want.Text = strings.TrimSuffix(want.Text, "я") + "Фя"
+		want.Cursor++
+		if err := wait("System edited", apple.Navigation); err != nil {
+			return err
+		}
+		tr.setLook(true)
+		if err := wait("Classic before click", ui.HomeNavigation); err != nil {
+			return err
+		}
+		if err := commands(&want, wait, &chooses); err != nil {
+			return err
+		}
+		for deadline := time.Now().Add(2 * time.Second); C.verifyHost(2, 0) == 0; {
+			if time.Now().After(deadline) {
+				return fmt.Errorf("mouse target unavailable")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		for deadline := time.Now().Add(2 * time.Second); ui.HomeNavigation().Editing; {
+			if time.Now().After(deadline) {
+				return fmt.Errorf("blank click did not leave the field")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		log.Print("AppKit click ended editing")
+		// Full screen needs Say in front: SAY_UI_FULLSCREEN=1 when no one works at the Mac.
+		if os.Getenv("SAY_UI_FULLSCREEN") == "1" {
+			if err := fullScreen(tr); err != nil {
+				return err
+			}
+		}
+		tr.setLook(false)
+		for deadline := time.Now().Add(2 * time.Second); apple.At() == nil; {
+			if time.Now().After(deadline) {
+				return fmt.Errorf("system did not return")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		mac.OpenPanel()
+		for deadline := time.Now().Add(3 * time.Second); C.nativeCommand(10, nil) != 1; time.Sleep(50 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				return fmt.Errorf("missing System tray panel")
+			}
+		}
+		mac.HidePanel()
+		for deadline := time.Now().Add(3 * time.Second); C.nativeCommand(10, nil) != 0; time.Sleep(50 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				return fmt.Errorf("tray panel stayed open")
+			}
+		}
+		log.Print("System tray opened and closed")
+		return quit()
+	}, gui.Input{Place: filepath.Join(dir, "window.json")})
+}
+
+// commands: Classic's native commands, each to its handler once: cmd-V and
+// a file dropped go into the field edited, the chooser of files opens from
+// Enter and closes with nothing put, Say opened again by the system (as
+// the Dock does) shows the same window in Classic.
+func commands(want *model.Navigation, wait func(string, func() model.Navigation) error, chooses *atomic.Int32) error {
+	paste := func(stage string, command C.int, text string) error {
+		ct := C.CString(text)
+		defer C.free(unsafe.Pointer(ct))
+		if C.nativeCommand(command, ct) == 0 {
+			return fmt.Errorf("%s not taken", stage)
+		}
+		want.Text = strings.TrimSuffix(want.Text, "я") + text + "я"
+		want.Cursor += len([]rune(text))
+		return wait(stage, ui.HomeNavigation)
+	}
+	if err := paste("Classic cmd-V", 1, "Say-test"); err != nil {
+		return err
+	}
+	if err := paste("Classic file dropped", 2, "/tmp/Say test.vcf"); err != nil {
+		return err
+	}
+	keep := *want
+	ui.RestoreHome(model.Navigation{Path: []string{"contacts", "p:JORDAN", "photo"}, Selected: "file"})
+	time.Sleep(300 * time.Millisecond)
+	ui.KeyInput('\r')
+	var cancelled C.long
+	for deadline := time.Now().Add(5 * time.Second); cancelled == 0; time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("chooser not shown (asked %d, at %+v)", chooses.Load(), ui.HomeNavigation())
+		}
+		cancelled = C.nativeCommand(4, nil)
+	}
+	time.Sleep(500 * time.Millisecond)
+	if n := chooses.Load(); n != 1 || cancelled != 1 || C.nativeCommand(4, nil) != 0 {
+		return fmt.Errorf("chooser asked %d times, %d panels", n, cancelled)
+	}
+	log.Print("Classic chooser opened once, cancelled")
+	number := C.nativeCommand(5, nil)
+	apple.Window(false)
+	for deadline := time.Now().Add(3 * time.Second); C.nativeCommand(5, nil) != 0; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("Classic not hidden")
+		}
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	bundle := filepath.Dir(filepath.Dir(filepath.Dir(exe)))
+	if out, err := exec.Command("open", bundle).CombinedOutput(); err != nil {
+		return fmt.Errorf("open again: %v %s", err, out)
+	}
+	for deadline := time.Now().Add(5 * time.Second); C.nativeCommand(5, nil) != number; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("opened again: window %d, was %d", C.nativeCommand(5, nil), number)
+		}
+	}
+	log.Printf("Classic opened again by the system in window %d", number)
+	apple.Window(false)
+	for deadline := time.Now().Add(3 * time.Second); C.nativeCommand(5, nil) != 0; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("Classic stayed visible before tray test")
+		}
+	}
+	mac.OpenPanel()
+	for deadline := time.Now().Add(3 * time.Second); C.nativeCommand(5, nil) != number; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("tray did not restore Classic")
+		}
+	}
+	log.Print("Classic tray restored same window")
+	ui.RestoreHome(keep)
+	*want = keep
+	return wait("Classic back in the field", ui.HomeNavigation)
+}
+
+// quit: cmd-Q (the app menu's Quit) ends Say once: one interrupt.
+func quit() error {
+	stops := make(chan os.Signal, 4)
+	signal.Notify(stops, syscall.SIGINT)
+	defer signal.Stop(stops)
+	if C.nativeCommand(3, nil) == 0 {
+		return fmt.Errorf("cmd-Q not taken")
+	}
+	select {
+	case <-stops:
+	case <-time.After(3 * time.Second):
+		return fmt.Errorf("cmd-Q did not end Say")
+	}
+	select {
+	case <-stops:
+		return fmt.Errorf("cmd-Q ended Say twice")
+	case <-time.After(time.Second):
+	}
+	log.Print("cmd-Q ended Say once")
+	return nil
+}
+
+// fullScreen: Classic goes full screen and back in the same window; the
+// looks switch in it; out of it the window's frame is the one it had.
+func fullScreen(tr *trayApp) error {
+	until := func(what string, ok func() bool) error {
+		for deadline := time.Now().Add(6 * time.Second); !ok(); time.Sleep(100 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				return fmt.Errorf("full screen: %s (window %d, Classic %d wide)", what, C.nativeCommand(7, nil), C.nativeCommand(9, nil))
+			}
+		}
+		return nil
+	}
+	number := C.nativeCommand(7, nil)
+	width := C.nativeCommand(9, nil)
+	if number >= 0 || width == 0 {
+		return fmt.Errorf("full screen: not windowed Classic (%d, %d)", number, width)
+	}
+	C.nativeCommand(6, nil)
+	if err := until("Classic not full screen", func() bool { return C.nativeCommand(7, nil) == -number && C.nativeCommand(9, nil) > width }); err != nil {
+		return err
+	}
+	time.Sleep(time.Second)
+	log.Printf("Classic full screen in window %d, %d -> %d points wide", -number, width, C.nativeCommand(9, nil))
+	tr.setLook(false)
+	if err := until("System not in the full screen window", func() bool {
+		return apple.At() != nil && C.nativeCommand(7, nil) == -number && C.nativeCommand(9, nil) == 0
+	}); err != nil {
+		return err
+	}
+	tr.setLook(true)
+	if err := until("Classic not back full screen", func() bool {
+		return apple.At() == nil && C.nativeCommand(7, nil) == -number && C.nativeCommand(9, nil) > width
+	}); err != nil {
+		return err
+	}
+	time.Sleep(time.Second) // the animation over: the size it settles at
+	log.Printf("Classic back full screen: %d points wide", C.nativeCommand(9, nil))
+	C.nativeCommand(6, nil)
+	if err := until("frame not restored", func() bool { return C.nativeCommand(8, nil) == 1 && C.nativeCommand(7, nil) == number }); err != nil {
+		return err
+	}
+	if err := until("Classic not windowed", func() bool { return C.nativeCommand(9, nil) == width }); err != nil {
+		return err
+	}
+	log.Printf("full screen left: window %d, frame and Classic's %d points as before", number, width)
+	return nil
+}
+
+// places: each menu's place in one look, the place the other shows after
+// a switch (System -> Classic, and back from Classic).
+func places(tr *trayApp) error {
+	settle := func() { time.Sleep(700 * time.Millisecond) }
+	all := [][]string{
+		{}, {"contacts"}, {"contacts", "p:JORDAN"}, {"settings"},
+		{"settings", "look"}, {"settings", "voices"}, {"settings", "interface", "skin"},
+		{"settings", "contacts"}, {"settings", "device"}, {"settings", "diag"},
+	}
+	wrong := 0
+	for _, place := range all {
+		apple.Restore(model.Navigation{Path: place})
+		settle()
+		system := apple.Navigation().Path
+		tr.setLook(true)
+		settle()
+		settle()
+		classic := ui.HomeNavigation()
+		tr.setLook(false)
+		settle()
+		settle()
+		fmt.Printf("S->C %-32v system %-28v classic %v sel=%q\n", place, system, classic.Path, classic.Selected)
+		if !slices.Equal(apple.PageOf(classic.Path), system) {
+			wrong++
+		}
+	}
+	for _, place := range all {
+		tr.setLook(true)
+		settle()
+		settle()
+		ui.HomeGo(place...)
+		settle()
+		classic := ui.HomeNavigation()
+		tr.setLook(false)
+		settle()
+		settle()
+		system := apple.Navigation().Path
+		fmt.Printf("C->S %-32v classic %-28v sel=%-10q system %v\n", place, classic.Path, classic.Selected, system)
+		want := apple.PageOf(classic.Path)
+		if len(classic.Path) < 2 && menus.Opens(classic.Path, classic.Selected) {
+			want = apple.PageOf(append(slices.Clone(classic.Path), classic.Selected))
+		}
+		// The window always shows a page: a tab its part chosen first.
+		if len(system) < len(want) || !slices.Equal(system[:len(want)], want) {
+			time.Sleep(2 * time.Second)
+			fmt.Printf("     wanted %v, 2 s later %v\n", want, apple.Navigation().Path)
+			wrong++
+		}
+	}
+	apple.Window(false)
+	if wrong > 0 {
+		return fmt.Errorf("%d places lost in a switch", wrong)
+	}
+	return nil
+}

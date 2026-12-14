@@ -22,11 +22,13 @@ import (
 
 var homeCam struct {
 	sync.Mutex
-	frame      *codec.TextFrame
-	at         time.Time
-	cols, rows int
-	drawn      time.Time // the picture last drawn
-	start      func()
+	frame        *codec.TextFrame
+	at           time.Time
+	cols, rows   int
+	drawn        time.Time // the picture last drawn
+	start        func()
+	watch        PreviewWatcher
+	cancel, done chan struct{}
 }
 
 const (
@@ -38,9 +40,65 @@ const (
 // SetHomeCamera is what starts our camera for the home screen's picture
 // (done each time the picture is drawn: it starts the camera once).
 func SetHomeCamera(start func()) {
+	SetHomePreview(nil)
 	homeCam.Lock()
 	homeCam.start = start
 	homeCam.Unlock()
+}
+
+// PreviewWatcher delivers frames only to the instance that requested them.
+type PreviewWatcher func(cancel <-chan struct{}, deliver func(*codec.TextFrame))
+
+// SetHomePreview installs a blocking watcher for the lifetime of each
+// visible preview. The watcher releases its subscription before returning.
+func SetHomePreview(watch PreviewWatcher) {
+	homeCam.Lock()
+	homeCam.start, homeCam.watch = nil, nil
+	homeCam.Unlock()
+	stopHomePreview()
+	homeCam.Lock()
+	homeCam.watch = watch
+	homeCam.Unlock()
+}
+
+func startHomePreviewLocked() {
+	watch := homeCam.watch
+	if watch == nil || homeCam.done != nil || windowHidden.Load() {
+		return
+	}
+	cancel, done := make(chan struct{}), make(chan struct{})
+	homeCam.cancel, homeCam.done = cancel, done
+	go func() {
+		watch(cancel, func(f *codec.TextFrame) {
+			homeCam.Lock()
+			defer homeCam.Unlock()
+			if homeCam.cancel != cancel {
+				return
+			}
+			homeCam.frame, homeCam.at = f, time.Now()
+			RequestRedraw()
+		})
+		homeCam.Lock()
+		homeCam.cancel, homeCam.done = nil, nil
+		homeCam.frame = nil
+		close(done)
+		homeCam.Unlock()
+	}()
+}
+
+func stopHomePreview() {
+	homeCam.Lock()
+	done := homeCam.done
+	if homeCam.cancel != nil {
+		close(homeCam.cancel)
+		homeCam.cancel = nil
+	}
+	homeCam.frame = nil
+	homeCam.drawn = time.Time{}
+	homeCam.Unlock()
+	if done != nil {
+		<-done
+	}
 }
 
 // SetHomeCameraFrame shows f as the home screen's picture (nil: none, the
@@ -76,12 +134,12 @@ func homeCamShape(whole bool) (ratio float64, round int) {
 // chosen), the rows left under it there, and the screen's middle row moved so that
 // the place and the column, with their frames and a blank row between,
 // stand centred between top and bottom; ok false: no room.
-func homeCamPlace(items []menus.Item, cur, width, top, bottom int, ratio float64) (cols, rows, under, mid int, ok bool) {
+func (layout homeLayout) homeCamPlace(items []menus.Item, cur, width, top, bottom int, ratio float64) (cols, rows, under, mid int, ok bool) {
 	if len(items) == 0 {
 		return 0, 0, 0, 0, false
 	}
-	above := homeSlot(items, cur)
-	below := homeSlot(items, len(items)-1) - above
+	above := layout.homeSlot(items, cur)
+	below := layout.homeSlot(items, len(items)-1) - above
 	// Its place: a square as wide as the column's frame inside (a cell twice as
 	// tall as wide), or as there is room for.
 	place := min((width+2*homePadCols())/2, bottom-top-5-above-below)
@@ -99,15 +157,16 @@ func homeCamPlace(items []menus.Item, cur, width, top, bottom int, ratio float64
 
 // writeHomeCam draws the picture, its bottom row 4 rows over first (the
 // column's first item's), centred on the column (centre).
-func writeHomeCam(cv *canvas, first, centre, cols, rows, screenCols, round int) {
+func writeHomeCam(cv *canvas, first, centre, cols, rows, screenCols, round int, whole bool, now time.Time) {
 	top := first - 3 - rows
-	left := centre - cols/2 + home.shift
+	left := centre - cols/2 + cv.shift
 	if left-1 < 1 || left+cols > screenCols {
 		return // sliding off the screen
 	}
 	place := hud.Rect{Row: top, Col: left, Cols: cols, Rows: rows}
 	homeCam.Lock()
-	homeCam.cols, homeCam.rows, homeCam.drawn = cols, rows, time.Now()
+	homeCam.cols, homeCam.rows, homeCam.drawn = cols, rows, now
+	startHomePreviewLocked()
 	frame, at, start := homeCam.frame, homeCam.at, homeCam.start
 	homeCam.Unlock()
 	if start != nil {
@@ -117,7 +176,7 @@ func writeHomeCam(cv *canvas, first, centre, cols, rows, screenCols, round int) 
 	case pixelMode: // the window frames its panes itself
 	case gfxHUD: // as an image, as a call's; drawn anew as its shape is chosen
 		edge, shine := look.PictureEdge(), look.PictureShine()
-		if home.m.Whole() {
+		if whole {
 			edge, shine = look.Edge{}, look.Shine{}
 		}
 		gfxCam.Panes = []hud.Pane{gfxPane(place, false, round, edge, shine)}
@@ -126,7 +185,7 @@ func writeHomeCam(cv *canvas, first, centre, cols, rows, screenCols, round int) 
 	default: // in lines, as a call's
 		h := newHUDCanvas()
 		edge, shine := look.PictureEdge(), look.PictureShine()
-		if home.m.Whole() {
+		if whole {
 			edge, shine = look.Edge{}, look.Shine{}
 		}
 		hudPane(h, place, false, round, edge, shine)
@@ -137,5 +196,5 @@ func writeHomeCam(cv *canvas, first, centre, cols, rows, screenCols, round int) 
 	if frame != nil && !pixelMode && (frame.Cols != cols || frame.Rows != rows) {
 		frame = nil // made for a size gone
 	}
-	writeVideo(cv, frame, at, localFrameType, lang.T(lang.NoSignal)+" CAM", time.Now(), place, round, home.m.Whole())
+	writeVideo(cv, frame, at, localFrameType, lang.T(lang.NoSignal)+" CAM", now, place, round, whole)
 }

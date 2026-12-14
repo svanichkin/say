@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"github.com/svanichkin/say/menus"
-	"github.com/svanichkin/saycore/api"
 	"log"
 	"os"
 	"sync"
@@ -31,12 +30,14 @@ type trayApp struct {
 }
 
 type trayState struct {
-	mu    sync.Mutex
-	path  string
-	skin  string
-	quit  func()
-	sound func(name string)
-	desk  *desk.Desk
+	mu        sync.Mutex
+	path      string
+	skin      string
+	quit      func()
+	sound     func(name string)
+	desk      *desk.Desk
+	switching bool
+	revision  uint64
 }
 
 // trayChoice is what the file keeps: the tray's look (Say lives in the
@@ -70,11 +71,10 @@ func (a *trayApp) traySkin() string {
 	return a.tray.skin
 }
 
-// keep writes the choice down.
-func (a *trayApp) keep() {
-	a.tray.mu.Lock()
+// keepLocked persists the choice before returning to the menu. The next
+// launch can follow immediately, before the asynchronous switch finishes.
+func (a *trayApp) keepLocked() {
 	path, v := a.tray.path, trayChoice{a.tray.skin}
-	a.tray.mu.Unlock()
 	if path == "" {
 		return
 	}
@@ -88,14 +88,50 @@ func (a *trayApp) keep() {
 func (a *trayApp) setSkin(name string) {
 	a.tray.mu.Lock()
 	a.tray.skin = skin.Of(name)
+	a.tray.revision++
 	d := a.tray.desk
+	start := d != nil && !a.tray.switching
+	if start {
+		a.tray.switching = true
+	}
+	a.keepLocked()
 	a.tray.mu.Unlock()
-	a.keep()
-	if d != nil {
-		// The windows change after the menu's action that chose the look, as
-		// a phone's do (ClassicWindow.swift's skin): the system look's window
-		// asks it from the main thread, which Say's window needs to be shown.
-		go d.SetSkin(name)
+	if start {
+		// Native callbacks must return to their main thread before switching.
+		go a.applySkin(d.SetSkin, d.Skin, menus.LookFailed)
+	}
+}
+
+// Only one transition can own the window. If more choices arrived in the
+// meantime apply just the latest. Restore the old preference on failure.
+func (a *trayApp) applySkin(change func(string) error, current func() string, failed func(string, error)) {
+	for {
+		a.tray.mu.Lock()
+		name, rev := a.tray.skin, a.tray.revision
+		a.tray.mu.Unlock()
+		err := change(name)
+		active := current()
+		a.tray.mu.Lock()
+		if a.tray.revision != rev {
+			a.tray.mu.Unlock()
+			continue
+		}
+		if a.tray.skin != active {
+			a.tray.skin = active
+			a.keepLocked()
+		}
+		a.tray.mu.Unlock()
+		if err != nil {
+			log.Printf("[desk] %s: %v", name, err)
+			failed(name, err)
+		}
+		a.tray.mu.Lock()
+		if a.tray.revision == rev {
+			a.tray.switching = false
+			a.tray.mu.Unlock()
+			return
+		}
+		a.tray.mu.Unlock()
 	}
 }
 
@@ -126,27 +162,31 @@ func (a *trayApp) startTray() {
 			openWindow()
 			ui.ShowHome(false)
 		},
-		Window: openWindow,
+		Window:       openWindow,
+		StartClassic: window.startClassic,
+		Embedded:     window.embedded,
 		Away: func() {
-			api.SetScreen(nil) // calls are shown in the system look's window, as on a phone
-			gui.TakeAway()
+			app.UseSystemScreen() // calls are shown in the system look's window, as on a phone
+			window.away()
 		},
 		Beside:   gui.Beside,
-		Place:    gui.Place,
-		SetPlace: gui.SetPlace,
-		At: func() []string {
-			if gui.Hidden() {
+		Place:    window.place,
+		SetPlace: window.setPlace,
+		At: func() *model.Navigation {
+			if window.hidden() {
 				return nil
 			}
-			return ui.HomeAt()
+			nav := ui.HomeNavigation()
+			return &nav
 		},
-		Go: func(keys []string) { ui.HomeGo(keys...) },
+		Go: ui.RestoreHome,
 	})
 	d.SetSkin(name)
 	a.tray.mu.Lock()
 	a.tray.desk = d
 	a.tray.mu.Unlock()
-	desk.OnOpen(func(s string, file bool) { a.opened(d, s, file) })
+	window.opened = func(s string, file bool) { a.opened(d, s, file) }
+	desk.OnOpen(window.opened)
 	// Opened again (its Dock icon): the window, a moment later, unless Say is
 	// quitting meanwhile (the Dock sends it as Quit is chosen there too:
 	// the window came on the screen as Say went).
@@ -162,13 +202,13 @@ func (a *trayApp) startTray() {
 		if d.Skin() == skin.System && desk.HasWindow() {
 			d.Open()
 		} else {
-			gui.ShowWindow()
+			window.show()
 		}
 	})
 	app.OnCall(d.Call)
 	app.OnRing(d)
-	if name == skin.System && desk.HasWindow() {
-		d.Open() // Say's own started off the screen (main)
+	if (name == skin.System || window.embedded) && desk.HasWindow() {
+		d.Open()
 	}
 }
 
@@ -207,9 +247,11 @@ func (a *trayApp) open() {
 
 // openWindow shows Say's window, its menu the menu's screen in use.
 func openWindow() {
-	api.SetScreen(ui.Screen())
-	ui.UseHome()
-	gui.ShowWindow()
+	if !window.embedded {
+		app.UseGridScreen()
+		ui.UseHome()
+	}
+	window.show()
 }
 
 // look is the settings' choice of how the tray looks (where the tray is

@@ -74,4 +74,18 @@ func TestTerminalFlowLostAnswerTimesOut(t *testing.T) {
 	if terminalPending.Load() != 0 {
 		t.Fatal("lost answers still counted")
 	}
+	for range 100 {
+		if terminalQueryAfterFrame() == "" || !TerminalBusy() {
+			t.Fatal("did not resume after timeout")
+		}
+		terminalProgress.Store(time.Now().Add(-terminalAckTimeout - time.Millisecond).UnixNano())
+		if TerminalBusy() || terminalPending.Load() != 0 {
+			t.Fatal("stale replies accumulated")
+		}
+	}
+	terminalQueryAfterFrame()
+	TerminalAck()
+	if TerminalBusy() {
+		t.Fatal("real answer did not restore flow")
+	}
 }

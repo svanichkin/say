@@ -188,7 +188,8 @@ address being typed into **Call an address**:
   icon, or the window, in the system's own look). See [Window, tray and terminal](window.md).
 - **Diagnostics**: how Say is connected, asked again each time it is
   opened: **Network** (this device on the Yggdrasil network), **Relay** (the
-  server that wakes phones answers; up to 25 seconds) and, on a phone,
+  server that wakes phones answers; up to 25 seconds; not shown in a build of
+  your own, which has none) and, on a phone,
   **Registered with the relay** (to be woken for calls). A green dot: yes;
   red: no; grey: being asked.
   - **Voice sample**: what the voices are heard on here: a female or a male

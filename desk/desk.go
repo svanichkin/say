@@ -12,7 +12,6 @@ import (
 
 	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/say/desk/skin"
-	"github.com/svanichkin/say/menus"
 )
 
 // Options is what the program gives the desk: the icon's picture (a PNG,
@@ -22,24 +21,26 @@ import (
 // the call goes on); Window: Say's window shown, its menu the one in use
 // (the classic skin's tray: the menu in Say's look is the window's); Away:
 // Say's window taken off the screen, the system look showing its own (Beside:
-// that one is there, or no more); At: the keys of the menu's column Say's
-// window shows (nil: it is not on the screen), Go: its menu shown at keys
+// that one is there, or no more); At: the navigation state Say's
+// window shows (nil: it is not on the screen), Go: its menu restored
 // (the look changed goes on where the other was left).
 type Options struct {
-	Icon     []byte
-	Own      []model.Own
-	Skin     string
-	Sound    func(name string)
-	Dialling func()
-	Window   func()
-	Away     func()
-	Beside   func(on bool)
+	Icon         []byte
+	Own          []model.Own
+	Skin         string
+	Sound        func(name string)
+	Dialling     func()
+	Window       func()
+	StartClassic func() error
+	Embedded     bool
+	Away         func()
+	Beside       func(on bool)
 	// Place and SetPlace: Say's window's place (points from its screen's
 	// top left, its content's size), one for both looks' windows.
 	Place    func() (p model.Place, ok bool)
 	SetPlace func(p model.Place)
-	At       func() []string
-	Go       func(keys []string)
+	At       func() *model.Navigation
+	Go       func(model.Navigation)
 }
 
 // Desk is the tray: the menu's model and the skin showing it.
@@ -47,10 +48,12 @@ type Desk struct {
 	o    Options
 	menu *model.Menu
 
-	mu   sync.Mutex
-	skin string
-	tray skin.Tray
-	own  bool // the system look's own window is on the screen
+	transition             sync.Mutex
+	switching, pendingOpen bool
+	mu                     sync.Mutex
+	skin                   string
+	tray                   skin.Tray
+	own                    bool // the system look's own window is on the screen
 }
 
 var (
@@ -106,6 +109,8 @@ func Start(o Options) *Desk {
 
 // Stop takes the icon away (what it shows closed).
 func (d *Desk) Stop() {
+	d.transition.Lock()
+	defer d.transition.Unlock()
 	d.mu.Lock()
 	t := d.tray
 	d.tray = nil
@@ -119,9 +124,20 @@ func (d *Desk) Stop() {
 // Open shows Say's window, in the look in use: the system's own (where it has
 // one), else Say's.
 func (d *Desk) Open() {
-	if d.Skin() == skin.System && systemWindow(d) {
+	d.mu.Lock()
+	if d.switching {
+		d.pendingOpen = true
+		d.mu.Unlock()
+		return
+	}
+	name := d.skin
+	d.mu.Unlock()
+	if name == skin.System && systemWindow(d) {
 		d.o.Away()
 		showSystem(true)
+		return
+	}
+	if d.o.Embedded && !systemWindow(d) {
 		return
 	}
 	d.o.Window()
@@ -160,39 +176,44 @@ func (d *Desk) shown(on bool) {
 
 // SetSkin shows the menu in another skin (the model as it is), and Say's
 // window in it, where one was shown, at the menu's column the other showed.
-func (d *Desk) SetSkin(name string) {
+func (d *Desk) SetSkin(name string) error {
 	name = skin.Of(name)
+	d.transition.Lock()
+	defer d.transition.Unlock()
 	d.mu.Lock()
 	if d.tray == nil || d.skin == name {
 		d.skin = name
 		d.mu.Unlock()
-		return
+		return nil
 	}
-	old, own := d.tray, d.own
-	d.skin, d.tray = name, trayOf(name, d)
-	t := d.tray
+	old, previous := d.tray, d.skin
+	d.switching = true
 	d.mu.Unlock()
-	// A look is chosen where it is chosen (menus.LookPlace): the other goes
-	// on there, the system's as it shows the columns in their place.
-	if own && name == skin.Classic {
-		showSystem(false)
-		d.o.Window()
-		d.o.Go(menus.LookPlace())
-	} else if name == skin.System && HasWindow() {
-		if at := d.o.At(); at != nil && systemWindow(d) { // Say's window was on the screen
-			d.o.Away()
-			showSystem(true)
-			place := menus.LookPlace()
-			if systemInPlace {
-				place = menus.InPlaceOf(place)
-			}
-			systemGo(place)
+	defer d.finishSwitch()
+	if HasWindow() {
+		if err := switchView(d.view(previous), d.view(name)); err != nil {
+			return err
 		}
 	}
+	t := trayOf(name, d)
+	d.mu.Lock()
+	d.skin, d.tray = name, t
+	d.mu.Unlock()
 	old.Stop()
 	d.listen(name)
 	d.menu.SetShare(shareOf(name))
 	t.Start()
+	return nil
+}
+
+func (d *Desk) finishSwitch() {
+	d.mu.Lock()
+	open := d.pendingOpen
+	d.switching, d.pendingOpen = false, false
+	d.mu.Unlock()
+	if open {
+		d.Open()
+	}
 }
 
 // listen: the model hears the menu in a skin that shows it (the system's);

@@ -245,13 +245,17 @@ func fillRow(r *row, l model.PageLine) {
 		if l.Scale {
 			at := model.Ticked(l.Choices)
 			setText(r.ctl, model.ItemName(it))
-			send(r.edit, tbmSetPos, 1, uintptr(at))
+			if send(r.edit, tbmGetPos, 0, 0) != uintptr(at) {
+				send(r.edit, tbmSetPos, 1, uintptr(at))
+			}
 			setText(r.value, l.Choices[at].Text)
 			break
 		}
 		setText(r.ctl, it.Field.Placeholder)
 		v, _ := strconv.Atoi(it.Field.Value)
-		send(r.edit, tbmSetPos, 1, uintptr(v))
+		if send(r.edit, tbmGetPos, 0, 0) != uintptr(v) {
+			send(r.edit, tbmSetPos, 1, uintptr(v))
+		}
 		setText(r.value, it.Field.Value+it.Field.Suffix)
 	case model.RowPicture:
 		if r.face.img == nil || !model.SameFace(was, it) || r.shape != paint.ShapeNow() {
@@ -496,7 +500,7 @@ func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 			call(pInvalidateRect, wnd.pane, 0, 1)
 		}
 		if id == idBack && code == bnClicked {
-			wnd.m.Back()
+			nav.way.Back()
 			return 0, true
 		}
 		if dialCommand(id, code) {
@@ -533,7 +537,7 @@ func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 			if part == partOpen && code == bnClicked {
 				clicked(i)
 			}
-		case part == 1 && code == enKillFocus:
+		case part == 1 && code == enKillFocus && grid.child == 0:
 			set(i, false)
 		case part == 0 && code == bnClicked:
 			clicked(i)

@@ -70,7 +70,10 @@ you but your Yggdrasil address:
 - no cards either way, no computer's name and no Say version in the
   handshake.
 
-The way chosen is kept per address. `-ghost` puts every call in ghost mode.
+The shield turns it on for a person, whether they are there or not. It is
+kept on their card's file, as the attribute `ghost` (see
+[Contacts](contacts.md#ghost-mode-on-a-card)); for an address of no card,
+beside the settings. `-ghost` puts every call in ghost mode.
 
 ## The call view
 

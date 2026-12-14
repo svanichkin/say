@@ -30,6 +30,9 @@ var (
 	pDestroyWindow           = user32.NewProc("DestroyWindow")
 	pShowWindow              = user32.NewProc("ShowWindow")
 	pSetFocus                = user32.NewProc("SetFocus")
+	pSetParent               = user32.NewProc("SetParent")
+	pSetWindowRgn            = user32.NewProc("SetWindowRgn")
+	pSetWindowPos            = user32.NewProc("SetWindowPos")
 	pMessageBeep             = user32.NewProc("MessageBeep")
 	pSetForegroundWindow     = user32.NewProc("SetForegroundWindow")
 	pGetMessage              = user32.NewProc("GetMessageW")
@@ -164,9 +167,14 @@ const (
 	wsVScroll          = 0x00200000
 	wsTabStop          = 0x00010000
 	wsClipChildren     = 0x02000000
-	wsBorder           = 0x00800000
-	wsExClientEdge     = 0x00000200
-	wsExControlParent  = 0x00010000
+	wsClipSiblings     = 0x04000000
+
+	swpNoSize, swpNoMove, swpShowWindow = 0x0001, 0x0002, 0x0040
+
+	tbSetParent       = wmUser + 37
+	wsBorder          = 0x00800000
+	wsExClientEdge    = 0x00000200
+	wsExControlParent = 0x00010000
 
 	esAutoHScroll     = 0x0080
 	bsPushButton      = 0x0000

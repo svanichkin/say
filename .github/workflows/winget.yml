@@ -52,5 +52,5 @@ jobs:
         with:
           identifier: svanichkin.Say
           release-tag: ${{ steps.need.outputs.tag }}
-          installers-regex: 'say-windows-amd64\.zip$'
+          installers-regex: 'say-terminal-windows-amd64\.zip$'
           token: ${{ secrets.WINGET_TOKEN }}

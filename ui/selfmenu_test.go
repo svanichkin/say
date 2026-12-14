@@ -3,6 +3,7 @@ package ui
 import (
 	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/saycore/api"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -11,8 +12,8 @@ import (
 )
 
 // A click on the self view opens the menu in its place; an item switches
-// the camera off and closes the menu, and the caption says what is off. A
-// click on the peer's view switches its sound at once.
+// the camera off and closes the menu, and the caption says what is off. The peer's
+// menu switches its sound.
 func TestSelfMenu(t *testing.T) {
 	api.DemoCall(true)
 	defer func() {
@@ -57,12 +58,14 @@ func TestSelfMenu(t *testing.T) {
 		t.Fatalf("the camera item: menu open %v, camera on %v", selfMenuOpen(), api.CallSwitchOn(api.CallCamera))
 	}
 	screen = chatANSI(cols, rows)
-	if !strings.Contains(screen, "V MUTE") || strings.Contains(screen, lang.T(lang.MenuCam)) {
-		t.Fatal("no V MUTE under the pane, or the menu stayed")
+	if !strings.Contains(screen, "VMUTE") || strings.Contains(screen, lang.T(lang.MenuCam)) {
+		t.Fatal("no VMUTE under the pane, or the menu stayed")
 	}
 
 	ClickAt(videoLeft+1, top+1)
-	if screen = chatANSI(cols, rows); !strings.Contains(screen, "x "+lang.T(lang.MenuCam)) {
+	// The red cross has its own ANSI colour.
+	screen = regexp.MustCompile(`\x1b\[[0-9;]*m`).ReplaceAllString(chatANSI(cols, rows), "")
+	if !strings.Contains(screen, "x "+lang.T(lang.MenuCam)) {
 		t.Fatal("the camera off is not crossed in the menu")
 	}
 	ClickAt(1, 1) // not an item
@@ -71,10 +74,21 @@ func TestSelfMenu(t *testing.T) {
 	}
 
 	ClickAt(peerLeft+1, top+1)
-	if api.CallSwitchOn(api.CallSound) || selfMenuOpen() {
+	if !peerMenuOpen() {
+		t.Fatal("a click on the peer view opened no menu")
+	}
+	chatANSI(cols, rows)
+	menuHits.Lock()
+	hits = append([]menuHit(nil), menuHits.items...)
+	menuHits.Unlock()
+	if len(hits) == 0 {
+		t.Fatal("no peer menu items")
+	}
+	ClickAt(hits[0].left+hits[0].cols/2, hits[0].row)
+	if api.CallSwitchOn(api.CallSound) || menuOpen() {
 		t.Fatal("a click on the peer's view did not mute its sound at once")
 	}
-	if screen = chatANSI(cols, rows); strings.Count(screen, "A MUTE") != 1 {
-		t.Fatal("no A MUTE under the peer's pane")
+	if screen = chatANSI(cols, rows); strings.Count(screen, "AMUTE") != 1 {
+		t.Fatal("no AMUTE under the peer's pane")
 	}
 }

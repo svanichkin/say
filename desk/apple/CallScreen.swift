@@ -585,6 +585,7 @@ struct ChatCard: View {
                     .focused($focused)
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(Capsule().stroke(Color.grey3))
+                    .onAppear { text = CallviewInput() }
                     .onChange(of: text) { CallviewSetInput($0) }
                     .onSubmit(send)
                 Button(action: send) {

@@ -5,6 +5,8 @@ import AppKit
 import SwiftUI
 
 enum Platform {
+    /// A column's list is on the screen: a click elsewhere leaves its field.
+    static func listShown() { FieldFocus.follow() }
     static var scale: CGFloat { NSScreen.main?.backingScaleFactor ?? 2 }
     /// The views of a call side by side, the chat under them.
     static let wide = true
@@ -16,6 +18,8 @@ enum Platform {
     /// Messages' thread's backdrop behind the columns (ThreadBackdrop), the
     /// waves behind a list of parts only.
     static let threadBehind = true
+    /// The side of a picture or icon in the list of parts at the left.
+    static let partSide: CGFloat = 32
 
     static func copy(_ text: String) {
         NSPasteboard.general.clearContents()
@@ -54,17 +58,6 @@ extension ToolbarItemPlacement {
     static let columnActions = ToolbarItemPlacement.primaryAction
 }
 
-/// A column's blocks one under another. Not a Form: its blocks are seen
-/// through and take no colour, the waves behind them would show.
-struct ColumnList<Rows: View>: View {
-    @ViewBuilder let rows: () -> Rows
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 16) { rows() }.padding(20).frame(maxWidth: 720).frame(maxWidth: .infinity)
-        }
-        .onAppear { FieldFocus.follow() }
-    }
-}
 
 /// A field typed in is left as anything else is clicked, or the list
 /// scrolled: as a phone's keyboard goes (what was typed is kept as it is
@@ -86,27 +79,7 @@ enum FieldFocus {
     }
 }
 
-/// Rows of a column together, a card behind them.
-struct Block<Rows: View>: View {
-    @ViewBuilder let rows: () -> Rows
-    var body: some View {
-        VStack(spacing: 0) { rows() }
-            .background(Color.row)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-}
 
-/// A block under its name (a column's switches in their item's place).
-struct HeadedBlock<Rows: View>: View {
-    let title: String
-    @ViewBuilder let rows: () -> Rows
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if !title.isEmpty { Text(title).font(.headline).padding(.leading, 4) }
-            Block { rows() } // as any block's: each row its own padding and line
-        }
-    }
-}
 
 /// A switch: its name at the left, the system's check box at the right.
 struct SwitchLine: View {
@@ -128,11 +101,6 @@ extension View {
     func plainInput() -> some View { textFieldStyle(.roundedBorder) }
 }
 
-/// A block with nothing behind it (a picture, round buttons).
-struct Bare<Rows: View>: View {
-    @ViewBuilder let rows: () -> Rows
-    var body: some View { rows().frame(maxWidth: .infinity) }
-}
 
 extension View {
     func plainTyping() -> some View { plainField().autocorrectionDisabled() }
@@ -145,18 +113,6 @@ extension View {
     }
     func smallTitle() -> some View { self }
     func rowButton() -> some View { buttonStyle(.plain) }
-    /// A row in its block: red as it blinks, a line over it (the first one's
-    /// just outside the block, cut off); clear: only what it shows.
-    @ViewBuilder func rowBehind(blinks: Bool, clear: Bool) -> some View {
-        if clear {
-            self
-        } else {
-            padding(.horizontal, 12).padding(.vertical, 9)
-                .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-                .background(Color.red.opacity(blinks ? 0.3 : 0))
-                .overlay(alignment: .top) { Divider().padding(.horizontal, 12).offset(y: -1) }
-        }
-    }
     /// Back a column, at the title's left.
     func backButton(_ on: Bool, _ back: @escaping () -> Void) -> some View {
         navigationBarBackButtonHidden(true).toolbar {
@@ -234,18 +190,59 @@ struct Tabs<Shown: View>: View {
     let items: [TabMark]
     @Binding var chosen: String
     @ViewBuilder let shown: (String) -> Shown
+    @ObservedObject private var menu = SayMenu.shared
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        shown(chosen).id(chosen).toolbar {
-            ToolbarItem(placement: .principal) {
-                TabSegments(items: items, chosen: $chosen)
+        shown(chosen).id(chosen)
+            .overlay(alignment: .bottom) { // no room for them at the top: floating at the bottom (a phone's)
+                if menu.tabsBelow {
+                    BottomTabs(items: items, chosen: $chosen)
+                        // dark over the parts (dark whatever the system's), else the system's
+                        .environment(\.colorScheme, menu.opened[chosen] == true ? scheme : .dark)
+                }
             }
-        }
+            .toolbar {
+                if !menu.tabsBelow {
+                    ToolbarItem(placement: .principal) { TabSegments(items: items, chosen: $chosen) }
+                }
+            }
     }
 }
 
 /// The system's segments, each its icon beside its words (SwiftUI's segmented
 /// Picker shows but one of them).
+/// A narrow window's tabs at its bottom, as a phone's: on a capsule of glass,
+/// each its icon over its name, the one chosen in the accent's colour on a
+/// lighter capsule.
+private struct BottomTabs: View {
+    let items: [TabMark]
+    @Binding var chosen: String
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(items) { t in
+                let on = t.id == chosen
+                Button { chosen = t.id } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: t.icon).font(.system(size: 17, weight: .medium)).frame(height: 20)
+                        Text(t.title).font(.system(size: 10, weight: .medium)).lineLimit(1)
+                    }
+                    .foregroundStyle(on ? Color.accentColor : Color.primary)
+                    .frame(maxWidth: .infinity).padding(.vertical, 6)
+                    .background { if on { Capsule().fill(Color.primary.opacity(0.1)) } }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .frame(maxWidth: 320)
+        .background { GlassCapsule() }
+        .padding(.horizontal, 16).padding(.bottom, 12)
+    }
+}
+
 private struct TabSegments: NSViewRepresentable {
     let items: [TabMark]
     @Binding var chosen: String

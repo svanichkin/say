@@ -5,6 +5,7 @@ import (
 	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/clip"
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/say/internal/uiprobe"
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/say/menus"
@@ -49,6 +50,21 @@ var renderer struct {
 
 // UI invalidation channel: request re-render when frames or size change.
 var redrawCh = make(chan struct{}, 1)
+var windowHidden atomic.Bool
+
+// SetWindowHidden pauses the classic desktop screen, including when the
+// native window is in use. A single redraw on return reads the latest state.
+func SetWindowHidden(hidden bool) {
+	windowHidden.Store(hidden)
+	if hidden {
+		home.Lock()
+		stopAnimLocked()
+		home.Unlock()
+		stopHomePreview()
+		updateNoiseAnimation(false)
+	}
+	RequestRedraw()
+}
 
 type colorFilterSpec struct {
 	key      string
@@ -396,19 +412,20 @@ func SetColorFilter(key string) {
 
 // EnsureRenderer starts the drawing loop, unless it was (and not stopped
 // since: StopRenderer).
-func EnsureRenderer(ctx context.Context) {
+func EnsureRenderer(ctx context.Context) { _ = startRenderer(ctx) }
+
+func startRenderer(ctx context.Context) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	renderer.Lock()
 	defer renderer.Unlock()
 	if renderer.stop != nil {
-		return
+		return nil
 	}
-	if !pixelMode {
-		startMouseTracker(ctx)
-	}
-	renderer.stop, renderer.done = startTermImgRenderer(ctx)
+	var err error
+	renderer.stop, renderer.done, err = startTermImgRenderer(ctx)
+	return err
 }
 
 // StopRenderer ends the drawing loop of a window closed (a phone's, its other
@@ -450,11 +467,8 @@ var (
 
 // setTermSize keeps the terminal's size, for the clicks (mouse.go).
 func setTermSize(cols, rows int) {
-	if cols <= 0 || rows <= 0 {
-		return
-	}
 	termSizeMu.Lock()
-	termSizeLast, termSizeLastSet = TermSize{Cols: cols, Rows: rows}, true
+	termSizeLast, termSizeLastSet = TermSize{Cols: cols, Rows: rows}, cols > 0 && rows > 0
 	termSizeMu.Unlock()
 }
 
@@ -555,7 +569,7 @@ func SelfSlot() (cols, rows int, ok bool) {
 }
 
 // startTermImgRenderer запускает рендер луп и возвращает stop-функцию и done-канал.
-func startTermImgRenderer(parent context.Context) (func(), <-chan struct{}) {
+func startTermImgRenderer(parent context.Context) (func(), <-chan struct{}, error) {
 	ctx, cancel := context.WithCancel(parent)
 	done := make(chan struct{})
 	frameCh := make(chan *term.TerminalFrame, 2)
@@ -566,7 +580,8 @@ func startTermImgRenderer(parent context.Context) (func(), <-chan struct{}) {
 		setFrameFeed(nil)
 		close(frameCh)
 		close(done)
-		return func() {}, done
+		cancel()
+		return nil, nil, err
 	}
 
 	go func() {
@@ -581,7 +596,9 @@ func startTermImgRenderer(parent context.Context) (func(), <-chan struct{}) {
 
 		var lastCols, lastRows int
 		var lastBlink bool
-		tick := time.NewTicker(50 * time.Millisecond) // periodic poll to react quickly to terminal resizes
+		const poll = 50 * time.Millisecond
+		tick := time.NewTicker(poll)
+		paused := false
 		defer tick.Stop()
 
 		// Frames of both panes arrive independently; a request shortly after
@@ -603,6 +620,18 @@ func startTermImgRenderer(parent context.Context) (func(), <-chan struct{}) {
 		defer term.SetTerminalAckHandler(nil)
 		render := func() {
 			deferred = nil
+			if windowHidden.Load() {
+				if !paused {
+					paused = true
+					tick.Stop()
+					updateNoiseAnimation(false)
+				}
+				return
+			}
+			if paused {
+				paused = false
+				tick.Reset(poll)
+			}
 			if term.TerminalBusy() {
 				waits++
 				waiting.Store(true)
@@ -654,6 +683,10 @@ func startTermImgRenderer(parent context.Context) (func(), <-chan struct{}) {
 				render()
 
 			case <-tick.C:
+				// A lost status reply must not strand the last pending redraw.
+				if waiting.Load() && !term.TerminalBusy() && waiting.Swap(false) {
+					render()
+				}
 				cols, rows, err := term.GetTermSize()
 				if err != nil {
 					continue
@@ -668,7 +701,7 @@ func startTermImgRenderer(parent context.Context) (func(), <-chan struct{}) {
 		}
 	}()
 
-	return cancel, done
+	return cancel, done, nil
 }
 
 // renderMinInterval is the shortest time between two renders of the call
@@ -712,6 +745,7 @@ func SetWindow(show func(*cells.Grid)) { windowShow.Store(&show) }
 // screenCanvas is the screen as it is now, cols x rows: the call, home or
 // the status.
 func screenCanvas(cols, rows int) *canvas {
+	uiprobe.Grid.Inc()
 	cv := newCanvas(cols, rows)
 	if api.ChatConnected() {
 		if !renderChatScreen(cv, cols, rows) {

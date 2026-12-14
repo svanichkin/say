@@ -58,11 +58,14 @@ func makeNav() {
 	handlers[wnd.bar] = barProc
 	nav.plus = control(wnd.bar, "BUTTON", glyphs[menus.ActAdd], bsOwnerDraw|wsTabStop, idPlus)
 	nav.bar = toolbar(wnd.bar)
-	wnd.nav = create(0, "SysListView32", "", wsChild|wsVisible|wsTabStop|lvsReport|lvsSingleSel|lvsShowSelAlways|lvsNoColumnHeader, 0, 0, 0, 0, wnd.main)
+	send(nav.bar, tbSetParent, uintptr(wnd.bar), 0) // its clicks and colours the bar's, wherever it stands
+	wnd.tabs = create(wsExControlParent, "SayPane", "", wsChild|wsClipChildren|wsClipSiblings, 0, 0, 0, 0, wnd.main)
+	handlers[wnd.tabs] = tabsProc
+	wnd.nav = create(0, "SysListView32", "", wsChild|wsVisible|wsTabStop|wsClipSiblings|lvsReport|lvsSingleSel|lvsShowSelAlways|lvsNoColumnHeader, 0, 0, 0, 0, wnd.main)
 	send(wnd.nav, lvmSetExtendedStyle, 0, lvsExFullRowSelect|lvsExDoubleBuffer)
 	col := lvColumn{}
 	send(wnd.nav, lvmInsertColumn, 0, ptr(&col))
-	wnd.foot = create(0, "SayPane", "", wsChild|wsVisible, 0, 0, 0, 0, wnd.main)
+	wnd.foot = create(0, "SayPane", "", wsChild|wsVisible|wsClipSiblings, 0, 0, 0, 0, wnd.main)
 	handlers[wnd.foot] = footProc
 	navFonts()
 	navTheme()
@@ -244,6 +247,9 @@ func placeTabs() {
 			move(r.ctl, right, (h-side)/2, bw, side)
 			right -= gap
 		}
+	}
+	if nav.way.Alone() { // floating at the bottom (floatTabs)
+		return
 	}
 	bw, bh := barSize(nav.bar)
 	move(nav.bar, max(edge+side+gap, min((w-bw)/2, right-bw)), (h-bh)/2, bw, bh)
@@ -496,6 +502,18 @@ func listTop() int {
 
 // footProc: the network's mark under the parts, green while there is one,
 // red while there is none.
+// tabsProc: the floating tabs' capsule, the card's colour with its line.
+func tabsProc(m uint32, wp, lp uintptr) (uintptr, bool) {
+	if m != wmEraseBkgnd {
+		return 0, false
+	}
+	var all rect
+	call(pGetClientRect, wnd.tabs, ptr(&all))
+	call(pFillRect, wp, ptr(&all), brushOf(theme.cCard))
+	rounded(wp, all, int(all.Bottom)/2, theme.cCard, theme.cLine)
+	return 1, true
+}
+
 func footProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 	if m != wmEraseBkgnd {
 		return 0, false

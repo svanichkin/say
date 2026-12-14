@@ -1,4 +1,4 @@
-//go:build linux && !android && cgo
+//go:build ((linux && !android) || freebsd || netbsd) && cgo
 
 #include "say_gtk.h"
 #include "_cgo_export.h"

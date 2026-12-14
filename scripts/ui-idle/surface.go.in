@@ -1,0 +1,172 @@
+// Isolated AppKit surface prototype. Built as an overlay of the real launcher.
+package main
+
+/*
+#cgo CFLAGS: -x objective-c
+#cgo LDFLAGS: -framework Cocoa
+#import <Cocoa/Cocoa.h>
+
+static NSViewController *systemController;
+static NSImageView *classicImage;
+static NSInteger originalNumber;
+static NSRect expected;
+
+// Go runs the scenario off the main thread. All window changes are
+// synchronous here so a temporary Go image can be dropped on return.
+static int surfaceStep(int op, void *rgba, int width, int height) {
+ __block int result = 0;
+ dispatch_sync(dispatch_get_main_queue(), ^{
+    NSWindow *w = NSApp.mainWindow;
+    if (!w.isVisible) return;
+    if (!originalNumber) {
+        originalNumber = w.windowNumber;
+        expected = w.frame;
+        NSLog(@"initial frame %@, visible %@, screen %@",NSStringFromRect(expected),NSStringFromRect(w.screen.visibleFrame),NSStringFromRect(w.screen.frame));
+    }
+    if (w.windowNumber != originalNumber || !NSEqualRects(w.frame, expected)) {
+        NSLog(@"before %d expected %@, got %@",op, NSStringFromRect(expected),NSStringFromRect(w.frame));
+        return;
+    }
+    switch (op) {
+    case 0: // exchange the content controller, leaving the window in place
+        if (systemController || !w.contentViewController) return;
+        systemController = [w.contentViewController retain];
+        classicImage = [[NSImageView alloc] initWithFrame:w.contentView.bounds];
+        classicImage.imageScaling = NSImageScaleNone;
+        classicImage.imageAlignment = NSImageAlignCenter;
+        classicImage.wantsLayer = YES;
+        classicImage.layer.backgroundColor = NSColor.blackColor.CGColor;
+        w.contentViewController = nil;
+        w.contentView = classicImage;
+        break;
+    case 1: {
+        if (w.contentView != classicImage || !rgba) return;
+        CFDataRef pixels = CFDataCreate(NULL, rgba, width*height*4);
+        CGDataProviderRef provider = CGDataProviderCreateWithCFData(pixels);
+        CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+        CGImageRef cg = CGImageCreate(width,height,8,32,width*4,rgb,(CGBitmapInfo)kCGImageAlphaPremultipliedLast,provider,NULL,false,kCGRenderingIntentDefault);
+        NSImage *img = [[NSImage alloc] initWithCGImage:cg size:NSMakeSize(width/w.backingScaleFactor,height/w.backingScaleFactor)];
+        classicImage.image = img;
+        [img release];
+        CGImageRelease(cg);
+        CGColorSpaceRelease(rgb);
+        CGDataProviderRelease(provider);
+        CFRelease(pixels);
+        [w displayIfNeeded];
+        if (!classicImage.image.isValid) return;
+        break;
+    }
+    case 2:
+        // Save the top edge in AppKit coordinates while resizing.
+        expected.origin.y = NSMaxY(expected)-height;
+        expected.size = NSMakeSize(width,height);
+        [w setFrame:expected display:YES];
+        break;
+    case 3:
+        if (w.contentView != classicImage || !systemController) return;
+        systemController.view.frame = classicImage.frame;
+        w.contentViewController = systemController;
+        [systemController release];
+        systemController = nil;
+        [classicImage release];
+        classicImage = nil;
+        break;
+    }
+    if (w.isVisible && w.windowNumber == originalNumber && NSEqualRects(w.frame, expected)) result = (int)originalNumber;
+    else NSLog(@"after %d expected %@, got %@",op, NSStringFromRect(expected),NSStringFromRect(w.frame));
+ });
+ return result;
+}
+*/
+import "C"
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"time"
+	"unsafe"
+
+	"github.com/svanichkin/say/desk/apple"
+	"github.com/svanichkin/say/desk/model"
+	"github.com/svanichkin/say/gui"
+	"github.com/svanichkin/say/internal/uitest"
+	"github.com/svanichkin/say/lang"
+	"github.com/svanichkin/say/look"
+	"github.com/svanichkin/say/menus"
+	"github.com/svanichkin/say/ui"
+	"github.com/svanichkin/saycore/api"
+)
+
+func main() {
+	dir, err := os.MkdirTemp("", "SaySystem-")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	for name, data := range uitest.Cards() {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+			log.Fatal(err)
+		}
+	}
+	place := filepath.Join(dir, "window.json")
+	if err := os.WriteFile(place, []byte(`{"X":90,"Y":70,"W":890,"H":595}`), 0600); err != nil {
+		log.Fatal(err)
+	}
+	lang.SetLanguages("en")
+	look.Steady()
+	ui.SetPixelMode()
+	err = window.run(func() error {
+		if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(dir, "demo.json"), Contacts: dir, Port: 7777}); err != nil {
+			return err
+		}
+		menus.SetAppearance(model.FaceItems)
+		if err := menus.StartMenu(); err != nil {
+			return err
+		}
+		if err := api.Demo(uitest.Self, func(host string) bool { return host == uitest.Peer }); err != nil {
+			return err
+		}
+		ui.ShowHome(true)
+		tr := new(trayApp)
+		tr.initTray(filepath.Join(dir, "tray.json"), func() {}, func(string) {})
+		time.Sleep(time.Second)
+		ui.StartHome(nil)
+		defer ui.StopHome()
+		ui.HomeGo("contacts")
+		for i := range 3 {
+			number := C.surfaceStep(0, nil, 0, 0)
+			if number <= 0 {
+				return fmt.Errorf("attach %d", i)
+			}
+			surface, err := gui.NewSoftSurface(gui.SayInput(), 110, 35, 16, 32)
+			if err != nil {
+				return err
+			}
+			for _, sz := range [][2]int{{890, 595}, {970, 643}, {890, 595}} {
+				if C.surfaceStep(2, nil, C.int(sz[0]), C.int(sz[1])) != number {
+					return fmt.Errorf("window changed on resize to %v", sz)
+				}
+				cols, rows := (sz[0]-10)/8, (sz[1]-35)/16
+				surface.Resize(cols, rows)
+				frame, ok := surface.Present(ui.RetainGrid(ui.Shot(cols, rows)))
+				if !ok || C.surfaceStep(1, unsafe.Pointer(&frame.Pix[0]), C.int(frame.Rect.Dx()), C.int(frame.Rect.Dy())) != number {
+					return fmt.Errorf("present %v", sz)
+				}
+				time.Sleep(150 * time.Millisecond)
+			}
+			if C.surfaceStep(3, nil, 0, 0) != number {
+				return fmt.Errorf("detach %d", i)
+			}
+			surface.Close()
+			time.Sleep(200 * time.Millisecond)
+			log.Printf("cycle=%d pid=%d NSWindow=%d restored", i, os.Getpid(), number)
+		}
+		apple.Window(false)
+		return nil
+	}, gui.Input{Place: place})
+	if err != nil {
+		log.Fatal(err)
+	}
+}

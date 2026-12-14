@@ -6,6 +6,9 @@
 
 - Go 1.27.3 or later, with cgo (a C compiler: Xcode's command line tools on
   macOS, gcc or clang elsewhere, mingw for Windows from another system).
+- Building `Say.app` on macOS requires Swift and the macOS SDK. The packaging
+  script builds `libSaySystem.dylib` for the architectures in the executable.
+  System and Classic share the native window. The terminal build is separate.
 - Linux: the ALSA or PulseAudio development packages; for the window also GTK's
   and libadwaita's and Ebitengine's (`libgtk-4-dev libadwaita-1-dev
   libgl1-mesa-dev xorg-dev libxkbcommon-dev`). From another system:
@@ -45,8 +48,11 @@ first).
 
 Say builds with `-tags nobignum` (make and check.sh pass it). `go install`
 without it builds a Say that does not wake phones. `make build` seals Say's
-part of the push keys (`../keys/parts/say.kv`, or `SAY_KV` in CI) into the
-binary; a build without it does not wake phones either.
+part of the push keys (`../keys/parts/say.kv`, or `SAY_KV` in CI) and the
+address of the relay that wakes phones (`../keys/parts/relay.addr`, or
+`SAY_RELAY` in CI) into the binary. A build of your own has neither: it does
+not wake phones, asks no relay and shows none, at the start or in
+Diagnostics. Everything else is the same.
 
 A release build has no debugging information (`-trimpath -s -w`: a third of
 the size; a crash still names its functions).

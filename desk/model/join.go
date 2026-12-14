@@ -33,17 +33,18 @@ type JoinLine struct {
 
 // JoinOf is how far Say is, as the diagnostics tell it (Settings →
 // Diagnostics: the same lines): the network's peers found, the relay (1
-// answered, -1 not, 0 being asked).
-func JoinOf(peers, relay int) Join {
-	return Join{Head: lang.T(lang.JackIn), Lines: []JoinLine{
-		{lang.T(lang.Peers, peers), peers > 0},
-		{lang.T(lang.HomeDiagRelay), relay > 0},
-	}}
+// answered, -1 not, 0 being asked), if this build has one (there).
+func JoinOf(peers, relay int, there bool) Join {
+	j := Join{Head: lang.T(lang.JackIn), Lines: []JoinLine{{lang.T(lang.Peers, peers), peers > 0}}}
+	if there {
+		j.Lines = append(j.Lines, JoinLine{lang.T(lang.HomeDiagRelay), relay > 0})
+	}
+	return j
 }
 
 // Joining is JoinOf in words, a line each (Say's own look draws it): what
 // is there has ✓ before it, what is waited for ●.
-func Joining(peers, relay int) string { return JoinText(JoinOf(peers, relay)) }
+func Joining(peers, relay int, there bool) string { return JoinText(JoinOf(peers, relay, there)) }
 
 // JoinText is j in words, a line each.
 func JoinText(j Join) string {
@@ -80,7 +81,7 @@ func StartJoin(changed func()) {
 		join.Unlock()
 		return
 	}
-	join.on, join.now, join.changed = true, JoinOf(0, 0), changed
+	join.on, join.now, join.changed = true, JoinOf(0, 0, api.HasRelay()), changed
 	join.Unlock()
 	tellJoin()
 	go watchJoin()
@@ -110,7 +111,7 @@ func JoinAs(on bool, peers, relay int) {
 	JoinOver()
 	if on {
 		join.Lock()
-		join.on, join.now = true, JoinOf(peers, relay)
+		join.on, join.now = true, JoinOf(peers, relay, true)
 		join.Unlock()
 	}
 }
@@ -125,7 +126,7 @@ func tellJoin() {
 }
 
 // watchJoin follows how Say is connected until the network's peers are there
-// and the relay has answered (or not), or JoinWait.
+// and the relay, if there is one, has answered (or not), or JoinWait.
 func watchJoin() {
 	end := time.Now().Add(JoinWait)
 	for time.Now().Before(end) {
@@ -134,7 +135,8 @@ func watchJoin() {
 			peers = a.Peers()
 			relay, _ = a.Diag()
 		}
-		j := JoinOf(peers, relay)
+		there := api.HasRelay()
+		j := JoinOf(peers, relay, there)
 		join.Lock()
 		on, same := join.on, joinSame(join.now, j)
 		if on {
@@ -147,7 +149,7 @@ func watchJoin() {
 		if !same {
 			tellJoin()
 		}
-		if peers > 0 && relay != 0 {
+		if peers > 0 && (relay != 0 || !there) {
 			time.Sleep(joinDone) // every ✓ seen
 			break
 		}

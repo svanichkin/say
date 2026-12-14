@@ -84,10 +84,10 @@ main() {
 
 	local archive_ext archive_name binary_name download_url
 
-	# All release archives are named like:
-	#   say-darwin-amd64.tar.gz
-	#   say-linux-amd64.tar.gz
-	#   say-windows-amd64.tar.gz
+	# The terminal utility's archives are named like:
+	#   say-terminal-macos-arm64.tar.gz
+	#   say-terminal-linux-amd64.tar.gz
+	# up to v3.0.0: say-darwin-arm64.tar.gz, say-linux-amd64.tar.gz
 	archive_ext="tar.gz"
 
 	if [ "$os" = "windows" ]; then
@@ -100,8 +100,12 @@ main() {
 	if [ "$os" = "linux" ] && [ "$arch" = "amd64" ] && grep -qw avx2 /proc/cpuinfo 2>/dev/null; then
 		arch="amd64-v3"
 	fi
-	archive_name="say-${os}-${arch}.${archive_ext}"
-	download_url="https://github.com/${REPO}/releases/download/${tag}/${archive_name}"
+	local releases="https://github.com/${REPO}/releases/download/${tag}"
+	archive_name="say-terminal-${os/darwin/macos}-${arch}.${archive_ext}"
+	if ! curl -fsIL -o /dev/null "${releases}/${archive_name}"; then
+		archive_name="say-${os}-${arch}.${archive_ext}"
+	fi
+	download_url="${releases}/${archive_name}"
 
 	tmpdir="$(mktemp -d)"
 	trap 'rm -rf "${tmpdir:-}"' EXIT

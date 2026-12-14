@@ -3,11 +3,12 @@ module github.com/svanichkin/say
 go 1.27.4
 
 require (
+	github.com/ebitengine/purego v0.11.0
 	github.com/hajimehoshi/ebiten/v2 v2.10.5
 	github.com/jeandeaual/go-locale v0.0.0-20250612000132-0ef82f21eade
 	github.com/klauspost/compress v1.20.5
 	github.com/rivo/uniseg v0.4.7
-	github.com/svanichkin/saycore v0.5.10
+	github.com/svanichkin/saycore v0.5.13
 	golang.org/x/image v0.45.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
@@ -27,7 +28,6 @@ require (
 	github.com/danieldonoghue/govoip-dsp v0.1.0-rc.2 // indirect
 	github.com/ebitengine/gomobile v0.0.0-20260820040257-d11f821a26a6 // indirect
 	github.com/ebitengine/hideconsole v1.0.0 // indirect
-	github.com/ebitengine/purego v0.11.0 // indirect
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.0 // indirect
 	github.com/go-text/typesetting v0.3.5 // indirect

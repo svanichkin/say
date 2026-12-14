@@ -1,4 +1,4 @@
-//go:build darwin || windows || (linux && !android && cgo)
+//go:build darwin || windows || ((linux || freebsd || netbsd) && cgo)
 
 package gui
 
@@ -23,8 +23,8 @@ import (
 
 const placeSettle = time.Second
 
-// loadPlace reads the place kept in path (ok false: none, or unusable).
-func loadPlace(path string) (p model.Place, ok bool) {
+// LoadPlace reads the place kept in path (ok false: none, or unusable).
+func LoadPlace(path string) (p model.Place, ok bool) {
 	if path == "" {
 		return p, false
 	}
@@ -35,9 +35,9 @@ func loadPlace(path string) (p model.Place, ok bool) {
 	return p, true
 }
 
-// savePlace writes p to path, through a temporary file so that a crash
+// SavePlace writes p to path, through a temporary file so that a crash
 // mid-write leaves the place before.
-func savePlace(path string, p model.Place) error {
+func SavePlace(path string, p model.Place) error {
 	data, err := json.Marshal(p)
 	if err != nil {
 		return err
@@ -50,6 +50,15 @@ func savePlace(path string, p model.Place) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// titleHeight is measured on AppKit's main thread before the game starts.
+var titleHeight int
+
+func contentPlace(p model.Place, title int) model.Place {
+	p.Y += title
+	p.H -= title
+	return p
 }
 
 // currentPlace is the window's place now (ok false: minimized or full
@@ -67,6 +76,7 @@ func currentPlace() (p model.Place, ok bool) {
 	}
 	p.X, p.Y = ebiten.WindowPosition()
 	p.W, p.H = ebiten.WindowSize()
+	p = contentPlace(p, -titleHeight)
 	return p, p.W > 0 && p.H > 0
 }
 
@@ -110,7 +120,7 @@ func SetPlace(p model.Place) {
 }
 
 func (k *placeKeeper) restore(path string) (model.Place, bool) {
-	p, ok := loadPlace(path)
+	p, ok := LoadPlace(path)
 	k.path, k.saved, k.seen = path, p, p
 	shared.Lock()
 	shared.seen, shared.pending = p, false
@@ -163,8 +173,9 @@ func (k *placeKeeper) update(now time.Time) {
 		if fills && !want.Max && ebiten.IsWindowMaximized() {
 			ebiten.RestoreWindow()
 		}
-		ebiten.SetWindowPosition(want.X, want.Y)
-		ebiten.SetWindowSize(want.W, want.H)
+		content := contentPlace(want, titleHeight)
+		ebiten.SetWindowPosition(content.X, content.Y)
+		ebiten.SetWindowSize(content.W, content.H)
 		if fills && want.Max {
 			ebiten.MaximizeWindow()
 		}
@@ -203,7 +214,7 @@ func (k *placeKeeper) write(p model.Place) {
 	if p == k.saved {
 		return
 	}
-	if err := savePlace(k.path, p); err != nil {
+	if err := SavePlace(k.path, p); err != nil {
 		log.Printf("[gui] the window's place not kept: %v", err)
 		return
 	}

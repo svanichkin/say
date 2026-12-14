@@ -17,8 +17,8 @@ import (
 // frames (no camera, or not yet): the core's snow (api.Noise), moving, as
 // the Mac's Snow.
 var own struct {
-	view      hwnd
-	on, whole bool
+	view            hwnd
+	on, whole, snow bool
 }
 
 // showOwn shows our video over the column (whole: its middle square), or
@@ -39,7 +39,7 @@ func showOwn(on, whole bool) {
 			case wmEraseBkgnd:
 				return 1, true // all of it painted
 			case wmTimer: // the snow moves while no frame comes
-				if _, _, _, _, ok := wnd.m.Picture(); !ok {
+				if own.on && own.snow {
 					call(pInvalidateRect, own.view, 0, 0)
 				}
 				return 0, true
@@ -50,11 +50,26 @@ func showOwn(on, whole bool) {
 	if own.view == 0 {
 		return
 	}
-	own.on, own.whole = on, whole
-	call(pShowWindow, own.view, uintptr(b2i(on, swShow, swHide)))
+	own.whole = whole
+	if own.on != on {
+		own.on = on
+		call(pShowWindow, own.view, uintptr(b2i(on, swShow, swHide)))
+	}
+	if on {
+		call(pInvalidateRect, own.view, 0, 0)
+	} else {
+		snowing(false)
+	}
+}
+
+// Camera frames request their own redraws. Only snow needs a timer.
+func snowing(on bool) {
+	if own.snow == on {
+		return
+	}
+	own.snow = on
 	if on {
 		call(pSetTimer, own.view, 1, 1000/snowRate, 0)
-		call(pInvalidateRect, own.view, 0, 0)
 	} else {
 		call(pKillTimer, own.view, 1)
 	}
@@ -74,7 +89,9 @@ func paintOwn(dc uintptr) {
 	w, h := ownSize()
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	fw, fh, rgba, _, ok := wnd.m.Picture()
-	if ok && fw > 0 && fh > 0 && len(rgba) >= fw*fh*4 {
+	ready := ok && fw > 0 && fh > 0 && len(rgba) >= fw*fh*4
+	snowing(own.on && !ready)
+	if ready {
 		paint.Fill(img, rgba, fw, fh)
 	} else {
 		paint.Snow(img)

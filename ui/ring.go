@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/say/look"
 	"sync"
 
@@ -27,7 +28,7 @@ var ringing struct {
 
 // answerCall gives the user's choice to the call ringing (the tests' keep
 // it).
-var answerCall = api.Answer
+var answerCall = model.Answer
 
 // Ringing shows a call from who (a name) at host ringing; the caller is in
 // ghost mode (peerGhost), and answering in it is chosen first (ghostFirst).

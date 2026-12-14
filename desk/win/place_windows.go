@@ -71,7 +71,7 @@ func takePlace() {
 
 // tellPlace keeps where the window is now; filling the screen, that it does.
 func tellPlace() {
-	if wnd.o.SetPlace == nil || !wnd.shown || moving || call(pIsIconic, wnd.main) != 0 {
+	if wnd.o.SetPlace == nil || (!wnd.shown && grid.child == 0) || moving || call(pIsIconic, wnd.main) != 0 {
 		return
 	}
 	if call(pIsZoomed, wnd.main) != 0 {

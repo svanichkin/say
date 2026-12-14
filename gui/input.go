@@ -11,12 +11,14 @@ import (
 // Input connects the window to the interface: what the user does goes out,
 // the frames of the video panes, the colours and the ping come in.
 type Input struct {
+	Pump      func()                  // apply a pending screen on the game thread
 	Key       func(r rune)            // a typed character; '\r' Enter, 0x7f Backspace
 	Paste     func(s string)          // pasted text
 	Click     func(col, row int)      // a click on a cell (1-based)
 	Hover     func(col, row int)      // the pointer moved to a cell (1-based; 0, 0: out of the window)
 	Interrupt func()                  // Ctrl+C or the window closed
 	Closed    func()                  // the window's close button (the window hides): a call ends
+	Hidden    func(bool)              // pause the desktop renderer while off screen
 	Resized   func()                  // the screen changed size or font: redraw
 	Detail    func(delta int)         // Cmd+ / Cmd-: add or remove one detail step
 	Typed     func(col, row int) bool // the cell is on a line typed in (the chat's): a phone's keyboard comes up there

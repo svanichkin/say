@@ -4,6 +4,7 @@
 #
 #   check        vet of the window's packages, the tests on a display and a
 #                session's bus of their own (the panel's icon, Say started again)
+#   host         Classic input and navigation on two private X11 displays
 #   build        bin/linux-<arch>/say and bin/linux-<arch>/app/Say
 #   shots [dark] the system look's pages into bin/linux-shots/
 #   view         Say itself on a desktop in the browser, until Ctrl+C (its
@@ -19,8 +20,13 @@ run() {
 	docker run --rm -i --init -v "$PWD:/w" -v "$mods:/root/go/pkg/mod" -v say-linux-cache:/root/.cache -w /w \
 		-e GOFLAGS="-tags=nobignum -mod=mod" -e GSK_RENDERER=cairo -e GTK_A11Y=none "$@"
 }
-tests() { echo 'export XDG_RUNTIME_DIR=$(mktemp -d); go test -c -o /tmp/t ./desk/gtk && cd desk/gtk && timeout 120 dbus-run-session -- xvfb-run -a -s "-screen 0 900x640x24" /tmp/t -test.timeout 100s -test.run'; }
+tests() { echo 'export XDG_RUNTIME_DIR=$(mktemp -d); go test -tags nobignum,sayintegration -c -o /tmp/t ./desk/gtk && cd desk/gtk && timeout 120 dbus-run-session -- xvfb-run -a -s "-screen 0 900x640x24" /tmp/t -test.timeout 100s -test.run'; }
 case "${1:-}" in
+host)
+	for scale in 1 2; do
+		run -e SAY_REQUIRE_GL=1 -e SAY_TEST_HOST=1 -e SAY_PRIVATE_DISPLAY=1 -e GDK_SCALE="$scale" -e GDK_BACKEND=x11 "$image" bash -c "$(tests | sed 's/900x640/2200x1600/') '^TestGTKViewHost$' -test.v"
+	done
+	;;
 check)
 	run $image bash -c 'go vet ./gui ./desk/... ./cmd/sayapp'
 	run -e SAY_BUS=1 $image bash -c "$(tests) 'TestBus'" | grep -E '^(---|ok|PASS|FAIL|    )'

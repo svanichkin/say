@@ -87,15 +87,17 @@ package conflicts with GNUstep's `gnustep-gui-runtime`, which has its own
 Download your system's build from
 [Releases](https://github.com/svanichkin/say/releases):
 
-The window and the terminal utility come in archives of their own:
+**`say-gui-…` is Say with a window: take this one.** `say-terminal-…` is the
+`say` command, which runs inside a terminal.
 
-| System | The window | The terminal utility |
+| System | Window (GUI) | Terminal |
 | --- | --- | --- |
-| macOS | `say-macos-arm64.zip` (Apple silicon), `say-macos-amd64.zip` (Intel): `Say.app`, signed and notarized; move it to Applications | `say-darwin-arm64.tar.gz`, `say-darwin-amd64.tar.gz`: `say` |
-| Windows | `say-app-windows-amd64.zip`: `Say.exe` | `say-windows-amd64.zip` (or `.tar.gz`): `say.exe` |
-| Plan 9 (amd64, 386, arm) | `say-app-plan9-<arch>.tar.gz`: `Say`, in a rio window of its own | `say-plan9-<arch>.tar.gz`: `say`, in `vt` |
-| Linux (amd64, arm64) | `say-app-linux-<arch>.tar.gz`: `Say`, for GTK 4.14 and libadwaita 1.5 or later (Ubuntu 24.04, Debian 13, Fedora 40) | `say-linux-<arch>.tar.gz`: `say` |
-| Linux (armv7), FreeBSD, OpenBSD, NetBSD (amd64) | — (not yet) | `say-<system>-<arch>.tar.gz`: `say` |
+| macOS | `say-gui-macos-arm64.zip` (Apple silicon), `say-gui-macos-amd64.zip` (Intel): `Say.app`, signed and notarized; move it to Applications | `say-terminal-macos-<arch>.tar.gz`: `say` |
+| Windows | `say-gui-windows-amd64.zip`: `Say.exe` | `say-terminal-windows-amd64.zip` (or `.tar.gz`): `say.exe` |
+| Linux (amd64, arm64) | `say-gui-linux-<arch>.tar.gz`: `Say`, for GTK 4.14 and libadwaita 1.5 or later (Ubuntu 24.04, Debian 13, Fedora 40) | `say-terminal-linux-<arch>.tar.gz`: `say` |
+| FreeBSD (amd64) | `say-gui-freebsd-amd64.tar.gz`: `Say`, with the packages `gtk4` and `libadwaita` | `say-terminal-freebsd-amd64.tar.gz`: `say` |
+| Linux (armv7), OpenBSD, NetBSD (amd64) | — (not yet) | `say-terminal-<system>-<arch>.tar.gz`: `say` |
+| Plan 9 (amd64, 386, arm) | `say-gui-plan9-<arch>.tar.gz`: `Say`, in a rio window of its own | `say-terminal-plan9-<arch>.tar.gz`: `say`, in `vt` |
 
 On Linux, `amd64` runs on any x86-64 CPU and `amd64-v3` is faster on one
 with AVX2 (the install script picks).

@@ -94,42 +94,43 @@ const (
 // (the one ticked, online or not, a switch on or off), what it does (opens a column, does something, is a field),
 // and how (danger: it deletes, confirm: what to ask first; off: not now).
 type Item struct {
-	Key     string      `json:"key"`
-	Text    string      `json:"text,omitempty"`
-	Start   bool        `json:"start,omitempty"`  // chosen when its column opens
-	Bottom  bool        `json:"bottom,omitempty"` // apart at the column's end, with back and close
-	Tick    bool        `json:"tick,omitempty"`
-	Online  bool        `json:"online,omitempty"`
-	Offline bool        `json:"offline,omitempty"`
-	Asking  bool        `json:"asking,omitempty"` // being asked whether it is there, not known yet
-	Here    bool        `json:"here,omitempty"`   // this device itself (not called)
-	State   string      `json:"state,omitempty"`  // a switch: "on" or "off"
-	Act     string      `json:"act,omitempty"`    // what one without words does: "add", "delete", "share", "copy"; or "save": the app's sign for it
-	Opens   bool        `json:"opens,omitempty"`  // Menu(its path) is its column
-	Leaf    bool        `json:"leaf,omitempty"`   // opened: only entered (MenuEnter), nothing to show
-	Does    bool        `json:"does,omitempty"`   // MenuDo does something
-	Camera  bool        `json:"camera,omitempty"` // its column shows our camera (ghost mode's look)
-	Whole   bool        `json:"whole,omitempty"`  // and its whole frame (a picture is taken from it)
-	Hovers  bool        `json:"hovers,omitempty"` // MenuHover: heard as it is chosen (a voice)
-	Flash   string      `json:"flash,omitempty"`  // shown for a moment after MenuDo
-	Sound   string      `json:"sound,omitempty"`  // what is done, for the sound the app plays: on, off, tick, set, copied, add, delete
-	Share   bool        `json:"share,omitempty"`  // MenuShare: a file for the system's sharing
-	Danger  bool        `json:"danger,omitempty"`
-	Confirm string      `json:"confirm,omitempty"`
-	Off     bool        `json:"off,omitempty"`
-	Back    bool        `json:"back,omitempty"`    // "<": the column before (a native list has its own)
-	Close   bool        `json:"close,omitempty"`   // "x": back to the first column
-	CloseTo string      `json:"closeTo,omitempty"` // "x": back to the column with this item instead (where a long way down began)
-	Need    string      `json:"need,omitempty"`    // a group of which one is to be filled
-	Filled  bool        `json:"filled,omitempty"`
-	Apart   bool        `json:"apart,omitempty"` // a block of its own begins with it (set off from those before)
-	Icon    string      `json:"icon,omitempty"`  // "phone" (a voice call), "video" (a video call), "ghost" (one in ghost mode): an app may draw it as a round button
-	Short   string      `json:"short,omitempty"` // its name where there is little room (a tab's)
-	Field   *Field      `json:"field,omitempty"`
-	Avatar  *api.Avatar `json:"avatar,omitempty"`  // a person's picture, at the row's right
-	Picture bool        `json:"picture,omitempty"` // the item is its avatar alone, round, the column's width
-	Name    string      `json:"name,omitempty"`    // its name alone (Text tells what is chosen after it)
-	Enters  bool        `json:"enters,omitempty"`  // MenuEnter does something as its column (or its section in place) is shown
+	FrameKey string      `json:"frameKey,omitempty"` // optional decorative seed, never a navigation key
+	Key      string      `json:"key"`
+	Text     string      `json:"text,omitempty"`
+	Start    bool        `json:"start,omitempty"`  // chosen when its column opens
+	Bottom   bool        `json:"bottom,omitempty"` // apart at the column's end, with back and close
+	Tick     bool        `json:"tick,omitempty"`
+	Online   bool        `json:"online,omitempty"`
+	Offline  bool        `json:"offline,omitempty"`
+	Asking   bool        `json:"asking,omitempty"` // being asked whether it is there, not known yet
+	Here     bool        `json:"here,omitempty"`   // this device itself (not called)
+	State    string      `json:"state,omitempty"`  // a switch: "on" or "off"
+	Act      string      `json:"act,omitempty"`    // what one without words does: "add", "delete", "share", "copy"; or "save": the app's sign for it
+	Opens    bool        `json:"opens,omitempty"`  // Menu(its path) is its column
+	Leaf     bool        `json:"leaf,omitempty"`   // opened: only entered (MenuEnter), nothing to show
+	Does     bool        `json:"does,omitempty"`   // MenuDo does something
+	Camera   bool        `json:"camera,omitempty"` // its column shows our camera (ghost mode's look)
+	Whole    bool        `json:"whole,omitempty"`  // and its whole frame (a picture is taken from it)
+	Hovers   bool        `json:"hovers,omitempty"` // MenuHover: heard as it is chosen (a voice)
+	Flash    string      `json:"flash,omitempty"`  // shown for a moment after MenuDo
+	Sound    string      `json:"sound,omitempty"`  // what is done, for the sound the app plays: on, off, tick, set, copied, add, delete
+	Share    bool        `json:"share,omitempty"`  // MenuShare: a file for the system's sharing
+	Danger   bool        `json:"danger,omitempty"`
+	Confirm  string      `json:"confirm,omitempty"`
+	Off      bool        `json:"off,omitempty"`
+	Back     bool        `json:"back,omitempty"`    // "<": the column before (a native list has its own)
+	Close    bool        `json:"close,omitempty"`   // "x": back to the first column
+	CloseTo  string      `json:"closeTo,omitempty"` // "x": back to the column with this item instead (where a long way down began)
+	Need     string      `json:"need,omitempty"`    // a group of which one is to be filled
+	Filled   bool        `json:"filled,omitempty"`
+	Apart    bool        `json:"apart,omitempty"` // a block of its own begins with it (set off from those before)
+	Icon     string      `json:"icon,omitempty"`  // "phone" (a voice call), "video" (a video call), "ghost" (one in ghost mode): an app may draw it as a round button
+	Short    string      `json:"short,omitempty"` // its name where there is little room (a tab's)
+	Field    *Field      `json:"field,omitempty"`
+	Avatar   *api.Avatar `json:"avatar,omitempty"`  // a person's picture, at the row's right
+	Picture  bool        `json:"picture,omitempty"` // the item is its avatar alone, round, the column's width
+	Name     string      `json:"name,omitempty"`    // its name alone (Text tells what is chosen after it)
+	Enters   bool        `json:"enters,omitempty"`  // MenuEnter does something as its column (or its section in place) is shown
 	// InPlace: the column it opens may be shown in its place, Items its
 	// items (done by their paths under it): "choice", one of them, the one
 	// ticked chosen (the system's picker); "scale", such values in order
@@ -144,6 +145,17 @@ type Item struct {
 // LookPlace is where the look is chosen (Settings → Интерфейс → its
 // choice): a look chosen, the other goes on there.
 func LookPlace() []string { return []string{"settings", "interface", "skin"} }
+
+// Opens reports whether key, an item of the column at keys, has a page
+// of its own: it opens a column, or it is a field (the Call tab's).
+func Opens(keys []string, key string) bool {
+	col, err := column(keys)
+	if err != nil {
+		return false
+	}
+	it, ok := find(col, key)
+	return ok && (it.Open != nil || it.Field != nil)
+}
 
 // InPlaceOf is keys (a column's, from the first) as a look that shows the
 // columns marked Inline in their place has them: those left out.
@@ -237,6 +249,16 @@ func SetLook(look func() (classic, shown bool), set func(classic bool)) {
 	menuHooks.Look, menuHooks.SetLook = look, set
 	if menuApp != nil {
 		menuApp.SetHooks(menuHooks)
+	}
+}
+
+// LookFailed restores the check mark and reports a failed switch in
+// either the inline picker or the column containing the chosen item.
+func LookFailed(key string, err error) {
+	menu.Refresh()
+	if m := menu.Get(); m != nil {
+		m.Flash(key, err.Error())
+		m.Flash("skin", err.Error())
 	}
 }
 
@@ -454,7 +476,7 @@ func find(col []menu.Item, key string) (menu.Item, bool) {
 }
 
 func itemOf(it menu.Item) Item {
-	out := Item{Key: it.ID(), Text: it.Text, Start: it.Start, Bottom: it.Bottom, Tick: it.Tick,
+	out := Item{Key: it.ID(), FrameKey: it.FrameKey, Text: it.Text, Start: it.Start, Bottom: it.Bottom, Tick: it.Tick,
 		Online: it.Online, Offline: it.Offline, Asking: it.Asking, Here: it.Here, State: it.State, Act: it.Act, Opens: it.Open != nil, Leaf: it.Leaf,
 		Does: it.Do != nil, Camera: it.Camera, Whole: it.Whole, Hovers: it.Hover != nil, Flash: it.Flash,
 		Danger: it.Danger, Confirm: it.Confirm, Off: it.Off, Back: it.Back, Close: it.Close, CloseTo: it.CloseTo,

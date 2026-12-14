@@ -204,11 +204,11 @@ func TestShots(t *testing.T) {
 			camera(42, 46)
 			shotAt("face-"+name+"-phone", 42, 46)
 		}
-		ui.HomeGo("contacts", "p:JORDANJordan Lee")
+		ui.HomeGo("contacts", "p:JORDAN")
 		pressKeys(t, keys.Up, keys.Up, keys.Up, keys.Up, keys.Up, keys.Up)
 		shot("face-"+name+"-card", rows)
 	}
-	ui.HomeGo("contacts", "p:JORDANJordan Lee", "dev:0")
+	ui.HomeGo("contacts", "p:JORDAN", "dev:0")
 	shot("device", low)
 	menus.SetAppearance(model.FaceItems)
 	shape("wide", look.Face{Form: look.FormWide, Round: 45})

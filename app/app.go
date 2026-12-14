@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/svanichkin/say/clip"
+	"github.com/svanichkin/say/internal/session"
 	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/say/menus"
 	"io"
@@ -23,6 +24,7 @@ import (
 	"os/signal"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -37,9 +39,10 @@ import (
 	"path/filepath"
 )
 
-// pushPart and pushKey: Say's part of the push keys, sealed into an official
-// build by cmd/sealpart (part_gen.go, never in git; "": none), for the core.
-var pushPart, pushKey string
+// pushPart, pushRelay and pushKey: Say's part of the push keys and the
+// address of the relay that wakes phones, sealed into an official build by
+// cmd/sealpart (part_gen.go, never in git; "": none), for the core.
+var pushPart, pushRelay, pushKey string
 
 // Options parses the command line. -version, -donate and -support are
 // answered here: more is false, there is nothing else to do.
@@ -72,10 +75,12 @@ const support = "Say support: https://github.com/svanichkin/say"
 // A Session is Say running: its configuration taken, the core configured,
 // the menu up; Serve brings the node and the calls.
 type Session struct {
-	opts   *AppOptions
-	ctx    context.Context
-	cancel context.CancelFunc
-	closes []func()
+	calls   session.Calls
+	opts    *AppOptions
+	ctx     context.Context
+	cancel  context.CancelFunc
+	closes  []func()
+	serving atomic.Bool
 }
 
 // Open takes the configuration (one Yggdrasil address runs once: two copies
@@ -83,6 +88,15 @@ type Session struct {
 // shows its calls in ui and starts the menu. hidden reports whether the
 // window is off the screen (nil: a terminal, always shown).
 func Open(opts *AppOptions, hidden func() bool) (s *Session, err error) {
+	return openSession(opts, hidden, true)
+}
+
+// OpenNative leaves screen and renderer creation to the desktop host.
+func OpenNative(opts *AppOptions, hidden func() bool) (*Session, error) {
+	return openSession(opts, hidden, false)
+}
+
+func openSession(opts *AppOptions, hidden func() bool, attachScreen bool) (s *Session, err error) {
 	s = &Session{opts: opts}
 	sess := s // s is nil on an error's return: what it opened is closed all the same
 	defer func() {
@@ -156,14 +170,20 @@ func Open(opts *AppOptions, hidden func() bool) (s *Session, err error) {
 		Contacts:    opts.ContactsDir,
 		Port:        opts.ListenPort,
 		PushPart:    pushPart,
+		PushRelay:   pushRelay,
 		PushKey:     pushKey,
 	})
 	if err != nil {
 		return nil, err
 	}
+	s.closes = append(s.closes, session.Bind(&s.calls))
 	ui.SetColorFilter(opts.ColorFilter)
 	ui.SetColorMode(opts.Colors)
-	api.SetScreen(ui.Screen()) // calls are shown in Say's window or terminal
+	if attachScreen {
+		UseGridScreen()
+	} else {
+		s.closes = append(s.closes, installDesktop())
+	}
 	if logWriter != nil {
 		log.SetOutput(logs.Writer(logWriter))
 	} else {
@@ -173,7 +193,9 @@ func Open(opts *AppOptions, hidden func() bool) (s *Session, err error) {
 		s.closes = append(s.closes, keepStderr())
 	}
 	ui.Join() // first its way into the network, then the home screen
-	ui.EnsureRenderer(s.ctx)
+	if attachScreen && hidden != nil {
+		ui.EnsureRenderer(s.ctx)
+	}
 	tones.Warm()                     // a call's ring starts at once
 	api.SetGhostColour(look.Self)    // ghost mode's cover in our colour: Say's accent
 	menus.SetSounds(&tones.Caller{}) // what the caller hears: the ring, the fail sound
@@ -181,7 +203,8 @@ func Open(opts *AppOptions, hidden func() bool) (s *Session, err error) {
 	look.KeepFace(strings.TrimSuffix(opts.ConfigPath, filepath.Ext(opts.ConfigPath)) + "-face.json")
 	menus.SetAppearance(model.FaceItems) // the shape people are shown in, in Внешность
 	menus.SetClipboard(clip.System{})    // what the menu copies: the system's clipboard
-	ui.SetHomeCamera(ghostLook(hidden))
+	ui.SetHomePreview(ghostLook(hidden))
+	s.closes = append(s.closes, func() { ui.SetHomePreview(nil) })
 
 	// The address book: the home screen's, and callers' names. Waiting for
 	// calls, the home screen shows at once, while the node comes up (our
@@ -214,19 +237,43 @@ func (s *Session) failed(err error) error {
 // Serve brings the node up (its address on the home screen at once), takes
 // calls and makes the command line's, until Quit; then hangs up.
 func (s *Session) Serve() error {
+	return s.serve(sessionNode{
+		start: api.Start, stop: api.Stop, waitOnline: api.WaitOnline,
+		address: api.Address, listenOn: api.ListenOn, hangUp: api.HangUp,
+	})
+}
+
+// Only the session starts the node and listens for calls. Tests can exercise
+// the same lifetime with an offline node, without replacing global callbacks.
+type sessionNode struct {
+	start      func() error
+	stop       func()
+	waitOnline func(context.Context, time.Duration) error
+	address    func() string
+	listenOn   func(api.Events, int) error
+	hangUp     func()
+}
+
+var errAlreadyServed = errors.New("session already served")
+
+func (s *Session) serve(node sessionNode) error {
+	if !s.serving.CompareAndSwap(false, true) {
+		return errAlreadyServed
+	}
+
 	opts := s.opts
 	if opts.Mode != ModeClient {
 		ui.ShowHome(true)
 	}
 	// The node, the menu on it: our card to whoever we talk to, the relay,
 	// who is online (api).
-	if err := api.Start(); err != nil {
+	if err := node.start(); err != nil {
 		return s.failed(err)
 	}
-	defer api.Stop()
+	defer node.stop()
 	ui.SetStatusMessage(lang.T(lang.JackIn) + "\n" + lang.T(lang.YggMesh))
 	online := true
-	if err := api.WaitOnline(s.ctx, 30*time.Second); err != nil {
+	if err := node.waitOnline(s.ctx, 30*time.Second); err != nil {
 		if errors.Is(err, context.Canceled) {
 			return nil
 		}
@@ -238,7 +285,7 @@ func (s *Session) Serve() error {
 		log.Printf("[p2p] %v: waiting for the network", err)
 		online = false
 	}
-	localAddr := strings.TrimSpace(api.Address())
+	localAddr := strings.TrimSpace(node.address())
 	if online {
 		logs.LogV("[p2p] online %s", api.PeerAddr(localAddr, opts.ListenPort))
 	}
@@ -263,7 +310,7 @@ func (s *Session) Serve() error {
 	// the command line redials while the line drops, until hung up; then
 	// the home screen. Its port may be taken (a server of the same
 	// machine): it calls out all the same.
-	if err := api.ListenOn(&calls{self: localAddr}, opts.ListenPort); err != nil {
+	if err := node.listenOn(&calls{self: localAddr, state: &s.calls}, opts.ListenPort); err != nil {
 		if !errors.Is(err, api.ErrCallsOutOnly) || opts.DialAddr == "" {
 			return s.failed(err)
 		}
@@ -284,7 +331,7 @@ func (s *Session) Serve() error {
 
 	<-s.ctx.Done()
 	log.Println("shutting down")
-	api.HangUp()
+	node.hangUp()
 	ui.SetStatusMessage("")
 	return nil
 }

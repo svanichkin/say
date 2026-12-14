@@ -14,10 +14,12 @@ VERSION ?= $(shell git describe --tags --dirty --always 2>/dev/null)
 # always there: the relay's cryptography (keyvault) builds only with it.
 GOTAGS ?=
 BUILD_FLAGS := -tags "nobignum $(GOTAGS)"
-# Say's part of the push keys, sealed into the build when this file is
-# there (cmd/sealpart; in CI the SAY_KV secret): without it Say wakes
-# phones but signs no provider token.
+# Say's part of the push keys and the address of the relay that wakes
+# phones, sealed into the build when these files are there (cmd/sealpart; in
+# CI the secrets SAY_KV and SAY_RELAY): without them Say has no relay, asks
+# none and shows none.
 SAY_KV_FILE ?= ../keys/parts/say.kv
+SAY_RELAY_FILE ?= ../keys/parts/relay.addr
 # A release build has no debugging information (a third of the size; a
 # crash still names its functions); a debug build keeps it for a debugger.
 LDFLAGS := -X github.com/svanichkin/say/app.version=$(VERSION)
@@ -34,7 +36,7 @@ HOST_BIN := $(BIN_DIR)/$(TERM_NAME)$(call EXE,$(HOST_OS))
 HOST_APP := $(BIN_DIR)/app/$(APP_NAME)$(call EXE,$(HOST_OS))
 # The window has a window of its own and no console (Windows: the GUI
 # subsystem); the systems where there is one.
-APP_OS := darwin windows plan9 linux
+APP_OS := darwin windows plan9 linux freebsd netbsd
 APP_LDFLAGS = $(if $(filter windows,$(1)),-ldflags "$(LDFLAGS) -H windowsgui",)
 
 TARGETS := \
@@ -56,7 +58,7 @@ TARGETS := \
 
 build:
 	@mkdir -p $(BIN_DIR)
-	@if [ -f "$(SAY_KV_FILE)" ]; then SAY_KV="$$(cat "$(SAY_KV_FILE)")" $(GO) run ./cmd/sealpart; fi
+	@if [ -f "$(SAY_KV_FILE)" ]; then SAY_KV="$$(cat "$(SAY_KV_FILE)")" SAY_RELAY="$$(cat "$(SAY_RELAY_FILE)")" $(GO) run ./cmd/sealpart; fi
 	CGO_ENABLED=1 $(GO) build $(BUILD_FLAGS) -o $(HOST_BIN) $(TERM_PKG)
 	@mkdir -p $(BIN_DIR)/app
 	CGO_ENABLED=1 $(GO) build $(BUILD_FLAGS) $(call APP_LDFLAGS,$(HOST_OS)) -o $(HOST_APP) $(APP_PKG)
@@ -78,7 +80,7 @@ icons:
 DATA_HOME ?= $(HOME)/.local/share
 install-desktop:
 	mkdir -p $(DATA_HOME)/applications $(DATA_HOME)/icons/hicolor/256x256/apps $(DATA_HOME)/icons/hicolor/48x48/apps
-	install -m 644 packaging/linux/$(if $(filter linux,$(HOST_OS)),io.github.svanichkin.say.desktop,say.desktop) $(DATA_HOME)/applications/
+	install -m 644 packaging/linux/$(if $(filter linux freebsd netbsd,$(HOST_OS)),io.github.svanichkin.say.desktop,say.desktop) $(DATA_HOME)/applications/
 	install -m 644 gui/icon/icon-256.png $(DATA_HOME)/icons/hicolor/256x256/apps/say.png
 	install -m 644 gui/icon/icon-48.png $(DATA_HOME)/icons/hicolor/48x48/apps/say.png
 

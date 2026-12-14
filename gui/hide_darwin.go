@@ -7,6 +7,15 @@ package gui
 #cgo LDFLAGS: -framework Cocoa
 #import <Cocoa/Cocoa.h>
 
+// GLFW exposes the content rect. SwiftUI's fullSizeContentView includes
+// the title bar, so the shared rectangle on macOS is the outer frame.
+static int sayTitleHeight(void) {
+    NSWindowStyleMask mask = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+        NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable;
+    NSRect content = NSMakeRect(0, 0, 800, 600);
+    return (int)([NSWindow frameRectForContentRect:content styleMask:mask].size.height - content.size.height);
+}
+
 // sayHideApp takes the window off the screen, the app kept running (its
 // Dock icon brings it back, as Cmd+H's).
 static void sayHideApp(void) {
@@ -82,3 +91,5 @@ func showApp() {
 // TakeAway takes Say's window off the screen alone: the system look shows its
 // own. ShowWindow brings it back.
 func TakeAway() { ebiten.SetWindowVisible(false) }
+
+func desktopTitleHeight() int { return int(C.sayTitleHeight()) }

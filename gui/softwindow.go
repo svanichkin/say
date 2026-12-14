@@ -2,6 +2,7 @@ package gui
 
 import (
 	"github.com/svanichkin/say/cells"
+	"github.com/svanichkin/say/internal/uiprobe"
 	"image"
 
 	builtin "github.com/svanichkin/say/fonts"
@@ -55,13 +56,15 @@ func (w *SoftWindow) Invalidate() {
 // changed.
 func (w *SoftWindow) update() []image.Rectangle {
 	var rects []image.Rectangle
-	brackets, avatars := w.Screen.Brackets(), w.Screen.Avatars() // not under View: they take the screen's lock
-	w.Screen.View(func(cols, rows int, cs []cells.Cell, panes []cells.Pane, _ uint64) {
-		rects = w.base.draw(cols, rows, cs)
-		if w.px != nil { // the pictures change without the cells: every time
-			rects = w.px.update(w.base, append([]cells.Pane(nil), panes...), brackets, avatars, rects)
-		}
-	})
+	// Cells and marks must be from the same publication, even when a new
+	// grid arrives while a slow software window is drawing.
+	w.Screen.mu.Lock()
+	defer w.Screen.mu.Unlock()
+	g := w.Screen.g
+	rects = w.base.draw(g.Cols, g.Rows, g.Cells)
+	if w.px != nil {
+		rects = w.px.update(w.base, append([]cells.Pane(nil), g.Panes...), g.Brackets(), g.Avatars(), rects)
+	}
 	return rects
 }
 
@@ -85,6 +88,7 @@ func (w *SoftWindow) rowsOf(rect image.Rectangle) []byte {
 // pixels, opaque RGBA, kept from one Draw to the next (only what changed
 // is drawn again). changed: whether anything did.
 func (w *SoftWindow) Draw() (img *image.RGBA, changed bool) {
+	uiprobe.Draw.Inc()
 	rects := w.update()
 	pw, ph, pix := w.size()
 	if w.rgba == nil || w.rgba.Rect.Dx() != pw || w.rgba.Rect.Dy() != ph {

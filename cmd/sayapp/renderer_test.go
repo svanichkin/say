@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/svanichkin/say/cells"
+	"github.com/svanichkin/say/internal/uiprobe"
 	"github.com/svanichkin/say/term"
 	"github.com/svanichkin/say/ui"
 )
@@ -40,5 +41,38 @@ func TestRendererStopsAndStarts(t *testing.T) {
 		if draws() {
 			t.Fatal("stopped, it still draws")
 		}
+	}
+}
+
+// Hidden windows ignore redraw requests and resume without waiting for input.
+func TestHiddenRenderer(t *testing.T) {
+	ui.SetPixelMode()
+	term.SetWindow(func() (int, int) { return 80, 30 })
+	frames := make(chan struct{}, 1)
+	ui.SetWindow(func(*cells.Grid) {
+		select {
+		case frames <- struct{}{}:
+		default:
+		}
+	})
+	ui.SetWindowHidden(true)
+	defer ui.SetWindowHidden(false)
+	before := uiprobe.Read()
+	ui.EnsureRenderer(context.Background())
+	defer ui.StopRenderer()
+	ui.RequestRedraw()
+	select {
+	case <-frames:
+		t.Fatal("drew a hidden screen")
+	case <-time.After(150 * time.Millisecond):
+	}
+	if got := uiprobe.Read(); got != before {
+		t.Fatalf("work behind a hidden window: before %+v, after %+v", before, got)
+	}
+	ui.SetWindowHidden(false)
+	select {
+	case <-frames:
+	case <-time.After(time.Second):
+		t.Fatal("no redraw on return")
 	}
 }

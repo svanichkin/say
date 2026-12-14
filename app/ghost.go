@@ -1,8 +1,10 @@
 package app
 
 import (
-	"sync/atomic"
 	"time"
+
+	"github.com/svanichkin/say/internal/uiprobe"
+	"github.com/svanichkin/saycore/codec"
 
 	"github.com/svanichkin/say/ui"
 	"github.com/svanichkin/saycore/api"
@@ -14,38 +16,33 @@ import (
 // the picture is drawn: it stops watching when the menu leaves Appearance,
 // the home screen gives way to a call or the window is hidden.
 
-var ghostLookOn atomic.Bool // our picture is watched
-
-// ghostLook is what starts watching our picture for the home screen, unless
-// it is watched; hidden reports whether the window is off the screen (nil:
-// a terminal, always shown).
-func ghostLook(hidden func() bool) func() {
-	off := func() bool { return hidden != nil && hidden() }
+func ghostLook(hidden func() bool) ui.PreviewWatcher {
 	shown := func() (cols, rows int, ok bool) {
 		cols, rows, ok = ui.HomeCameraSlot()
-		return cols, rows, ok && ui.HomeShown() && !off()
+		return cols, rows, ok && ui.HomeShown() && (hidden == nil || !hidden())
 	}
-	return func() {
-		if off() || !ghostLookOn.CompareAndSwap(false, true) {
-			return
-		}
-		go watchGhostLook(shown)
-	}
-}
-
-func watchGhostLook(shown func() (cols, rows int, ok bool)) {
-	defer ghostLookOn.Store(false)
-	stop := api.WatchLook(shown, ui.SetHomeCameraFrame)
-	defer func() {
-		stop()
-		ui.SetHomeCameraFrame(nil)
-	}()
-	tick := time.NewTicker(250 * time.Millisecond)
-	defer tick.Stop()
-	for range tick.C {
+	return func(cancel <-chan struct{}, deliver func(*codec.TextFrame)) {
 		if _, _, ok := shown(); !ok {
 			return
 		}
-		ui.RequestRedraw() // drawn while the camera starts: still wanted
+		stop := api.WatchLook(shown, deliver)
+		uiprobe.PreviewStart.Inc()
+		defer func() {
+			stop()
+			uiprobe.PreviewStop.Inc()
+		}()
+		tick := time.NewTicker(250 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			select {
+			case <-cancel:
+				return
+			case <-tick.C:
+				if _, _, ok := shown(); !ok {
+					return
+				}
+				ui.RequestRedraw()
+			}
+		}
 	}
 }

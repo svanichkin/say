@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/rivo/uniseg"
 	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/saycore/api"
 	"math/rand"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/svanichkin/saycore/codec"
 )
@@ -26,6 +28,7 @@ func newVterm(cols, rows int) *vterm {
 func (t *vterm) apply(s string) {
 	row, col := 1, 1
 	var fg, bg [3]int
+	reverse := false
 	for i := 0; i < len(s); {
 		if s[i] == 0x1b && i+1 < len(s) && s[i+1] == '[' {
 			j := i + 2
@@ -59,6 +62,10 @@ func (t *vterm) apply(s string) {
 					switch {
 					case params[k] == "0" || params[k] == "":
 						fg, bg = [3]int{}, [3]int{}
+						reverse = false
+						k++
+					case params[k] == "7" || params[k] == "27":
+						reverse = params[k] == "7"
 						k++
 					case params[k] == "39":
 						fg = [3]int{}
@@ -80,15 +87,18 @@ func (t *vterm) apply(s string) {
 			i = j + 1
 			continue
 		}
-		r, size := []rune(s[i:])[0], len(string([]rune(s[i:])[0]))
+		r, size := utf8.DecodeRuneInString(s[i:])
 		if row >= 1 && row <= t.rows && col >= 1 && col <= t.cols {
 			cell := screenCell{r: r, fg: fg, bg: bg, set: true}
+			if reverse {
+				cell.fg, cell.bg = cell.bg, cell.fg
+			}
 			if isBlankGlyph(r) {
 				cell.fg = cell.bg // invisible
 			}
 			t.cells[(row-1)*t.cols+col-1] = cell
 		}
-		col++
+		col += max(1, uniseg.StringWidth(string(r)))
 		i += size
 	}
 }
@@ -138,6 +148,15 @@ func TestTermOutDiffShowsTheSameAsFullFrames(t *testing.T) {
 		diff, _ := out.frame(g)
 		var fresh termOut
 		full, _ := fresh.frame(g)
+		if step == 14 {
+			// The terminal never saw the first delta for this step.
+			screenDirty.Store(true)
+			var repainted bool
+			diff, repainted = out.frame(g)
+			if !repainted {
+				t.Fatal("missing repaint after dropped delta")
+			}
+		}
 		diffTerm.apply(diff)
 		fullTerm := newVterm(80, 30)
 		fullTerm.apply(full)
@@ -146,7 +165,7 @@ func TestTermOutDiffShowsTheSameAsFullFrames(t *testing.T) {
 				t.Fatalf("step %d: cell %d differs: diff %+v, full %+v", step, i, diffTerm.cells[i], fullTerm.cells[i])
 			}
 		}
-		if step > 0 && len(diff)*5 > len(full) {
+		if step > 0 && step != 14 && len(diff)*5 > len(full) {
 			t.Fatalf("step %d: diff output %d bytes for 10 changed cells, full frame %d", step, len(diff), len(full))
 		}
 		frame = changeCells(rng, frame, 10)

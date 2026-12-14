@@ -13,6 +13,7 @@ import (
 
 // canvas is a screen being drawn.
 type canvas struct {
+	shift    int // current column animation offset, in cells
 	g        *cells.Grid
 	row, col int        // the cursor, 0-based
 	pen      cells.Cell // the colours and weight text is written in

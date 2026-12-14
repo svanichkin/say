@@ -3,6 +3,8 @@ package ui
 import (
 	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/hud"
+	"github.com/svanichkin/say/internal/actions"
+	"github.com/svanichkin/say/internal/uiprobe"
 	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/saycore/api"
@@ -50,16 +52,26 @@ var home struct {
 	shown  bool
 	clicks []homeClickArea
 
-	// What this drawing shows, taken from the model as it begins.
-	stack   []homeColumn
-	editing bool   // the chosen field is being typed in
-	edit    string // what is typed
-
 	drawn    []string // the path of the column drawn last in the middle (nil: none yet)
 	drawnW   int      // its width: the slide
 	animFrom int      // the columns' offset as the slide began (cells)
 	animAt   time.Time
-	shift    int // the offset of this drawing
+	anim     *time.Timer
+}
+
+// homeLayout contains the columns and edit state for one rendering. The
+// input model, animation timer and click dispatch stay with the host.
+type homeLayout struct {
+	// What this drawing shows, taken from the model as it begins.
+	stack   []homeColumn
+	editing bool   // the chosen field is being typed in
+	edit    string // what is typed
+	cursor  int
+
+	next          *homeColumn
+	camera, whole bool
+	from          int
+	at            time.Time
 }
 
 // StartHome shows the core's menu (menus.StartMenu made it) in the window or
@@ -67,6 +79,7 @@ var home struct {
 // nothing to close). The files to choose are the window's chooser's
 // (SetChooseFile, before).
 func StartHome(quit func()) {
+	uiprobe.Home.Inc()
 	m := model.NewMenu(nil)
 	m.Changed = RequestRedraw
 	m.Show = ShowHome
@@ -81,6 +94,7 @@ func StartHome(quit func()) {
 	}
 	home.Lock()
 	old := home.m
+	stopAnimLocked()
 	home.m, home.drawn = m, nil
 	home.Unlock()
 	if old != nil {
@@ -94,6 +108,8 @@ func StopHome() {
 	home.Lock()
 	m := home.m
 	home.m = nil
+	home.clicks, home.drawn = nil, nil
+	stopAnimLocked()
 	home.Unlock()
 	if m != nil {
 		m.Stop()
@@ -120,6 +136,9 @@ func homeModel() *model.Menu {
 func ShowHome(on bool) {
 	home.Lock()
 	home.shown = on
+	if !on {
+		stopAnimLocked()
+	}
 	m := home.m
 	home.Unlock()
 	if m != nil {
@@ -132,6 +151,21 @@ func ShowHome(on bool) {
 func HomeGo(keys ...string) {
 	if m := homeModel(); m != nil {
 		m.Go(keys)
+	}
+}
+
+// HomeNavigation takes a detached copy before retiring the view.
+func HomeNavigation() model.Navigation {
+	if m := homeModel(); m != nil {
+		return m.Navigation()
+	}
+	return model.Navigation{}
+}
+
+// RestoreHome never submits an unfinished field when changing views.
+func RestoreHome(nav model.Navigation) {
+	if m := homeModel(); m != nil {
+		m.Restore(nav)
 	}
 }
 
@@ -326,15 +360,20 @@ func homeChooses(it menus.Item) bool {
 	return it.Field != nil && it.Field.Choose != "" && it.Field.Submit && pixelMode && chooser() != nil
 }
 
-// homeSnapshotLocked takes what this drawing shows from the model: its
-// columns, the field typed in.
-func homeSnapshotLocked() {
-	m := home.m
-	home.stack = home.stack[:0]
-	for l, c := range m.Columns() {
-		home.stack = append(home.stack, homeColumnOf(m, l, c))
+func readHomeLayout(m *model.Menu) homeLayout {
+	if m == nil {
+		return homeLayout{}
 	}
-	_, home.edit, home.editing = m.Editing()
+	snapshot := m.Snapshot()
+	layout := homeLayout{editing: snapshot.Navigation.Editing, edit: snapshot.Navigation.Text, cursor: snapshot.Navigation.Cursor, camera: m.Camera(), whole: m.Whole()}
+	for l, c := range snapshot.Columns {
+		layout.stack = append(layout.stack, homeColumnOf(m, l, c))
+	}
+	if c, ok := m.Next(); ok {
+		next := homeColumnOf(m, len(layout.stack), c)
+		layout.next = &next
+	}
+	return layout
 }
 
 // homeColumnOf is column l as it reads now: an item reading other than its
@@ -357,6 +396,25 @@ func homeColumnOf(m *model.Menu, l int, c model.Column) homeColumn {
 	return col
 }
 
+// The frame used to be seeded by the contact name as well as the UID.
+// Keep that appearance independent of keys used to restore selection.
+func (layout *homeLayout) frameSeed(col homeColumn) uint64 {
+	path := col.keys
+	for i, key := range col.keys {
+		if i >= len(layout.stack) {
+			break
+		}
+		parent := layout.stack[i]
+		if parent.cur >= 0 && parent.cur < len(parent.items) {
+			if item := parent.items[parent.cur]; item.Key == key && item.FrameKey != "" {
+				path = slices.Clone(path)
+				path[i] = item.FrameKey
+			}
+		}
+	}
+	return look.MenuSeed(path)
+}
+
 // The columns slide when one is opened (from where it was shown, to the
 // right, into the middle) or closed (back out to the right): homeAnimTime
 // long, slowing down, a cell at a time.
@@ -365,9 +423,12 @@ const homeAnimTime = 180 * time.Millisecond
 // homeSlideLocked starts the slide when the middle column is one opened
 // from the last drawn (by the way from its centre to the new one's) or the
 // one it was opened from (back); a jump elsewhere is shown at once.
-func homeSlideLocked() {
-	top := home.stack[len(home.stack)-1]
-	w := homeColumnWidth(top.items)
+func homeSlideLocked(layout *homeLayout) {
+	if len(layout.stack) == 0 {
+		return
+	}
+	top := layout.stack[len(layout.stack)-1]
+	w := layout.homeColumnWidth(top.items)
 	if was := home.drawn; was != nil {
 		switch {
 		case len(top.keys) == len(was)+1 && slices.Equal(top.keys[:len(was)], was):
@@ -382,43 +443,56 @@ func homeSlideLocked() {
 // startAnimLocked starts the columns d cells off (right for d > 0) and
 // redraws them as they come back, until they are in place.
 func startAnimLocked(d int) {
+	stopAnimLocked()
+	if windowHidden.Load() {
+		return
+	}
 	home.animFrom, home.animAt = d, time.Now()
-	go func() {
-		t := time.NewTicker(16 * time.Millisecond)
-		defer t.Stop()
-		end := time.After(homeAnimTime + 20*time.Millisecond)
-		for {
-			select {
-			case <-t.C:
-				RequestRedraw()
-			case <-end:
-				RequestRedraw()
-				return
-			}
+	const tick = 16 * time.Millisecond
+	var timer *time.Timer
+	timer = time.AfterFunc(tick, func() {
+		home.Lock()
+		defer home.Unlock()
+		if home.anim != timer { // already replaced or detached
+			return
 		}
-	}()
+		RequestRedraw()
+		if time.Since(home.animAt) >= homeAnimTime {
+			stopAnimLocked()
+			return
+		}
+		timer.Reset(tick)
+	})
+	home.anim = timer
 }
 
-// homeShiftLocked is how far off the columns are now (cells).
-func homeShiftLocked() int {
-	el := time.Since(home.animAt)
-	if home.animFrom == 0 || el >= homeAnimTime {
+func stopAnimLocked() {
+	if home.anim != nil {
+		home.anim.Stop()
+		home.anim = nil
+	}
+	home.animFrom = 0
+}
+
+func (layout *homeLayout) offset(now time.Time) int {
+	el := max(0, now.Sub(layout.at))
+	if layout.from == 0 || el >= homeAnimTime {
 		return 0
 	}
 	p := float64(el) / float64(homeAnimTime)
 	left := (1 - p) * (1 - p) * (1 - p) // ease out: fast, then slower
-	return int(math.Round(float64(home.animFrom) * left))
+	return int(math.Round(float64(layout.from) * left))
 }
 
 // homeDashRows are the rows (counted as a frame's Divider: the first item's
 // is from) a dashed line goes across the top of in the window: each block
 // set apart from those above it, but the one under the line above + < x.
-func homeDashRows(items []menus.Item, from int) []int {
+func (layout homeLayout) homeDashRows(items []menus.Item, from int) []int {
 	var rows []int
 	sep := model.NavFrom(items)
 	for i, it := range items {
 		if it.Apart && i > 0 && i != sep {
-			rows = append(rows, from+homeSlot(items, i))
+			rows = append(rows, from+layout.homeSlot(items, i))
 		}
 	}
 	return rows
@@ -427,11 +501,11 @@ func homeDashRows(items []menus.Item, from int) []int {
 // homeSlot is where item i of a column is drawn, counted in rows from its
 // first: the line above + and < and x takes a row in a terminal; the window
 // draws it between two rows (none taken).
-func homeSlot(items []menus.Item, i int) int {
+func (layout homeLayout) homeSlot(items []menus.Item, i int) int {
 	slot, width := 0, -1
 	for k := 0; k < i && k < len(items); k++ {
 		if items[k].Picture && width < 0 {
-			width = homeColumnWidth(items)
+			width = layout.homeColumnWidth(items)
 		}
 		slot += homeSpan(items[k], width)
 	}
@@ -476,6 +550,15 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 	defer home.Unlock()
 	statusClickClearAreas()
 
+	layout := readHomeLayout(home.m)
+	homeSlideLocked(&layout)
+	layout.from, layout.at = home.animFrom, home.animAt
+	home.clicks = layout.draw(cv, time.Now())
+}
+
+func (layout *homeLayout) draw(cv *canvas, now time.Time) []homeClickArea {
+	cols, rows := cv.g.Cols, cv.g.Rows
+	var clicks []homeClickArea
 	cv.clearAll()
 	if termHUD {
 		h := newHUDCanvas()
@@ -489,20 +572,17 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 		}
 		h.draw(cv)
 	}
-	home.clicks = home.clicks[:0]
-	if home.m == nil {
-		return
+	if len(layout.stack) == 0 {
+		return nil
 	}
-	homeSnapshotLocked()
-	homeSlideLocked()
-	home.shift = homeShiftLocked()
-	defer func() { home.shift = 0 }()
+	cv.shift = layout.offset(now)
+	defer func() { cv.shift = 0 }()
 
 	top, bottom := termBorder+1, rows-termBorder
 	mid := (top + bottom) / 2
 	centre := (cols + 1) / 2
-	level := len(home.stack) - 1
-	cur := home.stack[level]
+	level := len(layout.stack) - 1
+	cur := layout.stack[level]
 	var chosen menus.Item
 	if cur.cur < len(cur.items) {
 		chosen = cur.items[cur.cur]
@@ -534,21 +614,21 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 	// or bottom are not drawn. The line above + and < and x joins the
 	// frame's sides.
 	drawFrame := func(items []menus.Item, cur, l, r int, style ink, colour [3]int, seed uint64) {
-		homeMenuFrame(cv, items, cur, l, r, mid, top, bottom, cols, style, colour, seed)
+		layout.homeMenuFrame(cv, items, cur, l, r, mid, top, bottom, cols, style, colour, seed)
 	}
 	// The middle column, centred; our camera's picture over it, both
 	// centred then.
-	width := homeColumnWidth(cur.items)
+	width := layout.homeColumnWidth(cur.items)
 	left := centre - width/2
-	if home.m.Camera() {
-		ratio, round := homeCamShape(home.m.Whole())
-		if cc, cr, under, m, ok := homeCamPlace(cur.items, cur.cur, width, top, bottom, ratio); ok {
+	if layout.camera {
+		ratio, round := homeCamShape(layout.whole)
+		if cc, cr, under, m, ok := layout.homeCamPlace(cur.items, cur.cur, width, top, bottom, ratio); ok {
 			mid = m
-			writeHomeCam(cv, mid-homeSlot(cur.items, cur.cur)-under, left+width/2, cc, cr, cols, round)
+			writeHomeCam(cv, mid-layout.homeSlot(cur.items, cur.cur)-under, left+width/2, cc, cr, cols, round, layout.whole, now)
 		}
 	}
 	for i, it := range cur.items {
-		row := mid + homeSlot(cur.items, i) - homeSlot(cur.items, cur.cur)
+		row := mid + layout.homeSlot(cur.items, i) - layout.homeSlot(cur.items, cur.cur)
 		if (row < top && !it.Picture) || row > bottom {
 			continue
 		}
@@ -566,11 +646,11 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 			}
 			writeHomePicture(cv, it, row, left, width, span, top, bottom, cols, c, plate)
 			for k := range span {
-				home.clicks = append(home.clicks, homeClickArea{row + k, left + home.shift, left + width - 1 + home.shift, level, i})
+				clicks = append(clicks, homeClickArea{row + k, left + cv.shift, left + width - 1 + cv.shift, level, i})
 			}
 			continue
 		}
-		text, style := homeLine(it, i == cur.cur, true, tint)
+		text, style := layout.homeLine(it, i == cur.cur, true, tint)
 		x := centre - hud.TextWidth(text)/2
 		if homeAvatarOn(it) {
 			x = homeAvatarText(it, left)
@@ -610,12 +690,12 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 			}
 			homePut(cv, row, left+width-1, cols, ">", ic)
 		}
-		home.clicks = append(home.clicks, homeClickArea{row, max(1, x) + home.shift, x + hud.TextWidth(text) - 1 + home.shift, level, i})
+		clicks = append(clicks, homeClickArea{row, max(1, x) + cv.shift, x + hud.TextWidth(text) - 1 + cv.shift, level, i})
 	}
 	middle := [2]int{left, left + width - 1}
 	// Each frame in its chosen line's block's colour: the middle one's the
 	// chosen item's (it changes with it), the side ones' grey.
-	drawFrame(cur.items, cur.cur, left, left+width-1, homeFg(tint), tint, look.MenuSeed(cur.keys))
+	drawFrame(cur.items, cur.cur, left, left+width-1, homeFg(tint), tint, layout.frameSeed(cur))
 
 	// The columns it was opened from, to the left: each its block homeGap()
 	// blank from the next, its items centred in it, running off the left
@@ -623,11 +703,11 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 	var before [][2]int
 	right := left - 1 - homeGap() // the right end of the column's block
 	for l := level - 1; l >= 0 && right > 1; l-- {
-		col := home.stack[l]
-		w := homeColumnWidth(col.items)
+		col := layout.stack[l]
+		w := layout.homeColumnWidth(col.items)
 		edge := right - 1 // where its text ends
 		for i, it := range col.items {
-			row := mid + homeSlot(col.items, i) - homeSlot(col.items, col.cur)
+			row := mid + layout.homeSlot(col.items, i) - layout.homeSlot(col.items, col.cur)
 			if (row < top && !it.Picture) || row > bottom {
 				continue
 			}
@@ -641,7 +721,7 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 				writeHomePicture(cv, it, row, right-w+1, w, span, top, bottom, cols, homeFaintColour, plate)
 				continue
 			}
-			text, style := homeLine(it, i == col.cur, false, tint)
+			text, style := layout.homeLine(it, i == col.cur, false, tint)
 			if i != col.cur {
 				style = homeFaint()
 			} else {
@@ -673,22 +753,22 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 				}
 			}
 			homePut(cv, row, x, cols, text, style)
-			home.clicks = append(home.clicks, homeClickArea{row, max(1, x) + home.shift, min(edge, x+hud.TextWidth(text)-1) + home.shift, l, i})
+			clicks = append(clicks, homeClickArea{row, max(1, x) + cv.shift, min(edge, x+hud.TextWidth(text)-1) + cv.shift, l, i})
 		}
-		drawFrame(col.items, col.cur, right-w+1, right, homeFaint(), homeFaintColour, look.MenuSeed(col.keys))
+		drawFrame(col.items, col.cur, right-w+1, right, homeFaint(), homeFaintColour, layout.frameSeed(col))
 		before = append([][2]int{{right - w + 1, right}}, before...)
 		right -= w + homeGap()
 	}
 	blocks = append(append(blocks, before...), middle)
 
 	// What the chosen item opens, faint, to the right (its block too).
-	if c, ok := home.m.Next(); ok { // at the item it opens at; nothing when not to be chosen, a folder without folders
-		next := homeColumnOf(home.m, level+1, c)
-		w := homeColumnWidth(next.items)
+	if layout.next != nil {
+		next := *layout.next
+		w := layout.homeColumnWidth(next.items)
 		bl := left + width + homeGap()
-		drawFrame(next.items, next.cur, bl, bl+w-1, homeFaint(), homeFaintColour, look.MenuSeed(next.keys))
+		drawFrame(next.items, next.cur, bl, bl+w-1, homeFaint(), homeFaintColour, layout.frameSeed(next))
 		for i, it := range next.items {
-			row := mid + homeSlot(next.items, i) - homeSlot(next.items, next.cur)
+			row := mid + layout.homeSlot(next.items, i) - layout.homeSlot(next.items, next.cur)
 			if it.Picture {
 				span := homeSpan(it, w)
 				var plate *[3]int
@@ -732,9 +812,9 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 			if model.OpensFurther(it) && bl+w-1 <= cols {
 				homePut(cv, row, bl+w-1, cols, ">", style)
 			}
-			home.clicks = append(home.clicks, homeClickArea{row, x + home.shift, x + hud.TextWidth(text) - 1 + home.shift, level + 1, i})
+			clicks = append(clicks, homeClickArea{row, x + cv.shift, x + hud.TextWidth(text) - 1 + cv.shift, level + 1, i})
 		}
-		if next.cur < len(next.items) && bl+1+home.shift <= cols { // not to a block off the screen
+		if next.cur < len(next.items) && bl+1+cv.shift <= cols { // not to a block off the screen
 			blocks = append(blocks, [2]int{bl, bl + w - 1})
 		}
 	}
@@ -745,6 +825,7 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 			homePut(cv, mid, at, cols, "→", homeNormal())
 		}
 	}
+	return clicks
 }
 
 // homeMenuFrame frames a menu's column (the home screen's, a call view's):
@@ -753,14 +834,14 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 // terminal draws it in lines from seed
 // (homeframe.go), the window as its panes' (a menu column marked on the grid), the line above +
 // and < and x with it. Rows past top and bottom are not drawn.
-func homeMenuFrame(cv *canvas, items []menus.Item, cur, l, r, mid, top, bottom, cols int, style ink, colour [3]int, seed uint64) {
+func (layout homeLayout) homeMenuFrame(cv *canvas, items []menus.Item, cur, l, r, mid, top, bottom, cols int, style ink, colour [3]int, seed uint64) {
 	n := len(items)
 	if n == 0 {
 		return
 	}
 	fs := frameLinesOf(seed, false, false)
-	first := mid - homeSlot(items, cur)
-	last := first + homeSlot(items, n-1) + homeSpan(items[n-1], -1) - 1
+	first := mid - layout.homeSlot(items, cur)
+	last := first + layout.homeSlot(items, n-1) + homeSpan(items[n-1], -1) - 1
 	// The frame round the items and their padding.
 	l, r, first, last = l-homePadCols(), r+homePadCols(), first-homePadRows(), last+homePadRows()
 	w := max(0, r-l+1)
@@ -769,19 +850,19 @@ func homeMenuFrame(cv *canvas, items []menus.Item, cur, l, r, mid, top, bottom, 
 		// the line above + and < and x with it.
 		divider := 0
 		if sep := model.NavFrom(items); sep >= 0 {
-			divider = homePadRows() + homeSlot(items, sep) + 1
+			divider = homePadRows() + layout.homeSlot(items, sep) + 1
 		}
-		cv.g.MarkMenu(cells.Pane{Row: first - 1, Col: l + home.shift - 1, Cols: w, Rows: last - first + 1, Seed: seed, Colour: rgb(colour), Divider: divider, Dashes: homeDashRows(items, homePadRows()+1)})
+		cv.g.MarkMenu(cells.Pane{Row: first - 1, Col: l + cv.shift - 1, Cols: w, Rows: last - first + 1, Seed: seed, Colour: rgb(colour), Divider: divider, Dashes: layout.homeDashRows(items, homePadRows()+1)})
 		return
 	}
 	if gfxHUD { // as the window's, an image; a line across has a row of its own
 		divider := 0
 		if sep := model.NavFrom(items); sep >= 0 {
-			divider = homePadRows() + homeSlot(items, sep)
+			divider = homePadRows() + layout.homeSlot(items, sep)
 		}
 		gfxMenus = append(gfxMenus, gfxMenu{
-			pane: hud.Pane{Rect: hud.Rect{Row: first - 1, Col: l + home.shift - 1, Cols: w, Rows: last - first + 1}, Content: true,
-				Seed: seed, Colour: rgba(colour), Divider: divider, Dashes: homeDashRows(items, homePadRows()), OwnRows: true},
+			pane: hud.Pane{Rect: hud.Rect{Row: first - 1, Col: l + cv.shift - 1, Cols: w, Rows: last - first + 1}, Content: true,
+				Seed: seed, Colour: rgba(colour), Divider: divider, Dashes: layout.homeDashRows(items, homePadRows()), OwnRows: true},
 			top: top - 1, bottom: bottom - 1,
 		})
 		return
@@ -792,7 +873,7 @@ func homeMenuFrame(cv *canvas, items []menus.Item, cur, l, r, mid, top, bottom, 
 	if last+1 <= bottom {
 		homePut(cv, last+1, l-1, cols, string(fs.corner(3))+fs.hLine(2, w)+string(fs.corner(2)), style)
 	}
-	across := homeLines(items, first+homePadRows(), w)
+	across := layout.homeLines(items, first+homePadRows(), w)
 	h := float64(last - first + 1)
 	for row := max(top, first); row <= min(bottom, last); row++ {
 		at := (float64(row-first) + 0.5) / h
@@ -810,15 +891,15 @@ func homeMenuFrame(cv *canvas, items []menus.Item, cur, l, r, mid, top, bottom, 
 // its own), w cells, by their rows (first: the first item's): above + and
 // < and x whole, over a block set apart dashed; each on the row homeSlot
 // keeps free above its item.
-func homeLines(items []menus.Item, first, w int) map[int]string {
+func (layout homeLayout) homeLines(items []menus.Item, first, w int) map[int]string {
 	lines := map[int]string{}
 	sep := model.NavFrom(items)
 	for i := 1; i < len(items); i++ {
 		switch {
 		case i == sep:
-			lines[first+homeSlot(items, i)-1] = strings.Repeat("─", w)
+			lines[first+layout.homeSlot(items, i)-1] = strings.Repeat("─", w)
 		case items[i].Apart:
-			lines[first+homeSlot(items, i)-1] = strings.Repeat("- ", (w+1)/2)[:w] // plain hyphens: every terminal's font has them
+			lines[first+layout.homeSlot(items, i)-1] = strings.Repeat("- ", (w+1)/2)[:w] // plain hyphens: every terminal's font has them
 		}
 	}
 	return lines
@@ -881,12 +962,14 @@ func homeTextPlain(it menus.Item) string {
 // homeLine is an item's text and style: chosen in the middle column it is
 // on its block (homePlate). A field chosen there shows what is typed and
 // the chat's blinking cursor, no placeholder.
-func homeLine(it menus.Item, chosen, middle bool, tint [3]int) (string, ink) {
+func (layout homeLayout) homeLine(it menus.Item, chosen, middle bool, tint [3]int) (string, ink) {
 	text := homeText(it)
-	if chosen && middle && model.Types(it) && !(homeChooses(it) && !home.editing) { // no placeholder: what is typed and the cursor
+	if chosen && middle && model.Types(it) && !(homeChooses(it) && !layout.editing) { // no placeholder: what is typed and the cursor
 		value := it.Field.Value + it.Field.Suffix
-		if home.editing {
-			value = home.edit
+		if layout.editing {
+			runes := []rune(layout.edit)
+			cursor := min(len(runes), max(0, layout.cursor))
+			return string(runes[:cursor]) + inputCursor() + string(runes[cursor:]), homeChosen(homePlate(it, tint))
 		}
 		return value + inputCursor(), homeChosen(homePlate(it, tint))
 	}
@@ -930,7 +1013,7 @@ func homePlate(it menus.Item, tint [3]int) [3]int {
 }
 
 // homeColumnWidth is the widest item of a column (the padding is round it).
-func homeColumnWidth(items []menus.Item) int {
+func (layout homeLayout) homeColumnWidth(items []menus.Item) int {
 	w := 0
 	for _, it := range items {
 		if it.Picture {
@@ -947,8 +1030,8 @@ func homeColumnWidth(items []menus.Item) int {
 			w = max(w, hud.TextWidth(homeText(it))+1)
 		}
 	}
-	if home.editing {
-		w = max(w, hud.TextWidth(home.edit)+1) // its cursor
+	if layout.editing {
+		w = max(w, hud.TextWidth(layout.edit)+1) // its cursor
 	}
 	// A sign alone under the line (+ ⧉ 🗑 < x, a cell each) in the middle
 	// cell: the column as many cells as leave one there.
@@ -967,7 +1050,7 @@ func homePut(cv *canvas, row, col, cols int, text string, style ink) {
 		}
 		return r
 	}, text)
-	col += home.shift // the columns sliding (the lock is held)
+	col += cv.shift // the columns sliding (the lock is held)
 	if col > cols || text == "" {
 		return
 	}
@@ -1051,7 +1134,7 @@ func cancelDial() {
 }
 
 // hangUp cancels the call dialled (a test's own in its place).
-var hangUp = api.HangUp
+var hangUp = func() { actions.Current().HangUp() }
 
 // ---- the menus' sounds (tones/menu.go) ----
 

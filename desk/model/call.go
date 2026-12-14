@@ -2,6 +2,8 @@ package model
 
 import (
 	"encoding/json"
+	"github.com/svanichkin/say/internal/actions"
+	"github.com/svanichkin/say/internal/session"
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/menus"
 	"net/url"
@@ -9,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode"
 
 	"github.com/svanichkin/say/look"
@@ -21,11 +24,12 @@ import (
 // chat (the conversation, a line being typed). Where they stand on a
 // screen is a Layout; a call being dialled is the menu's Status.
 type Call struct {
-	mu    sync.Mutex
-	open  Pane // the view whose menu is open (None: no menu)
-	cur   int  // the item chosen in it
-	input string
-	stop  func()
+	mu      sync.Mutex
+	open    Pane          // the view whose menu is open (None: no menu)
+	cur     int           // the item chosen in it
+	local   session.Calls // standalone screens, including mobile
+	stop    func()
+	stopped atomic.Bool
 
 	// Changed: the model is not what it was (drawn again).
 	Changed func()
@@ -42,14 +46,18 @@ const (
 )
 
 // NewCall is a call's screen, hearing the chat until Stop.
-func NewCall() *Call {
-	c := &Call{}
+func NewCall() *Call { return NewCallWithChanges(nil) }
+
+// NewCallWithChanges installs the callback before the first chat event.
+func NewCallWithChanges(changed func()) *Call {
+	c := &Call{Changed: changed}
 	c.stop = api.WatchChat(chatEvents{c}).Stop
 	return c
 }
 
 // Stop: the screen is no more shown.
 func (c *Call) Stop() {
+	c.stopped.Store(true)
 	c.mu.Lock()
 	stop := c.stop
 	c.stop = nil
@@ -64,15 +72,13 @@ type chatEvents struct{ c *Call }
 func (e chatEvents) Changed() { e.c.changed() }
 func (e chatEvents) Call(on bool) {
 	if !on {
-		e.c.mu.Lock()
-		e.c.input = "" // the line goes with its call
-		e.c.mu.Unlock()
+		e.c.local.Edit(func(string) string { return "" })
 	}
 	e.c.changed()
 }
 
 func (c *Call) changed() {
-	if f := c.Changed; f != nil {
+	if f := c.Changed; f != nil && !c.stopped.Load() {
 		f()
 	}
 }
@@ -105,9 +111,13 @@ func (c *Call) Open(p Pane) {
 	if p != Self && p != Peer {
 		p = None
 	}
-	if c.open != p {
-		c.open, c.cur = p, 0
+	// Rendering the home screen also closes this menu. Repeating an
+	// already-applied close must not enqueue another render.
+	if c.open == p {
+		c.mu.Unlock()
+		return
 	}
+	c.open, c.cur = p, 0
 	c.mu.Unlock()
 	c.changed()
 }
@@ -163,12 +173,7 @@ func (c *Call) Do(i int) {
 }
 
 // Close closes the open menu.
-func (c *Call) Close() {
-	c.mu.Lock()
-	c.open = None
-	c.mu.Unlock()
-	c.changed()
-}
+func (c *Call) Close() { c.Open(None) }
 
 // Turn turns the switch key of a view's menu where it stands (a caption's
 // A or V, a native sheet's switch): the menu stays as it is.
@@ -178,7 +183,7 @@ func (c *Call) Turn(key string) {
 }
 
 // On reports whether the switch key of a view's menu is on.
-func (c *Call) On(key string) bool { return api.CallSwitchOn(key) }
+func (c *Call) On(key string) bool { return actions.CallMedia().On(key) }
 
 // Caption is what stands under a view now.
 func (c *Call) Caption(peer bool) Caption { return captionOf(api.FiguresOf(peer), peer) }
@@ -195,8 +200,14 @@ func (c *Call) Peer() api.Peer {
 	return out
 }
 
+// Answer is shared by the desktop and terminal ring controls. Mobile
+// CallKit has its own early-answer path.
+func Answer(yes, ghost bool) {
+	actions.Current().Answer(yes, ghost)
+}
+
 // HangUp ends the call, or cancels the one being dialled.
-func (c *Call) HangUp() { api.HangUp() }
+func (c *Call) HangUp() { actions.Current().HangUp() }
 
 // Dialing is where the call being dialled is (false: none is).
 func (c *Call) Dialing() (Dial, bool) { return dialing() }
@@ -220,11 +231,16 @@ func (c *Call) Messages() []Line {
 	return out
 }
 
+func (c *Call) conversation() *session.Calls {
+	if state := session.Current(); state != nil {
+		return state
+	}
+	return &c.local
+}
+
 // Input is the line being typed; CanSend: there is a peer to send it to.
 func (c *Call) Input() (text string, canSend bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.input, api.ChatConnected()
+	return c.conversation().Draft().Text, api.ChatConnected()
 }
 
 // Placeholder is what the empty line reads.
@@ -232,9 +248,7 @@ func (c *Call) Placeholder() string { return lang.T(lang.ChatMessage) }
 
 // SetInput is the line as typed now (a native field's).
 func (c *Call) SetInput(s string) {
-	c.mu.Lock()
-	c.input = s
-	c.mu.Unlock()
+	c.conversation().Edit(func(string) string { return s })
 	c.changed()
 }
 
@@ -244,18 +258,17 @@ func (c *Call) Type(r rune) {
 	if r < 0x20 || unicode.IsControl(r) {
 		return
 	}
-	c.mu.Lock()
-	c.input += string(r)
-	c.mu.Unlock()
+	c.conversation().Edit(func(text string) string { return text + string(r) })
 	c.changed()
 }
 
 func (c *Call) Backspace() {
-	c.mu.Lock()
-	if rs := []rune(c.input); len(rs) > 0 {
-		c.input = string(rs[:len(rs)-1])
-	}
-	c.mu.Unlock()
+	c.conversation().Edit(func(text string) string {
+		if rs := []rune(text); len(rs) > 0 {
+			return string(rs[:len(rs)-1])
+		}
+		return text
+	})
 	c.changed()
 }
 
@@ -263,9 +276,9 @@ func (c *Call) Backspace() {
 // the file. Nothing is sent while there is no peer (or a file is on its
 // way), the line kept; nor nothing but spaces.
 func (c *Call) Send() {
-	c.mu.Lock()
-	text := strings.TrimSpace(c.input)
-	c.mu.Unlock()
+	state := c.conversation()
+	draft := state.Draft()
+	text := strings.TrimSpace(draft.Text)
 	if text == "" {
 		return
 	}
@@ -276,9 +289,7 @@ func (c *Call) Send() {
 	} else if !api.ChatSend(text) {
 		return
 	}
-	c.mu.Lock()
-	c.input = ""
-	c.mu.Unlock()
+	state.Sent(draft)
 	c.changed()
 }
 
@@ -294,9 +305,7 @@ func (c *Call) Paste(text string) {
 		c.changed()
 		return
 	}
-	c.mu.Lock()
-	c.input += strings.ReplaceAll(text, "\n", " ")
-	c.mu.Unlock()
+	c.conversation().Edit(func(existing string) string { return existing + strings.ReplaceAll(text, "\n", " ") })
 	c.changed()
 }
 

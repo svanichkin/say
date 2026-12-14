@@ -1,0 +1,156 @@
+// macOS system references. Render only the demo application's own view.
+package main
+
+/*
+#cgo CFLAGS: -x objective-c
+#cgo LDFLAGS: -framework Cocoa -framework ScreenCaptureKit
+#import <Cocoa/Cocoa.h>
+#import <ScreenCaptureKit/ScreenCaptureKit.h>
+
+// Only the current process is eligible. Never fall back to the display.
+static int saveView(const char *file) {
+ if (@available(macOS 14.4, *)) {
+    __block NSInteger number = 0;
+    __block CGFloat scale = 1;
+    dispatch_sync(dispatch_get_main_queue(), ^{
+        NSWindow *window = NSApp.mainWindow;
+        if (window.isVisible) {
+            number = window.windowNumber;
+            scale = window.backingScaleFactor;
+        }
+    });
+    if (number <= 0) return 0;
+    __block int ok = 0;
+    NSString *path = [NSString stringWithUTF8String:file];
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    [SCShareableContent getCurrentProcessShareableContentWithCompletionHandler:^(SCShareableContent *content, NSError *err) {
+        for (SCWindow *w in content.windows) {
+            if (w.windowID != number) continue;
+            SCContentFilter *filter = [[SCContentFilter alloc] initWithDesktopIndependentWindow:w];
+            SCStreamConfiguration *config = [[SCStreamConfiguration alloc] init];
+            config.width = w.frame.size.width * scale;
+            config.height = w.frame.size.height * scale;
+            config.ignoreShadowsSingleWindow = YES;
+            config.showsCursor = NO;
+            [SCScreenshotManager captureImageWithFilter:filter configuration:config completionHandler:^(CGImageRef img, NSError *error) {
+                if (img) {
+                    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithCGImage:img];
+                    NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+                    ok = [png writeToFile:path atomically:YES];
+                } else NSLog(@"%@", error);
+                dispatch_semaphore_signal(done);
+            }];
+            return;
+        }
+        NSLog(@"Demo window unavailable %@", err);
+        dispatch_semaphore_signal(done);
+    }];
+    if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 10*NSEC_PER_SEC))) return 0;
+    return ok;
+ }
+ return 0;
+}
+*/
+import "C"
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"time"
+	"unsafe"
+
+	"github.com/svanichkin/say/desk/apple"
+	"github.com/svanichkin/say/desk/model"
+	"github.com/svanichkin/say/gui"
+	"github.com/svanichkin/say/internal/uitest"
+	"github.com/svanichkin/say/lang"
+	"github.com/svanichkin/say/look"
+	"github.com/svanichkin/say/menus"
+	"github.com/svanichkin/say/ui"
+	"github.com/svanichkin/saycore/api"
+)
+
+func main() {
+	dir, err := os.MkdirTemp("", "SaySystem-")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	for name, data := range uitest.Cards() {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+			log.Fatal(err)
+		}
+	}
+	place := filepath.Join(dir, "window.json")
+	if err := os.WriteFile(place, []byte(`{"X":90,"Y":70,"W":890,"H":595}`), 0600); err != nil {
+		log.Fatal(err)
+	}
+	lang.SetLanguages("en")
+	look.Steady()
+	ui.SetPixelMode()
+	err = window.run(func() error {
+		if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(dir, "demo.json"), Contacts: dir, Port: 7777}); err != nil {
+			return err
+		}
+		menus.SetAppearance(model.FaceItems)
+		if err := menus.StartMenu(); err != nil {
+			return err
+		}
+		if err := api.Demo(uitest.Self, func(host string) bool { return host == uitest.Peer }); err != nil {
+			return err
+		}
+		apple.SetDemoSelf(uitest.Frame(false).Pix)
+		ui.ShowHome(true)
+		tr := new(trayApp)
+		tr.initTray(filepath.Join(dir, "tray.json"), func() {}, func(string) {})
+		time.Sleep(time.Second)
+		capture := func(name string) error {
+			time.Sleep(650 * time.Millisecond)
+			p := C.CString(filepath.Join(os.Getenv("SAY_SYSTEM_SHOTS"), name+".png"))
+			defer C.free(unsafe.Pointer(p))
+			if C.saveView(p) == 0 {
+				return fmt.Errorf("could not save %s", name)
+			}
+			log.Print(name)
+			return nil
+		}
+		look.SetFace(look.Face{Form: look.FormWide, Round: 45, Fade: 35})
+		for _, scene := range []struct {
+			name string
+			path []string
+		}{
+			{"contacts", []string{"contacts"}},
+			{"contact", []string{"contacts", "p:JORDAN"}},
+			{"device", []string{"contacts", "p:JORDAN", "dev:0"}},
+			{"appearance", []string{"settings", "look"}},
+		} {
+			apple.Go(scene.path)
+			if err := capture(scene.name); err != nil {
+				return err
+			}
+		}
+		apple.Go([]string{"contacts", "p:JORDAN"})
+		api.DemoPeer(uitest.Peer)
+		apple.Dialling()
+		if err := capture("dialing"); err != nil {
+			return err
+		}
+		api.DemoCall(true)
+		defer api.DemoCall(false)
+		api.DemoRates(1.6, 11.8, 1.6, 13.2, uitest.RTT)
+		apple.Call(true)
+		time.Sleep(300 * time.Millisecond)
+		apple.DemoVideo(uitest.Frame(false).Pix, uitest.Frame(true).Pix)
+		if err := capture("call"); err != nil {
+			return err
+		}
+		api.ChatNote("Hi Sam! 界!")
+		apple.DemoVideo(uitest.Frame(false).Pix, uitest.Frame(true).Pix)
+		return capture("chat")
+	}, gui.Input{Place: place})
+	if err != nil {
+		log.Fatal(err)
+	}
+}

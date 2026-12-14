@@ -77,6 +77,12 @@ has **Open Say** and **Quit**.
   dialled, ringing or on fills the window: faces, video, switches, chat. An
   incoming call also shows Windows' notification.
 
+  A narrow window (under 600 points; it can be made 360 wide) shows one
+  column, as the iPhone: the list of parts, a part chosen over it, back to
+  the list; the tabs then float at the bottom (on the Mac also while the
+  part at the right is too narrow for them beside its name). The same on
+  the Mac, Windows and Linux, and on an iPad or a folding phone made narrow.
+
 Either one is chosen on the go; the choice is kept in `config-tray.json`.
 
 ## Video in the window

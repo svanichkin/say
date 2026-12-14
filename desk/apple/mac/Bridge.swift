@@ -1,3 +1,4 @@
+import AppKit
 // The Go core as the screens (Menu.swift, CallScreen.swift) know it: on a
 // phone gomobile makes these functions, named by package and function; a
 // Mac's Say is a Go program that opened this library, so here they ask it
@@ -203,7 +204,24 @@ public func sayEvent(_ name: UnsafePointer<CChar>, _ args: UnsafePointer<CChar>,
     func on(_ i: Int) -> Bool { i < a.count ? a[i] as? Bool ?? false : false }
     let h = Heard.set { $0 }
     switch String(cString: name) {
+    case "surface.mount", "surface.fallback", "surface.release", "surface.show", "surface.paint":
+        let event = String(cString: name), id = int(0), width = int(1), height = int(2)
+        let flat = (a.count > 3 ? a[3] as? [NSNumber] : nil)?.map(\.intValue) ?? []
+        let rects = stride(from: 0, to: flat.count - 3, by: 4).map { CGRect(x: flat[$0], y: flat[$0 + 1], width: flat[$0 + 2], height: flat[$0 + 3]) }
+        DispatchQueue.main.async {
+            switch event {
+            case "surface.mount": ClassicSurface.mount(id)
+            case "surface.fallback": ClassicSurface.current(id)?.fallback()
+            case "surface.release": ClassicSurface.current(id)?.releaseView()
+            case "surface.show": ClassicSurface.current(id)?.show()
+            default: ClassicSurface.current(id)?.paint(data, width: width, height: height, dirty: rects)
+            }
+        }
     case "menu.changed": h.menu?.changed()
+    case "menu.resume":
+        guard let keys = a.first as? [String], let value = text(1) else { return }
+        let edit = MenuEdit(keys: keys, text: value, cursor: int(2))
+        DispatchQueue.main.async { SayMenu.shared.restoreEdit(edit) }
     case "menu.navigate": h.menu?.navigate(text(0))
     case "menu.flash": h.menu?.flash(text(0), text: text(1))
     case "menu.blink": h.menu?.blink(text(0))
@@ -217,5 +235,32 @@ public func sayEvent(_ name: UnsafePointer<CChar>, _ args: UnsafePointer<CChar>,
     case "video.gone": PeerVideo.shared.gone(on(0))
     case "frame": h.frames[int(0)]?.frame(int(1), height: int(2), rgba: data)
     default: break
+    }
+}
+
+/// The bridge uses Unicode scalars. AppKit's field editor uses UTF-16 offsets.
+struct MenuEdit: Equatable {
+    let id = UUID()
+    let keys: [String]
+    let text: String
+    let cursor: Int
+
+    var offset: Int {
+        String(text.unicodeScalars.prefix(max(0, cursor))).utf16.count
+    }
+
+    @MainActor static func report(_ keys: [String], focused: Bool, value: String, initial: String) {
+        let pending = SayMenu.shared.resume
+        if let pending, !focused || keys != pending.keys || value != pending.text { return }
+        guard focused else {
+            Go.ask("menu.edit", keys, false)
+            return
+        }
+        guard let editor = SayWindow.shared.window?.firstResponder as? NSTextView,
+              editor.isFieldEditor, editor.string == value else { return }
+        let position = min(editor.selectedRange().location, value.utf16.count)
+        let cursor = String(decoding: value.utf16.prefix(position), as: UTF16.self).unicodeScalars.count
+        if let pending, cursor != pending.cursor { return }
+        Go.ask("menu.edit", keys, true, value, cursor, value != initial)
     }
 }

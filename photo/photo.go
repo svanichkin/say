@@ -32,14 +32,19 @@ func Of(a *api.Avatar, w, h int) image.Image {
 	if a == nil || a.Tag == "" || w <= 0 || h <= 0 {
 		return nil
 	}
-	k := key{a.UID, a.Tag, w, h}
+	return FromBytes(a.UID, a.Tag, w, h, func() []byte { return menus.Photo(a.UID, a.Tag) })
+}
+
+// FromBytes uses the same crop and cache for pictures sent to a pixel window.
+func FromBytes(uid, tag string, w, h int, data func() []byte) image.Image {
+	k := key{uid, tag, w, h}
 	kept.Lock()
 	img, ok := kept.by[k]
 	kept.Unlock()
 	if ok {
 		return img
 	}
-	if src, _, err := image.Decode(bytes.NewReader(menus.Photo(a.UID, a.Tag))); err == nil {
+	if src, _, err := image.Decode(bytes.NewReader(data())); err == nil {
 		img = cut(src, w, h)
 	}
 	kept.Lock()

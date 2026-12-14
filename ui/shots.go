@@ -117,3 +117,17 @@ func rgbToYCbCr(r, g, b byte) (byte, byte, byte) {
 // ShotJoining shows Say coming into the network as it is at peers and
 // relay (on), or no more: the screenshots'.
 func ShotJoining(on bool, peers, relay int) { model.JoinAs(on, peers, relay) }
+
+// ShotCamera fills the current Appearance preview from a still.
+func ShotCamera(img image.Image) bool {
+	cols, rows, ok := HomeCameraSlot()
+	if !ok {
+		return false
+	}
+	f := shotFrame(img, cols, rows)
+	if f == nil {
+		return false
+	}
+	SetHomeCameraFrame(f)
+	return true
+}

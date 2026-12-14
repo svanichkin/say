@@ -184,11 +184,14 @@ func answer(yes, ghost bool) {
 		return
 	}
 	r.answered = true
-	go api.Answer(yes, ghost)
+	go model.Answer(yes, ghost)
 }
 
 // callScreen shows the call's screen in the window, or the menu again.
 func callScreen() {
+	if grid.child != 0 {
+		return
+	}
 	if wnd.main == 0 {
 		return
 	}

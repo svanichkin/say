@@ -26,6 +26,7 @@ import (
 // caption's plate follows its length, not its text); a new video frame
 // recomposes its pane only.
 type softPixels struct {
+	layers  *sceneLayers
 	in      Input
 	font    *softFont
 	cw, ch  int
@@ -49,6 +50,7 @@ type softAvatar struct {
 }
 
 type softPane struct {
+	outer   []hud.Pt
 	fade    *image.Alpha
 	shine   look.Shine  // what video and neon were made with
 	neon    *image.RGBA // over the picture, wider (nil: none)
@@ -77,7 +79,9 @@ func (s *softPixels) update(base *softRenderer, panes []cells.Pane, brackets []c
 	full := false
 	if s.w != base.w || s.h != base.h {
 		s.w, s.h = base.w, base.h
-		s.out = make([]byte, s.w*s.h*softBytes)
+		if s.layers == nil {
+			s.out = make([]byte, s.w*s.h*softBytes)
+		}
 		full = true
 	}
 	self, peer := [3]int{0, 255, 128}, [3]int{255, 128, 0}
@@ -166,12 +170,26 @@ func (s *softPixels) update(base *softRenderer, panes []cells.Pane, brackets []c
 			continue
 		}
 		f := s.in.Frame(p.Frame)
-		if f == nil || (f == sp.frame && sp.p.Edge == p.Edge && sp.shine == p.Shine && (p.Shine.Neon == 0 || sp.neon != nil) && (!cutHere(p) || sp.fade != nil)) || f.Cols <= 0 || f.Rows <= 0 {
+		if f == nil || f.Cols <= 0 || f.Rows <= 0 {
+			// A pane can outlive its source. Retire the old picture and any
+			// glow outside its bounds before composing the empty pane.
+			if sp.frame != nil {
+				dirty = append(dirty, sp.place)
+				if sp.neon != nil {
+					dirty = append(dirty, sp.neon.Rect)
+				}
+				sp.frame, sp.video, sp.fade, sp.neon = nil, nil, nil, nil
+				sp.place = image.Rectangle{}
+				sp.scanned = false
+			}
+			continue
+		}
+		if f == sp.frame && sp.p.Edge == p.Edge && sp.shine == p.Shine && (p.Shine.Neon == 0 || sp.neon != nil) && (!cutHere(p) || sp.fade != nil) {
 			continue
 		}
 		sp.frame = f
 		sp.vw, sp.vh = f.Cols*cellW, f.Rows*cellH
-		if len(sp.video) != sp.vw*sp.vh*4 {
+		if s.layers != nil || len(sp.video) != sp.vw*sp.vh*4 {
 			sp.video = make([]byte, sp.vw*sp.vh*4)
 		}
 		rasterizeFrame(s.in, f, sp.video, sp.vw, s.tint(p))
@@ -205,6 +223,12 @@ func (s *softPixels) update(base *softRenderer, panes []cells.Pane, brackets []c
 		}
 		sp.p.Edge, sp.shine = p.Edge, p.Shine
 		dirty = append(dirty, sp.bounds)
+	}
+	if s.layers != nil {
+		if len(dirty) > 0 {
+			s.layers.update(s, base, full, len(baseDirty) > 0)
+		}
+		return dirty
 	}
 	bounds := image.Rect(0, 0, s.w, s.h)
 	for i, r := range dirty {
@@ -276,9 +300,9 @@ func (s *softPixels) layout(gr hud.Grid, scene hud.Scene, panes []cells.Pane) {
 	for i, p := range panes {
 		hp := scene.Panes[i]
 		fr := hp.Frame(gr)
-		sp := &softPane{p: p, colour: hp.Colour,
+		sp := &softPane{p: p, colour: hp.Colour, outer: fr.Outer,
 			bounds: image.Rect(p.Col*s.cw, p.Row*s.ch, (p.Col+p.Cols)*s.cw, (p.Row+p.Rows)*s.ch)}
-		if o := old[[2]int{p.Row, p.Col}]; o != nil && o.bounds == sp.bounds {
+		if o := old[[2]int{p.Row, p.Col}]; o != nil && o.bounds == sp.bounds && !p.Menu && !p.Chat && o.p.Remote == p.Remote {
 			sp.frame, sp.video, sp.vw, sp.vh, sp.place = o.frame, o.video, o.vw, o.vh, o.place
 			sp.shine, sp.scanned = o.shine, o.scanned
 		}
@@ -426,6 +450,15 @@ func (s *softPixels) compose(base *softRenderer, r image.Rectangle) {
 // caption writes a pane's caption on its plate, nearly white (a neon
 // sign: white letters, the glow round them in the frame's colour).
 func (s *softPixels) caption(sp *softPane, clip image.Rectangle) {
+	s.captionPixels(sp, clip, func(px, py int, c color.RGBA, a int) {
+		o := (py*s.w + px) * softBytes
+		s.out[o] = blend(s.out[o], c.B, a)
+		s.out[o+1] = blend(s.out[o+1], c.G, a)
+		s.out[o+2] = blend(s.out[o+2], c.R, a)
+	})
+}
+
+func (s *softPixels) captionPixels(sp *softPane, clip image.Rectangle, put func(int, int, color.RGBA, int)) {
 	c := sp.colour
 	c = color.RGBA{c.R + uint8(float64(255-c.R)*0.75), c.G + uint8(float64(255-c.G)*0.75), c.B + uint8(float64(255-c.B)*0.75), 255}
 	clip = clip.Intersect(sp.label)
@@ -445,10 +478,7 @@ func (s *softPixels) caption(sp *softPane, clip image.Rectangle) {
 					if a == 0 {
 						continue
 					}
-					o := (py*s.w + px) * softBytes
-					s.out[o] = blend(s.out[o], c.B, a)
-					s.out[o+1] = blend(s.out[o+1], c.G, a)
-					s.out[o+2] = blend(s.out[o+2], c.R, a)
+					put(px, py, c, a)
 				}
 			}
 		}

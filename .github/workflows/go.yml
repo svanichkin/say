@@ -77,9 +77,10 @@ jobs:
         with:
           go-version: '1.x'
 
-      - name: Seal Say's part of the push keys
+      - name: Seal Say's part of the push keys and the relay's address
         env:
           SAY_KV: ${{ secrets.SAY_KV }}
+          SAY_RELAY: ${{ secrets.SAY_RELAY }}
         run: go run ./cmd/sealpart
 
       - name: Cross compiler for linux/${{ matrix.name }}
@@ -108,13 +109,13 @@ jobs:
           [ -n "$GOAMD64" ] || unset GOAMD64
           [ -n "$CGO_CFLAGS" ] || unset CGO_CFLAGS
           go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o say ./cmd/say
-          tar czvf say-linux-${{ matrix.name }}.tar.gz say
+          tar czvf say-terminal-linux-${{ matrix.name }}.tar.gz say
           if [ -z "$CC" ]; then
             mkdir app
             go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o app/Say ./cmd/sayapp
             cp packaging/linux/io.github.svanichkin.say.desktop app/
             cp gui/icon/icon-256.png app/say.png
-            tar czvf say-app-linux-${{ matrix.name }}.tar.gz -C app Say io.github.svanichkin.say.desktop say.png
+            tar czvf say-gui-linux-${{ matrix.name }}.tar.gz -C app Say io.github.svanichkin.say.desktop say.png
           fi
 
       - name: Upload artifact
@@ -122,8 +123,8 @@ jobs:
         with:
           name: say-linux-${{ matrix.name }}
           path: |
-            say-linux-${{ matrix.name }}.tar.gz
-            say-app-linux-${{ matrix.name }}.tar.gz
+            say-terminal-linux-${{ matrix.name }}.tar.gz
+            say-gui-linux-${{ matrix.name }}.tar.gz
 
   build_windows:
     name: Build Windows
@@ -137,9 +138,10 @@ jobs:
         with:
           go-version: '1.x'
 
-      - name: Seal Say's part of the push keys
+      - name: Seal Say's part of the push keys and the relay's address
         env:
           SAY_KV: ${{ secrets.SAY_KV }}
+          SAY_RELAY: ${{ secrets.SAY_RELAY }}
         run: go run ./cmd/sealpart
 
       - name: Build windows/amd64
@@ -158,19 +160,19 @@ jobs:
           mkdir app
           go build -v -trimpath -ldflags "-s -w -H windowsgui -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o app/Say.exe ./cmd/sayapp
           ls -la . app
-          tar czvf say-windows-amd64.tar.gz say.exe
+          tar czvf say-terminal-windows-amd64.tar.gz say.exe
           # winget takes a .zip, not a .tar.gz
-          7z a say-windows-amd64.zip say.exe
-          (cd app && 7z a ../say-app-windows-amd64.zip Say.exe)
+          7z a say-terminal-windows-amd64.zip say.exe
+          (cd app && 7z a ../say-gui-windows-amd64.zip Say.exe)
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: say-windows-amd64
           path: |
-            say-windows-amd64.tar.gz
-            say-windows-amd64.zip
-            say-app-windows-amd64.zip
+            say-terminal-windows-amd64.tar.gz
+            say-terminal-windows-amd64.zip
+            say-gui-windows-amd64.zip
 
   build_darwin:
     name: Build macOS
@@ -196,9 +198,10 @@ jobs:
         with:
           go-version: '1.x'
 
-      - name: Seal Say's part of the push keys
+      - name: Seal Say's part of the push keys and the relay's address
         env:
           SAY_KV: ${{ secrets.SAY_KV }}
+          SAY_RELAY: ${{ secrets.SAY_RELAY }}
         run: go run ./cmd/sealpart
 
       - name: Build darwin/amd64 and darwin/arm64
@@ -206,7 +209,7 @@ jobs:
           for arch in amd64 arm64; do
             mkdir -p bin-$arch
             GOOS=darwin GOARCH=$arch CGO_ENABLED=1 go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o bin-$arch/say ./cmd/say
-            tar czvf say-darwin-$arch.tar.gz -C bin-$arch say
+            tar czvf say-terminal-macos-$arch.tar.gz -C bin-$arch say
             mkdir -p app-$arch
             GOOS=darwin GOARCH=$arch CGO_ENABLED=1 go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o app-$arch/Say ./cmd/sayapp
           done
@@ -263,7 +266,7 @@ jobs:
         run: |
           for arch in amd64 arm64; do
             [ -f dist-$arch/Say-macos.zip ] || ditto -c -k --keepParent dist-$arch/Say.app dist-$arch/Say-macos.zip
-            mv dist-$arch/Say-macos.zip say-macos-$arch.zip
+            mv dist-$arch/Say-macos.zip say-gui-macos-$arch.zip
           done
 
       - name: Upload artifact
@@ -271,16 +274,17 @@ jobs:
         with:
           name: say-darwin
           path: |
-            say-darwin-amd64.tar.gz
-            say-darwin-arm64.tar.gz
-            say-macos-amd64.zip
-            say-macos-arm64.zip
+            say-terminal-macos-amd64.tar.gz
+            say-terminal-macos-arm64.tar.gz
+            say-gui-macos-amd64.zip
+            say-gui-macos-arm64.zip
 
   build_bsd:
     name: Build ${{ matrix.os }}
     # No BSD runners: each builds in a virtual machine of its system, with
     # cgo (miniaudio: OSS on FreeBSD, sndio on OpenBSD, audio(4) on NetBSD).
-    # No camera backend in gocam there yet: Say goes on without video.
+    # The window (GTK) on FreeBSD: OpenBSD has no Ebitengine, NetBSD's is
+    # not tried yet.
     runs-on: ubuntu-latest
     needs: build_check
     strategy:
@@ -295,9 +299,10 @@ jobs:
         with:
           go-version: '1.x'
 
-      - name: Seal Say's part of the push keys
+      - name: Seal Say's part of the push keys and the relay's address
         env:
           SAY_KV: ${{ secrets.SAY_KV }}
+          SAY_RELAY: ${{ secrets.SAY_RELAY }}
         run: go run ./cmd/sealpart
 
       - name: Build freebsd/amd64
@@ -309,12 +314,18 @@ jobs:
         with:
           envs: 'REF OS'
           usesh: true
-          prepare: pkg install -y go git
+          # the window too: GTK, libadwaita, what Ebitengine draws with
+          prepare: pkg install -y go git pkgconf gtk4 libadwaita libglvnd mesa-dri libX11 libXcursor libXi libXinerama libXrandr libXxf86vm libxkbcommon
           run: |
             git config --global --add safe.directory '*' # the checkout is the runner's, not this machine's user's
             export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1 GOFLAGS=-tags=nobignum
             go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$REF" -o say ./cmd/say
-            tar czvf say-$OS-amd64.tar.gz say
+            tar czvf say-terminal-$OS-amd64.tar.gz say
+            mkdir app
+            go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$REF" -o app/Say ./cmd/sayapp
+            cp packaging/linux/io.github.svanichkin.say.desktop app/
+            cp gui/icon/icon-256.png app/say.png
+            tar czvf say-gui-$OS-amd64.tar.gz -C app Say io.github.svanichkin.say.desktop say.png
 
       - name: Build openbsd/amd64
         if: matrix.os == 'openbsd'
@@ -330,7 +341,7 @@ jobs:
             git config --global --add safe.directory '*' # the checkout is the runner's, not this machine's user's
             export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1 GOFLAGS=-tags=nobignum
             go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$REF" -o say ./cmd/say
-            tar czvf say-$OS-amd64.tar.gz say
+            tar czvf say-terminal-$OS-amd64.tar.gz say
 
       - name: Build netbsd/amd64
         if: matrix.os == 'netbsd'
@@ -346,13 +357,15 @@ jobs:
             git config --global --add safe.directory '*' # the checkout is the runner's, not this machine's user's
             export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1 GOFLAGS=-tags=nobignum
             go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$REF" -o say ./cmd/say
-            tar czvf say-$OS-amd64.tar.gz say
+            tar czvf say-terminal-$OS-amd64.tar.gz say
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: say-${{ matrix.os }}-amd64
-          path: say-${{ matrix.os }}-amd64.tar.gz
+          path: |
+            say-terminal-${{ matrix.os }}-amd64.tar.gz
+            say-gui-${{ matrix.os }}-amd64.tar.gz
 
   build_plan9:
     name: Build Plan 9
@@ -371,9 +384,10 @@ jobs:
         with:
           go-version: '1.x'
 
-      - name: Seal Say's part of the push keys
+      - name: Seal Say's part of the push keys and the relay's address
         env:
           SAY_KV: ${{ secrets.SAY_KV }}
+          SAY_RELAY: ${{ secrets.SAY_RELAY }}
         run: go run ./cmd/sealpart
 
       - name: Build plan9/${{ matrix.arch }}
@@ -382,18 +396,18 @@ jobs:
           export GOARCH=${{ matrix.arch }}
           export CGO_ENABLED=0
           go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o say ./cmd/say
-          tar czvf say-plan9-${{ matrix.arch }}.tar.gz say
+          tar czvf say-terminal-plan9-${{ matrix.arch }}.tar.gz say
           # The window (Say, in a rio window of its own) in an archive of its own.
           go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o Say ./cmd/sayapp
-          tar czvf say-app-plan9-${{ matrix.arch }}.tar.gz Say
+          tar czvf say-gui-plan9-${{ matrix.arch }}.tar.gz Say
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: say-plan9-${{ matrix.arch }}
           path: |
-            say-plan9-${{ matrix.arch }}.tar.gz
-            say-app-plan9-${{ matrix.arch }}.tar.gz
+            say-terminal-plan9-${{ matrix.arch }}.tar.gz
+            say-gui-plan9-${{ matrix.arch }}.tar.gz
 
   release:
     name: Release
@@ -430,6 +444,24 @@ jobs:
             artifacts/**/*.zip
             artifacts/**/*.sha256
           generate_release_notes: true
+          body: |
+            ## What to download
+
+            **`say-gui-…` is Say with a window: take this one.** `say-terminal-…` is the `say` command, which runs inside a terminal.
+
+            | System | Window (GUI) | Terminal |
+            | --- | --- | --- |
+            | macOS, Apple silicon | `say-gui-macos-arm64.zip` | `say-terminal-macos-arm64.tar.gz` |
+            | macOS, Intel | `say-gui-macos-amd64.zip` | `say-terminal-macos-amd64.tar.gz` |
+            | Windows | `say-gui-windows-amd64.zip` | `say-terminal-windows-amd64.zip` |
+            | Linux, Intel/AMD | `say-gui-linux-amd64.tar.gz` | `say-terminal-linux-amd64.tar.gz` |
+            | Linux, ARM 64-bit | `say-gui-linux-arm64.tar.gz` | `say-terminal-linux-arm64.tar.gz` |
+            | Linux, ARM 32-bit | — | `say-terminal-linux-armv7.tar.gz` |
+            | FreeBSD | `say-gui-freebsd-amd64.tar.gz` | `say-terminal-freebsd-amd64.tar.gz` |
+            | OpenBSD, NetBSD | — | `say-terminal-<system>-amd64.tar.gz` |
+            | Plan 9 | `say-gui-plan9-<arch>.tar.gz` | `say-terminal-plan9-<arch>.tar.gz` |
+
+            `amd64-v3` is the same for newer Intel/AMD processors (AVX2), a little faster. `.sha256` files are checksums.
 
   packages:
     name: apt and dnf
@@ -470,7 +502,7 @@ jobs:
           mkdir -p pkg
           for a in amd64:amd64 arm64:arm64 armv7:arm7; do
             build=${a%%:*}; export SAY_ARCH=${a#*:}
-            tar xzf artifacts/say-linux-$build/say-linux-$build.tar.gz say
+            tar xzf artifacts/say-linux-$build/say-terminal-linux-$build.tar.gz say
             $(go env GOPATH)/bin/nfpm package -f packaging/nfpm.yaml -p deb -t pkg/
             $(go env GOPATH)/bin/nfpm package -f packaging/nfpm.yaml -p rpm -t pkg/
             rm say

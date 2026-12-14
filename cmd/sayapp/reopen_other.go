@@ -1,4 +1,4 @@
-//go:build !windows && !(linux && !android && cgo)
+//go:build !windows && !(((linux && !android) || freebsd || netbsd) && cgo)
 
 package main
 

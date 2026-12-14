@@ -1,4 +1,4 @@
-//go:build windows || (linux && !android && cgo)
+//go:build windows || (((linux && !android) || freebsd || netbsd) && cgo)
 
 package gui
 
@@ -26,3 +26,5 @@ func TakeAway() { ebiten.SetWindowVisible(false) }
 // Beside: the system look's window beside Say's changes nothing here (Say's
 // window hides itself either way).
 func Beside(bool) {}
+
+func desktopTitleHeight() int { return 0 }

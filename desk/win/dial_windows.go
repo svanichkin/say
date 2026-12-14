@@ -3,6 +3,7 @@
 package win
 
 import (
+	"github.com/svanichkin/say/internal/actions"
 	"strings"
 	"unsafe"
 
@@ -97,7 +98,7 @@ func dialCall(way int) {
 	}
 	ghost := dial.ghostOn
 	go func() {
-		if err := api.CallAddress(addr, way, ghost); err != nil {
+		if err := actions.Current().DialAddress(addr, way, ghost); err != nil {
 			do(func() {
 				call(pMessageBeep, mbIconWarning)
 				call(pSetFocus, dial.edit)

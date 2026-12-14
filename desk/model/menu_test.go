@@ -117,7 +117,7 @@ func TestMenuForm(t *testing.T) {
 	m := NewMenu(nil)
 	at(t, m, "contacts")
 	m.Enter()
-	at(t, m, "p:BOBBob Smith")
+	at(t, m, "p:BOB")
 	m.Enter()
 	at(t, m, "del") // − under Bob's devices
 	m.Enter()
@@ -290,7 +290,7 @@ func TestMenuSounds(t *testing.T) {
 	step("x", m.Enter, "close")
 	at(t, m, "contacts")
 	m.Enter()
-	at(t, m, "p:BOBBob Smith")
+	at(t, m, "p:BOB")
 	m.Enter()
 	at(t, m, "del")
 	last()

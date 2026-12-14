@@ -44,11 +44,13 @@ func At() []string {
 	return <-got
 }
 
-// Go shows the menu's column at keys (where the other look was left).
-func Go(keys []string) {
+// Restore resumes the menu where the other look was left.
+func Restore(state model.Navigation) {
 	do(func() {
 		if wnd.m != nil {
-			wnd.m.Go(keys)
+			if nav.way.Restore(state) && state.Editing {
+				restoreEdit(state)
+			}
 		}
 	})
 }

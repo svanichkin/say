@@ -14,15 +14,16 @@ import (
 
 // Item is a line of the menu.
 type Item struct {
-	Key     string // keeps the item chosen when the menu is built again ("": Text)
-	Text    string
-	Start   bool // chosen when its column opens
-	Bottom  bool // apart at the column's end, with back and close (Act's)
-	Tick    bool // the one chosen of its kind
-	Online  bool // a person whose Say answers
-	Offline bool // asked, and nothing answered
-	Asking  bool // being asked, not known yet
-	Here    bool // this device itself (not called)
+	FrameKey string // optional decorative seed, never a navigation key
+	Key      string // keeps the item chosen when the menu is built again ("": Text)
+	Text     string
+	Start    bool // chosen when its column opens
+	Bottom   bool // apart at the column's end, with back and close (Act's)
+	Tick     bool // the one chosen of its kind
+	Online   bool // a person whose Say answers
+	Offline  bool // asked, and nothing answered
+	Asking   bool // being asked, not known yet
+	Here     bool // this device itself (not called)
 	// State: the item is a switch, On or Off ("": not one).
 	State string
 	// Act: what an item without words does (ActAdd, ActDelete, ActShare, ActCopy),

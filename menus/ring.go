@@ -5,6 +5,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/svanichkin/say/internal/actions"
 	"github.com/svanichkin/saycore/api"
 )
 
@@ -126,10 +127,13 @@ func ringOver(err error) {
 // Redial calls host by Say's command line: dialled again while the line
 // drops, until hung up (api.HangUp); each try rings its own.
 func Redial(host string, port int) error {
-	ring.Lock()
-	ring.redial = true
-	ring.Unlock()
-	err := api.Redial(host, port)
+	var err error
+	actions.Current().Dial(func() {
+		ring.Lock()
+		ring.redial = true
+		ring.Unlock()
+		err = api.Redial(host, port)
+	})
 	if err != nil {
 		ring.Lock()
 		ring.redial = false

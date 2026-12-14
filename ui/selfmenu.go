@@ -21,11 +21,19 @@ import (
 
 // callView is the call's views' menus (desk/model: the core's through
 // api): which is open, its item chosen, what the user does in it.
-var callView = sync.OnceValue(func() *model.Call {
-	c := model.NewCall()
-	c.Changed = RequestRedraw
-	return c
-})
+var gridCall struct {
+	sync.Mutex
+	current *model.Call
+}
+
+func callView() *model.Call {
+	gridCall.Lock()
+	defer gridCall.Unlock()
+	if gridCall.current == nil {
+		gridCall.current = model.NewCallWithChanges(RequestRedraw)
+	}
+	return gridCall.current
+}
 
 // menuHits are where the last drawn menu's items are, for clicks.
 var menuHits struct {
@@ -105,16 +113,17 @@ func writePeerMenu(cv *canvas, slot hud.Rect) {
 // red, as every menu's) under a line across, joined to the frame's sides. It keeps where the items are
 // for clicks.
 func writeMenu(cv *canvas, slot hud.Rect, col []menus.Item, cur int, accent [3]int, peer bool) {
+	var layout homeLayout
 	if slot.Cols <= 0 || slot.Rows <= 0 || len(col) == 0 {
 		return
 	}
 	top, left := slot.Row, slot.Col
 	right, bottom := left+slot.Cols-1, top+slot.Rows-1
-	n := homeSlot(col, len(col)-1) + 1 // rows, the line's among them in a terminal
+	n := layout.homeSlot(col, len(col)-1) + 1 // rows, the line's among them in a terminal
 	first := top + max(min(homePadRows(), max(0, slot.Rows-n)), (slot.Rows-n)/2)
 	sepRow := 0
 	if sep := model.NavFrom(col); sep >= 0 {
-		sepRow = first + homeSlot(col, sep)
+		sepRow = first + layout.homeSlot(col, sep)
 		if !pixelMode {
 			sepRow-- // the line's own row, above
 		}
@@ -127,16 +136,16 @@ func writeMenu(cv *canvas, slot hud.Rect, col []menus.Item, cur int, accent [3]i
 			divider = sepRow - top + 1
 		}
 		_, round := look.FaceShape(1, 0) // the view's shape, as with the video
-		writePixelPane(cv, nil, slot, peer, round, look.Edge{}, look.Shine{}, true, divider, homeDashRows(col, first-top+1))
+		writePixelPane(cv, nil, slot, peer, round, look.Edge{}, look.Shine{}, true, divider, layout.homeDashRows(col, first-top+1))
 	}
 	blank := strings.Repeat(" ", slot.Cols)
 	for r := 0; r < slot.Rows; r++ {
 		cv.at(top+r, left).ink(resetInk).text(blank)
 	}
 	if gfxHUD { // in the image, with the pane's frame
-		gfxLines(peer, max(0, sepRow-top+1), homeDashRows(col, first-top))
+		gfxLines(peer, max(0, sepRow-top+1), layout.homeDashRows(col, first-top))
 	} else if !pixelMode {
-		for row, line := range homeLines(col, first, slot.Cols) { // above hanging up, over a block set apart
+		for row, line := range layout.homeLines(col, first, slot.Cols) { // above hanging up, over a block set apart
 			if row > bottom {
 				continue
 			}
@@ -149,11 +158,11 @@ func writeMenu(cv *canvas, slot hud.Rect, col []menus.Item, cur int, accent [3]i
 	}
 	var hits []menuHit
 	for i, it := range col {
-		row := first + homeSlot(col, i)
+		row := first + layout.homeSlot(col, i)
 		if row > bottom {
 			break
 		}
-		text, style := homeLine(it, i == cur, true, accent)
+		text, style := layout.homeLine(it, i == cur, true, accent)
 		text = hud.TextTruncate(text, max(1, slot.Cols-2*homePadCols()))
 		x := left + (slot.Cols-hud.TextWidth(text))/2
 		if i == cur {

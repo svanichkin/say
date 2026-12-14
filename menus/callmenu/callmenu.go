@@ -6,6 +6,7 @@
 package callmenu
 
 import (
+	"github.com/svanichkin/say/internal/actions"
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/menus/menu"
 	"github.com/svanichkin/saycore/api"
@@ -22,11 +23,15 @@ const (
 )
 
 // On reports whether the switch key is on (false for one not a switch).
-func On(key string) bool { return api.CallSwitchOn(key) }
+func On(key string) bool { return actions.CallMedia().On(key) }
 
 // turn is an item that turns the switch key.
 func turn(key string, text lang.Key) menu.Item {
-	return menu.Item{Key: key, Text: lang.T(text), State: menu.SwitchOf(On(key)), Do: func() { api.TurnCallSwitch(key) }}
+	return menu.Item{Key: key, Text: lang.T(text), State: menu.SwitchOf(On(key)), Do: func() {
+		if _, err := actions.CallMedia().Turn(key); err != nil {
+			api.LogV("[ui] %v", err)
+		}
+	}}
 }
 
 // Self is our view's menu: the microphone, the camera, the call's ghost
@@ -38,7 +43,7 @@ func Self() []menu.Item {
 		turn(Ghost, lang.HomeGhost),
 		{Key: HangUp, Text: lang.T(lang.CallEnd), Close: true, Do: func() {
 			api.LogV("[ui] hang up (menu)")
-			go api.HangUp()
+			go actions.Current().HangUp()
 		}},
 	}
 }

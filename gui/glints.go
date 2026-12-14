@@ -1,4 +1,4 @@
-//go:build darwin || windows || (linux && !android && cgo)
+//go:build darwin || windows || ((linux || freebsd || netbsd) && cgo)
 
 package gui
 
@@ -34,13 +34,41 @@ type glint struct {
 	flicker        float64 // flickers this many times a second (0: steady)
 }
 
+// phase uses only the effect's clock and geometry. The grid and the
+// menu remain unchanged while a glint travels around the frame.
+func (gl glint) phase(now time.Time, u, length float64) (float64, float64) {
+	if length <= 0 || gl.life <= 0 || now.Before(gl.born) {
+		return 0, 0
+	}
+	age := now.Sub(gl.born)
+	a := 1 - float64(age)/float64(gl.life) // fading from birth
+	if age < glintFadeIn {
+		a *= float64(age) / float64(glintFadeIn)
+	}
+	if gl.flicker > 0 && math.Sin(2*math.Pi*gl.flicker*age.Seconds()) < 0 {
+		a *= 0.15
+	}
+	if a <= 0.01 {
+		return 0, 0
+	}
+	at := math.Mod(gl.at+gl.dir*gl.speed*u*age.Seconds()/length, 1)
+	if at < 0 {
+		at++
+	}
+
+	return at, a
+}
+
 // drawGlints draws the glints of each frame over the window: each what it
 // changes there, made once for its colours and each step of its fading
 // (glintPictures), turned along the outline. They are all that moves in a menu, 30 times a second:
 // two draws each, into the window itself, no layer and nothing blurred again.
 func (g *game) drawGlints(dst *ebiten.Image, panes []cells.Pane) {
+	g.drawGlintsAt(dst, panes, time.Now())
+}
+
+func (g *game) drawGlintsAt(dst *ebiten.Image, panes []cells.Pane, now time.Time) {
 	r := &g.r
-	now := time.Now()
 	if r.glints == nil {
 		r.glints = map[int]*glintSet{}
 	}
@@ -66,20 +94,9 @@ func (g *game) drawGlints(dst *ebiten.Image, panes []cells.Pane) {
 			continue // being made
 		}
 		for _, gl := range set.live {
-			age := now.Sub(gl.born)
-			a := 1 - float64(age)/float64(gl.life) // fading from birth
-			if age < glintFadeIn {
-				a *= float64(age) / float64(glintFadeIn)
-			}
-			if gl.flicker > 0 && math.Sin(2*math.Pi*gl.flicker*age.Seconds()) < 0 {
-				a *= 0.15
-			}
-			if a <= 0.01 {
+			at, a := gl.phase(now, u, length)
+			if a == 0 {
 				continue
-			}
-			at := math.Mod(gl.at+gl.dir*gl.speed*u*age.Seconds()/length, 1)
-			if at < 0 {
-				at++
 			}
 			x, y, dx, dy, ok := alongOutline(ol, at)
 			if !ok {

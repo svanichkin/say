@@ -33,7 +33,7 @@ func main() {
 	in := gui.SayInput()
 	in.Place = app.Beside(os.Args[1:], "-window.json")
 	in.Away = skinKept(trayFile()) == skin.System && desk.HasWindow() // its own window is shown instead
-	if err := gui.Run(run, in); err != nil {
+	if err := window.run(run, in); err != nil {
 		fmt.Fprintf(os.Stderr, "[say] %v\n", err)
 		app.Alert(lang.T(lang.Stopped, err, crashLog)) // no console to read it in
 		os.Exit(1)
@@ -51,7 +51,11 @@ func run() error {
 	gui.SetVideoLight(opts.VideoLight)
 	gui.SetVideoSharp(opts.VideoSharp)
 	gui.SetVideoDelay(api.VideoLag)
-	s, err := app.Open(opts, gui.Hidden)
+	open := app.Open
+	if window.embedded {
+		open = app.OpenNative
+	}
+	s, err := open(opts, window.hidden)
 	if err != nil {
 		return err
 	}
@@ -60,13 +64,12 @@ func run() error {
 	// column: Say goes on, waiting for calls; a call coming in shows it
 	// again. Cmd+Q, Ctrl+C and the tray's Quit end it; on Plan 9 (no tray)
 	// x does.
-	ui.SetShowWindow(gui.ShowWindow)
-	quit := gui.HideWindow
-	if runtime.GOOS == "plan9" {
-		quit = s.Quit
+	ui.SetShowWindow(window.show)
+	actions := windowActions{tray: runtime.GOOS != "plan9", detach: window.hide, endCall: ui.WindowClosed, quit: s.Quit}
+	ui.SetChooseFile(desk.ChooseFile) // the system's file chooser (none here: typed)
+	if !window.embedded {
+		ui.StartHome(actions.close)
 	}
-	ui.SetChooseFile(desk.ChooseFile)                     // the system's file chooser (none here: typed)
-	ui.StartHome(quit)                                    // the menu in the window, the first of its views: the one in use
 	(&trayApp{}).initTray(trayFile(), s.Quit, tones.Menu) // Say's icon in the Dock or the tray (tray.go)
 	publishProfile(opts.ConfigPath)
 	return s.Serve()

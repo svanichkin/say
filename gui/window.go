@@ -1,4 +1,4 @@
-//go:build darwin || windows || (linux && !android && cgo)
+//go:build darwin || windows || ((linux || freebsd || netbsd) && cgo)
 
 package gui
 
@@ -126,6 +126,9 @@ func phoneCell(scale float64, width int) int {
 }
 
 func (g *game) Update() error {
+	if g.in.Pump != nil {
+		g.in.Pump()
+	}
 	if g.done.Load() {
 		g.place.flush()
 		return end()
@@ -161,7 +164,17 @@ func (g *game) Update() error {
 	}
 	g.place.update(time.Now())
 	g.hidden = appHidden() || ebiten.IsWindowMinimized()
-	windowHidden.Store(g.hidden)
+	if windowHidden.Swap(g.hidden) != g.hidden && !g.phone {
+		if g.in.Hidden != nil {
+			g.in.Hidden(g.hidden)
+		}
+		if !g.hidden {
+			wakeWindow()
+		}
+	}
+	if g.hidden && !g.phone {
+		return nil
+	}
 	g.keys()
 	g.mouse()
 	g.settle()
@@ -488,9 +501,20 @@ func Quitting() bool { return quitAsked() }
 // the taskbar).
 func HideWindow() { hideApp() }
 
+var windowWake = make(chan struct{}, 1)
+
+func wakeWindow() {
+	select {
+	case windowWake <- struct{}{}:
+	default:
+	}
+}
+
 // ShowWindow brings the window back, in front (a call coming in).
 func ShowWindow() {
+	wakeWindow()
 	showApp()
+	wakeWindow()
 }
 
 // Layout makes the screen the window's size in device pixels and fits the

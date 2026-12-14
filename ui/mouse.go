@@ -23,80 +23,67 @@ type mouseEvent struct {
 	pressed bool
 }
 
-var mouseTrackerOnce sync.Once
-
-func startMouseTracker(ctx context.Context) {
-	if ctx == nil {
-		ctx = context.Background()
+func startMouseTracker(ctx context.Context) func() {
+	stdinFD, stdoutFD := int(os.Stdin.Fd()), int(os.Stdout.Fd())
+	if !xterm.IsTerminal(stdinFD) || !xterm.IsTerminal(stdoutFD) {
+		api.LogV("[term] mouse tracker disabled: stdio is not a TTY")
+		return func() {}
 	}
-	mouseTrackerOnce.Do(func() {
-		stdinFD := int(os.Stdin.Fd())
-		stdoutFD := int(os.Stdout.Fd())
-		if !xterm.IsTerminal(stdinFD) || !xterm.IsTerminal(stdoutFD) {
-			api.LogV("[term] mouse tracker disabled: stdio is not a TTY")
-			return
-		}
-
-		restore, err := prepareTTYForMouse(stdinFD)
-		if err != nil {
-			api.LogV("[term] mouse tracker disabled: %v", err)
-			return
-		}
-
-		enableMouseReporting()
-
-		fmt.Fprint(os.Stdout, "\x1b[?2004h")
-		go func() {
-			<-ctx.Done()
-			disableMouseReporting()
-			fmt.Fprint(os.Stdout, "\x1b[?2004l")
-			if restore != nil {
-				restore()
-			}
-		}()
-
-		go mouseEventLoop()
-	})
+	restore, err := prepareTTYForMouse(stdinFD)
+	if err != nil {
+		api.LogV("[term] mouse tracker disabled: %v", err)
+		return func() {}
+	}
+	enableMouseReporting()
+	fmt.Fprint(os.Stdout, "\x1b[?2004h")
+	go mouseEventLoop(ctx)
+	return terminalRestore(restore)
 }
+
+func stopPaste() { fmt.Fprint(os.Stdout, "\x1b[?2004l") }
 
 // arrowKeys are the arrows' final bytes (ESC [ A, ESC O A).
 var arrowKeys = map[byte]rune{'A': keys.Up, 'B': keys.Down, 'C': keys.Right, 'D': keys.Left}
 
-func mouseEventLoop() {
+func mouseEventLoop(ctx context.Context) {
 	// The loop ends only when the terminal can no longer be read: it is
 	// gone. Where closing it sends no hangup (Plan 9: vt exits), Say would
 	// keep running unseen, holding its ports; stop it instead.
 	defer func() {
-		if exitOnInputLoss {
+		if exitOnInputLoss && ctx.Err() == nil {
 			interruptSelf()
 		}
 	}()
-	reader := bufio.NewReader(os.Stdin)
-	for {
+	actions := terminalInput{key: KeyInput, paste: PasteInput, click: ClickAt, interrupt: interruptSelf, ack: term.TerminalAck}
+	actions.read(ctx, bufio.NewReader(os.Stdin))
+}
+
+func (in terminalInput) read(ctx context.Context, reader *bufio.Reader) {
+	for ctx.Err() == nil {
 		b, err := reader.ReadByte()
-		if err != nil {
+		if err != nil || ctx.Err() != nil {
 			return
 		}
 		if isInterruptKey(b) {
-			interruptSelf()
+			in.interrupt()
 			continue
 		}
 		if b != 0x1b { // ESC
 			if b < utf8.RuneSelf {
-				chatKey(rune(b))
+				in.key(rune(b))
 			} else {
 				if err := reader.UnreadByte(); err != nil {
 					continue
 				}
 				r, _, err := reader.ReadRune()
 				if err == nil {
-					chatKey(r)
+					in.key(r)
 				}
 			}
 			continue
 		}
 		if reader.Buffered() == 0 {
-			chatKey(keys.Esc) // Esc alone: a sequence comes in one read
+			in.key(keys.Esc) // Esc alone: a sequence comes in one read
 			continue
 		}
 		a, err := reader.ReadByte()
@@ -106,7 +93,7 @@ func mouseEventLoop() {
 		if a == 'O' { // SS3: the arrows in application cursor mode
 			if c, e := reader.ReadByte(); e == nil {
 				if k, ok := arrowKeys[c]; ok {
-					chatKey(k)
+					in.key(k)
 				}
 			}
 			continue
@@ -119,21 +106,23 @@ func mouseEventLoop() {
 			return
 		}
 		if k, ok := arrowKeys[kind]; ok {
-			chatKey(k)
+			in.key(k)
 			continue
 		}
 		switch kind {
 		case '0': // ESC[0n, the answer to the status query after a frame
 			if c, e := reader.ReadByte(); e == nil && c == 'n' {
-				term.TerminalAck()
+				in.ack()
 			}
 		case '<':
 			if evt, ok := parseSGRMouseTail(reader); ok {
-				handleMouseEvent(evt)
+				if evt.pressed && evt.button&3 == 0 {
+					in.click(evt.col, evt.row)
+				}
 			}
 		case '3': // ESC[3~, the Delete key (vt(1) -x sends it for Del)
 			if c, e := reader.ReadByte(); e == nil && c == '~' && deleteKeyInterrupts {
-				interruptSelf()
+				in.interrupt()
 			}
 		case '2':
 			seq := []byte{kind}
@@ -161,7 +150,7 @@ func mouseEventLoop() {
 						break
 					}
 				}
-				chatPaste(paste.String())
+				in.paste(paste.String())
 			}
 		}
 	}

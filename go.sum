@@ -69,10 +69,12 @@ github.com/svanichkin/ironwood v0.0.0-20261211200108-1a907d44bc41 h1:wRi5UQEBOe+
 github.com/svanichkin/ironwood v0.0.0-20261211200108-1a907d44bc41/go.mod h1:+4Nkaq0kqo0xK/XGawV7wVyj2D2LZeLJOzozZp7yhdM=
 github.com/svanichkin/keyvault v0.1.0 h1:iQQzX1/HTEpSAqL6Ah9TWJx3or/EEyXQ71OTxATKN7s=
 github.com/svanichkin/keyvault v0.1.0/go.mod h1:BfQEkGSupcTpAUcvndjPeaSzUE68MFQj+7V1/de63Dk=
-github.com/svanichkin/saycore v0.5.9 h1:E4Xn24LoOjXBs7wKzXKo4bFKsDtAdZNGQrcoO/AoyUA=
-github.com/svanichkin/saycore v0.5.9/go.mod h1:hYxenIVo4tHoJMOEhjyXsW/4UTNTBZ1g9U+heSklzuE=
-github.com/svanichkin/saycore v0.5.10 h1:z7SOYYicV5eSKdC20ceSHAOFUy6MuighSzwQ85lMxU4=
-github.com/svanichkin/saycore v0.5.10/go.mod h1:hYxenIVo4tHoJMOEhjyXsW/4UTNTBZ1g9U+heSklzuE=
+github.com/svanichkin/saycore v0.5.11 h1:s2bxDOCAISGyLr4FTdKUgj7fMvlojBUYIPfu3vD/H68=
+github.com/svanichkin/saycore v0.5.11/go.mod h1:hYxenIVo4tHoJMOEhjyXsW/4UTNTBZ1g9U+heSklzuE=
+github.com/svanichkin/saycore v0.5.12 h1:rEQXyd2BV5582IsoZYXm+gLaaOXoQmb5EWWsdmKcXE4=
+github.com/svanichkin/saycore v0.5.12/go.mod h1:hYxenIVo4tHoJMOEhjyXsW/4UTNTBZ1g9U+heSklzuE=
+github.com/svanichkin/saycore v0.5.13 h1:h61/cW3QehI1gq60Kg3cfMDJSsqvxlkIsxe0aMcOBfo=
+github.com/svanichkin/saycore v0.5.13/go.mod h1:hYxenIVo4tHoJMOEhjyXsW/4UTNTBZ1g9U+heSklzuE=
 github.com/svanichkin/ygg v0.7.3 h1:8GPbiA982l/nhOSEhOdBD4d5scpoJsUguAUYBNN70wU=
 github.com/svanichkin/ygg v0.7.3/go.mod h1:PBwSeYvn4eObm5ZzYLP7kc5dEUt2B9G/DQ++4CbhQq8=
 github.com/thesyncim/gopus v0.2.2 h1:Ib8mmsLBon6ylXVk6p7fLxuZNnBzfPA4wT4GBzfWqCI=

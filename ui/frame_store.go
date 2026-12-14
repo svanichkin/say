@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/internal/uiprobe"
 	"github.com/svanichkin/saycore/codec"
 	"sync"
 	"time"
@@ -35,6 +36,7 @@ func SetLocalFrame(frame *codec.TextFrame) bool {
 	if frame == nil || !allowFrame(localFrameType) {
 		return false
 	}
+	uiprobe.Frame.Inc()
 	localFrameMu.Lock()
 	localFrame.frame = frame
 	localFrame.version++
@@ -49,6 +51,7 @@ func SetRemoteFrame(frame *codec.TextFrame) bool {
 	if frame == nil || !allowFrame(remoteFrameType) {
 		return false
 	}
+	uiprobe.Frame.Inc()
 	remoteFrameMu.Lock()
 	remoteFrame.frame = frame
 	remoteFrame.version++

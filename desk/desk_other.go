@@ -1,8 +1,11 @@
-//go:build (!darwin && !windows && !(linux && !android && cgo)) || ios
+//go:build (!darwin && !windows && !(((linux && !android) || freebsd || netbsd) && cgo)) || ios
 
 package desk
 
-import "github.com/svanichkin/say/desk/skin"
+import (
+	"github.com/svanichkin/say/desk/model"
+	"github.com/svanichkin/say/desk/skin"
+)
 
 // Available reports whether Say can live in the tray here: not yet.
 func Available() bool { return false }
@@ -16,9 +19,8 @@ func diallingSystem()                          {}
 func callSystem(bool)                          {}
 func ringingSystem(string, string, bool, bool) {}
 func ringingOverSystem()                       {}
-func systemGo([]string)                        {}
-
-const systemInPlace = false
+func systemNavigation(*Desk) model.Navigation  { return model.Navigation{} }
+func systemGo(model.Navigation)                {}
 
 // OnAgain: not told here.
 func OnAgain(func()) {}

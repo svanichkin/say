@@ -9,11 +9,14 @@ package menus
 
 import (
 	"context"
+	"github.com/svanichkin/say/internal/actions"
+	"github.com/svanichkin/say/internal/session"
 	"github.com/svanichkin/saycore/api"
 	"log"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,7 +27,6 @@ import (
 	"github.com/svanichkin/saycore/contacts"
 	"github.com/svanichkin/saycore/core/app"
 	"github.com/svanichkin/saycore/device"
-	"github.com/svanichkin/saycore/ghost"
 )
 
 // homeApp is the menu over the address book and the calls made from it
@@ -32,6 +34,7 @@ import (
 // changes).
 type homeApp struct {
 	*app.App
+	devices deviceKeys
 
 	mu    sync.Mutex
 	typed *contacts.Device // an address typed or pasted, its call's mode being chosen (home_call.go)
@@ -100,6 +103,9 @@ func over(d *app.App) *homeApp {
 	a := &homeApp{App: d}
 	a.SetEvents(app.Events{
 		Dialing: func(cancel context.CancelFunc) { // the status screen while it rings
+			if c := session.Current(); c != nil {
+				c.Dial()
+			}
 			ringDialing()
 			menu.Get().Show(false)
 			menu.Get().DialCancel(cancel)
@@ -109,6 +115,9 @@ func over(d *app.App) *homeApp {
 			menu.Get().Dialled()
 		},
 		Ended: func(err error) {
+			if c := session.Current(); c != nil {
+				c.DialDone()
+			}
 			menu.Get().DialCancel(nil)
 			ringOver(err)
 		},
@@ -198,7 +207,7 @@ func (a *homeApp) contactsMenu() []menu.Item {
 	items := []menu.Item{{Key: "me", Text: myName(sn), Online: online, Offline: offline, Asking: asking, Here: sn.Me != nil && !online && !offline && !asking, Open: a.myMenu, Avatar: avatar(sn.Me)}}
 	for i, p := range sortedPeople(sn, sn.People) {
 		p := p
-		it := menu.Item{Key: "p:" + p.UID + p.Name(), Text: p.Display(sn.Display), Online: a.PersonOnline(p, sn.Self), Offline: a.PersonOffline(p, sn.Self), Asking: a.PersonAsking(p, sn.Self), Open: func() []menu.Item { return a.personMenu(p.UID) }, Avatar: avatar(p)}
+		it := menu.Item{Key: "p:" + p.UID, FrameKey: "p:" + p.UID + p.Name(), Text: p.Display(sn.Display), Online: a.PersonOnline(p, sn.Self), Offline: a.PersonOffline(p, sn.Self), Asking: a.PersonAsking(p, sn.Self), Open: func() []menu.Item { return a.personMenu(p.UID) }, Avatar: avatar(p)}
 		it.Start = p.UID != "" && p.UID == sn.Last
 		it.Apart = i == 0 // our card above, set apart
 		items = append(items, it)
@@ -330,17 +339,18 @@ func (a *homeApp) personMenu(uid string) []menu.Item {
 		// call at first); none to call, the device called last.
 		ghostTo := func(on bool) {
 			for _, d := range p.Devices {
-				ghost.SetFor(d.Host, on)
+				a.SetGhost(d.Host, on)
 			}
 		}
-		ways := wayItems(last, a.PersonGhost(uid), !off, off, func(w app.Way) { a.CallPerson(uid, w) }, ghostTo)
+		ways := wayItems(last, a.PersonGhost(uid), !off, off, func(w app.Way) { actions.Current().Dial(func() { a.CallPerson(uid, w) }) }, ghostTo)
 		ways[0].Apart = true
 		items = append(items, ways...)
 	}
+	keys := a.devices.keys(p)
 	for i, d := range p.Devices {
-		i := i
-		it := menu.Item{Key: "dev:" + strconv.Itoa(i), Text: labelText(d), Apart: i == 0, Online: a.DeviceOnline(d.Host),
-			Open:    func() []menu.Item { return a.deviceMenu(uid, i) },
+		key := keys[i]
+		it := menu.Item{Key: key, Text: labelText(d), Apart: i == 0, Online: a.DeviceOnline(d.Host),
+			Open:    func() []menu.Item { return a.deviceMenu(uid, key) },
 			Offline: d.Host != sn.Self && a.DeviceOffline(d.Host),
 			Here:    d.Host == sn.Self} // this device: a grey ●
 		it.Asking = !it.Online && !it.Offline && !it.Here // a grey ● until it is known
@@ -376,16 +386,20 @@ func (a *homeApp) personMenu(uid string) []menu.Item {
 	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
-// deviceMenu: the person's device i: its label (a field), its address (a
+// deviceMenu: the person's device: its label (a field), its address (a
 // field; this device's is shown, not edited: it is this Say's own), then,
 // set apart, a call to it or one in ghost mode (to one not there: grey,
 // Enter blinks; this device: none); under the line its address copied, and −
 // takes it off the card (pressed twice), as erasing its address does, back to
 // the person.
-func (a *homeApp) deviceMenu(uid string, i int) []menu.Item {
+func (a *homeApp) deviceMenu(uid, key string) []menu.Item {
 	sn := a.Store().Snapshot()
 	p := sn.ByUID(uid)
-	if p == nil || i >= len(p.Devices) {
+	if p == nil {
+		return []menu.Item{menu.BackItem(), menu.CloseItem()}
+	}
+	i := slices.Index(a.devices.keys(p), key)
+	if i < 0 {
 		return []menu.Item{menu.BackItem(), menu.CloseItem()}
 	}
 	d := p.Devices[i]
@@ -393,15 +407,22 @@ func (a *homeApp) deviceMenu(uid string, i int) []menu.Item {
 	update := a.updater(uid)
 	host := d.Host
 	setDevice := func(f func(d *contacts.Device)) {
-		update(func(p *contacts.Person) {
+		next := host
+		_, err := a.Store().Update(uid, func(p *contacts.Person) {
 			for k := range p.Devices {
 				if p.Devices[k].Host == host {
 					f(&p.Devices[k])
-					host = p.Devices[k].Host
+					next = p.Devices[k].Host
 					return
 				}
 			}
 		})
+		if err != nil {
+			log.Printf("[contacts] %v", err)
+			return
+		}
+		a.devices.moved(uid, host, next)
+		host = next
 	}
 	remove := func() { // the device goes, back to the person
 		update(func(p *contacts.Person) {
@@ -434,7 +455,7 @@ func (a *homeApp) deviceMenu(uid string, i int) []menu.Item {
 	}
 	if !here { // this device is not called: no calls, no −
 		off := a.DeviceOffline(d.Host) // one not there: not called, its label chosen as it opens
-		ways := wayItems(a.LastWay(d.Host), ghost.For(d.Host), !off, off, func(w app.Way) { a.Call(d, w) }, func(on bool) { ghost.SetFor(d.Host, on) })
+		ways := wayItems(a.LastWay(d.Host), a.Ghost(d.Host), !off, off, func(w app.Way) { actions.Current().Dial(func() { a.Call(d, w) }) }, func(on bool) { a.SetGhost(d.Host, on) })
 		ways[0].Apart = true
 		items = append(items, ways...)
 		items = append(items, menu.Item{Key: "copy", Act: menu.ActCopy, Bottom: true, Flash: lang.T(lang.HomeCopied), Do: func() { menu.Copy(d.Shown()) }}, deleteItem(remove))

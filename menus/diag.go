@@ -13,7 +13,7 @@ func (a *homeApp) diagItem() menu.Item {
 }
 
 // diagMenu: the lines as they are now: the network's peers (as Say's first
-// screen has them), the relay, the registration with it.
+// screen has them), the relay (a build that has one), the registration with it.
 func (a *homeApp) diagMenu() []menu.Item {
 	rel, push := a.Diag()
 	line := func(key string, text lang.Key, v int) menu.Item { // a dot: green yes, red no, grey being asked
@@ -22,7 +22,9 @@ func (a *homeApp) diagMenu() []menu.Item {
 	n := a.Peers()
 	items := []menu.Item{
 		{Key: "peers", Text: lang.T(lang.Peers, n), Online: n > 0, Offline: n == 0},
-		line("relay", lang.HomeDiagRelay, rel),
+	}
+	if api.HasRelay() { // an official build
+		items = append(items, line("relay", lang.HomeDiagRelay, rel))
 	}
 	if push != 0 {
 		items = append(items, line("push", lang.HomeDiagPush, push))

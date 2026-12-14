@@ -38,6 +38,5 @@ func run() error {
 		return err
 	}
 	defer s.Close()
-	ui.StartHome(s.Quit) // x on the first column: Say ends
-	return s.Serve()
+	return ui.RunTerminal(s.Quit, s.Serve)
 }

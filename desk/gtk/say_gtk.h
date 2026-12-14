@@ -22,4 +22,9 @@ int say_where(GtkWindow *w, int *x, int *y);
 void say_move(GtkWindow *w, int x, int y);
 
 static inline GtkWidget *say_child(GtkWidget *w) { return gtk_widget_get_first_child(w); }
+static inline GtkWidget *say_gl_widget(GtkGLArea *area) {return GTK_WIDGET(area);}
+GtkGLArea *say_gl_overlay(GtkWidget *stack, int id);
+GtkWidget *say_grid_new(int id);
+cairo_surface_t *say_grid_buffer(GtkWidget *area, int w, int h);
+void say_grid_beat(GtkWidget *area, int id);
 #endif

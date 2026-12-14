@@ -180,14 +180,15 @@ func TestTapMenu(t *testing.T) {
 
 // An empty field's placeholder is grey, what is filled in as the items.
 func TestPlaceholderIsGrey(t *testing.T) {
+	var layout homeLayout
 	setTermHUD(true)
 	defer setTermHUD(false)
 	tint := [3]int{200, 40, 40}
-	if _, got := homeLine(menus.Item{Field: &menus.Field{Placeholder: "Name"}}, false, true, tint); got != homeFg(homeGrey) {
+	if _, got := layout.homeLine(menus.Item{Field: &menus.Field{Placeholder: "Name"}}, false, true, tint); got != homeFg(homeGrey) {
 		t.Fatalf("a placeholder's ink: %+v", got)
 	}
-	_, item := homeLine(menus.Item{Text: "Contacts"}, false, true, tint)
-	if _, got := homeLine(menus.Item{Field: &menus.Field{Value: "Bob", Placeholder: "Name"}}, false, true, tint); got != item {
+	_, item := layout.homeLine(menus.Item{Text: "Contacts"}, false, true, tint)
+	if _, got := layout.homeLine(menus.Item{Field: &menus.Field{Value: "Bob", Placeholder: "Name"}}, false, true, tint); got != item {
 		t.Fatalf("a field filled in: %+v, want an item's %+v", got, item)
 	}
 }

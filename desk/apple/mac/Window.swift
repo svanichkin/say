@@ -63,13 +63,13 @@ struct Root: View {
 @MainActor
 final class SayWindow: NSObject, NSWindowDelegate {
     static let shared = SayWindow()
-    private var window: NSWindow?
+    private(set) var window: NSWindow?
 
     func show() {
         if window == nil {
             CallScreenModel.shared.start()
             Core.shared.call(Go.ask("call.on").bool)
-            let host = NSHostingController(rootView: Root().frame(minWidth: 480, minHeight: 480))
+            let host = NSHostingController(rootView: Root().frame(minWidth: 360, minHeight: 480))
             if #available(macOS 14.0, *) { host.sceneBridgingOptions = [.toolbars] }
             let w = NSWindow(contentViewController: host)
             w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
@@ -86,6 +86,7 @@ final class SayWindow: NSObject, NSWindowDelegate {
         Ringing.shared.refresh() // a call ringing as it opens: its answers
         NSApp.unhide(nil)
         window?.makeKeyAndOrderFront(nil)
+        if let w = window { placed(w) }
         NSApp.activate(ignoringOtherApps: true)
         Go.ask("window.shown", true)
     }
@@ -101,6 +102,7 @@ final class SayWindow: NSObject, NSWindowDelegate {
     func hide() {
         if let w = window {
             placed(w)
+            w.makeFirstResponder(nil)
             w.orderOut(nil)
         }
         Go.ask("window.shown", false)
@@ -114,20 +116,28 @@ final class SayWindow: NSObject, NSWindowDelegate {
         let x = CGFloat(p[0].doubleValue), y = CGFloat(p[1].doubleValue)
         let width = max(480, CGFloat(p[2].doubleValue)), height = max(480, CGFloat(p[3].doubleValue))
         let content = NSRect(x: screen.frame.minX + x, y: screen.frame.maxY - y - height, width: width, height: height)
-        w.setFrame(w.frameRect(forContentRect: content), display: false)
+        w.setFrame(content, display: false)
     }
 
     /// Its place told to Go: Say's other window, hidden, follows it.
     private func placed(_ w: NSWindow) {
         guard w.isVisible, !w.isMiniaturized, !w.styleMask.contains(.fullScreen),
               let screen = w.screen ?? NSScreen.main else { return }
-        let c = w.contentRect(forFrameRect: w.frame)
+        let c = w.frame
         Go.ask("window.placed", Int(c.minX - screen.frame.minX), Int(screen.frame.maxY - c.maxY), Int(c.width), Int(c.height))
     }
 
     // In the Dock our camera is let go, as with the window closed.
-    func windowDidMiniaturize(_ n: Notification) { Go.ask("window.away", true) }
-    func windowDidDeminiaturize(_ n: Notification) { Go.ask("window.away", false) }
+    func windowDidMiniaturize(_ n: Notification) { away(true) }
+    func windowDidDeminiaturize(_ n: Notification) { away(false) }
+
+    private func away(_ on: Bool) {
+        if let surface = window?.contentView as? ClassicSurface {
+            surface.send("hidden", on ? 1 : 0)
+            return
+        }
+        Go.ask("window.away", on)
+    }
 
     func windowDidMove(_ n: Notification) { if let w = n.object as? NSWindow { placed(w) } }
     func windowDidResize(_ n: Notification) {
@@ -140,6 +150,11 @@ final class SayWindow: NSObject, NSWindowDelegate {
 
     /// Closing ends the call. Hiding to switch looks keeps it running.
     func windowShouldClose(_ w: NSWindow) -> Bool {
+        if let view = w.contentView as? ClassicSurface {
+            w.orderOut(nil)
+            view.send("close")
+            return false
+        }
         if Core.shared.inCall || SayMenu.shared.dialing {
             ApiHangUp()
         }
@@ -179,5 +194,12 @@ private let listening: Void = SayMenu.shared.listen()
 @_cdecl("sayWindow")
 public func sayWindow(_ on: Int32) {
     _ = listening // before what Go tells next
-    DispatchQueue.main.async { on != 0 ? SayWindow.shared.show() : SayWindow.shared.hide() }
+    DispatchQueue.main.async {
+        if on != 0 {
+            SayWindow.shared.show()
+        } else {
+            SayMenu.shared.handOffEdits()
+            SayWindow.shared.hide()
+        }
+    }
 }

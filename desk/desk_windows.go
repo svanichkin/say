@@ -3,6 +3,7 @@
 package desk
 
 import (
+	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/say/desk/skin"
 	"github.com/svanichkin/say/desk/win"
 )
@@ -23,12 +24,9 @@ func callSystem(on bool) { win.Call(on) }
 func ringingSystem(who, host string, peerGhost, ghostFirst bool) {
 	win.Ringing(who, host, peerGhost, ghostFirst)
 }
-func ringingOverSystem()   { win.RingingOver() }
-func systemGo(at []string) { win.Go(at) }
-
-// systemInPlace: Windows' look shows every column of its own (not yet in
-// place).
-const systemInPlace = false
+func ringingOverSystem()                        { win.RingingOver() }
+func systemNavigation(d *Desk) model.Navigation { return win.Navigation() }
+func systemGo(nav model.Navigation)             { win.Restore(nav) }
 
 // OnAgain: Say.exe started again is not told here.
 func OnAgain(func()) {}

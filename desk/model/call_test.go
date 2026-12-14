@@ -122,3 +122,21 @@ func TestCallMenu(t *testing.T) {
 		t.Fatalf("our caption with the microphone off: %q", a)
 	}
 }
+
+func TestStaticMenuDoesNotRedrawItself(t *testing.T) {
+	var count int
+	c := Call{Changed: func() { count++ }}
+	for range 100 {
+		c.Open(None)
+	}
+	if count != 0 {
+		t.Fatal("drawing home scheduled another redraw")
+	}
+	c.Open(Self)
+	c.Open(Self)
+	c.Close()
+	c.Close()
+	if count != 2 {
+		t.Fatalf("%d changes for two transitions", count)
+	}
+}

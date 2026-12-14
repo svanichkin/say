@@ -56,7 +56,7 @@ func roundButton(d *drawItem, sign string, look roundLook) {
 	if w <= 0 || h <= 0 {
 		return
 	}
-	fill, rim, ink := theme.cCard, theme.cLine, theme.cText
+	fill, rim, ink := theme.cCard, shade(theme.cCard, theme.cText, 0.22), theme.cText
 	off := d.State&odsDisabled != 0
 	over := d.Ctl == hovered && !off
 	if over {
@@ -85,8 +85,8 @@ func roundButton(d *drawItem, sign string, look roundLook) {
 		fill = accent()
 		ink, rim = contrasting(fill), fill
 	}
-	if off {
-		ink = theme.cOff
+	if off { // seen all the same, as the Mac's
+		ink = shade(theme.cCard, theme.cText, 0.62)
 	}
 	if d.State&odsFocus != 0 && d.State&odsNoFocusRect == 0 || over && theme.contrast {
 		rim = accent()
@@ -132,6 +132,18 @@ func roundButton(d *drawItem, sign string, look roundLook) {
 		stroke(d.DC, x-a, y-a, x+a, y+a, px(5, wnd.dpi), fill)
 		stroke(d.DC, x-a, y-a, x+a, y+a, px(2, wnd.dpi), ink)
 	}
+}
+
+// shade is colour a with part of b in it; high contrast keeps Windows' own.
+func shade(a, b uint32, part float64) uint32 {
+	if theme.contrast {
+		if part < 0.5 {
+			return theme.cLine
+		}
+		return theme.cOff
+	}
+	c := inked(a, b, part)
+	return uint32(c.R) | uint32(c.G)<<8 | uint32(c.B)<<16
 }
 
 func stroke(dc uintptr, x0, y0, x1, y1 int32, width int, c uint32) {

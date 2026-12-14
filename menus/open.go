@@ -29,7 +29,7 @@ func (a *homeApp) ShowAddress(link string) (contacts.Device, bool, error) {
 	for _, p := range sn.People {
 		if p.Has(host) {
 			menu.Get().BackTo("contacts")
-			menu.Get().Descend([]string{"contacts", "p:" + p.UID + p.Name()})
+			menu.Get().Descend([]string{"contacts", "p:" + p.UID})
 			return d, true, nil
 		}
 	}

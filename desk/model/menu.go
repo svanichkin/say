@@ -7,6 +7,7 @@ package model
 
 import (
 	"encoding/json"
+	"github.com/svanichkin/say/internal/uiprobe"
 	"github.com/svanichkin/say/menus"
 	"slices"
 	"strings"
@@ -25,6 +26,7 @@ type Menu struct {
 	mu      sync.Mutex
 	cols    []Column
 	own     []Own
+	cursor  int
 	editing bool   // the chosen item is a field being typed in
 	edit    string // what is typed in it
 	armed   string // a delete pressed once (its path): it reads its Confirm
@@ -53,12 +55,13 @@ type Menu struct {
 
 	share func(file string) // the skin's sharing (SetShare; nil: none, an item that shares is done as any)
 
-	lis     *menus.MenuListener // how it hears the menu (Listen)
-	hovers  hoverQueue          // Hover and Unhover, one after another
-	pic     picture             // our video, while a column with Camera is open
-	noClose bool                // no x on the first column
-	pointed pointed             // where the pointer was last (Point)
-	asked   bool                // a view draws our video (Picture)
+	lis       *menus.MenuListener // how it hears the menu (Listen)
+	hovers    hoverQueue          // Hover and Unhover, one after another
+	previewID uint64
+	pic       picture // our video, while a column with Camera is open
+	noClose   bool    // no x on the first column
+	pointed   pointed // where the pointer was last (Point)
+	asked     bool    // a view draws our video (Picture)
 }
 
 // pointed is the item the pointer was on, in the column on top then (its
@@ -123,10 +126,14 @@ func (m *Menu) Stop() {
 	m.mu.Lock()
 	l := m.lis
 	m.lis = nil
+	m.asked = false
+	stop := m.pic.stop
+	m.pic = picture{}
 	m.mu.Unlock()
 	if l != nil {
 		l.Stop()
 	}
+	stopPreview(stop)
 }
 
 // Use: the user acts in this model's view (a key, a click, the window
@@ -162,9 +169,12 @@ func (m *Menu) NoClose() {
 func (m *Menu) Columns() []Column {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.columnsLocked()
+}
+func (m *Menu) columnsLocked() []Column {
 	out := make([]Column, len(m.cols))
 	for i, c := range m.cols {
-		out[i] = Column{Keys: append([]string(nil), c.Keys...), Items: append([]menus.Item(nil), c.Items...), Cur: c.Cur}
+		out[i] = Column{Keys: append([]string(nil), c.Keys...), Items: cloneItems(c.Items), Cur: c.Cur}
 	}
 	return out
 }
@@ -716,10 +726,7 @@ func (m *Menu) Type(r rune) {
 	case !ok:
 	case Slides(it): // nothing is typed in it
 	case it.Field != nil:
-		if !m.editing {
-			m.editing, m.edit = true, it.Field.Value
-		}
-		m.edit += string(r)
+		m.editLocked(it, string(r), false)
 		m.soundLocked("type")
 	default:
 		m.jumpLocked(r)
@@ -741,12 +748,7 @@ func (m *Menu) Backspace() {
 		return
 	}
 	m.armed = ""
-	if !m.editing {
-		m.editing, m.edit = true, it.Field.Value
-	}
-	if m.edit != "" {
-		_, n := utf8.DecodeLastRuneInString(m.edit)
-		m.edit = m.edit[:len(m.edit)-n]
+	if m.editLocked(it, "", true) {
 		m.soundLocked("type")
 	}
 	m.mu.Unlock()
@@ -761,10 +763,7 @@ func (m *Menu) Paste(s string) {
 	it, ok := m.currentLocked()
 	field := ok && Types(it)
 	if field {
-		if !m.editing {
-			m.editing, m.edit = true, it.Field.Value
-		}
-		m.edit += strings.ReplaceAll(strings.TrimSpace(s), "\n", " ")
+		m.editLocked(it, strings.ReplaceAll(strings.TrimSpace(s), "\n", " "), false)
 	}
 	m.mu.Unlock()
 	if !field {
@@ -864,15 +863,7 @@ func (m *Menu) Go(keys []string) {
 func (m *Menu) goTo(keys []string) {
 	m.mu.Lock()
 	m.editing, m.edit, m.armed = false, "", ""
-	cols := []Column{m.columnAt(nil, firstOr(keys, ""))}
-	for i := range keys {
-		next := ""
-		if i+1 < len(keys) {
-			next = keys[i+1]
-		}
-		cols = append(cols, m.columnAt(keys[:i+1], next))
-	}
-	m.cols = cols
+	m.cols = m.columnsFor(keys, "")
 	m.mu.Unlock()
 	m.hover()
 	m.changed()
@@ -978,10 +969,11 @@ func (m *Menu) columnAt(keys []string, at string) Column {
 // on (by its key); a column whose item is gone closes.
 func (m *Menu) refresh() {
 	m.mu.Lock()
+	before := m.navigationLocked()
 	var cols []Column
 	for i, c := range m.cols {
 		key := ""
-		if c.Cur < len(c.Items) {
+		if c.Cur >= 0 && c.Cur < len(c.Items) {
 			key = c.Items[c.Cur].Key
 		}
 		if i > 0 {
@@ -998,8 +990,8 @@ func (m *Menu) refresh() {
 	}
 	m.cols = cols
 	if m.editing {
-		if it, ok := m.currentLocked(); !ok || it.Field == nil {
-			m.editing, m.edit = false, ""
+		if it, ok := m.currentLocked(); !ok || it.Field == nil || it.Key != before.Selected || !slices.Equal(before.Path, cols[len(cols)-1].Keys) {
+			m.editing, m.edit, m.cursor = false, "", 0
 		}
 	}
 	m.mu.Unlock()
@@ -1307,6 +1299,10 @@ const PictureEvery = time.Second / 15
 // draws it in a picture of its own: the tray's).
 func (m *Menu) Picture() (w, h int, rgba []byte, want, ok bool) {
 	m.mu.Lock()
+	if m.lis == nil { // a late paint after the view went away
+		m.mu.Unlock()
+		return
+	}
 	first := !m.asked
 	m.asked = true
 	w, h, rgba, want, ok = m.pic.w, m.pic.h, m.pic.rgba, m.cameraWantedLocked(), m.pic.rgba != nil
@@ -1334,25 +1330,47 @@ var watchSelf = api.WatchSelf
 // camera watches our video while it is wanted, and stops when it is not.
 func (m *Menu) camera() {
 	m.mu.Lock()
-	want := m.cameraWantedLocked() && m.asked && !m.hidden
-	var stop func()
-	switch {
-	case want && m.pic.stop == nil:
-		m.pic.stop = watchSelf(m.frame)
-	case !want && m.pic.stop != nil:
-		stop = m.pic.stop
+	want := m.lis != nil && m.asked && !m.hidden && m.cameraWantedLocked()
+	if !want {
+		stop := m.pic.stop
 		m.pic = picture{}
+		m.mu.Unlock()
+		stopPreview(stop)
+		return
+	}
+	if m.pic.id != 0 {
+		m.mu.Unlock()
+		return
+	}
+	m.previewID++
+	id := m.previewID
+	m.pic.id = id
+	m.mu.Unlock()
+
+	// A watcher may deliver its first frame synchronously, or finish
+	// subscribing after this menu has been closed and opened again.
+	stop := watchSelf(func(w, h int, rgba []byte) { m.frame(id, w, h, rgba) })
+	uiprobe.PreviewStart.Inc()
+	m.mu.Lock()
+	if m.pic.id == id {
+		m.pic.stop = stop
+		stop = nil
 	}
 	m.mu.Unlock()
+	stopPreview(stop)
+}
+
+func stopPreview(stop func()) {
 	if stop != nil {
 		stop() // outside the lock: a frame being told waits for it
+		uiprobe.PreviewStop.Inc()
 	}
 }
 
 // frame is our video's frame: kept, drawn (PictureEvery at most).
-func (m *Menu) frame(w, h int, rgba []byte) {
+func (m *Menu) frame(id uint64, w, h int, rgba []byte) {
 	m.mu.Lock()
-	if m.pic.stop == nil || time.Since(m.pic.at) < PictureEvery {
+	if m.pic.id != id || time.Since(m.pic.at) < PictureEvery {
 		m.mu.Unlock()
 		return
 	}
@@ -1364,6 +1382,7 @@ func (m *Menu) frame(w, h int, rgba []byte) {
 }
 
 type picture struct {
+	id   uint64
 	w, h int
 	rgba []byte
 	at   time.Time

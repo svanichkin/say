@@ -1,11 +1,11 @@
 package menus
 
 import (
+	"github.com/svanichkin/say/internal/actions"
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/menus/menu"
 	"github.com/svanichkin/saycore/contacts"
 	"github.com/svanichkin/saycore/core/app"
-	"github.com/svanichkin/saycore/ghost"
 )
 
 // How a call is made: after a device or an address is chosen to call, a
@@ -20,12 +20,12 @@ import (
 // wayItems are the ways to call, a menu's items: call is made the way
 // chosen; last, the way of the call made last, chosen first (start: one is
 // chosen as the menu opens); inGhost, the switch of ghost mode, ghostTo
-// turns it; off: none to call.
+// turns it, whoever is there or not; off: none to call.
 func wayItems(last app.Way, inGhost, start, off bool, call func(app.Way), ghostTo func(bool)) []menu.Item {
 	return []menu.Item{
 		{Key: "plain", Text: lang.T(lang.CallPlain), Icon: "phone", Off: off, Start: start && last == app.Voice, Do: func() { call(app.Voice) }},
 		{Key: "video", Text: lang.T(lang.CallVideo), Icon: "video", Off: off, Start: start && last == app.Video, Do: func() { call(app.Video) }},
-		{Key: "ghost", Text: lang.T(lang.HomeGhost), State: menu.SwitchOf(inGhost), Off: off, Do: func() { ghostTo(!inGhost) }},
+		{Key: "ghost", Text: lang.T(lang.HomeGhost), State: menu.SwitchOf(inGhost), Do: func() { ghostTo(!inGhost) }},
 	}
 }
 
@@ -36,10 +36,10 @@ func (a *homeApp) callModeMenu(d contacts.Device) []menu.Item {
 		a.mu.Lock()
 		a.typed = nil
 		a.mu.Unlock()
-		a.Call(d, w)
+		actions.Current().Dial(func() { a.Call(d, w) })
 	}
-	ghostTo := func(on bool) { ghost.SetFor(d.Host, on) }
-	return append(wayItems(a.LastWay(d.Host), ghost.For(d.Host), true, false, call, ghostTo), menu.BackItem(), menu.CloseItem())
+	ghostTo := func(on bool) { a.SetGhost(d.Host, on) }
+	return append(wayItems(a.LastWay(d.Host), a.Ghost(d.Host), true, false, call, ghostTo), menu.BackItem(), menu.CloseItem())
 }
 
 // chooseMode opens the way to call an address typed or pasted: it shows on

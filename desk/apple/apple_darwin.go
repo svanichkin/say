@@ -18,9 +18,13 @@ import "C"
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/svanichkin/say/internal/actions"
+	"github.com/svanichkin/say/internal/mediasink"
+	"github.com/svanichkin/say/internal/uiprobe"
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"unsafe"
 
@@ -50,7 +54,8 @@ var (
 	watching = map[int]*api.Watching{} // our video on the screens (nil: the window is not seen, the camera let go)
 	opened   bool
 	inCall   bool
-	rings    *ring    // the call ringing (nil: none)
+	rings    *ring // the call ringing (nil: none)
+	edit     model.Navigation
 	at       []string // the menu's column the window shows (menu.shown)
 	shown    bool     // the window is on the screen
 	away     bool     // it is minimized
@@ -114,6 +119,45 @@ func At() []string {
 		return nil
 	}
 	return append([]string{}, at...)
+}
+
+// Navigation reads the window's editor, independently of the menu bar.
+func Navigation() model.Navigation {
+	mu.Lock()
+	defer mu.Unlock()
+	if shown && edit.Editing && slices.Equal(at, edit.Path) {
+		nav := edit
+		nav.Path = slices.Clone(nav.Path)
+		return nav
+	}
+	return model.Navigation{Path: slices.Clone(at)}
+}
+
+// PageOf is keys (a column's, from the first) as the window shows them on
+// a Mac: a tab, its part at the left (a page of its own there, one shown
+// in place too: Settings' Contacts, Interface), then the columns opened
+// from it, but those shown in their place.
+func PageOf(keys []string) []string {
+	page := menus.InPlaceOf(keys)
+	if len(page) < 2 && len(keys) >= 2 {
+		page = keys[:2]
+	}
+	return page
+}
+
+// Restore delivers the edit after navigation, once the native column exists.
+// A tab or a part chosen (not opened) in Say's window is the page here:
+// the window shows what is chosen at the left.
+func Restore(nav model.Navigation) {
+	path := nav.Path
+	if !nav.Editing && len(path) < 2 && nav.Selected != "" && menus.Opens(path, nav.Selected) {
+		path = append(slices.Clone(path), nav.Selected)
+	}
+	Go(PageOf(path))
+	if nav.Editing {
+		keys := append(slices.Clone(nav.Path), nav.Selected)
+		tell("menu.resume", nil, keys, nav.Text, nav.Cursor)
+	}
 }
 
 // Go shows the menu's column at keys in the window (where the other look
@@ -195,7 +239,7 @@ func answerRing(yes, ghost bool) {
 	}
 	mu.Unlock()
 	if give {
-		api.Answer(yes, ghost)
+		model.Answer(yes, ghost)
 	}
 }
 
@@ -254,21 +298,27 @@ func watchOwn(on bool) {
 			begin = append(begin, id)
 		} else if !on && w != nil {
 			watching[id] = nil
-			go w.Stop() // a frame being told waits for the screens, they for this
+			go stopOwn(w) // a frame being told waits for the screens, they for this
 		}
 	}
 	mu.Unlock()
 	for _, id := range begin {
 		w := api.WatchOwn(frames(id))
+		uiprobe.PreviewStart.Inc()
 		mu.Lock()
 		if was, ok := watching[id]; ok && was == nil && shown && !away {
 			watching[id], w = w, nil
 		}
 		mu.Unlock()
 		if w != nil { // gone meanwhile
-			go w.Stop()
+			go stopOwn(w)
 		}
 	}
+}
+
+func stopOwn(w *api.Watching) {
+	w.Stop()
+	uiprobe.PreviewStop.Inc()
 }
 
 func options() Options {
@@ -320,6 +370,8 @@ var asked map[string]func(a arguments) answer
 
 func init() {
 	asked = map[string]func(a arguments) answer{
+		"surface.input":   surfaceInput,
+		"surface.tick":    surfaceTick,
 		"api.WayVoice":    func(arguments) answer { return value(api.WayVoice) },
 		"api.WayVideo":    func(arguments) answer { return value(api.WayVideo) },
 		"api.VideoWidth":  func(arguments) answer { return value(api.VideoWidth) },
@@ -341,12 +393,12 @@ func init() {
 		"menus.OpenURL":   func(a arguments) answer { use(); return text(menus.OpenURL(a.text(0))) },
 		"menus.OpenCard":  func(a arguments) answer { return acts(func() error { return menus.OpenCard(a.text(0)) }) },
 		"api.CallAddress": func(a arguments) answer {
-			return acts(func() error { return api.CallAddress(a.text(0), a.int(1), a.on(2)) })
+			return acts(func() error { return actions.Current().DialAddress(a.text(0), a.int(1), a.on(2)) })
 		},
 		"menus.Connected":     func(arguments) answer { return value(menus.Connected()) },
 		"menus.ConnectedText": func(arguments) answer { return value(menus.ConnectedText()) },
 		"menus.GhostMode":     func(arguments) answer { return value(menus.GhostMode()) },
-		"api.HangUp":          func(arguments) answer { return does(api.HangUp) },
+		"api.HangUp":          func(arguments) answer { return does(actions.Current().HangUp) },
 		"menus.Photo":         func(a arguments) answer { return answer{bytes: menus.Photo(a.text(0), a.text(1))} },
 		"api.Noise":           func(a arguments) answer { return answer{bytes: api.Noise(a.int(0), a.int(1))} },
 
@@ -368,6 +420,24 @@ func init() {
 			mu.Unlock()
 			if l != nil {
 				l.Stop()
+			}
+			return answer{}
+		},
+		"menu.edit": func(a arguments) answer {
+			var keys []string
+			a.get(0, &keys)
+			if len(keys) == 0 {
+				return answer{}
+			}
+			path, key := keys[:len(keys)-1], keys[len(keys)-1]
+			mu.Lock()
+			defer mu.Unlock()
+			if !a.on(1) {
+				if edit.Selected == key && slices.Equal(edit.Path, path) {
+					edit = model.Navigation{}
+				}
+			} else if shown {
+				edit = model.Navigation{Path: path, Selected: key, Editing: true, Text: a.text(2), Cursor: a.int(3), Dirty: a.on(4)}
 			}
 			return answer{}
 		},
@@ -397,7 +467,7 @@ func init() {
 			delete(watching, a.int(0))
 			mu.Unlock()
 			if w != nil {
-				go w.Stop() // a frame being told waits for the screens, they for this
+				go stopOwn(w) // a frame being told waits for the screens, they for this
 			}
 			return answer{}
 		},
@@ -426,13 +496,16 @@ func init() {
 		"window.shown": func(a arguments) answer {
 			mu.Lock()
 			shown, away = a.on(0), false
+			if !shown {
+				edit = model.Navigation{}
+			}
 			mu.Unlock()
 			watchOwn(a.on(0))
 			if a.on(0) {
 				use()
-				api.SetVideo(video{})
+				mediasink.SetVideo(video{})
 			} else {
-				api.SetVideo(nil)
+				mediasink.SetVideo(nil)
 			}
 			if f := options().Shown; f != nil {
 				f(a.on(0))

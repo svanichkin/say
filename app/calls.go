@@ -1,8 +1,7 @@
 package app
 
 import (
-	"sync"
-
+	"github.com/svanichkin/say/internal/session"
 	"github.com/svanichkin/say/tones"
 	"github.com/svanichkin/say/ui"
 	"github.com/svanichkin/saycore/api"
@@ -13,30 +12,29 @@ import (
 // on the status screen (ui.Ringing) with the ring heard; a call about to
 // begin shows the peer's and our portraits from the address book.
 type calls struct {
-	self string // our address
-
-	mu   sync.Mutex
-	ring func() // stops the ring playing (nil: none plays)
+	state *session.Calls
+	play  func() func()
+	self  string // our address
 }
 
 func (w *calls) Ringing(who, host string, _, peerGhost, ghostFirst bool) {
+	if !w.state.Incoming(who, host) {
+		return
+	}
 	if ring == nil || !ring.Ringing(who, host, peerGhost, ghostFirst) {
 		ui.Ringing(who, host, peerGhost, ghostFirst)
 	}
-	stop := tones.PlayRing()
-	w.mu.Lock()
-	w.ring = stop
-	w.mu.Unlock()
+	play := w.play
+	if play == nil {
+		play = tones.PlayRing
+	}
+	w.state.PlayRing(play)
 }
 
 // RingingOver stops the ring before the call's sound starts.
 func (w *calls) RingingOver() {
-	w.mu.Lock()
-	stop := w.ring
-	w.ring = nil
-	w.mu.Unlock()
-	if stop != nil {
-		stop()
+	if !w.state.RingingOver() {
+		return
 	}
 	if ring != nil {
 		ring.RingingOver()
@@ -45,11 +43,21 @@ func (w *calls) RingingOver() {
 }
 
 func (w *calls) CallStarting(host string) {
+	w.state.Starting(host)
 	ui.SetPortraits(api.PortraitOf(host), api.PortraitOf(w.self))
 }
 
-func (w *calls) CallStarted(string) { w.tell(true) }
-func (w *calls) CallEnded(string)   { w.tell(false) }
+func (w *calls) CallStarted(host string) {
+	if w.state.Started(host) {
+		w.tell(true)
+	}
+}
+
+func (w *calls) CallEnded(host string) {
+	if w.state.End(host) {
+		w.tell(false)
+	}
+}
 
 func (w *calls) tell(on bool) {
 	if onCall != nil {

@@ -1,11 +1,13 @@
-//go:build (darwin && !ios) || windows || (linux && !android && cgo)
+//go:build (darwin && !ios) || windows || (((linux && !android) || freebsd || netbsd) && cgo)
 
 package gui
 
 import (
+	"github.com/svanichkin/say/internal/uiprobe"
 	"image/color"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/svanichkin/say/cells"
 )
@@ -71,5 +73,22 @@ func TestStillScreen(t *testing.T) {
 		if was.equal(of(grid(change))) {
 			t.Errorf("%s changed: the layers not drawn again", name)
 		}
+	}
+}
+
+func TestAnimationClock(t *testing.T) {
+	now := time.Unix(1, 0)
+	gl := glint{at: 0.1, dir: -1, speed: 12, born: now, life: time.Second}
+	before := uiprobe.Read()
+	a, alpha := gl.phase(now.Add(100*time.Millisecond), 8, 100)
+	b, beta := gl.phase(now.Add(200*time.Millisecond), 8, 100)
+	if a >= b || alpha <= beta || beta <= 0 {
+		t.Fatalf("phase %f %f, intensity %f %f", a, b, alpha, beta)
+	}
+	if _, v := gl.phase(now.Add(time.Second), 8, 100); v != 0 {
+		t.Fatal("expired glint")
+	}
+	if uiprobe.Read() != before {
+		t.Fatal("effect updated model")
 	}
 }

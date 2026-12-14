@@ -1,0 +1,197 @@
+// Replaces cmd/sayapp/main.go only in the isolated macOS test bundle.
+package main
+
+/*
+#include <mach/mach.h>
+static int samplePower(uint64_t *idle, uint64_t *interrupt, uint64_t *gpu) {
+    task_power_info_v2_data_t info = {0};
+    mach_msg_type_number_t count = TASK_POWER_INFO_V2_COUNT;
+    kern_return_t status = task_info(mach_task_self(), TASK_POWER_INFO_V2, (task_info_t)&info, &count);
+    if (status != KERN_SUCCESS || count < TASK_POWER_INFO_V2_COUNT_OLD) return 0;
+    *idle = info.cpu_energy.task_platform_idle_wakeups;
+    *interrupt = info.cpu_energy.task_interrupt_wakeups;
+    *gpu = info.gpu_energy.task_gpu_utilisation;
+    return 1;
+}
+*/
+import "C"
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"github.com/svanichkin/say/app"
+	"github.com/svanichkin/say/desk"
+	"github.com/svanichkin/say/desk/apple"
+	"github.com/svanichkin/say/gui"
+	"github.com/svanichkin/say/internal/uiprobe"
+	"github.com/svanichkin/say/menus"
+	"github.com/svanichkin/say/ui"
+	"github.com/svanichkin/saycore/api"
+)
+
+func main() {
+	if !desk.HasWindow() || !window.embedded || !uiprobe.Enabled {
+		log.Fatal("native window or counters unavailable")
+	}
+	live := os.Getenv("SAY_IDLE_LIVE") == "1"
+	log.Printf("live=%t", live)
+	dir, err := os.MkdirTemp("", "SayIdle-")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	place := filepath.Join(dir, "window.json")
+	if err := os.WriteFile(place, []byte(`{"X":90,"Y":70,"W":890,"H":595}`), 0600); err != nil {
+		log.Fatal(err)
+	}
+	ui.SetPixelMode()
+	err = window.run(func() error {
+		settings := &api.Settings{AudioCodec: "opus", Menu: filepath.Join(dir, "demo.json"), Contacts: dir, Port: 7777}
+		if live {
+			settings.Key = settings.Menu
+			settings.Port = 17777
+		}
+		if err := api.Configure(settings); err != nil {
+			return err
+		}
+		if err := menus.StartMenu(); err != nil {
+			return err
+		}
+		if live {
+			app.UseSystemScreen()
+			if err := api.Start(); err != nil {
+				return err
+			}
+			defer api.Stop()
+			if err := api.WaitOnline(context.Background(), 30*time.Second); err != nil {
+				return err
+			}
+			if err := api.ListenOn(nil, settings.Port); err != nil {
+				return err
+			}
+			log.Printf("isolated listener online=%t", api.Network().Found())
+		} else if err := api.Demo("200:4f1e:9a20:3c7d:b815:62e0:d4a9:7c31", func(string) bool { return false }); err != nil {
+			return err
+		}
+		ui.ShowHome(true)
+		tr := new(trayApp)
+		tr.initTray(filepath.Join(dir, "tray.json"), func() {}, func(string) {})
+		time.Sleep(2 * time.Second)
+		if apple.At() == nil {
+			return fmt.Errorf("system window did not open")
+		}
+		if os.Getenv("SAY_IDLE_ALL") == "1" {
+			measure("system")
+		}
+		tr.setLook(true)
+		time.Sleep(2 * time.Second)
+		if window.hidden() {
+			log.Print("raising hidden classic window")
+			window.show()
+		}
+		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
+			time.Sleep(250 * time.Millisecond)
+			if !window.hidden() && apple.At() == nil && uiprobe.Read().Grid > 0 {
+				break
+			}
+		}
+		if window.hidden() || apple.At() != nil || uiprobe.Read().Grid == 0 {
+			return fmt.Errorf("classic hidden=%t system shown=%t counts=%+v", window.hidden(), apple.At() != nil, uiprobe.Read())
+		}
+		if os.Getenv("SAY_IDLE_CLASSIC") == "1" {
+			// Match the baseline scene, before switching preserved navigation.
+			ui.HomeGo(menus.LookPlace()...)
+			measure("classic-host")
+			tr.setLook(false)
+			return nil
+		}
+		if os.Getenv("SAY_IDLE_ALL") == "1" {
+			measure("classic-host")
+		}
+		tr.setLook(false)
+		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
+			time.Sleep(250 * time.Millisecond)
+			if window.hidden() && apple.At() != nil {
+				break
+			}
+		}
+		if !window.hidden() || apple.At() == nil {
+			return fmt.Errorf("system window did not return alone")
+		}
+		// The native show and navigation events run asynchronously. Wait for
+		// the window to stay hidden before starting the closed series.
+		deadline := time.Now().Add(15 * time.Second)
+		for {
+			apple.Window(false)
+			time.Sleep(time.Second)
+			if apple.At() == nil && window.hidden() {
+				time.Sleep(time.Second)
+				if apple.At() == nil && window.hidden() {
+					break
+				}
+			}
+			if time.Now().After(deadline) {
+				return fmt.Errorf("system window did not close")
+			}
+		}
+		measure("closed")
+		if live && !api.Network().Found() {
+			return fmt.Errorf("network disconnected during run")
+		}
+		return nil
+	}, gui.Input{Place: place})
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+func cpu() time.Duration {
+	var r syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &r); err != nil {
+		log.Fatal(err)
+	}
+	return time.Duration(r.Utime.Nano() + r.Stime.Nano())
+}
+
+type power struct {
+	idle, interrupt, gpu C.uint64_t
+}
+
+func sample() power {
+	var p power
+	if C.samplePower(&p.idle, &p.interrupt, &p.gpu) == 0 {
+		log.Fatal("TASK_POWER_INFO_V2 unavailable")
+	}
+	return p
+}
+
+func measure(state string) {
+	log.Printf("%s pid=%d warming up", state, os.Getpid())
+	time.Sleep(10 * time.Second)
+	for i := 1; i <= 3; i++ {
+		before := uiprobe.Read()
+		first := sample()
+		start, c := time.Now(), cpu()
+		time.Sleep(60 * time.Second)
+		load := 100 * float64(cpu()-c) / float64(time.Since(start))
+		after := uiprobe.Read()
+		last := sample()
+		if state == "closed" && (apple.At() != nil || !window.hidden()) {
+			log.Fatal("window reopened during measurement")
+		}
+		if state == "system" && apple.At() == nil || state == "classic-host" && window.hidden() {
+			log.Fatal("window hidden during measurement")
+		}
+		if os.Getenv("SAY_IDLE_LIVE") == "1" && !api.Network().Found() {
+			log.Fatal("network no longer online")
+		}
+		log.Printf("%s pid=%d sample=%d cpu=%.4f%% home=%d grid=%d draw=%d frame=%d previewStarts=%d previewStops=%d activePreviews=%d idleWakeups=%d interrupts=%d gpuTicks=%d",
+			state, os.Getpid(), i, load, after.Home-before.Home, after.Grid-before.Grid, after.Draw-before.Draw, after.Frame-before.Frame, after.PreviewStart-before.PreviewStart, after.PreviewStop-before.PreviewStop, after.PreviewStart-after.PreviewStop, last.idle-first.idle, last.interrupt-first.interrupt, last.gpu-first.gpu)
+	}
+}

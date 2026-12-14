@@ -61,6 +61,8 @@ func setGraphics(on bool) {
 		termSeparator = hud.WindowCall.Separator
 		// Leaving, the image goes: the terminal might keep it.
 		term.SetExitSequence(kittyDelete())
+	} else {
+		term.SetExitSequence("")
 	}
 }
 

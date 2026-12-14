@@ -18,8 +18,11 @@ func TestJoining(t *testing.T) {
 		peers, relay int
 		want         string
 	}{{0, 0, "●●"}, {16, 0, "✓●"}, {16, -1, "✓●"}, {16, 1, "✓✓"}} {
-		if got := Joining(c.peers, c.relay); marks(got) != c.want {
+		if got := Joining(c.peers, c.relay, true); marks(got) != c.want {
 			t.Errorf("%+v: %q", c, got)
 		}
+	}
+	if got := Joining(16, 0, false); marks(got) != "✓" { // a build with no relay
+		t.Errorf("no relay: %q", got)
 	}
 }

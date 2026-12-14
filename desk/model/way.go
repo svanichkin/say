@@ -14,15 +14,38 @@ import (
 // there last, else its Start, else its first. Used on the window's thread
 // alone.
 type Way struct {
-	m     *Menu
-	Tab   string            // the tab chosen
-	Part  string            // the part chosen of it
-	Add   string            // the key of the tab's + ("": none)
-	kept  map[string]string // by tab: its part chosen last
-	stuck string            // a part tried that opens no column
-	place string            // the page shown
-	edits string            // the card being edited, its place ("": none)
+	m      *Menu
+	Tab    string            // the tab chosen
+	Part   string            // the part chosen of it
+	Add    string            // the key of the tab's + ("": none)
+	kept   map[string]string // by tab: its part chosen last
+	stuck  string            // a part tried that opens no column
+	place  string            // the page shown
+	edits  string            // the card being edited, its place ("": none)
+	narrow bool              // one column: the parts, or the page over them
+	over   map[string]bool   // by tab: its page is over its parts (one column)
 }
+
+// OneColumn is the width, in points, under which a window shows one column:
+// the tab's parts, or the page chosen over them, back going to the parts
+// (as a phone's). Wider: side by side. Every system look's (the Mac's own
+// in desk/apple/Menu.swift).
+const OneColumn = 600
+
+// Narrowest is the width, in points, a system look's window can be made: a
+// phone's (the Mac's own in desk/apple/mac/Window.swift).
+const Narrowest = 360
+
+// Narrow tells the window's width in points: under OneColumn one column;
+// changed: it was the other before (the window drawn again).
+func (w *Way) Narrow(width int) (changed bool) {
+	was := w.narrow
+	w.narrow = width < OneColumn
+	return was != w.narrow
+}
+
+// Alone: one column shown (the parts or the page).
+func (w *Way) Alone() bool { return w.narrow }
 
 // A card (its fields: menus.Field.Card) is read until its one edit button, on
 // the bar over the page, is pressed; the same button ends it.
@@ -60,12 +83,13 @@ type Shown struct {
 	Title   string
 	Dial    bool       // an address to call: From is its field
 	Lines   []PageLine // (Dial: none)
-	Back    bool       // opened from the part, or over it: back goes to it
+	Back    bool       // opened from the part, or over it: back goes to it; one column: to the parts too
 	Place   string     // which page it is: another, shown from its top
+	List    bool       // one column: the tab's parts shown, not the page
 }
 
 // NewWay is the way through m.
-func NewWay(m *Menu) *Way { return &Way{m: m, kept: map[string]string{}} }
+func NewWay(m *Menu) *Way { return &Way{m: m, kept: map[string]string{}, over: map[string]bool{}} }
 
 // Now is what the window shows; open: it is on the screen (opening a part
 // may begin something, the network checked).
@@ -103,8 +127,37 @@ func (w *Way) Now(open bool) Shown {
 		w.edits = ""
 	}
 	s.Lines = card(s.Lines, w.edits != "")
-	s.Back = len(cs) > 3 || len(cs) == 3 && s.From.Act == menus.ActAdd
+	s.Back = deeper(cs, s.From)
+	if w.narrow && len(cs) > 1 { // a tab of parts in one column
+		s.List = !s.Back && !w.over[w.Tab]
+		s.Back = !s.List
+	}
 	return s
+}
+
+// deeper: the page shown stands over the part (opened from it, or its +).
+func deeper(cs []Column, from menus.Item) bool {
+	return len(cs) > 3 || len(cs) == 3 && from.Act == menus.ActAdd
+}
+
+// Back is the page's back pressed: the page it was opened from; in one
+// column, the part's own page leaves for the parts.
+func (w *Way) Back() {
+	if s := w.Now(true); deeper(s.Columns, s.From) || !w.narrow {
+		w.m.Back()
+		return
+	}
+	w.over[w.Tab] = false
+	w.m.refresh()
+}
+
+// Navigation is the place shown, for the other look to go on from: in one
+// column with the parts shown, the tab's column at the part chosen.
+func (w *Way) Navigation() Navigation {
+	if s := w.Now(true); s.List {
+		return Navigation{Path: []string{w.Tab}, Selected: w.Part}
+	}
+	return w.m.Navigation()
 }
 
 // opened is the menu's columns with the tab's part open.
@@ -172,13 +225,18 @@ func (w *Way) ChoosePart(key string) {
 		return
 	}
 	w.stuck = ""
+	w.over[w.Tab] = true // one column: the part over the parts
 	if w.m.Open([]string{w.Tab, key}, true) || len(w.m.Columns()) == 2 {
 		w.kept[w.Tab] = key
 	}
+	w.m.refresh() // the same part chosen again: shown over the parts all the same
 }
 
 // Another is the tab's + pressed.
-func (w *Way) Another() { w.m.Open([]string{w.Tab, w.Add}, true) }
+func (w *Way) Another() {
+	w.over[w.Tab] = true
+	w.m.Open([]string{w.Tab, w.Add}, true)
+}
 
 // Press does line l of the page shown, pressed: an item of the column on top
 // as in any menu; one of a section in its place, by its path.
@@ -260,4 +318,30 @@ func ItemName(it menus.Item) string {
 		return it.Field.Placeholder
 	}
 	return it.Text
+}
+
+// Restore positions a native page. The control owns the live text and
+// selection, so the menu must not also hold a second, stale draft.
+func (w *Way) Restore(nav Navigation) bool {
+	selection := nav
+	selection.Editing = false
+	if !w.m.Restore(selection) {
+		return false
+	}
+	if len(nav.Path) > 0 {
+		w.over[nav.Path[0]] = len(nav.Path) > 1 // a part's page was shown: over the parts; the tab's column: its parts
+		if len(nav.Path) == 1 && nav.Selected != "" {
+			w.kept[nav.Path[0]] = nav.Selected // the part chosen in it: the one at the right
+		}
+	}
+	if nav.Editing {
+		page := w.Now(true)
+		for _, line := range page.Lines {
+			if line.Item.Key == nav.Selected && line.Item.Field != nil && line.Item.Field.Card && slices.Equal(line.Keys, nav.Path) {
+				w.edits = w.place
+				break
+			}
+		}
+	}
+	return true
 }
