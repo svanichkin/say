@@ -7,18 +7,22 @@ import (
 	"github.com/svanichkin/saycore/core"
 )
 
-// A narrow window's one column: the parts, a part chosen over them, back to
-// the parts; the other look told the parts' column at the part; told a
+// A narrow window's one column: narrowed, the page shown stays; back, the
+// parts; a part chosen over them, back to the parts; the other look told the parts' column at the part; told a
 // part's page, shown over the parts; wide again, side by side.
 func TestWayOneColumn(t *testing.T) {
 	core.LoadPrefs("", false, false)
 	startMenu(t, t.TempDir())
 	m := NewMenu(nil)
 	w := NewWay(m)
-	w.Narrow(OneColumn - 1)
 	w.ChooseTab("settings")
+	w.Narrow(OneColumn - 1)
+	if s := w.Now(true); s.List || !s.Back {
+		t.Fatalf("narrowed: the page not kept: list %v, back %v", s.List, s.Back)
+	}
+	w.Back()
 	if s := w.Now(true); !s.List || s.Back {
-		t.Fatalf("narrow, a tab chosen: list %v, back %v", s.List, s.Back)
+		t.Fatalf("back: list %v, back %v", s.List, s.Back)
 	}
 	w.ChoosePart("interface")
 	if s := w.Now(true); s.List || !s.Back {

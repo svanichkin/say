@@ -54,19 +54,29 @@ func Open(m *model.Menu, o Options) {
 		win.main = C.adw_application_window_new((*C.GtkApplication)(unsafe.Pointer(app)))
 		C.gtk_window_set_title(window(), str("Say"))
 		C.gtk_window_set_default_size(window(), 900, 640)
-		sized(win.main, model.Narrowest, 420)
+		sized(win.main, model.Narrowest, 294) // a phone's screen with its keyboard up (GNOME's 360×294)
 		restyle()
 		for _, p := range []string{"notify::dark", "notify::high-contrast"} {
 			connect(unsafe.Pointer(C.adw_style_manager_get_default()), p, restyle)
 		}
 		connect(ptr(win.main), "notify::scale-factor", func() { restyle(); page.like = "\x00"; nav.of = ""; redraw() })
-		connect(ptr(win.main), "notify::default-width", func() { // narrow: one column
-			var w C.int
-			C.gtk_window_get_default_size(window(), &w, nil)
-			if nav.way != nil && nav.way.Narrow(int(w)) {
-				redraw()
-			}
-		})
+		// Narrow: one column. The width the window has, not its default
+		// size: a phone's shell (Phosh, Plasma Mobile) shows it maximized,
+		// its default size untouched. The breakpoint tells it crossed
+		// OneColumn (widths are whole: under it is up to OneColumn-1); the
+		// width is read once it is laid out.
+		bp := C.adw_breakpoint_new(C.adw_breakpoint_condition_new_length(C.ADW_BREAKPOINT_CONDITION_MAX_WIDTH,
+			C.double(model.OneColumn-1), C.ADW_LENGTH_UNIT_PX))
+		narrowed := func() {
+			do(func() {
+				if nav.way != nil && nav.way.Narrow(int(C.gtk_widget_get_width(win.main))) {
+					redraw()
+				}
+			})
+		}
+		connect(unsafe.Pointer(bp), "apply", narrowed)
+		connect(unsafe.Pointer(bp), "unapply", narrowed)
+		C.adw_application_window_add_breakpoint((*C.AdwApplicationWindow)(ptr(win.main)), bp)
 
 		win.header = (*C.AdwHeaderBar)(unsafe.Pointer(C.adw_header_bar_new()))
 		win.title = keep(C.adw_window_title_new(str("Say"), str("")))

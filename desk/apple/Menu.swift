@@ -1459,16 +1459,8 @@ struct MenuTab: View {
     @ObservedObject var menu = SayMenu.shared
     @ObservedObject var core = Core.shared
 
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var size
-    /// A phone's tab of one field (the Call tab): the field itself, no list of one part.
-    private var alone: Bool { item.field != nil && size == .compact }
-    #else
-    private let alone = false
-    #endif
-
     var body: some View {
-        if Platform.sidebar && !alone {
+        if Platform.sidebar {
             SidebarTab(item: item) // its parts at the left, the one chosen at the right (a phone's one over the other)
         } else {
             stack
@@ -1544,6 +1536,7 @@ struct SidebarTab: View {
             #if os(iOS)
             .navigationTitle(item.short ?? item.text ?? "") // a phone's parts on a page of their own
             .smallTitle()
+            .toolbarColorScheme(.dark, for: .navigationBar) // its bar too: the colour scheme below stops at the bar
             #endif
             .environment(\.threadBehind, false)
             .environment(\.colorScheme, .dark) // the list of parts dark, whatever the system's
@@ -1630,6 +1623,7 @@ struct SidebarTab: View {
     #if os(macOS)
     private func measured(_ width: CGFloat) {
         guard narrow != (width < Self.oneColumn) || menu.oneColumn != narrow else { return }
+        if !narrow, width < Self.oneColumn { menu.opened[item.key] = true } // narrowed: the page shown stays, not the parts
         narrow = width < Self.oneColumn
         menu.oneColumn = narrow
         tabsPlaced()

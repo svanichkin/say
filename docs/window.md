@@ -79,9 +79,12 @@ has **Open Say** and **Quit**.
 
   A narrow window (under 600 points; it can be made 360 wide) shows one
   column, as the iPhone: the list of parts, a part chosen over it, back to
-  the list; the tabs then float at the bottom (on the Mac also while the
-  part at the right is too narrow for them beside its name). The same on
-  the Mac, Windows and Linux, and on an iPad or a folding phone made narrow.
+  the list; narrowed, the part shown stays, its list a step back; the tabs
+  then float at the bottom (on the Mac also while the part at the right is
+  too narrow for them beside its name). The same on the Mac, Windows and
+  Linux (a Linux phone too: Phosh and Plasma Mobile show the window
+  maximized, down to 360×294), and on an iPad or a folding phone made
+  narrow.
 
 Either one is chosen on the go; the choice is kept in `config-tray.json`.
 

@@ -23,7 +23,7 @@ type Way struct {
 	place  string            // the page shown
 	edits  string            // the card being edited, its place ("": none)
 	narrow bool              // one column: the parts, or the page over them
-	over   map[string]bool   // by tab: its page is over its parts (one column)
+	listed map[string]bool   // by tab: its parts shown, not its page (one column: back pressed)
 }
 
 // OneColumn is the width, in points, under which a window shows one column:
@@ -41,6 +41,9 @@ const Narrowest = 360
 func (w *Way) Narrow(width int) (changed bool) {
 	was := w.narrow
 	w.narrow = width < OneColumn
+	if w.narrow && !was {
+		clear(w.listed) // narrowed: the pages shown stay, not the parts
+	}
 	return was != w.narrow
 }
 
@@ -89,7 +92,7 @@ type Shown struct {
 }
 
 // NewWay is the way through m.
-func NewWay(m *Menu) *Way { return &Way{m: m, kept: map[string]string{}, over: map[string]bool{}} }
+func NewWay(m *Menu) *Way { return &Way{m: m, kept: map[string]string{}, listed: map[string]bool{}} }
 
 // Now is what the window shows; open: it is on the screen (opening a part
 // may begin something, the network checked).
@@ -129,7 +132,7 @@ func (w *Way) Now(open bool) Shown {
 	s.Lines = card(s.Lines, w.edits != "")
 	s.Back = deeper(cs, s.From)
 	if w.narrow && len(cs) > 1 { // a tab of parts in one column
-		s.List = !s.Back && !w.over[w.Tab]
+		s.List = !s.Back && w.listed[w.Tab]
 		s.Back = !s.List
 	}
 	return s
@@ -147,7 +150,7 @@ func (w *Way) Back() {
 		w.m.Back()
 		return
 	}
-	w.over[w.Tab] = false
+	w.listed[w.Tab] = true
 	w.m.refresh()
 }
 
@@ -225,7 +228,7 @@ func (w *Way) ChoosePart(key string) {
 		return
 	}
 	w.stuck = ""
-	w.over[w.Tab] = true // one column: the part over the parts
+	w.listed[w.Tab] = false // one column: the part over the parts
 	if w.m.Open([]string{w.Tab, key}, true) || len(w.m.Columns()) == 2 {
 		w.kept[w.Tab] = key
 	}
@@ -234,7 +237,7 @@ func (w *Way) ChoosePart(key string) {
 
 // Another is the tab's + pressed.
 func (w *Way) Another() {
-	w.over[w.Tab] = true
+	w.listed[w.Tab] = false
 	w.m.Open([]string{w.Tab, w.Add}, true)
 }
 
@@ -329,7 +332,7 @@ func (w *Way) Restore(nav Navigation) bool {
 		return false
 	}
 	if len(nav.Path) > 0 {
-		w.over[nav.Path[0]] = len(nav.Path) > 1 // a part's page was shown: over the parts; the tab's column: its parts
+		w.listed[nav.Path[0]] = len(nav.Path) == 1 // the tab's column: its parts; a part's page: that page
 		if len(nav.Path) == 1 && nav.Selected != "" {
 			w.kept[nav.Path[0]] = nav.Selected // the part chosen in it: the one at the right
 		}
