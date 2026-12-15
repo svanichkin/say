@@ -28,6 +28,9 @@ android {
         targetSdk = 35
         versionCode = sayCode
         versionName = sayVersion
+        // One APK for every phone (people do not know their processor): the
+        // core's library for each, x86 (32-bit) left out.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
     signingConfigs {
         if (releaseKeystore != null) {
@@ -44,16 +47,8 @@ android {
             signingConfig = signingConfigs.findByName("release")
         }
     }
-    // An APK for each processor (the core is one library of ~75 MB for each),
-    // the library packed: the phone unpacks it once, at the install.
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
-            isUniversalApk = false
-        }
-    }
+    // The libraries packed (~75 MB each unpacked): the phone unpacks its own
+    // once, at the install.
     packaging { jniLibs { useLegacyPackaging = true } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

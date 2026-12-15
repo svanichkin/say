@@ -2,5 +2,5 @@
 
 package main
 
-func reopenProfile(string) bool { return false }
-func publishProfile(string)     {}
+func reopenProfile(string, string) bool { return false }
+func publishProfile(string)             {}

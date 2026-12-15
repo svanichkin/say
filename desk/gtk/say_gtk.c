@@ -33,6 +33,22 @@ static gboolean idle(gpointer data) {
 
 void say_idle(void) { g_idle_add_full(G_PRIORITY_DEFAULT, idle, NULL, NULL); }
 
+// say_opened_uri is the first of the files a GApplication's "open" gives
+// (its GFile **, their count): a say: link's URI, to be freed.
+char *say_opened_uri(const GValue *files, const GValue *n) {
+	if (!files || !n || g_value_get_int(n) < 1) return NULL;
+	GFile **f = g_value_get_pointer(files);
+	return f && f[0] ? g_file_get_uri(f[0]) : NULL;
+}
+
+// say_open_remote gives the Say running (a, remote) the link uri to open.
+gboolean say_open_remote(GApplication *a, const char *uri) {
+	GFile *f = g_file_new_for_uri(uri);
+	g_application_open(a, &f, 1, "");
+	g_object_unref(f);
+	return TRUE;
+}
+
 static gboolean timeout(gpointer data) {
 	if (saySignal((uintptr_t)data, NULL, NULL)) return G_SOURCE_CONTINUE;
 	sayForget((uintptr_t)data);

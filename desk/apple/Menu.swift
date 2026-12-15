@@ -1550,7 +1550,7 @@ struct SidebarTab: View {
                         Button {
                             menu.path(tab).wrappedValue = [MenuPath(keys: [tab, plus.key], title: plus.text ?? "")]
                             menu.opened[tab] = true
-                        } label: { Image(systemName: "plus") }
+                        } label: { Image(systemName: "plus").foregroundStyle(.white) } // the parts' bar is dark: the system's would draw it black
                     }
                 }
             }
@@ -1618,8 +1618,10 @@ struct SidebarTab: View {
             } detail: {
                 detail()
             }
+            .ignoresSafeArea(.container, edges: .top) // under the status bar too (its columns' bars place themselves), not the tab's white above it
         } else {
             NavigationSplitView(columnVisibility: .constant(.all)) { parts() } detail: { detail() }
+                .ignoresSafeArea(.container, edges: .top)
         }
         #endif
     }
@@ -2107,8 +2109,8 @@ struct Backdrop: View {
                 .frame(width: geometry.size.width, height: geometry.size.height + period)
                 .offset(y: -phase)
         }
-        .ignoresSafeArea() // under the bars too, cut there
-        .clipped()
+        .clipped() // its own height and a step: cut there, before it reaches under the bars
+        .ignoresSafeArea() // under the bars too (cut after this, the waves stopped at them)
         .background(Color.behindLists.ignoresSafeArea())
         .allowsHitTesting(false)
     }

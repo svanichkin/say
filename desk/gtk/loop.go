@@ -64,9 +64,17 @@ func loop(ready chan struct{}) {
 		return
 	}
 	C.adw_init()
-	app = C.adw_application_new(str(appID), C.G_APPLICATION_DEFAULT_FLAGS)
+	app = C.adw_application_new(str(appID), C.G_APPLICATION_HANDLES_OPEN)
 	gapp := (*C.GApplication)(unsafe.Pointer(app))
 	connect(unsafe.Pointer(app), "activate", again)
+	C.say_connect(C.gpointer(unsafe.Pointer(app)), str("open"), handler(func(files, n *C.GValue) bool {
+		if u := C.say_opened_uri(files, n); u != nil {
+			link := C.GoString(u)
+			C.g_free(C.gpointer(u))
+			linkOpened(link)
+		}
+		return false
+	}))
 	C.g_application_register(gapp, nil, nil)
 	C.g_application_hold(gapp) // Say goes on with its window hidden
 	close(ready)
@@ -74,17 +82,21 @@ func loop(ready chan struct{}) {
 }
 
 // Reopen shows the window of Say running already with the configuration at
-// path (false: none does).
-func Reopen(path string) bool {
+// path, or gives it link (a say: link) to open (false: none runs).
+func Reopen(path, link string) bool {
 	appID = idOf(path)
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	a := C.g_application_new(str(appID), C.G_APPLICATION_DEFAULT_FLAGS)
+	a := C.g_application_new(str(appID), C.G_APPLICATION_HANDLES_OPEN)
 	defer C.g_object_unref(C.gpointer(a))
 	if C.g_application_register(a, nil, nil) == 0 || C.g_application_get_is_remote(a) == 0 {
 		return false
 	}
-	C.g_application_activate(a)
+	if link != "" {
+		C.say_open_remote(a, str(link))
+	} else {
+		C.g_application_activate(a)
+	}
 	C.g_dbus_connection_flush_sync(C.g_application_get_dbus_connection(a), nil, nil)
 	return true
 }

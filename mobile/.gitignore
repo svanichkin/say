@@ -11,5 +11,5 @@ android/app/google-services.json
 *.xcuserstate
 xcuserdata/
 __pycache__/
-say-android-*.apk*
+say-android*.apk*
 say-ios.ipa

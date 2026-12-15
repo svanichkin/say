@@ -44,5 +44,8 @@ func (none) Close()   {}
 // OnOpen: no links or files opened in Say here.
 func OnOpen(func(s string, file bool)) {}
 
+// ClaimLinks: say: links are no program's here.
+func ClaimLinks() error { return nil }
+
 // Show: no panel here.
 func (d *Desk) Show() {}

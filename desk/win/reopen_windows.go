@@ -26,7 +26,9 @@ func PublishProfile(path string) {
 	}
 }
 
-func Reopen(path string) bool {
+// Reopen shows the window of Say running already with the configuration at
+// path, or gives it link (a say: link) to open (false: none runs).
+func Reopen(path, link string) bool {
 	if path == "" {
 		return false
 	}
@@ -38,6 +40,9 @@ func Reopen(path string) bool {
 	var pid uint32
 	if _, err := windows.GetWindowThreadProcessId(windows.HWND(w), &pid); err == nil && pid != 0 {
 		call(user32.NewProc("AllowSetForegroundWindow"), uintptr(pid))
+	}
+	if link != "" {
+		return sendLink(w, link)
 	}
 	return call(pPostMessage, w, wmTray, 1, wmLButtonUp) != 0
 }

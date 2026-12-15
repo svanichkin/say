@@ -96,6 +96,9 @@ func runnerProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 	case wmTray:
 		trayMessage(uint32(lp & 0xffff))
 		return 0, true
+	case wmCopyData:
+		copied(lp)
+		return 1, true
 	}
 	return 0, false
 }

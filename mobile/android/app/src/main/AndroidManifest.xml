@@ -12,6 +12,8 @@
 
     <application
         android:name=".SayApp"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="Say">
         <!-- A call coming in declined from its notification. -->
         <receiver android:name=".Declined" android:exported="false" />

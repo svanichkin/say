@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by cmd/sayicon -android. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@mipmap/ic_launcher_plate" />
+    <foreground android:drawable="@android:color/transparent" />
+</adaptive-icon>

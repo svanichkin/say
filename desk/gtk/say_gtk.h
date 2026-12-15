@@ -6,6 +6,8 @@
 
 void say_connect(gpointer object, const char *signal, uintptr_t id);
 void say_idle(void);
+char *say_opened_uri(const GValue *files, const GValue *n);
+gboolean say_open_remote(GApplication *a, const char *uri);
 void say_timeout(guint ms, uintptr_t id);
 GdkTexture *say_texture(const void *pixels, int w, int h);
 void say_letters(unsigned char *rgba, int w, int h, const char *text, int size);

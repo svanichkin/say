@@ -6,6 +6,7 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"runtime"
 	"strings"
@@ -21,8 +22,8 @@ import (
 )
 
 func main() {
-	os.Args = dropProcessSerial(os.Args)
-	if reopenProfile(app.ConfigPathFromArgs(os.Args[1:])) {
+	os.Args, startLink = takeLink(dropProcessSerial(os.Args))
+	if reopenProfile(app.ConfigPathFromArgs(os.Args[1:]), startLink) {
 		return
 	}
 	lang.Init(os.Args[1:])
@@ -72,6 +73,9 @@ func run() error {
 	}
 	(&trayApp{}).initTray(trayFile(), s.Quit, tones.Menu) // Say's icon in the Dock or the tray (tray.go)
 	publishProfile(opts.ConfigPath)
+	if err := desk.ClaimLinks(); err != nil {
+		log.Printf("[desk] say: links not claimed: %v", err)
+	}
 	return s.Serve()
 }
 
@@ -81,6 +85,24 @@ func trayFile() string { return app.Beside(os.Args[1:], "-tray.json") }
 // dropProcessSerial drops the -psn_… argument that macOS adds when Finder
 // starts an app bundle (older versions do): it is not Say's, and an unknown
 // flag would stop it.
+// startLink is the say: link Say was started with (Windows and Linux give
+// it as the argument; the Mac as an event, desk.OnOpen), opened as the
+// window is up: not a call made at once, as say's address argument is.
+var startLink string
+
+// takeLink takes the say: link out of args (the first; "": none).
+func takeLink(args []string) ([]string, string) {
+	out, link := args[:0:0], ""
+	for i, a := range args {
+		if i > 0 && link == "" && strings.HasPrefix(strings.ToLower(a), "say:") {
+			link = a
+			continue
+		}
+		out = append(out, a)
+	}
+	return out, link
+}
+
 func dropProcessSerial(args []string) []string {
 	out := args[:0:0]
 	for _, a := range args {

@@ -461,7 +461,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: say-android
-          path: mobile/say-android-*.apk
+          path: mobile/say-android.apk
 
   build_ios:
     name: Build iOS
@@ -551,7 +551,7 @@ jobs:
             | FreeBSD | `say-gui-freebsd-amd64.tar.gz` | `say-terminal-freebsd-amd64.tar.gz` |
             | OpenBSD, NetBSD | — | `say-terminal-<system>-amd64.tar.gz` |
             | Plan 9 | `say-gui-plan9-<arch>.tar.gz` | `say-terminal-plan9-<arch>.tar.gz` |
-            | Android | `say-android-arm64.apk` (most phones), `say-android-armv7.apk` (older), `say-android-x86_64.apk` | — |
+            | Android | `say-android.apk` | — |
             | iPhone, iPad | `say-ios.ipa`, not signed: install it with AltStore or Sideloadly (they sign it with your Apple ID) | — |
 
             `amd64-v3` is the same for newer Intel/AMD processors (AVX2), a little faster. `.sha256` files are checksums.

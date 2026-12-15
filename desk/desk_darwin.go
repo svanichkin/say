@@ -68,6 +68,9 @@ func shareOf(name string) func(file string) {
 // system opens in Say.
 func OnOpen(f func(s string, file bool)) { mac.OnOpen(f) }
 
+// ClaimLinks: the app bundle claims say: links (its Info.plist).
+func ClaimLinks() error { return nil }
+
 // Show opens the tray's panel, as a click on the icon does (what it shows:
 // as the menu is now; the classic skin's: Say's window).
 func (d *Desk) Show() { mac.OpenPanel() }

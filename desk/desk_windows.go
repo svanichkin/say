@@ -49,8 +49,12 @@ func trayOf(_ string, d *Desk) skin.Tray { return win.NewTray(d.Open, d.o.Own) }
 // shareOf: no sharing of files from the menu here.
 func shareOf(string) func(file string) { return nil }
 
-// OnOpen: say: links and cards' files are not opened in a running Say here.
-func OnOpen(func(s string, file bool)) {}
+// OnOpen gives f the say: links another Say started with hands over (the
+// first Say's own come as its argument).
+func OnOpen(f func(s string, file bool)) { win.OnOpen(func(s string) { f(s, false) }) }
+
+// ClaimLinks makes say: links Say's: the scheme in the user's registry.
+func ClaimLinks() error { return win.ClaimLinks() }
 
 // Show shows Say's window, as a click on the icon does.
 func (d *Desk) Show() { d.Open() }

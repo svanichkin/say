@@ -51,9 +51,7 @@ android-release: core-android
 	cd android && SAY_VERSION="$(SAY_VERSION)" SAY_ANDROID_KEYSTORE="$${SAY_ANDROID_KEYSTORE:-$(ANDROID_KEY_DIR)/say-release.jks}" \
 		SAY_ANDROID_PASSWORD="$${SAY_ANDROID_PASSWORD:-$$(sed -n 's/^password (store and key): //p' "$(ANDROID_KEY_DIR)/say-release.txt")}" \
 		gradle -q assembleRelease
-	cp android/app/build/outputs/apk/release/app-arm64-v8a-release.apk say-android-arm64.apk
-	cp android/app/build/outputs/apk/release/app-armeabi-v7a-release.apk say-android-armv7.apk
-	cp android/app/build/outputs/apk/release/app-x86_64-release.apk say-android-x86_64.apk
+	cp android/app/build/outputs/apk/release/app-release.apk say-android.apk
 
 # -checklinkname=0: wlynxg/anet (Android's interfaces) reaches into net.
 core-android: seal

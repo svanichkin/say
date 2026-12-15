@@ -211,6 +211,10 @@ func (a *trayApp) startTray() {
 	a.tray.mu.Unlock()
 	window.opened = func(s string, file bool) { a.opened(d, s, file) }
 	desk.OnOpen(window.opened)
+	if link := startLink; link != "" { // the link Say was started with
+		startLink = ""
+		go window.opened(link, false)
+	}
 	// Opened again (its Dock icon): the window, a moment later, unless Say is
 	// quitting meanwhile (the Dock sends it as Quit is chosen there too:
 	// the window came on the screen as Say went).

@@ -1,13 +1,14 @@
 // Command sayicon draws Say's icon and writes it for macOS and Windows:
 //
-//	go run ./cmd/sayicon -out assets/icon -gui gui/icon -ios mobile/ios/Say/Assets.xcassets
+//	go run ./cmd/sayicon -out assets/icon -gui gui/icon -ios mobile/ios/Say/Assets.xcassets -android mobile/android/app/src/main/res
 //
 // writes Say.icns (the app bundle's icon), say.ico (the Windows executable's,
 // put into it by scripts/windows-icon.sh), icon.png (1024 px, to look at),
 // the PNGs the window sets as its own icon on Windows (into -gui) and the
 // tray's (tray.png: the bubble alone, black on clear, macOS's template) and,
 // with -ios, the iPhone's AppIcon (the plate to the edges, opaque: iOS
-// rounds its corners itself).
+// rounds its corners itself), with -android, Android's adaptive launcher
+// icon (the same square plate, the launcher's mask shaping it).
 //
 // The icon is the interface's look: a dark plate, on it a speech bubble in
 // the frames' neon orange, its corners cut as the frames' are, glowing, a
@@ -44,6 +45,7 @@ func main() {
 	out := flag.String("out", "assets/icon", "where Say.icns, say.ico and icon.png go")
 	guiDir := flag.String("gui", "gui/icon", "where the window's icon PNGs go")
 	iosDir := flag.String("ios", "", "an asset catalog to write the iPhone's AppIcon.appiconset into (empty: none)")
+	androidDir := flag.String("android", "", "an Android res folder to write the launcher icon into (empty: none)")
 	flag.Parse()
 
 	img := drawIcon(false)
@@ -67,22 +69,79 @@ func main() {
 	if *iosDir != "" {
 		must(writeAppIcon(filepath.Join(*iosDir, "AppIcon.appiconset")))
 	}
+	if *androidDir != "" {
+		must(writeAndroidIcon(*androidDir))
+	}
 }
 
-// writeAppIcon writes the iPhone's icon set: the plate's square (the icon
-// grid's 824 px) drawn to the edges and scaled to 1024, opaque, one size
-// (Xcode makes the rest).
+// squarePlate is the plate's square (the icon grid's 824 px) drawn to the
+// edges, scaled to n, opaque: the phones' icons, their systems shaping it.
+func squarePlate(n int) *image.RGBA {
+	const m = 100
+	icon := scaled(drawIcon(true).SubImage(image.Rect(m, m, size-m, size-m)), n)
+	for i := 3; i < len(icon.Pix); i += 4 {
+		icon.Pix[i] = 255 // the plate is everywhere: no alpha
+	}
+	return icon
+}
+
+// androidPlate is an adaptive icon's layer, n px for its 108 dp: the square
+// plate at 76 dp in the middle, the plate's colour around it. The launcher
+// shows the middle 72 dp at most (its mask: a circle, a squircle), so the
+// plate is seen whole as on the iPhone, its edges never.
+func androidPlate(n int) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, n, n))
+	for i := 0; i < len(img.Pix); i += 4 {
+		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = plate.R, plate.G, plate.B, 255
+	}
+	k := n * 76 / 108
+	o := (n - k) / 2
+	xdraw.Draw(img, image.Rect(o, o, o+k, o+k), squarePlate(k), image.Point{}, xdraw.Src)
+	return img
+}
+
+// writeAndroidIcon writes Android's launcher icon into res: an adaptive
+// icon (API 26, Say's least) whose background is androidPlate for each
+// density, its foreground clear.
+func writeAndroidIcon(res string) error {
+	for _, d := range []struct {
+		name string
+		px   int
+	}{{"mdpi", 108}, {"hdpi", 162}, {"xhdpi", 216}, {"xxhdpi", 324}, {"xxxhdpi", 432}} {
+		dir := filepath.Join(res, "mipmap-"+d.name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+		if err := writePNG(filepath.Join(dir, "ic_launcher_plate.png"), androidPlate(d.px)); err != nil {
+			return err
+		}
+	}
+	dir := filepath.Join(res, "mipmap-anydpi-v26")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	adaptive := `<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by cmd/sayicon -android. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@mipmap/ic_launcher_plate" />
+    <foreground android:drawable="@android:color/transparent" />
+</adaptive-icon>
+`
+	for _, n := range []string{"ic_launcher.xml", "ic_launcher_round.xml"} {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte(adaptive), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeAppIcon writes the iPhone's icon set: the square plate at 1024,
+// one size (Xcode makes the rest).
 func writeAppIcon(dir string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	const m = 100
-	full := drawIcon(true).SubImage(image.Rect(m, m, size-m, size-m))
-	icon := scaled(full, size)
-	for i := 3; i < len(icon.Pix); i += 4 {
-		icon.Pix[i] = 255 // the plate is everywhere: no alpha
-	}
-	if err := writePNG(filepath.Join(dir, "icon.png"), icon); err != nil {
+	if err := writePNG(filepath.Join(dir, "icon.png"), squarePlate(size)); err != nil {
 		return err
 	}
 	contents := `{
