@@ -56,7 +56,7 @@ android-release: core-android
 
 # -checklinkname=0: wlynxg/anet (Android's interfaces) reaches into net.
 core-android: seal
-	@mkdir -p build
+	@mkdir -p build android/app/libs
 	$(EBITENMOBILE) bind -tags nobignum -ldflags "$(LDFLAGS) -checklinkname=0" -target android -androidapi 26 -javapkg ru.at.say.core -o android/app/libs/saycore.aar $(CORE)
 
 clean:
