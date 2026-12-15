@@ -26,7 +26,7 @@ step() { # name, then the command; shows its first lines on failure
 	local out
 	if ! out=$("$@" 2>&1); then
 		echo "✗ $name:"
-		printf '%s\n' "$out" | grep -v 'duplicate libraries' | grep -v '^#' | head -12
+		printf '%s\n' "$out" | grep -v 'duplicate libraries' | grep -v '^#' | grep -vE '^(ok |\? )' | head -12 # the packages passed take no lines
 		failed=1
 	fi
 }
