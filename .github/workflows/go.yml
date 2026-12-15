@@ -24,7 +24,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.x'
+          go-version-file: go.mod # the version Say needs
 
       - name: GTK and the window's libraries
         run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libgl1-mesa-dev xorg-dev libxkbcommon-dev
@@ -75,7 +75,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.x'
+          go-version-file: go.mod # the version Say needs
 
       - name: Seal Say's part of the push keys and the relay's address
         env:
@@ -136,7 +136,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.x'
+          go-version-file: go.mod # the version Say needs
 
       - name: Seal Say's part of the push keys and the relay's address
         env:
@@ -196,7 +196,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.x'
+          go-version-file: go.mod # the version Say needs
 
       - name: Seal Say's part of the push keys and the relay's address
         env:
@@ -297,7 +297,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.x'
+          go-version-file: go.mod # the version Say needs
 
       - name: Seal Say's part of the push keys and the relay's address
         env:
@@ -382,7 +382,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.x'
+          go-version-file: go.mod # the version Say needs
 
       - name: Seal Say's part of the push keys and the relay's address
         env:
@@ -426,7 +426,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.x'
+          go-version-file: go.mod # the version Say needs
 
       - name: Set up Java
         uses: actions/setup-java@v6
@@ -475,7 +475,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.x'
+          go-version-file: go.mod # the version Say needs
 
       - name: XcodeGen
         run: brew install xcodegen
@@ -578,7 +578,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.x'
+          go-version-file: go.mod # the version Say needs
 
       - name: Tools
         run: |
