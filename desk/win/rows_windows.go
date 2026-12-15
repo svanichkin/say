@@ -38,7 +38,7 @@ type row struct {
 	line  model.PageLine
 	head  hwnd   // the section's name over it
 	more  []hwnd // a choice's buttons: what can be done besides
-	open  hwnd   // a choice's pencil
+	open  hwnd   // a choice's pencil; a link's … (the column it opens)
 	ctl   hwnd   // the control (a field's: its name)
 	edit  hwnd   // a field's edit, a slider's track bar, a choice's button
 	value hwnd   // a slider's value
@@ -118,6 +118,9 @@ func makeRow(i int, kind model.RowKind, l model.PageLine) row {
 	switch r.kind {
 	case model.RowLink, model.RowCheck:
 		r.ctl = control(wnd.pane, "BUTTON", "", bsOwnerDraw|wsTabStop, id)
+		if r.kind == model.RowLink && model.OpensFurther(it) { // its … opens it; the row does what it does, if anything, as the Mac's
+			r.open = control(wnd.pane, "BUTTON", signMore, bsOwnerDraw|wsTabStop, id+partOpen)
+		}
 	case model.RowField:
 		r.ctl = name()
 		r.edit = create(0, "EDIT", "", wsChild|wsVisible|wsTabStop|esAutoHScroll, 0, 0, 0, 0, wnd.pane)
@@ -368,6 +371,10 @@ func placeRows() {
 		case model.RowLink, model.RowCheck, model.RowLabel:
 			r.high = px(56, wnd.dpi)
 			move(r.ctl, pad, y, inner, r.high)
+			if r.open != 0 { // its …, over the card at its right
+				move(r.open, pad+inner-px(16, wnd.dpi)-line, y+(r.high-line)/2, line, line)
+				call(pSetWindowPos, r.open, 0, 0, 0, 0, 0, swpNoMove|swpNoSize)
+			}
 			y += r.high + px(4, wnd.dpi) // cards nearly touch
 			continue
 		case model.RowField, model.RowValue, model.RowSlider, model.RowChoice, model.RowAct, model.RowMenu: // a card: the name at the left, the control at the right
@@ -543,6 +550,10 @@ func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 			if part == partOpen && code == bnClicked {
 				clicked(i)
 			}
+		case wnd.rows[i].kind == model.RowLink && part == partOpen: // its …: the column it opens
+			if code == bnClicked {
+				nav.way.Open(wnd.rows[i].line)
+			}
 		case wnd.rows[i].kind == model.RowMenu: // the row itself does nothing
 			if part == partOpen && code == bnClicked {
 				openActs(i)
@@ -602,6 +613,9 @@ func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 		for i := range wnd.rows {
 			if w := wnd.rows[i]; (w.kind == model.RowAct || w.kind == model.RowMenu) && d.Ctl == w.open {
 				actionOn(d, w.text, normal, theme.cCard)
+				return 1, true
+			} else if w.kind == model.RowLink && d.Ctl == w.open {
+				actionOn(d, signMore, normal, theme.cCard)
 				return 1, true
 			} else if w.kind == model.RowChoice && d.Ctl == w.edit {
 				drawChoice(d)

@@ -297,7 +297,7 @@ func barProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 // else only what changed.
 func drawParts(cs []model.Column) {
 	items := model.Parts(cs)
-	call(pShowWindow, nav.plus, uintptr(b2i(nav.way.Add != "", swShow, swHide)))
+	call(pShowWindow, nav.plus, uintptr(b2i(nav.way.Plus(), swShow, swHide)))
 	now := make([]navPart, len(items))
 	for i, it := range items {
 		now[i] = navPart{key: it.Key, name: model.ItemName(it), look: fmt.Sprint(it.Online, it.Offline, it.Asking, it.Here)}

@@ -39,6 +39,7 @@ var page struct {
 	scroll widget
 	back   widget
 	title  widget
+	head   widget // the back button, the page's name and, in one column, its buttons (nav.doing), as the iPhone's bar
 	own    widget // our video over the column
 	dial   widget // the address to call
 	lines  widget
@@ -75,7 +76,8 @@ func makePage() widget {
 	page.lines = boxOf(down, 0)
 	room := sized(boxOf(down, 0, expand(page.own, true, true)), -1, paint.PictureSide+2*paint.GlowRound) // the same whatever its shape
 	own.room = room
-	all := margins(boxOf(down, 12, boxOf(across, 8, page.back, page.title), room, page.dial, page.lines), 18, 24, 24)
+	page.head = boxOf(across, 8, page.back, page.title)
+	all := margins(boxOf(down, 12, page.head, room, page.dial, page.lines), 18, 24, 24)
 	clamp := C.adw_clamp_new()
 	C.adw_clamp_set_maximum_size((*C.AdwClamp)(ptr(clamp)), pageWide)
 	C.adw_clamp_set_child((*C.AdwClamp)(ptr(clamp)), all)
@@ -198,12 +200,16 @@ func makeRow(i int, kind model.RowKind, l model.PageLine) *row {
 		if kind == model.RowAct {
 			r.open = class(iconButton(actIcon(it), "", r.press), "flat")
 			r.suffix(r.open)
+		} else if kind == model.RowLink && model.OpensFurther(it) { // its … opens it; the row does what it does, if anything (a voice chosen), as the Mac's
+			r.open = class(iconButton("view-more-horizontal-symbolic", "", func() { nav.way.Open(r.line); Changed() }), "flat")
+			r.suffix(r.open)
+			if it.Does {
+				C.gtk_list_box_row_set_activatable((*C.GtkListBoxRow)(ptr(r.w)), 1)
+				connect(ptr(r.w), "activated", r.press)
+			}
 		} else if kind == model.RowLink {
 			C.gtk_list_box_row_set_activatable((*C.GtkListBoxRow)(ptr(r.w)), 1)
 			connect(ptr(r.w), "activated", r.press)
-			if it.Opens && !it.Leaf {
-				r.suffix(class(icon("go-next-symbolic", 16), "dim-label"))
-			}
 		}
 	case model.RowMenu: // its words; the … shows what it does, the row itself nothing
 		r.w = C.adw_action_row_new()
@@ -593,7 +599,7 @@ func dialCall(way int) {
 // Confirm after a first press, the second does it (as Say's own menus).
 func acts(r *row) widget {
 	mb := class(C.gtk_menu_button_new(), "flat")
-	C.gtk_menu_button_set_icon_name((*C.GtkMenuButton)(ptr(mb)), str("view-more-symbolic"))
+	C.gtk_menu_button_set_icon_name((*C.GtkMenuButton)(ptr(mb)), str("view-more-horizontal-symbolic"))
 	centred(mb)
 	pop := C.gtk_popover_new()
 	list := boxOf(down, 2)

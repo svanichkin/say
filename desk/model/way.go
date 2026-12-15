@@ -49,6 +49,10 @@ func (w *Way) Narrow(width int) (changed bool) {
 	return was != w.narrow
 }
 
+// Plus tells whether the tab's + is shown: over its parts, as the iPhone's
+// (one column, a page shown over them: none).
+func (w *Way) Plus() bool { return w.Add != "" && (!w.narrow || !w.paged[w.Tab]) }
+
 // Alone: one column shown (the parts or the page).
 func (w *Way) Alone() bool { return w.narrow }
 
@@ -287,6 +291,12 @@ func (w *Way) Press(l PageLine) {
 		w.m.refresh()
 		return
 	}
+	if OpensFurther(l.Item) { // its … opens it (Open); the row does what it does, if anything (a voice chosen), as the Mac's
+		if l.Item.Does && !l.Item.Off {
+			w.m.Do(l.Keys, l.Item)
+		}
+		return
+	}
 	cs := w.m.Columns()
 	if top := cs[len(cs)-1]; slices.Equal(top.Keys, l.Keys) {
 		for k, it := range top.Items {
@@ -301,6 +311,11 @@ func (w *Way) Press(l PageLine) {
 	} else if l.Item.Does && !l.Item.Off {
 		w.m.Do(l.Keys, l.Item)
 	}
+}
+
+// Open is line l's … pressed: the column it opens (OpensFurther).
+func (w *Way) Open(l PageLine) {
+	w.m.Open(append(slices.Clone(l.Keys), l.Item.Key), true)
 }
 
 // Tabs are the first column's pages (not Open Say and Quit, the icon's; nor x).

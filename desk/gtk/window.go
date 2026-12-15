@@ -84,6 +84,8 @@ func Open(m *model.Menu, o Options) {
 		win.title = keep(C.adw_window_title_new(str("Say"), str("")))
 		win.screens = (*C.GtkStack)(unsafe.Pointer(C.gtk_stack_new()))
 		C.gtk_stack_set_transition_type(win.screens, C.GTK_STACK_TRANSITION_TYPE_CROSSFADE)
+		C.gtk_stack_set_hhomogeneous(win.screens, 0) // as wide as the screen shown: a call's, hidden, kept the menu from a phone's width
+		C.gtk_stack_set_vhomogeneous(win.screens, 0)
 		for name, w := range map[string]widget{"menu": makeMenu(), "calling": makeCalling(), "talk": makeTalk(), "join": makeJoin()} {
 			C.gtk_stack_add_named(win.screens, w, str(name))
 		}
@@ -136,6 +138,7 @@ func makeOwnMenu() {
 	win.menu = b
 	C.adw_header_bar_pack_end(win.header, b)
 	C.adw_header_bar_pack_end(win.header, nav.doing)
+	nav.doingUp = true
 }
 
 // Window shows Say's window, in front, or hides it.
@@ -266,7 +269,7 @@ func screen() {
 		name = "join"
 	}
 	menu := name == "menu"
-	show(nav.plus, menu && nav.way != nil && nav.way.Add != "")
+	show(nav.plus, menu && nav.way != nil && nav.way.Plus())
 	show(nav.doing, menu)
 	if menu {
 		C.adw_header_bar_set_title_widget(win.header, nav.switcher)
@@ -297,6 +300,9 @@ func redraw() {
 	if win.main == nil || joining.on || talk.on || talk.dial || talk.ring != nil { // the call's screen is shown
 		return
 	}
+	if w := int(C.gtk_widget_get_width(win.main)); w > 0 { // the width once laid out: the breakpoint tells only its crossing (begun wide, narrowed is then a narrowing)
+		nav.way.Narrow(w)
+	}
 	s := nav.way.Now(win.shown)
 	sl, way := slid(nav.shown, s)
 	nav.shown = s
@@ -305,7 +311,7 @@ func redraw() {
 		drawTabs(s.Columns[0])
 		drawParts(s.Columns)
 		win.giving = false
-		show(nav.plus, nav.way.Add != "")
+		show(nav.plus, nav.way.Plus())
 		drawPage(s)
 		columns(s)
 	})

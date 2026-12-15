@@ -47,10 +47,11 @@ func drawCard(d *drawItem, r *row) {
 	dc, rc := d.DC, d.Rc
 	off := d.State&odsDisabled != 0
 	bg := uint32(theme.cCard)
-	if !off && d.Ctl == hovered && r.kind != model.RowLabel {
+	pressed := r.kind != model.RowLabel && (r.open == 0 || r.it.Does) // a row opening by its … alone does nothing itself
+	if !off && d.Ctl == hovered && pressed {
 		bg = theme.cPressed
 	}
-	if d.State&odsSelected != 0 && r.kind != model.RowLabel {
+	if d.State&odsSelected != 0 && pressed {
 		bg = theme.cSelected
 	}
 	surface(dc, d.Ctl, rc) // the corners outside the card
@@ -70,8 +71,9 @@ func drawCard(d *drawItem, r *row) {
 		right -= toggle(dc, right, mid, it.State == "on", off)
 	case it.Tick || it.Act == "save":
 		right -= glyph(dc, right, rc, "\uE73E", accent())
-	case it.Opens && !it.Leaf && r.icon == 0:
-		right -= glyph(dc, right, rc, "\uE76C", theme.cGrey)
+	}
+	if r.open != 0 { // its …, a button of its own over the card
+		right -= int(placed[r.open].Right-placed[r.open].Left) + px(12, wnd.dpi)
 	}
 
 	if r.icon != 0 { // the person's face

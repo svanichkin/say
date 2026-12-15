@@ -72,7 +72,8 @@ has **Open Say** and **Quit**.
   On Windows the system look is a window of Windows' own controls, laid
   out as the Mac's: the tabs (Contacts, Call, Settings) along the top, the
   tab's parts in a list at the left, the chosen one at the right in rows. A switch is a toggle, a choice made has a check,
-  a row that opens another has a chevron. People's faces take the shape
+  a row that opens another has a … button that opens it (the row itself
+  only does what it does, as on the Mac and the phones; Linux the same). People's faces take the shape
   chosen in **Face shape**, their initials when there is no picture. A call
   dialled, ringing or on fills the window: faces, video, switches, chat. An
   incoming call also shows Windows' notification.

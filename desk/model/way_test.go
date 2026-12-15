@@ -31,9 +31,14 @@ func TestWayOneColumn(t *testing.T) {
 		t.Fatalf("narrowed: the page not kept: list %v, back %v", s.List, s.Back)
 	}
 	w.ChooseTab("contacts")
-	if s := w.Now(true); !s.List {
-		t.Fatal("narrowed: another tab's page, not its parts")
+	if s := w.Now(true); !s.List || !w.Plus() {
+		t.Fatalf("narrowed: another tab's page, not its parts (or no +: %v)", w.Plus())
 	}
+	w.ChoosePart(w.Part)
+	if w.Now(true); w.Plus() {
+		t.Fatal("one column, a card shown: its + over it")
+	}
+	w.Back()
 	w.ChooseTab("settings")
 	if s := w.Now(true); s.List {
 		t.Fatal("back on the tab: its page not kept")
