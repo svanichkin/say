@@ -160,11 +160,11 @@ func (a *homeApp) PersonAt(host string) (name, label string, av *menu.Avatar) {
 
 // paste is an address pasted on the home screen: it is called.
 func (a *homeApp) Paste(s string) {
-	host, port, err := contacts.ParseAddr(s)
+	d, err := contacts.ParseDevice(s) // label@address, the address in Braille too
 	if err != nil {
 		return
 	}
-	a.chooseMode(contacts.Device{Host: host, Port: port})
+	a.chooseMode(d)
 }
 
 // ---- the menu ----
@@ -205,12 +205,12 @@ func (a *homeApp) dialTyped(v string) {
 	a.mu.Lock()
 	a.dialed = "" // the link's address: used
 	a.mu.Unlock()
-	host, port, err := contacts.ParseAddr(v)
+	d, err := contacts.ParseDevice(v) // label@address, the address in Braille too
 	if err != nil {
 		menu.Get().Blink("dial")
 		return
 	}
-	a.chooseMode(contacts.Device{Host: host, Port: port})
+	a.chooseMode(d)
 }
 
 // contactsMenu: our card first, set apart from the people, add one.
@@ -401,9 +401,9 @@ func (a *homeApp) personMenu(uid string) []menu.Item {
 }
 
 // deviceMenu: the person's device: its label (a field), its address (a
-// field; this device's is shown, not edited: it is this Say's own), then,
-// set apart, a call to it or one in ghost mode (to one not there: grey,
-// Enter blinks; this device: none); under the line its address copied, and −
+// field; this device's is not edited: it is this Say's own), the lines
+// copying its links (linkItems), then, set apart, a call to it or one in
+// ghost mode (to one not there: grey, Enter blinks; this device: none); −
 // takes it off the card (pressed twice), as erasing its address does, back to
 // the person.
 func (a *homeApp) deviceMenu(uid, key string) []menu.Item {
@@ -453,10 +453,7 @@ func (a *homeApp) deviceMenu(uid, key string) []menu.Item {
 	items := []menu.Item{{Key: "label", Field: &menu.Field{Value: d.Label, Placeholder: lang.T(lang.HomeLabel), Card: true, Set: func(v string) {
 		setDevice(func(d *contacts.Device) { d.Label = v })
 	}}}}
-	if here { // this Say's address, as it is given to others: Enter copies it
-		addr := d.Shown()
-		items = append(items, menu.Item{Key: "addr", Text: addr, Icon: "copy", Flash: lang.T(lang.HomeCopied), Do: func() { menu.Copy(addr) }})
-	} else {
+	if !here {
 		items = append(items, menu.Item{Key: "addr", Field: &menu.Field{Value: d.Shown(), Placeholder: lang.T(lang.HomeAddress), Card: true, Set: func(v string) {
 			if v == "" { // erased: the device goes
 				remove()
@@ -467,14 +464,26 @@ func (a *homeApp) deviceMenu(uid, key string) []menu.Item {
 			}
 		}}})
 	}
+	items = append(items, linkItems(d)...)
 	if !here { // this device is not called: no calls, no −
 		off := a.DeviceOffline(d.Host) // one not there: not called, its label chosen as it opens
 		ways := wayItems(a.LastWay(d.Host), a.Ghost(d.Host), !off, off, func(w app.Way) { actions.Current().Dial(func() { a.Call(d, w) }) }, func(on bool) { a.SetGhost(d.Host, on) })
 		ways[0].Apart = true
 		items = append(items, ways...)
-		items = append(items, menu.Item{Key: "copy", Act: menu.ActCopy, Bottom: true, Flash: lang.T(lang.HomeCopied), Do: func() { menu.Copy(d.Shown()) }}, deleteItem(remove))
+		items = append(items, deleteItem(remove))
 	}
 	return append(items, menu.BackItem(), menu.CloseItem())
+}
+
+// linkItems are the device's address given away, each line copying its
+// link: say://label@[address]:port, and the same with the address in
+// Braille (contacts.Device.Link, BrailleLink).
+func linkItems(d contacts.Device) []menu.Item {
+	link, braille := d.Link(), d.BrailleLink()
+	return []menu.Item{
+		{Key: "link", Text: strings.TrimPrefix(link, "say://"), Icon: "copy", Flash: lang.T(lang.HomeCopied), Do: func() { menu.Copy(link) }},
+		{Key: "braille", Text: strings.TrimPrefix(braille, "say://"), Icon: "copy", Flash: lang.T(lang.HomeCopied), Do: func() { menu.Copy(braille) }},
+	}
 }
 
 // updater writes changes to a card.
@@ -904,9 +913,10 @@ func (a *homeApp) thisDeviceMenu() []menu.Item {
 		return append(append([]menu.Item{a.myCardItem()}, net...), menu.BackItem(), menu.CloseItem())
 	}
 	current := ""
+	var here *contacts.Device // this device on our card: its links
 	for _, d := range sn.Me.Devices {
 		if d.Host == sn.Self {
-			current = d.Label
+			current, here = d.Label, &d
 			break
 		}
 	}
@@ -920,8 +930,10 @@ func (a *homeApp) thisDeviceMenu() []menu.Item {
 			}
 		}}},
 	}
-	if addr := api.Address(); addr != "" { // this device's address, copied by a tap
-		items = append(items, menu.Item{Key: "addr", Text: addr, Icon: "copy", Flash: lang.T(lang.HomeCopied), Do: func() { menu.Copy(addr) }})
+	if here != nil { // this device's links, copied by a tap
+		items = append(items, linkItems(*here)...)
+	} else if d, err := contacts.ParseDevice(api.Address()); err == nil {
+		items = append(items, linkItems(d)...)
 	}
 	return append(append(items, net...), menu.BackItem(), menu.CloseItem())
 }

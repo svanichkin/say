@@ -16,11 +16,11 @@ import (
 // address in the Call tab's field with that tab shown, ready to call (the
 // address, for a look with a field of its own: OpenURL's).
 func (a *homeApp) OpenLink(link string) (contacts.Device, bool, error) {
-	host, port, err := contacts.ParseAddr(link)
+	d, err := contacts.ParseDevice(link) // label@address, the address in Braille too
 	if err != nil {
 		return contacts.Device{}, false, err
 	}
-	d := contacts.Device{Host: host, Port: port}
+	host := d.Host
 	sn := a.Store().Snapshot()
 	show := func(keys []string) (contacts.Device, bool, error) {
 		a.mu.Lock()
@@ -38,7 +38,7 @@ func (a *homeApp) OpenLink(link string) (contacts.Device, bool, error) {
 		}
 	}
 	a.mu.Lock()
-	a.dialed = d.Shown()
+	a.dialed = d.Named() // the address with its label, Braille read
 	a.mu.Unlock()
 	menu.Get().GoTo([]string{"dial"}) // the Call tab, the field chosen (its own column's item: no column)
 	return d, false, nil

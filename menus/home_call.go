@@ -61,5 +61,5 @@ func (a *homeApp) typedItem() (menu.Item, bool) {
 		return menu.Item{}, false
 	}
 	dd := *d
-	return menu.Item{Key: "typed", Text: dd.Shown(), Open: func() []menu.Item { return a.callModeMenu(dd) }}, true
+	return menu.Item{Key: "typed", Text: dd.Named(), Open: func() []menu.Item { return a.callModeMenu(dd) }}, true
 }

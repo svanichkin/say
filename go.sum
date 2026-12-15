@@ -79,6 +79,8 @@ github.com/svanichkin/saycore v0.5.14 h1:BkrcTIQiAIVTH7V0eRKyYFIff4vxQXanZkUJ14Y
 github.com/svanichkin/saycore v0.5.14/go.mod h1:hYxenIVo4tHoJMOEhjyXsW/4UTNTBZ1g9U+heSklzuE=
 github.com/svanichkin/saycore v0.5.15 h1:bWctdZ5MrC5eGfqweLxHDXFaENHdMGQPD6FHwomzzsw=
 github.com/svanichkin/saycore v0.5.15/go.mod h1:hYxenIVo4tHoJMOEhjyXsW/4UTNTBZ1g9U+heSklzuE=
+github.com/svanichkin/saycore v0.5.16 h1:4n97x7kZW1A66af8HYMhVE6fNop1ZzMmy0Ee3/UVVks=
+github.com/svanichkin/saycore v0.5.16/go.mod h1:i+dcg6QCbvvQ06DlkdDogrnNPLACJfpl8LCqVQs+0gU=
 github.com/svanichkin/ygg v0.7.3 h1:8GPbiA982l/nhOSEhOdBD4d5scpoJsUguAUYBNN70wU=
 github.com/svanichkin/ygg v0.7.3/go.mod h1:PBwSeYvn4eObm5ZzYLP7kc5dEUt2B9G/DQ++4CbhQq8=
 github.com/thesyncim/gopus v0.2.2 h1:Ib8mmsLBon6ylXVk6p7fLxuZNnBzfPA4wT4GBzfWqCI=

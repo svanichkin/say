@@ -345,7 +345,7 @@ func OpenURL(link string) (string, error) {
 	if err != nil || known {
 		return "", err
 	}
-	return d.Shown(), nil
+	return d.Named(), nil
 }
 
 // OpenCard takes the card in the file at path (a .vcf opened in the app)

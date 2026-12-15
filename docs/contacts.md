@@ -82,14 +82,20 @@ takes it off any other.
   card.
 
 Your card's dot is green or red by your other devices; with this device
-alone on it, grey. Enter on this device's address copies it. **Share** (⧉,
+alone on it, grey. A device's column (yours, a contact's, Settings →
+Device) has two lines giving it away, each copied by Enter or its ⧉: its link,
+`say://laptop@[200:abcd::1]:7001`, and the same with the address as 16 Braille
+patterns, `say://laptop@⠜⡏⠚⣽⡺⠒⡋⣞⡫⣽⡿⣪⢇⠍⠤⢷:7001` (the port only where it is not
+7777; the label before `@` is only shown, the address calls). **Share** (⧉,
 the system's share button where there is one) gives your card away as a
 `.vcf` with your names, nickname, picture and Say addresses only, nothing
 else of the card; where nothing can share, the file is copied. A `say:` link
 (`say://[200:abcd::1]:7001`; `say:[200:abcd::1]`, as older cards have it, too)
 opened with Say on a Mac or a phone opens the Contacts tab at the card of
 whoever has that address, your own included, from whatever was open; an
-address no one has, the Call tab with it in the field, ready to call. A `.vcf`
+address no one has, the Call tab with it in the field, ready to call. The Call
+tab's field takes any of them, with a label or without, pasted or typed: a
+Braille address shows as the usual one, its label kept. A `.vcf`
 opened with Say waits among the new cards, open, to confirm.
 
 ## Ghost mode on a card

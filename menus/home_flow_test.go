@@ -233,14 +233,18 @@ func TestPersonAndDeviceMenus(t *testing.T) {
 	eventually(t, "the call over", func() bool { return !a.Calling() })
 	m[1].Field.Set("Robert")
 	phone := m[9].Open()
-	if got := keysOf(phone); got != "label addr plain video ghost copy del < x" || phone[1].Field.Value != "[201::2]:7001" || !phone[2].Apart {
+	if got := keysOf(phone); got != "label addr link braille plain video ghost del < x" || phone[1].Field.Value != "[201::2]:7001" || !phone[4].Apart {
 		t.Fatalf("the phone: %s, its address %q", got, phone[1].Field.Value)
 	}
 	var copied copier
 	menu.SetClipboard(&copied)
 	defer menu.SetClipboard(nil)
-	if phone[5].Do(); copied != "[201::2]:7001" || phone[5].Act != menu.ActCopy || !phone[5].Bottom || phone[5].Flash == "" {
-		t.Fatalf("its address copied: %q, %+v", copied, phone[5])
+	// Its links copied from their lines: the address, and the same in Braille.
+	if phone[2].Do(); copied != "say://phone@[201::2]:7001" || phone[2].Icon != "copy" || phone[2].Flash == "" || phone[2].Text != "phone@[201::2]:7001" {
+		t.Fatalf("its link copied: %q, %+v", copied, phone[2])
+	}
+	if phone[3].Do(); copied != copier(contacts.Device{Label: "phone", Host: "201::2", Port: 7001}.BrailleLink()) || phone[3].Icon != "copy" {
+		t.Fatalf("its Braille link copied: %q", copied)
 	}
 	phone[0].Field.Set("mobile")
 	p := a.Store().Snapshot().ByUID("BOB")
@@ -251,7 +255,7 @@ func TestPersonAndDeviceMenus(t *testing.T) {
 	if p := a.Store().Snapshot().ByUID("BOB"); len(p.Devices) != 1 || p.Devices[0].Label != "mobile" {
 		t.Fatalf("after erasing: %+v", p.Devices)
 	}
-	a.deviceMenu("BOB", "dev:1")[6].Do() // −: the last device off the card
+	a.deviceMenu("BOB", "dev:1")[7].Do() // −: the last device off the card
 	if p := a.Store().Snapshot().ByUID("BOB"); len(p.Devices) != 0 {
 		t.Fatalf("after −: %+v", p.Devices)
 	}
@@ -294,7 +298,7 @@ func TestMyCardFirst(t *testing.T) {
 	for i, d := range sn.Me.Devices {
 		if d.Host == sn.Self {
 			addr := a.deviceMenu(sn.Me.UID, a.devices.keys(sn.Me)[i])[1]
-			if addr.Text != "[200::1]:7001" || addr.Do == nil || addr.Flash != lang.T(lang.HomeCopied) {
+			if addr.Text != d.Label+"@[200::1]:7001" || addr.Do == nil || addr.Flash != lang.T(lang.HomeCopied) {
 				t.Fatalf("this device's address: %+v", addr)
 			}
 		}
@@ -311,12 +315,12 @@ func TestOfflineDeviceNotCalled(t *testing.T) {
 	a := newHome(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
 	// Bob's card has this device: it is ours (a call to the others, Share).
 	// Its devices from the eighth item on; a device's calls are its third
-	// to fifth (this device's column has none).
+	// to fifth after its two links (this device's column has none).
 	callOff := func(i int) bool {
 		c := a.deviceMenu("BOB", a.devices.keys(a.Store().Snapshot().Me)[i])
-		return c[2].Off || c[3].Off || c[4].Off
+		return c[4].Off || c[5].Off || c[6].Off
 	}
-	if m := a.personMenu("BOB"); len(m) != 15 || m[5].Key != "plain" || m[8].Offline || !m[8].Asking || m[10].Asking || m[10].Offline || !m[10].Here || callOff(0) || callOff(1) || keysOf(a.deviceMenu("BOB", "dev:2")) != "label addr < x" {
+	if m := a.personMenu("BOB"); len(m) != 15 || m[5].Key != "plain" || m[8].Offline || !m[8].Asking || m[10].Asking || m[10].Offline || !m[10].Here || callOff(0) || callOff(1) || keysOf(a.deviceMenu("BOB", "dev:2")) != "label link braille < x" {
 		t.Fatalf("before anyone was asked: called, grey; this device shown, not called, a grey dot: %s", keysOf(a.personMenu("BOB")))
 	}
 	a.AskPresence(func(host string, _ int) bool { return host == "201::2" })
@@ -347,7 +351,7 @@ func TestOfflineDeviceNotCalled(t *testing.T) {
 	if !found {
 		t.Fatal("Bob not in the list")
 	}
-	if !a.deviceMenu("BOB", "dev:0")[2].Off {
+	if !a.deviceMenu("BOB", "dev:0")[4].Off {
 		t.Fatal("the offline device's call not off (Enter does nothing on it: TestOffItemNotDone)")
 	}
 }
