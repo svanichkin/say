@@ -1,0 +1,94 @@
+name: Say
+options:
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    DEVELOPMENT_TEAM: 9T562547W8
+    SWIFT_VERSION: "5.0"
+targets:
+  Say:
+    type: application
+    platform: iOS
+    sources:
+      - Say
+      - path: ../../desk/apple # the system look's screens, a Mac's too
+        excludes: [mac, "*.go", "*.c", "*.h"] # the Mac's
+    dependencies:
+      - framework: ../build/Api.xcframework
+        embed: false # gomobile's framework is static
+      - sdk: PushKit.framework
+      - sdk: CallKit.framework
+      - sdk: Contacts.framework # the core's address book: the system's, or a folder
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ru.at.say
+        PRODUCT_NAME: Say
+        CODE_SIGN_STYLE: Automatic
+        OTHER_LDFLAGS: -lresolv
+        TARGETED_DEVICE_FAMILY: "1,2"
+        # The version: the core's tag; the build: a number each upload
+        # (scripts/appstore.sh sets both).
+        MARKETING_VERSION: 3.0.0
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon # Assets.xcassets: say's cmd/sayicon -ios
+    info:
+      path: Say/Info.plist
+      properties:
+        CFBundleDisplayName: Say
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        # Every way up on an iPad (its windows side by side), the phone's but upside down.
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIBackgroundModes: [voip, audio, remote-notification]
+        NSMicrophoneUsageDescription: Say needs the microphone for calls.
+        NSCameraUsageDescription: Say needs the camera for video calls.
+        NSContactsUsageDescription: Say shows your contacts to call them.
+        NSLocalNetworkUsageDescription: Say finds Say nearby on the local network.
+        # say: links (say:[201::1]:7777, as cards keep a device's address)
+        # and cards' files (.vcf) open in Say.
+        CFBundleURLTypes:
+          - CFBundleURLName: Say address
+            CFBundleURLSchemes: [say]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Contact card
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.vcard]
+        # The contacts (vCards) in Documents/Contacts, seen in the Files app.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+    entitlements:
+      path: Say/Say.entitlements
+      properties:
+        aps-environment: development
+  # The App Store's screenshots: a UI test that goes through the app as a
+  # person would and keeps what the screen shows (TEST_RUNNER_SHOTS_DIR).
+  # Never in the app.
+  SayScreenshots:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [SayScreenshots]
+    dependencies:
+      - target: Say
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ru.at.say.screenshots
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+schemes:
+  Say:
+    build:
+      targets:
+        Say: all
+    test:
+      targets:
+        - SayScreenshots
+    run:
+      # Without the debugger: Go's core signals its threads all the time
+      # (SIGURG, its goroutines' preemption) and lldb stops at each one, which
+      # makes a call crawl.
+      config: Debug
+      debugEnabled: false

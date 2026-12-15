@@ -13,6 +13,8 @@
 *.json
 # but Say's texts
 !/lang/texts/*.json
+# and the phones' (the App Store's texts, Xcode's assets; mobile/.gitignore keeps google-services.json out)
+!/mobile/**/*.json
 # the binary (go build) and what a run leaves beside it
 /say
 /say-*
@@ -24,6 +26,7 @@
 # Claude Code's project setup (subagents, hooks) is the project's; its local
 # state is not.
 !.claude/
+!/mobile/.gitignore
 !.claude/settings.json
 !.claude/agents/*.md
 !.claude/hooks/*
@@ -53,5 +56,3 @@ vm/
 bin/
 app/part_gen.go
 
-# The phone's apps: not public
-/mobile/

@@ -1,0 +1,13 @@
+menuview/part_gen.go
+build/
+ios/Say.xcodeproj/
+android/app/libs/*.aar
+android/app/libs/*.jar
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/google-services.json
+*.xcuserstate
+xcuserdata/
+__pycache__/
