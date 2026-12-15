@@ -55,10 +55,12 @@ func (s *softPixels) buildGlow(base *softRenderer) {
 			clear(g.ch[c])
 		}
 	}
+	lit := image.Rectangle{} // where the layer is lit, in its pixels
 	put := func(x, y int, a float32, c color.RGBA) {
 		if x < 0 || y < 0 || x >= s.w || y >= s.h {
 			return
 		}
+		lit = lit.Union(image.Rect(x/2, y/2, x/2+1, y/2+1))
 		i := (y/2)*g.gw + x/2
 		for k, v := range [3]uint8{c.R, c.G, c.B} {
 			if f := a * float32(v) / 255; f > g.ch[k][i] {
@@ -97,12 +99,12 @@ func (s *softPixels) buildGlow(base *softRenderer) {
 		}
 	}
 	for c := range g.ch {
-		hud.BlurGlow(g.ch[c], g.gw, g.gh)
+		hud.BlurGlowIn(g.ch[c], g.gw, g.gh, lit)
 	}
 }
 
 // glowReach is how far a cell's glow reaches past it, in pixels.
-func glowReach() int { return (3*hud.GlowRadius + 2) * 2 }
+func glowReach() int { return (hud.GlowReach + 2) * 2 }
 
 // addLight adds the frames' and the text's glow to out in r.
 func (s *softPixels) addLight(r image.Rectangle) {

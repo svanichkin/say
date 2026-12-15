@@ -130,6 +130,46 @@ func RenderLight(sc Scene, gr Grid, w, h int, strength float32) (img *image.RGBA
 	return r.img, light
 }
 
+// PaneLight draws pane p's frame alone, as RenderLight draws it among the
+// rest: on an image of its own (its Rect where it lies on the screen, wide
+// enough for the glow), and the light its glow adds there, strength times
+// the halo, three floats a pixel (red first) over that Rect. It is drawn at
+// the grid's corner and moved to p's place, so the same frame anywhere is
+// the same pixels; the cells' sizes and the grid's offset even, the glow's
+// half-size pixels line up with the screen's.
+func PaneLight(p Pane, gr Grid, strength float32) (img *image.RGBA, light []float32) {
+	corner := image.Pt(gr.OX+p.Col*gr.CW, gr.OY+p.Row*gr.CH)
+	p.Row, p.Col, gr.OX, gr.OY = 0, 0, 0, 0
+	defer func() { img.Rect = img.Rect.Add(corner) }()
+	fr := p.Frame(gr)
+	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for _, polys := range [][][]Pt{{fr.Outer, fr.Line, fr.Inner, fr.Label, fr.Nodes}, fr.Rails, fr.Plates, fr.Teeth, fr.Cuts, fr.Traces} {
+		for _, poly := range polys {
+			for _, q := range poly {
+				x0, x1 = math.Min(x0, q[0]), math.Max(x1, q[0])
+				y0, y1 = math.Min(y0, q[1]), math.Max(y1, q[1])
+			}
+		}
+	}
+	if x0 > x1 {
+		return image.NewRGBA(image.Rectangle{}), nil
+	}
+	// Past the shapes: their widest line, a node, and the glow's reach
+	// (three blurs, in half-size pixels, and the scaling up).
+	pad := 2*gr.CW + 2*(GlowReach+2)
+	box := image.Rect(int(math.Floor(x0))-pad, int(math.Floor(y0))-pad, int(math.Ceil(x1))+pad, int(math.Ceil(y1))+pad)
+	box.Min.X, box.Min.Y = box.Min.X&^1, box.Min.Y&^1
+	box.Max.X, box.Max.Y = (box.Max.X+1)&^1, (box.Max.Y+1)&^1
+	r := &raster{
+		img:  image.NewRGBA(box),
+		glow: image.NewRGBA(image.Rect(box.Min.X/2, box.Min.Y/2, box.Max.X/2, box.Max.Y/2)),
+	}
+	r.frame(gr, p)
+	light = make([]float32, box.Dx()*box.Dy()*3)
+	r.addGlow(strength, func(o int, add [3]float32) { copy(light[o*3:o*3+3], add[:]) })
+	return r.img, light
+}
+
 type raster struct {
 	img, glow *image.RGBA
 	z         vector.Rasterizer
@@ -374,9 +414,22 @@ func (r *raster) addGlow(strength float32, emit func(o int, add [3]float32)) {
 // Gaussian of glowSigma.
 var GlowRadius = int((math.Sqrt(12*glowSigma*glowSigma/3+1) - 1) / 2)
 
+// GlowReach is how far BlurGlow spreads a lit pixel, in the layer's
+// pixels: three passes of GlowRadius.
+var GlowReach = 3 * GlowRadius
+
 // BlurGlow blurs a channel of a glow layer (w x h, half the image's size)
 // in place, as the window's glow: three box blurs across and down.
-func BlurGlow(v []float32, w, h int) {
+func BlurGlow(v []float32, w, h int) { BlurGlowIn(v, w, h, image.Rect(0, 0, w, h)) }
+
+// BlurGlowIn is BlurGlow where the layer may be lit: zero outside lit but
+// for the glow's reach (GlowReach), it blurs lit grown by the reach alone,
+// the same as the whole layer blurred.
+func BlurGlowIn(v []float32, w, h int, lit image.Rectangle) {
+	r := lit.Inset(-GlowReach).Intersect(image.Rect(0, 0, w, h))
+	if r.Empty() {
+		return
+	}
 	radius := GlowRadius
 	tmp := make([]float32, max(w, h))
 	blur := func(start, count, step int) {
@@ -391,7 +444,7 @@ func BlurGlow(v []float32, w, h int) {
 			}
 		}
 		for i := 0; i < count; i++ {
-			v[start+i*step] = acc * norm
+			v[start+i*step] = max(0, acc*norm) // the running sum's crumbs: no light below none
 			if j := i + radius + 1; j < count {
 				acc += tmp[j]
 			}
@@ -401,11 +454,11 @@ func BlurGlow(v []float32, w, h int) {
 		}
 	}
 	for range 3 {
-		for y := 0; y < h; y++ {
-			blur(y*w, w, 1)
+		for y := r.Min.Y; y < r.Max.Y; y++ {
+			blur(y*w+r.Min.X, r.Dx(), 1)
 		}
-		for x := 0; x < w; x++ {
-			blur(x, h, w)
+		for x := r.Min.X; x < r.Max.X; x++ {
+			blur(r.Min.Y*w+x, r.Dy(), w)
 		}
 	}
 }

@@ -5,7 +5,9 @@ import (
 	"github.com/svanichkin/say/cells"
 	"image"
 	"image/color"
+	"image/draw"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -39,7 +41,29 @@ type softPixels struct {
 	glow    softGlow    // the text's glow
 	panes   map[[2]int]*softPane
 	avatars []softAvatar // the people's pictures in the columns' cells
+
+	// The HUD's parts, drawn once each (hudLayers): the window's border
+	// and the brackets, and each frame by its look.
+	backKey   string
+	back      *image.RGBA
+	backLight []byte
+	huds      map[string]*paneHUD
+	drawn     uint64 // HUDs laid out so far
 }
+
+// paneHUD is a frame drawn once for its look (hud.PaneLight) wherever its
+// pane is: the menus' columns slide, their frames move by whole cells and
+// are only placed anew.
+type paneHUD struct {
+	at    image.Point // the pane's corner, in pixels, where it was drawn
+	img   *image.RGBA
+	light []float32
+	used  uint64 // the HUD it was last in (softPixels.drawn)
+}
+
+// hudKept is how many frames' looks are kept at most; past it, those not
+// in the last hudKept HUDs are dropped.
+const hudKept = 32
 
 // softAvatar is an avatar drawn: where, and its picture (premultiplied).
 type softAvatar struct {
@@ -132,7 +156,7 @@ func (s *softPixels) update(base *softRenderer, panes []cells.Pane, brackets []c
 	}
 	if key := fmt.Sprintf("%dx%d %+v", s.w, s.h, scene); key != s.key {
 		s.key = key
-		s.overlay, s.light = hud.RenderLight(scene, gr, s.w, s.h, hud.WindowGlow)
+		s.overlay, s.light = s.hudLayers(scene, gr)
 		s.layout(gr, scene, panes)
 		var frames []hud.Frame
 		for _, p := range scene.Panes {
@@ -236,6 +260,58 @@ func (s *softPixels) update(base *softRenderer, panes []cells.Pane, brackets []c
 		s.compose(base, dirty[i])
 	}
 	return dirty
+}
+
+// hudLayers is the HUD of scene, as hud.RenderLight draws it: the border
+// and the brackets drawn when they change, each frame from its look's.
+func (s *softPixels) hudLayers(scene hud.Scene, gr hud.Grid) (*image.RGBA, []byte) {
+	back := hud.Scene{Border: scene.Border, BorderSeed: scene.BorderSeed, Brackets: scene.Brackets}
+	if key := fmt.Sprintf("%dx%d %+v", s.w, s.h, back); key != s.backKey {
+		s.backKey = key
+		s.back, s.backLight = hud.RenderLight(back, gr, s.w, s.h, hud.WindowGlow)
+	}
+	overlay := &image.RGBA{Pix: slices.Clone(s.back.Pix), Stride: s.back.Stride, Rect: s.back.Rect}
+	light := slices.Clone(s.backLight)
+	if s.huds == nil {
+		s.huds = map[string]*paneHUD{}
+	}
+	s.drawn++
+	for _, p := range scene.Panes {
+		corner := image.Pt(gr.OX+p.Col*gr.CW, gr.OY+p.Row*gr.CH)
+		shape := p
+		shape.Row, shape.Col = 0, 0
+		key := fmt.Sprintf("%d %d %+v", gr.CW, gr.CH, shape)
+		h := s.huds[key]
+		if h == nil {
+			img, l := hud.PaneLight(p, gr, hud.WindowGlow)
+			h = &paneHUD{at: corner, img: img, light: l}
+			s.huds[key] = h
+		}
+		h.used = s.drawn
+		img := &image.RGBA{Pix: h.img.Pix, Stride: h.img.Stride, Rect: h.img.Rect.Add(corner.Sub(h.at))}
+		r := img.Rect.Intersect(overlay.Rect)
+		if r.Empty() {
+			continue
+		}
+		draw.Draw(overlay, r, img, r.Min, draw.Over)
+		for y := r.Min.Y; y < r.Max.Y; y++ {
+			add := h.light[((y-img.Rect.Min.Y)*img.Rect.Dx()+r.Min.X-img.Rect.Min.X)*3:][:r.Dx()*3]
+			out := light[(y*s.w+r.Min.X)*3:][:r.Dx()*3]
+			for i, a := range add {
+				if a != 0 {
+					out[i] = byte(min(1, float32(out[i])/255+a)*255 + 0.5)
+				}
+			}
+		}
+	}
+	if len(s.huds) > hudKept {
+		for k, h := range s.huds {
+			if s.drawn-h.used >= hudKept {
+				delete(s.huds, k)
+			}
+		}
+	}
+	return overlay, light
 }
 
 // cutHere reports whether p's picture is cut to its form by itself, not by
@@ -543,23 +619,40 @@ func (s *softPixels) newAvatars(avatars []cells.Avatar) []image.Rectangle {
 		return nil
 	}
 	var dirty []image.Rectangle
-	old := map[cells.Avatar]softAvatar{}
+	// Found by their looks, not their places: the columns slide, the
+	// pictures only move.
+	old := map[cells.Avatar][]softAvatar{}
 	for _, sa := range s.avatars {
-		old[sa.a] = sa
+		k := avatarLook(sa.a)
+		old[k] = append(old[k], sa)
 		dirty = append(dirty, sa.seen())
 	}
 	s.avatars = s.avatars[:0]
 	for _, a := range avatars {
-		sa, ok := old[a]
-		if !ok {
-			sa.a, sa.box = a, avatarBox(a, s.cw, s.ch, 0, 0)
-			sa.pic = avatarPicture(s.in, a, sa.box.Dx(), sa.box.Dy(), s.ch)
-			sa.neon = softNeon(a.Edge, a.Round, a.Shine, sa.box, s.ch)
+		var sa softAvatar
+		box := avatarBox(a, s.cw, s.ch, 0, 0)
+		if was := old[avatarLook(a)]; len(was) > 0 {
+			sa, old[avatarLook(a)] = was[0], was[1:]
+			d := box.Min.Sub(sa.box.Min)
+			if sa.neon != nil {
+				sa.neon = &image.RGBA{Pix: sa.neon.Pix, Stride: sa.neon.Stride, Rect: sa.neon.Rect.Add(d)}
+			}
+			sa.a, sa.box = a, box
+		} else {
+			sa.a, sa.box = a, box
+			sa.pic = avatarPicture(s.in, a, box.Dx(), box.Dy(), s.ch)
+			sa.neon = softNeon(a.Edge, a.Round, a.Shine, box, s.ch)
 		}
 		s.avatars = append(s.avatars, sa)
 		dirty = append(dirty, sa.seen())
 	}
 	return dirty
+}
+
+// avatarLook is a without its place: what its picture is made of.
+func avatarLook(a cells.Avatar) cells.Avatar {
+	a.Row, a.Col = 0, 0
+	return a
 }
 
 // composeAvatars lays the avatars in r over the cells, each cut to its
