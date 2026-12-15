@@ -8,6 +8,17 @@ plugins {
     id("com.google.gms.google-services") // app/google-services.json, from Firebase (say-b4a73)
 }
 
+// Say's version (the tag, v3.0.2) from SAY_VERSION: its name, and its code
+// a number that grows with it (3.0.2: 30002).
+val sayVersion = (System.getenv("SAY_VERSION") ?: "0.0.0").removePrefix("v")
+val sayCode = sayVersion.split(".").map { p -> p.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
+    .plus(listOf(0, 0, 0)).take(3).let { (a, b, c) -> a * 10000 + b * 100 + c }.coerceAtLeast(1)
+
+// The release key (outside the repository: ~/Vault/secrets on the Mac, a
+// GitHub secret in CI): SAY_ANDROID_KEYSTORE, SAY_ANDROID_PASSWORD (the
+// store's and the key's, alias say). Without them a release is unsigned.
+val releaseKeystore: String? = System.getenv("SAY_ANDROID_KEYSTORE")
+
 android {
     namespace = "ru.at.say"
     compileSdk = 35
@@ -15,9 +26,35 @@ android {
         applicationId = "ru.at.say"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = sayCode
+        versionName = sayVersion
     }
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("SAY_ANDROID_PASSWORD")
+                keyAlias = "say"
+                keyPassword = System.getenv("SAY_ANDROID_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+    // An APK for each processor (the core is one library of ~75 MB for each),
+    // the library packed: the phone unpacks it once, at the install.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = false
+        }
+    }
+    packaging { jniLibs { useLegacyPackaging = true } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

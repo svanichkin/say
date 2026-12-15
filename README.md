@@ -98,6 +98,8 @@ Download your system's build from
 | FreeBSD (amd64) | `say-gui-freebsd-amd64.tar.gz`: `Say`, with the packages `gtk4` and `libadwaita` | `say-terminal-freebsd-amd64.tar.gz`: `say` |
 | Linux (armv7), OpenBSD, NetBSD (amd64) | — (not yet) | `say-terminal-<system>-<arch>.tar.gz`: `say` |
 | Plan 9 (amd64, 386, arm) | `say-gui-plan9-<arch>.tar.gz`: `Say`, in a rio window of its own | `say-terminal-plan9-<arch>.tar.gz`: `say`, in `vt` |
+| Android | `say-android-arm64.apk` (most phones), `say-android-armv7.apk` (older ones), `say-android-x86_64.apk` | — |
+| iPhone, iPad | `say-ios.ipa`, not signed: install it with AltStore or Sideloadly, which sign it with your Apple ID | — |
 
 On Linux, `amd64` runs on any x86-64 CPU and `amd64-v3` is faster on one
 with AVX2 (the install script picks).

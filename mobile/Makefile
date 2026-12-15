@@ -6,6 +6,8 @@
 #
 #   make ios       build/Api.xcframework, then ios/Say.xcodeproj (XcodeGen)
 #   make android   build/saycore.aar (needs the Android SDK and NDK)
+#   make android-release  say-android-<arch>.apk: the core, then the app signed with
+#                  the release key (~/Vault/secrets), its version the tag
 PATH := $(HOME)/go/bin:/opt/homebrew/bin:$(PATH)
 # ebitenmobile at the version go.mod has (tools.go).
 EBITENMOBILE := go run github.com/hajimehoshi/ebiten/v2/cmd/ebitenmobile
@@ -15,7 +17,7 @@ CORE := github.com/svanichkin/saycore/api github.com/svanichkin/say/menus github
 # cmd/sealpart); without the file the phone has no relay.
 SAY_RELAY_FILE ?= ../../keys/parts/relay.addr
 
-.PHONY: ios android core-ios core-android seal clean
+.PHONY: ios android android-release core-ios core-android seal clean
 
 # The core's build (say's commit) in it: shown on the app's screen and in its log.
 CORE_VERSION := $(shell git -C .. describe --tags --dirty --always 2>/dev/null)
@@ -39,6 +41,18 @@ ANDROID_HOME ?= $(shell sed -n 's/^sdk.dir=//p' android/local.properties 2>/dev/
 export ANDROID_HOME
 
 android: core-android
+
+# The release key and its password (outside the repository; CI gives its own).
+ANDROID_KEY_DIR ?= $(HOME)/Vault/secrets/Keys/Android Say
+SAY_VERSION ?= $(shell git -C .. describe --tags --abbrev=0 2>/dev/null)
+
+android-release: core-android
+	cd android && SAY_VERSION="$(SAY_VERSION)" SAY_ANDROID_KEYSTORE="$${SAY_ANDROID_KEYSTORE:-$(ANDROID_KEY_DIR)/say-release.jks}" \
+		SAY_ANDROID_PASSWORD="$${SAY_ANDROID_PASSWORD:-$$(sed -n 's/^password (store and key): //p' "$(ANDROID_KEY_DIR)/say-release.txt")}" \
+		gradle -q assembleRelease
+	cp android/app/build/outputs/apk/release/app-arm64-v8a-release.apk say-android-arm64.apk
+	cp android/app/build/outputs/apk/release/app-armeabi-v7a-release.apk say-android-armv7.apk
+	cp android/app/build/outputs/apk/release/app-x86_64-release.apk say-android-x86_64.apk
 
 # -checklinkname=0: wlynxg/anet (Android's interfaces) reaches into net.
 core-android: seal
