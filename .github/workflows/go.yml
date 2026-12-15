@@ -423,11 +423,6 @@ jobs:
         with:
           fetch-depth: 0 # the tag: the app's version
 
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod # the version Say needs
-
       - name: Set up Java
         uses: actions/setup-java@v6
         with:
@@ -439,6 +434,13 @@ jobs:
         with:
           gradle-version: '9.9.3' # the Mac's (mobile/android has no wrapper)
 
+      # Go after Java and Gradle: each puts its folders first on the PATH,
+      # and the runner's own Go (older) was found before Say's.
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod # the version Say needs
+
       - name: Build the APKs
         env:
           SAY_RELAY: ${{ secrets.SAY_RELAY }}
@@ -447,6 +449,7 @@ jobs:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           export ANDROID_HOME="$ANDROID_SDK_ROOT"
+          go version
           printf '%s' "$SAY_RELAY" > "$RUNNER_TEMP/relay.addr"
           printf '%s' "$GOOGLE_SERVICES_JSON" > mobile/android/app/google-services.json
           echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/say-release.jks"
