@@ -111,11 +111,11 @@ jobs:
           go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o say ./cmd/say
           tar czvf say-terminal-linux-${{ matrix.name }}.tar.gz say
           if [ -z "$CC" ]; then
-            mkdir app
-            go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o app/Say ./cmd/sayapp
-            cp packaging/linux/io.github.svanichkin.say.desktop app/
-            cp gui/icon/icon-256.png app/say.png
-            tar czvf say-gui-linux-${{ matrix.name }}.tar.gz -C app Say io.github.svanichkin.say.desktop say.png
+            mkdir gui-pack
+            go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o gui-pack/Say ./cmd/sayapp
+            cp packaging/linux/io.github.svanichkin.say.desktop gui-pack/
+            cp gui/icon/icon-256.png gui-pack/say.png
+            tar czvf say-gui-linux-${{ matrix.name }}.tar.gz -C gui-pack Say io.github.svanichkin.say.desktop say.png
           fi
 
       - name: Upload artifact
@@ -157,13 +157,13 @@ jobs:
           # (Say.exe, the GUI subsystem: no console) in archives of their
           # own: on Windows say and Say are one name.
           go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o say.exe ./cmd/say
-          mkdir app
-          go build -v -trimpath -ldflags "-s -w -H windowsgui -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o app/Say.exe ./cmd/sayapp
-          ls -la . app
+          mkdir gui-pack
+          go build -v -trimpath -ldflags "-s -w -H windowsgui -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o gui-pack/Say.exe ./cmd/sayapp
+          ls -la . gui-pack
           tar czvf say-terminal-windows-amd64.tar.gz say.exe
           # winget takes a .zip, not a .tar.gz
           7z a say-terminal-windows-amd64.zip say.exe
-          (cd app && 7z a ../say-gui-windows-amd64.zip Say.exe)
+          (cd gui-pack && 7z a ../say-gui-windows-amd64.zip Say.exe)
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -321,11 +321,11 @@ jobs:
             export PATH=$PATH:/usr/local/go/bin:/usr/pkg/bin:$(ls -d /usr/pkg/go*/bin 2>/dev/null | tail -1) GOTOOLCHAIN=auto CGO_ENABLED=1 GOFLAGS=-tags=nobignum
             go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$REF" -o say ./cmd/say
             tar czvf say-terminal-$OS-amd64.tar.gz say
-            mkdir app
-            go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$REF" -o app/Say ./cmd/sayapp
-            cp packaging/linux/io.github.svanichkin.say.desktop app/
-            cp gui/icon/icon-256.png app/say.png
-            tar czvf say-gui-$OS-amd64.tar.gz -C app Say io.github.svanichkin.say.desktop say.png
+            mkdir gui-pack
+            go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$REF" -o gui-pack/Say ./cmd/sayapp
+            cp packaging/linux/io.github.svanichkin.say.desktop gui-pack/
+            cp gui/icon/icon-256.png gui-pack/say.png
+            tar czvf say-gui-$OS-amd64.tar.gz -C gui-pack Say io.github.svanichkin.say.desktop say.png
 
       - name: Build openbsd/amd64
         if: matrix.os == 'openbsd'
