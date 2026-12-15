@@ -34,9 +34,9 @@ BEGIN:VCARD
 VERSION:3.0
 FN:Alice Ivanova
 N:Ivanova;Alice;;;
-item1.URL:say:[200:abcd::1]
+item1.URL:say://[200:abcd::1]
 item1.X-ABLabel:home
-item2.URL:say:[201:1::2]:7001
+item2.URL:say://[201:1::2]:7001
 item2.X-ABLabel:phone
 UID:6F1E…
 END:VCARD
@@ -86,8 +86,11 @@ alone on it, grey. Enter on this device's address copies it. **Share** (⧉,
 the system's share button where there is one) gives your card away as a
 `.vcf` with your names, nickname, picture and Say addresses only, nothing
 else of the card; where nothing can share, the file is copied. A `say:` link
-(`say:[200:abcd::1]:7001`) or a `.vcf` opened with Say shows that address or
-card, ready to call.
+(`say://[200:abcd::1]:7001`; `say:[200:abcd::1]`, as older cards have it, too)
+opened with Say on a Mac or a phone opens the Contacts tab at the card of
+whoever has that address, your own included, from whatever was open; an
+address no one has, the Call tab with it in the field, ready to call. A `.vcf`
+opened with Say waits among the new cards, open, to confirm.
 
 ## Ghost mode on a card
 

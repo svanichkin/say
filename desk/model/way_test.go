@@ -21,8 +21,8 @@ func TestWayOneColumn(t *testing.T) {
 		t.Fatalf("narrowed: the page not kept: list %v, back %v", s.List, s.Back)
 	}
 	w.Back()
-	if s := w.Now(true); !s.List || s.Back {
-		t.Fatalf("back: list %v, back %v", s.List, s.Back)
+	if s := w.Now(true); !s.List || s.Back || s.Title != ItemName(s.Columns[0].Items[s.Columns[0].Cur]) {
+		t.Fatalf("back: list %v, back %v, title %q", s.List, s.Back, s.Title)
 	}
 	w.ChoosePart("interface")
 	if s := w.Now(true); s.List || !s.Back {
@@ -48,5 +48,20 @@ func TestWayOneColumn(t *testing.T) {
 	w.Narrow(OneColumn)
 	if s := w.Now(true); s.List || s.Back {
 		t.Fatalf("wide: list %v, back %v", s.List, s.Back)
+	}
+}
+
+// A say: link's address no one in the book has: the Call tab shown, its
+// field the page (the core's address in it).
+func TestWayDialTab(t *testing.T) {
+	core.LoadPrefs("", false, false)
+	startMenu(t, t.TempDir())
+	m := NewMenu(nil)
+	defer m.Stop()
+	w := NewWay(m)
+	events{m}.Navigate(`["dial"]`)
+	s := w.Now(true)
+	if w.Tab != "dial" || !s.Dial || s.From.Key != "dial" || s.From.Field == nil || len(s.Columns) != 1 {
+		t.Fatalf("the Call tab: %+v (tab %q)", s, w.Tab)
 	}
 }

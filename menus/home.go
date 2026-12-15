@@ -36,8 +36,9 @@ type homeApp struct {
 	*app.App
 	devices deviceKeys
 
-	mu    sync.Mutex
-	typed *contacts.Device // an address typed or pasted, its call's mode being chosen (home_call.go)
+	mu     sync.Mutex
+	typed  *contacts.Device // an address typed or pasted, its call's mode being chosen (home_call.go)
+	dialed string           // an address a say: link gave, in the Call tab's field until it is called (OpenLink)
 
 	browsed map[string]dirList // the folder and file choosers' folders, read once while open
 
@@ -103,6 +104,9 @@ func over(d *app.App) *homeApp {
 	a := &homeApp{App: d}
 	a.SetEvents(app.Events{
 		Dialing: func(cancel context.CancelFunc) { // the status screen while it rings
+			a.mu.Lock()
+			a.dialed = "" // the address a say: link gave: called
+			a.mu.Unlock()
 			if c := session.Current(); c != nil {
 				c.Dial()
 			}
@@ -178,7 +182,7 @@ func (a *homeApp) Root() []menu.Item {
 			}
 		}},
 		// An address typed and Enter: how to call it (not an address: it blinks).
-		{Key: "dial", Short: lang.T(lang.HomeDialTab), Field: &menu.Field{Placeholder: lang.T(lang.HomeDial), Submit: a.dialTyped}},
+		{Key: "dial", Short: lang.T(lang.HomeDialTab), Field: &menu.Field{Placeholder: lang.T(lang.HomeDial), Value: a.dialedNow(), Submit: a.dialTyped}},
 	}
 	if it, ok := a.typedItem(); ok {
 		items = append(items, it)
@@ -189,8 +193,18 @@ func (a *homeApp) Root() []menu.Item {
 	)
 }
 
+// dialedNow is the address a say: link put in the Call tab's field.
+func (a *homeApp) dialedNow() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.dialed
+}
+
 // dialTyped calls the address typed on the home screen.
 func (a *homeApp) dialTyped(v string) {
+	a.mu.Lock()
+	a.dialed = "" // the link's address: used
+	a.mu.Unlock()
 	host, port, err := contacts.ParseAddr(v)
 	if err != nil {
 		menu.Get().Blink("dial")
@@ -233,7 +247,7 @@ func (a *homeApp) pendingMenu() []menu.Item {
 				text += " — " + d.Label
 			}
 		}
-		items = append(items, menu.Item{Key: "pending:" + pd.From, Text: text, Open: func() []menu.Item { return a.pendingCardMenu(pd) }})
+		items = append(items, menu.Item{Key: "pending:" + pd.From, Text: text, Pop: true, Open: func() []menu.Item { return a.pendingCardMenu(pd) }})
 	}
 	return append(items, menu.BackItem(), menu.CloseItem())
 }
@@ -253,7 +267,7 @@ func (a *homeApp) pendingCardMenu(pd *contacts.Pending) []menu.Item {
 		q := q
 		items = append(items, menu.Item{Key: "into:" + q.UID, Text: lang.T(lang.HomeAddTo, q.Display(sn.Display)), Do: func() { done(a.Store().Confirm(pd, q.UID)) }})
 	}
-	items = append(items, menu.Item{Key: "delete", Text: lang.T(lang.HomeDelete), Do: func() {
+	items = append(items, menu.Item{Key: "delete", Text: lang.T(lang.HomeDelete), Danger: true, Confirm: lang.T(lang.HomeDeleteForever), Do: func() {
 		a.Store().Reject(pd)
 		menu.Get().BackTo("contacts")
 	}})

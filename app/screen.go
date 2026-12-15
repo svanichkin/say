@@ -8,7 +8,6 @@ import (
 	"github.com/svanichkin/say/ui"
 	"github.com/svanichkin/saycore/api"
 	"github.com/svanichkin/saycore/codec"
-	"github.com/svanichkin/saycore/core/screen"
 )
 
 // desktopScreen is installed before ListenOn and stays until Stop. Desktop
@@ -24,7 +23,7 @@ func installDesktop() func() {
 	// SetScreen(nil) creates the core's native screen. Keep its implementation
 	// of View, including the dimensions updated by api.SetViewShape.
 	api.SetScreen(nil)
-	d := &desktopScreen{native: screen.Get(), grid: ui.Screen()}
+	d := &desktopScreen{native: api.CurrentScreen(), grid: ui.Screen()}
 	desktop.Store(d)
 	api.SetScreen(d)
 	return func() {

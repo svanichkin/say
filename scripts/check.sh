@@ -46,7 +46,9 @@ step "tests" go test -count=1 -skip 'TestSelfMenu' "${pkgs[@]}"
 # The menus (menus: Say's, over the core's data) know the core through
 # api and its data packages alone (the address book, ghost mode's voices,
 # the devices, the frames, core/app): no screen, nothing of the network's.
-menusout=$(go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}}' ./menus/... 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|contacts|ghost|device|codec|core/app)|say/(lang|menus(/[a-z]+)?)):?$')
+# internal/...: say's own layer under them all (the calls' commands, the
+# media's sinks), a client of the core through api as they are.
+menusout=$(go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}}' ./menus/... 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|contacts|ghost|device|codec|core/app)|say/(lang|internal/[a-z]+|menus(/[a-z]+)?)):?$')
 if [ -n "$menusout" ]; then
 	echo "✗ boundary: the menus reach $menusout"
 	failed=1
@@ -59,7 +61,7 @@ if [ -n "$coreout" ]; then
 fi
 # The desk (the computer's new GUI) is a client of the core through api
 # alone: its packages import only api, the menus, hud, fonts, lang and each other.
-deskout=$(go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./desk/... 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/api|say/(look|lang|photo|hud|fonts|menus(/[a-z]+)?|desk(/[a-z]+)?)):?$')
+deskout=$(go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./desk/... 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/api|say/(look|lang|photo|hud|fonts|internal/[a-z]+|menus(/[a-z]+)?|desk(/[a-z]+)?)):?$')
 if [ -n "$deskout" ]; then
 	echo "✗ boundary: the desk reaches $deskout"
 	failed=1
@@ -69,7 +71,7 @@ fi
 # the terminal's types (codec, device), the texts (lang), the fonts and
 # keys; on every system they build for; their tests too.
 for os in darwin windows plan9 linux; do
-	uiout=$(GOOS=$os go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./ui ./gui 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|codec|device)|say/(cells|term|clip|look|lang|photo|hud|fonts|keys|ui|gui|menus(/[a-z]+)?|desk/model)):?$')
+	uiout=$(GOOS=$os go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./ui ./gui 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|codec|device)|say/(cells|term|clip|look|lang|photo|hud|fonts|keys|ui|gui|internal/[a-z]+|menus(/[a-z]+)?|desk/model)):?$')
 	if [ -n "$uiout" ]; then
 		echo "✗ boundary: ui or gui ($os) reaches $uiout"
 		failed=1
@@ -80,7 +82,7 @@ done
 # through api too: the windows (ui, gui, the desk), the drawing and the
 # texts, and the start its own (conf, dbg, logs, tones); their tests too
 # (a call with no network: api.DemoCall).
-mainout=$(go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./app ./cmd/say ./cmd/sayapp 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|conf|dbg|logs|device|codec)|say/(app|cmd/say|cmd/sayapp|cells|term|clip|tones|look|lang|photo|gui|ui|hud|keys|fonts|menus(/[a-z]+)?|desk(/[a-z]+)*)):?$')
+mainout=$(go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./app ./cmd/say ./cmd/sayapp 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|conf|dbg|logs|device|codec)|say/(app|cmd/say|cmd/sayapp|cells|term|clip|tones|look|lang|photo|gui|ui|hud|keys|fonts|internal/[a-z]+|menus(/[a-z]+)?|desk(/[a-z]+)*)):?$')
 if [ -n "$mainout" ]; then
 	echo "✗ boundary: the programs reach $mainout"
 	failed=1

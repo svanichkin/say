@@ -75,7 +75,7 @@ struct MenuItem: Decodable, Identifiable {
     var field: Field?
     var name: String?    // its name alone, where text tells what is chosen after it
     var enters: Bool?    // entered as its column, or its section in place, is shown (the diagnostics checked)
-    var inline: String?  // its column shown in its place: "choice" (a picker), "section" (its rows under its name)
+    var inline: String?  // its column shown in its place: "choice" (a picker), "section" (its rows under its name), "menu" (what it does, at its …)
     var items: [MenuItem]? // that column's items
     var more: [MenuItem]?  // a choice's: what its column does besides (Записать), as buttons beside it
     var id: String { key }
@@ -347,8 +347,8 @@ final class SayMenu: NSObject, ObservableObject, MenusMenuEventsProtocol, MenusC
 
     /// A say: link or a card's file the system opened in Say: the link's
     /// person's card (the core goes there), else its address in the Call
-    /// tab (Say's look: the address typed, its ways to call); the card
-    /// among the new ones, to confirm.
+    /// tab, its field ready to call (Say's own look too: the core's field);
+    /// the card among the new ones, to confirm.
     func open(_ url: URL) {
         var e: NSError?
         if url.isFileURL {
@@ -357,14 +357,10 @@ final class SayMenu: NSObject, ObservableObject, MenusMenuEventsProtocol, MenusC
             _ = MenusOpenCard(url.path, &e)
             return
         }
-        let addr = MenusOpenURL(url.absoluteString, &e)
-        guard e == nil, !addr.isEmpty else { return }
-        if Platform.classic {
-            _ = MenusMenuSet(Self.json(["dial"]), addr, &e)
-        } else {
-            dialed = addr
-            tab = "dial"
-        }
+        let addr = MenusOpenURL(url.absoluteString, &e) // an address not in the book: the Call tab's field
+        guard e == nil, !addr.isEmpty, !Platform.classic else { return }
+        dialed = addr
+        tab = "dial"
     }
 
     func navigate(_ path: String?) {
@@ -696,6 +692,8 @@ struct MenuRow: View {
                 ChoiceRow(keys: keys, item: item)
             } else if item.inline == "scale" {
                 ScaleRow(keys: keys, item: item)
+            } else if item.inline == "menu" {
+                ActsRow(keys: keys, item: item, label: label)
             } else if item.state != nil && item.icon == nil {
                 SwitchRow(keys: keys, item: item)
             } else if item.icon == "copy" && item.does == true { // its text, and the button copying it
@@ -849,6 +847,38 @@ struct ChooseOpenRow: View {
                 RowIconButton(icon: "pencil") {
                     menu.path(keys[0]).wrappedValue.append(MenuPath(keys: keys + [c.key], title: c.text ?? ""))
                 }
+            }
+        }
+    }
+}
+
+/// What an item does (Item.inline "menu": a received card's confirm, add,
+/// delete), in the system's menu at its row's …; the row itself does
+/// nothing. One that deletes is asked once more.
+struct ActsRow<Label: View>: View {
+    let keys: [String]
+    let item: MenuItem
+    let label: Label
+    @ObservedObject var menu = SayMenu.shared
+    @State private var asking: MenuItem?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            label
+            Menu {
+                ForEach(item.items ?? []) { a in
+                    Button(role: a.danger == true ? .destructive : nil) {
+                        if a.danger == true { asking = a } else { menu.perform(keys + [a.key], a) }
+                    } label: { Text(a.text ?? "") }
+                    .disabled(a.off == true)
+                }
+            } label: { Image(systemName: "ellipsis").imageScale(.medium).frame(width: 20, height: 18) }
+            .menuStyle(.button).buttonStyle(.bordered).menuIndicator(.hidden).fixedSize()
+        }
+        .confirmationDialog(asking?.confirm ?? asking?.text ?? "", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
+                            titleVisibility: .visible) {
+            if let a = asking {
+                Button(a.confirm ?? a.text ?? "", role: .destructive) { menu.perform(keys + [a.key], a) }
             }
         }
     }
@@ -1949,7 +1979,14 @@ struct DialTab: View {
                     .addressTyping()
                     .submitLabel(.go)
                     .onSubmit { call(ApiWayVideo) }
-                    .onAppear { take(menu.dialed) }
+                    .onAppear { take(menu.dialed.isEmpty ? field.value : menu.dialed) }
+                    .onChange(of: field.value) { v in
+                        if v.isEmpty {
+                            if menu.dialed.isEmpty { text = "" }
+                        } else {
+                            take(v)
+                        }
+                    }
                     .onChange(of: menu.dialed) { take($0) }
                     .rowBehind(blinks: bad, clear: false)
             }

@@ -7,22 +7,53 @@ import (
 	"testing"
 )
 
-// A say: link: written as cards keep it, as a URL, escaped; a person with
-// that address is found (their card opened), an address no one has is not.
-func TestShowAddress(t *testing.T) {
+// A say: link (as cards keep it, as a URL, escaped): a device in the book
+// opens the person's card; an address no one in the book has, the Call
+// tab's field with that tab shown; not an address: nothing.
+func TestOpenLink(t *testing.T) {
 	dir := t.TempDir()
 	writeCard(t, filepath.Join(dir, "bob.vcf"), "BEGIN:VCARD\nVERSION:3.0\nUID:BOB\nFN:Bob\nitem1.URL:say:[201::1]\nEND:VCARD\n")
 	a := newHome(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
-	for _, link := range []string{"say:[201::1]", "say://[201::1]:7777", "say:%5B201::1%5D", "SAY:201::1"} {
-		d, known, err := a.ShowAddress(link)
+	ev := &menuEvents{}
+	l := ListenMenu(ev)
+	defer l.Stop()
+	l.Use()
+	for _, link := range []string{"say:[201::1]", "say://[201::1]:7777", "say:%5B201%3A%3A1%5D", "SAY:201::1"} {
+		d, known, err := a.OpenLink(link)
 		if err != nil || !known || d.Host != "201::1" || d.Port != 7777 {
 			t.Fatalf("%s: %+v %v %v", link, d, known, err)
 		}
+		if got := ev.navigated[len(ev.navigated)-1]; got != `["contacts","p:BOB"]` {
+			t.Fatalf("%s opened %s, not Bob's card", link, got)
+		}
 	}
-	if d, known, err := a.ShowAddress("say:[202::5]:7001"); err != nil || known || d.Host != "202::5" || d.Port != 7001 {
-		t.Fatalf("an unknown address: %+v %v %v", d, known, err)
+	// The settings shown: their own "contacts" is not the Contacts tab.
+	if err := l.Shown(`["settings"]`); err != nil {
+		t.Fatal(err)
 	}
-	if _, _, err := a.ShowAddress("say:nothing"); err == nil {
+	if _, _, err := a.OpenLink("say:[201::1]"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ev.navigated[len(ev.navigated)-1]; got != `["contacts","p:BOB"]` {
+		t.Fatalf("from the settings a link opened %s, not Bob's card", got)
+	}
+	if a.dialedNow() != "" {
+		t.Fatalf("the Call tab's field after a link to a person: %q", a.dialedNow())
+	}
+	d, known, err := a.OpenLink("say://[202::5]:7001")
+	if err != nil || known || d.Host != "202::5" || d.Port != 7001 {
+		t.Fatalf("an address not in the book: %+v %v %v", d, known, err)
+	}
+	if got := ev.navigated[len(ev.navigated)-1]; got != `["dial"]` {
+		t.Fatalf("an address not in the book opened %s, not the Call tab", got)
+	}
+	if a.dialedNow() != d.Shown() {
+		t.Fatalf("the Call tab's field: %q, want %q", a.dialedNow(), d.Shown())
+	}
+	if dial := item(t, a.Root(), "dial"); dial.Field.Value != "[202::5]:7001" {
+		t.Fatalf("the Call tab's field: %q", dial.Field.Value)
+	}
+	if _, _, err := a.OpenLink("say:nothing"); err == nil {
 		t.Fatal("not an address taken")
 	}
 }

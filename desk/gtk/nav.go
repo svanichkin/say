@@ -9,6 +9,7 @@ import "C"
 
 import (
 	"fmt"
+	"time"
 	"unsafe"
 
 	"github.com/svanichkin/say/desk/model"
@@ -29,11 +30,14 @@ var nav struct {
 	doing    widget // the page's buttons
 	list     *C.GtkListBox
 	parts    []navPart
-	of       string // the tab the list was given
-	mark     widget // the network's
-	side     widget // the parts and the mark
-	page     widget // the page at the right
-	bottom   widget // one column's tabs: floating at the bottom, a capsule
+	of       string      // the tab the list was given
+	mark     widget      // the network's
+	side     widget      // the parts and the mark
+	page     widget      // the page at the right
+	bottom   widget      // one column's tabs: floating at the bottom, a capsule
+	split    *C.GtkPaned // the parts and the page, its handle dragged: the parts' width (model.Side)
+	sideW    int         // the parts' width, points
+	keep     *time.Timer // the width kept once the dragging rests
 }
 
 type navPart struct {
@@ -85,20 +89,56 @@ func makeMenu() widget {
 	nav.mark = class(icon("network-wired-symbolic", 16), "say-mark")
 	C.gtk_widget_set_halign(nav.mark, C.GTK_ALIGN_START)
 	margins(nav.mark, 10, 18, 12)
-	nav.side = class(sized(boxOf(down, 0, expand(scrolled(list), false, true), nav.mark), 220, -1), "say-side")
+	nav.side = class(sized(boxOf(down, 0, expand(scrolled(list), false, true), nav.mark), model.SideLeast, -1), "say-side")
 	nav.page = makePage()
 	under := C.adw_view_switcher_new() // the same tabs, a second switcher
 	C.adw_view_switcher_set_stack((*C.AdwViewSwitcher)(ptr(under)), nav.tabs)
-	C.adw_view_switcher_set_policy((*C.AdwViewSwitcher)(ptr(under)), C.ADW_VIEW_SWITCHER_POLICY_WIDE)
+	C.adw_view_switcher_set_policy((*C.AdwViewSwitcher)(ptr(under)), C.ADW_VIEW_SWITCHER_POLICY_NARROW) // the icon over its name, as the Mac's: a phone's width
 	nav.bottom = class(boxOf(across, 0, under), "say-tabs")
 	C.gtk_widget_set_halign(nav.bottom, C.GTK_ALIGN_CENTER)
 	C.gtk_widget_set_valign(nav.bottom, C.GTK_ALIGN_END)
 	C.gtk_widget_set_margin_bottom(nav.bottom, 12)
 	show(nav.bottom, false)
 	over := C.gtk_overlay_new() // the tabs over the columns, not under them
-	C.gtk_overlay_set_child((*C.GtkOverlay)(ptr(over)), boxOf(across, 0, nav.side, nav.page))
+	C.gtk_overlay_set_child((*C.GtkOverlay)(ptr(over)), makeSplit())
 	C.gtk_overlay_add_overlay((*C.GtkOverlay)(ptr(over)), nav.bottom)
 	return over
+}
+
+// makeSplit puts the parts and the page side by side, the parts' width
+// dragged by the handle between them, from model.SideLeast to SideMost, kept.
+func makeSplit() widget {
+	nav.split = (*C.GtkPaned)(unsafe.Pointer(C.gtk_paned_new(C.GTK_ORIENTATION_HORIZONTAL)))
+	C.gtk_paned_set_start_child(nav.split, nav.side)
+	C.gtk_paned_set_end_child(nav.split, nav.page)
+	C.gtk_paned_set_resize_start_child(nav.split, 0) // the window's width the page's
+	C.gtk_paned_set_shrink_start_child(nav.split, 0)
+	C.gtk_paned_set_shrink_end_child(nav.split, 0)
+	kept := 0
+	if win.o.Side != nil {
+		kept = win.o.Side()
+	}
+	nav.sideW = model.Side(kept)
+	C.gtk_paned_set_position(nav.split, C.int(nav.sideW))
+	connect(unsafe.Pointer(nav.split), "notify::position", func() {
+		if nav.way == nil || nav.way.Alone() { // one column: the parts the whole window's
+			return
+		}
+		at := int(C.gtk_paned_get_position(nav.split))
+		side := model.Side(at)
+		if side != at {
+			C.gtk_paned_set_position(nav.split, C.int(side))
+			return
+		}
+		if nav.sideW = side; win.o.SetSide == nil {
+			return
+		}
+		if nav.keep != nil {
+			nav.keep.Stop()
+		}
+		nav.keep = time.AfterFunc(500*time.Millisecond, func() { win.o.SetSide(side) })
+	})
+	return widget(unsafe.Pointer(nav.split))
 }
 
 // columns shows the parts and the page side by side, or in one column (a
@@ -107,13 +147,17 @@ func columns(s model.Shown) {
 	alone := nav.way.Alone()
 	show(nav.side, !alone || s.List)
 	show(nav.page, !alone || !s.List)
-	wide := 220
+	wide := model.SideLeast
 	if alone {
 		wide = -1 // the whole window's
 	}
 	expand(sized(nav.side, wide, -1), alone, true)
+	if !alone { // side by side again: the width it had
+		C.gtk_paned_set_position(nav.split, C.int(nav.sideW))
+	}
 	// one column: the tabs at the bottom (a phone's), the page's name over it
 	show(nav.bottom, alone)
+	show(nav.doing, !alone || !s.List) // the page's buttons over its page alone
 	if alone {
 		C.adw_header_bar_set_title_widget(win.header, win.title)
 	} else {

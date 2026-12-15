@@ -23,6 +23,8 @@ type Options struct {
 	Shown    func(on bool)
 	Place    func() (p model.Place, ok bool)
 	SetPlace func(p model.Place)
+	Side     func() int // the parts' column's width kept (model.Side)
+	SetSide  func(int)
 	Own      []model.Own
 }
 
@@ -54,7 +56,7 @@ func Open(m *model.Menu, o Options) {
 		win.main = C.adw_application_window_new((*C.GtkApplication)(unsafe.Pointer(app)))
 		C.gtk_window_set_title(window(), str("Say"))
 		C.gtk_window_set_default_size(window(), 900, 640)
-		sized(win.main, model.Narrowest, 294) // a phone's screen with its keyboard up (GNOME's 360×294)
+		sized(win.main, model.Narrowest, lowest)
 		restyle()
 		for _, p := range []string{"notify::dark", "notify::high-contrast"} {
 			connect(unsafe.Pointer(C.adw_style_manager_get_default()), p, restyle)
@@ -179,6 +181,10 @@ func shown(on bool) {
 	}
 }
 
+// lowest is the window's least height: a phone's screen with its keyboard
+// up (GNOME's 360×294).
+const lowest = 294
+
 // takePlace gives the window, about to be shown, the size Say's is kept at.
 func takePlace() {
 	if win.o.Place == nil {
@@ -188,7 +194,7 @@ func takePlace() {
 	if !ok {
 		return
 	}
-	C.gtk_window_set_default_size(window(), C.int(max(560, p.W)), C.int(max(420, p.H)))
+	C.gtk_window_set_default_size(window(), C.int(max(model.Narrowest, p.W)), C.int(max(lowest, p.H)))
 	if p.Max {
 		C.gtk_window_maximize(window())
 	} else {

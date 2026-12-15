@@ -60,10 +60,11 @@ func loop(ready chan struct{}) {
 	icc.Size = uint32(unsafe.Sizeof(icc))
 	call(pInitCommonControlsEx, ptr(&icc))
 	menusTheme()
-	register("SayRunner", 0)
-	register("SayWindow", colorWindow+1)
-	register("SayPane", brushOf(theme.cPage)) // Settings' grey page
-	const hwndMessage = ^uintptr(2)           // HWND_MESSAGE: -3
+	register("SayRunner", 0, idcArrow)
+	register("SayWindow", colorWindow+1, idcArrow)
+	register("SayPane", brushOf(theme.cPage), idcArrow) // Settings' grey page
+	register("SaySplit", 0, idcSizeWE)                  // the parts' column's edge (split_windows.go)
+	const hwndMessage = ^uintptr(2)                     // HWND_MESSAGE: -3
 	runner = create(0, "SayRunner", "", 0, 0, 0, 0, 0, hwndMessage)
 	handlers[runner] = runnerProc
 	close(ready)
@@ -99,11 +100,11 @@ func runnerProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 	return 0, false
 }
 
-func register(name string, background uintptr) {
+func register(name string, background, cursor uintptr) {
 	wc := wndClassEx{
 		WndProc:    proc,
 		Instance:   inst,
-		Cursor:     call(pLoadCursor, 0, idcArrow),
+		Cursor:     call(pLoadCursor, 0, cursor),
 		Background: background,
 		ClassName:  utf16(name),
 		Icon:       call(pLoadIcon, inst, 1), // the program's own (rsrc: assets/icon/say.ico)

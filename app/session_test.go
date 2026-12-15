@@ -12,7 +12,6 @@ import (
 	"github.com/svanichkin/say/term"
 	"github.com/svanichkin/say/ui"
 	"github.com/svanichkin/saycore/api"
-	"github.com/svanichkin/saycore/core/screen"
 )
 
 // The node is offline. The screen registry, menu subscriptions and session
@@ -92,7 +91,7 @@ func TestCoreCallSequence(t *testing.T) {
 	}
 	var events []string
 	record := func(event string) {
-		sc := screen.Get()
+		sc := api.CurrentScreen()
 		sink := "system"
 		if sc == ui.Screen() {
 			sink = "grid"

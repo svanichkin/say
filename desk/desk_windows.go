@@ -14,7 +14,7 @@ func HasWindow() bool { return true }
 
 // systemWindow readies it, drawing the desk's menu.
 func systemWindow(d *Desk) bool {
-	win.Open(d.menu, win.Options{Shown: d.shown, Place: d.o.Place, SetPlace: d.o.SetPlace})
+	win.Open(d.menu, win.Options{Shown: d.shown, Place: d.o.Place, SetPlace: d.o.SetPlace, Side: d.o.Side, SetSide: d.o.SetSide})
 	return true
 }
 

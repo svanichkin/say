@@ -67,6 +67,10 @@ type Item struct {
 	// (menus.Item.Inline): a column with no camera, nothing done as it is
 	// entered or left.
 	Inline bool
+	// Pop: a system look shows what the column it opens does in a menu at
+	// the row's … (menus.Item.InPlace "menu"), the row itself pressed doing
+	// nothing; Say's own look opens the column.
+	Pop bool
 	// Scale: its column is its values in order, one ticked (a knob's):
 	// a system look may show it as a slider over them in its place.
 	Scale bool
@@ -174,6 +178,10 @@ type Screen interface {
 	// BackTo builds the menu again and goes back to the nearest column
 	// with the item key, at that item (the first column if none has it).
 	BackTo(key string)
+	// GoTo builds the menu again and shows the column at keys, from the
+	// first column down (their Enter not done): a place named whole, not
+	// found from the column shown (keys like "contacts" are in two places).
+	GoTo(keys []string)
 	// Descend opens, from the current column, the items with these keys one
 	// after another (their Enter not done): a path shown from its top.
 	Descend(keys []string)
@@ -265,6 +273,7 @@ func (none) Refresh()             {}
 func (none) Flash(string, string) {}
 func (none) BackTo(string)        {}
 func (none) Descend([]string)     {}
+func (none) GoTo([]string)        {}
 func (none) OpenKey(string)       {}
 func (none) Blink(string)         {}
 func (none) DialCancel(func())    {}

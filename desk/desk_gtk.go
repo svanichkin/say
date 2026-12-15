@@ -14,7 +14,7 @@ func HasWindow() bool { return true }
 
 // systemWindow readies it, drawing the desk's menu.
 func systemWindow(d *Desk) bool {
-	gtk.Open(d.menu, gtk.Options{Shown: d.shown, Place: d.o.Place, SetPlace: d.o.SetPlace, Own: d.o.Own})
+	gtk.Open(d.menu, gtk.Options{Shown: d.shown, Place: d.o.Place, SetPlace: d.o.SetPlace, Side: d.o.Side, SetSide: d.o.SetSide, Own: d.o.Own})
 	return true
 }
 

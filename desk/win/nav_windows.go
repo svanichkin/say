@@ -67,6 +67,7 @@ func makeNav() {
 	send(wnd.nav, lvmInsertColumn, 0, ptr(&col))
 	wnd.foot = create(0, "SayPane", "", wsChild|wsVisible|wsClipSiblings, 0, 0, 0, 0, wnd.main)
 	handlers[wnd.foot] = footProc
+	makeSplit()
 	navFonts()
 	navTheme()
 }
@@ -242,6 +243,11 @@ func placeTabs() {
 	right := w - edge
 	for _, r := range slices.Backward(wnd.rows) {
 		if r.kind == model.RowBar {
+			listed := nav.way.Alone() && wnd.list // the page's buttons over its page alone
+			call(pShowWindow, r.ctl, uintptr(b2i(!listed, swShow, swHide)))
+			if listed {
+				continue
+			}
 			bw := buttonWide(text(r.ctl))
 			right -= bw
 			move(r.ctl, right, (h-side)/2, bw, side)

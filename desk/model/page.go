@@ -17,7 +17,8 @@ type PageLine struct {
 	Item menus.Item // a choice's: whose it is, its name (Item.Name, Text)
 	// Choices: one of them chosen, the one ticked; Scale: they are values in
 	// order, a slider over them; Edit: the one chosen opens a column of its
-	// own; More: what can be done besides, beside it.
+	// own; More: what can be done besides, beside it (a menu's,
+	// RowMenu: what it does, in the menu at its …).
 	Choices []menus.Item
 	Scale   bool
 	Edit    bool
@@ -70,6 +71,8 @@ func inPlace(it menus.Item, keys []string) []PageLine {
 		return []PageLine{{Keys: under, Item: it, Choices: it.Items, Scale: it.InPlace == "scale", More: it.More, Apart: it.Apart}}
 	case "section":
 		return section(it, under)
+	case "menu": // what it does in a menu at its …
+		return []PageLine{{Keys: under, Item: it, More: it.Items, Apart: it.Apart}}
 	}
 	return []PageLine{{Keys: keys, Item: it, Apart: it.Apart}}
 }

@@ -92,6 +92,17 @@ func TestShots(t *testing.T) {
 			shoot("page-1-edited")
 		}
 	}
+	// Narrowed (a phone's width): the page shown stays, the tabs float at
+	// the bottom; back, the list of parts.
+	sizedTo := func(w, h int) {
+		win.o.Place = func() (model.Place, bool) { return model.Place{W: w, H: h}, true }
+		takePlace()
+	}
+	wait(func() { m.Open([]string{"contacts"}, false); redraw(); sizedTo(360, 640) })
+	shoot("narrow-page")
+	wait(func() { nav.way.Back(); redraw() })
+	shoot("narrow-list")
+	wait(func() { sizedTo(900, 640); win.o.Place = nil })
 	for e, f := range effects {
 		wait(func() {
 			shape.SetFace(f)

@@ -140,7 +140,7 @@ func TestGhostMenus(t *testing.T) {
 		shot("incoming-ghost")
 		ui.RingingOver()
 		ui.ShowHome(true)
-		if err := menus.OfferCall("[201::8]:7777"); err != nil { // the ways to call an address
+		if err := menus.MenuPaste("[201::8]:7777"); err != nil { // the ways to call an address
 			t.Fatal(err)
 		}
 		shot("call-mode")

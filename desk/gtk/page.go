@@ -205,6 +205,10 @@ func makeRow(i int, kind model.RowKind, l model.PageLine) *row {
 				r.suffix(class(icon("go-next-symbolic", 16), "dim-label"))
 			}
 		}
+	case model.RowMenu: // its words; the … shows what it does, the row itself nothing
+		r.w = C.adw_action_row_new()
+		r.open = acts(r)
+		r.suffix(r.open)
 	case model.RowValue: // GNOME's row of a property: its name small over its words
 		r.w = class(C.adw_action_row_new(), "property")
 		C.adw_action_row_set_subtitle_selectable(actionOf(r.w), 1)
@@ -369,6 +373,8 @@ func (r *row) fill(l model.PageLine) {
 			C.gtk_button_set_icon_name(button(r.open), str(actIcon(it)))
 		}
 		title(name)
+	case model.RowMenu:
+		title(it.Text)
 	case model.RowValue:
 		title(model.FieldName(it.Field))
 		C.adw_action_row_set_subtitle(actionOf(r.w), str(it.Field.Value))
@@ -580,4 +586,40 @@ func dialCall(way int) {
 			})
 		}
 	}()
+}
+
+// acts is row r's …: pressed, what it does (its line's More) in a popover,
+// each a button doing it by the line's keys; one that deletes reads its
+// Confirm after a first press, the second does it (as Say's own menus).
+func acts(r *row) widget {
+	mb := class(C.gtk_menu_button_new(), "flat")
+	C.gtk_menu_button_set_icon_name((*C.GtkMenuButton)(ptr(mb)), str("view-more-symbolic"))
+	centred(mb)
+	pop := C.gtk_popover_new()
+	list := boxOf(down, 2)
+	margins(list, 4, 4, 4)
+	C.gtk_popover_set_child((*C.GtkPopover)(ptr(pop)), list)
+	C.gtk_menu_button_set_popover((*C.GtkMenuButton)(ptr(mb)), pop)
+	connect(ptr(pop), "show", func() { // made as it opens: the line as it is now
+		clearBox(list)
+		for _, a := range r.line.More {
+			b := class(C.gtk_button_new_with_label(str(a.Text)), "flat")
+			C.gtk_widget_set_halign(b, C.GTK_ALIGN_FILL)
+			C.gtk_label_set_xalign((*C.GtkLabel)(ptr(C.gtk_button_get_child(button(b)))), 0)
+			classIf(b, a.Danger, "error")
+			C.gtk_widget_set_sensitive(b, b2c(!a.Off))
+			armed := false
+			connect(ptr(b), "clicked", func() {
+				if a.Danger && a.Confirm != "" && !armed { // asked once more
+					armed = true
+					C.gtk_button_set_label(button(b), str(a.Confirm))
+					return
+				}
+				C.gtk_popover_popdown((*C.GtkPopover)(ptr(pop)))
+				win.m.Do(r.line.Keys, a)
+			})
+			C.gtk_box_append(box(list), b)
+		}
+	})
+	return mb
 }

@@ -5,7 +5,8 @@
 #   check        vet of the window's packages, the tests on a display and a
 #                session's bus of their own (the panel's icon, Say started again)
 #   host         Classic input and navigation on two private X11 displays
-#   build        bin/linux-<arch>/say and bin/linux-<arch>/app/Say
+#   build        bin/linux-<arch>/say and bin/linux-<arch>/app/Say (GOTAGS=debug:
+#                a debug build, its log)
 #   shots [dark] the system look's pages into bin/linux-shots/
 #   view         Say itself on a desktop in the browser, until Ctrl+C (its
 #                settings kept in the volume say-linux-home)
@@ -32,7 +33,7 @@ check)
 	run -e SAY_BUS=1 $image bash -c "$(tests) 'TestBus'" | grep -E '^(---|ok|PASS|FAIL|    )'
 	;;
 build)
-	run -e VERSION="$(git describe --tags --always --dirty)" $image bash -c 'make build-linux/$(go env GOARCH) VERSION="$VERSION" && ls -l bin/linux-$(go env GOARCH) bin/linux-$(go env GOARCH)/app'
+	run -e VERSION="$(git describe --tags --always --dirty)" -e GOTAGS="${GOTAGS:-}" $image bash -c 'make build-linux/$(go env GOARCH) VERSION="$VERSION" GOTAGS="$GOTAGS" && ls -l bin/linux-$(go env GOARCH) bin/linux-$(go env GOARCH)/app'
 	;;
 shots)
 	rm -rf bin/linux-shots && mkdir -p bin/linux-shots
@@ -47,7 +48,7 @@ view)
 	(until curl -fs -o /dev/null http://localhost:6080/vnc.html; do sleep 1; done; open "$page" 2>/dev/null || xdg-open "$page") &
 	trap "kill $! 2>/dev/null || true" EXIT
 	# seen from this computer only
-	docker run --rm -it --init -p 127.0.0.1:6080:6080 -v "$PWD/$app:/say:ro" -v say-linux-home:/root \
+	docker run --rm -it --init -p 127.0.0.1:6080:6080 -v "$PWD/$app:/say" -v say-linux-home:/root \
 		-e GSK_RENDERER=cairo -e LIBGL_ALWAYS_SOFTWARE=1 $image bash -c '
 		export XDG_RUNTIME_DIR=$(mktemp -d) DISPLAY=:1
 		Xvfb :1 -screen 0 1280x800x24 >/dev/null 2>&1 &

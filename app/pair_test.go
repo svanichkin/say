@@ -18,7 +18,6 @@ import (
 	"github.com/svanichkin/say/internal/session"
 	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/saycore/api"
-	"github.com/svanichkin/saycore/core/screen"
 )
 
 // The API owns a process-global transport. Use two isolated processes and
@@ -159,7 +158,7 @@ func TestPairParticipant(t *testing.T) {
 		mobile.expect(t, "CallEnded", peer)
 		return
 	}
-	original := screen.Get()
+	original := api.CurrentScreen()
 	if name == "one" {
 		if err := actions.Current().DialAddress(fmt.Sprintf("[%s]:%d", peer, port), api.WayVoice, false); err != nil {
 			t.Fatal(err)
@@ -177,7 +176,7 @@ func TestPairParticipant(t *testing.T) {
 	UseGridScreen()
 	UseSystemScreen()
 	api.SetViewShape(640, 360)
-	if api.Address() != self || screen.Get() != original || state.Snapshot() != call {
+	if api.Address() != self || api.CurrentScreen() != original || state.Snapshot() != call {
 		t.Fatal("session changed during switch")
 	}
 	publish("switched")

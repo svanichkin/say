@@ -72,7 +72,19 @@ func (m *Menu) Restore(nav Navigation) bool {
 	return true
 }
 
+// columnsFor builds the columns at keys, the last at selected; a path's
+// last key that opens no column of its own (a field, the address to call)
+// is the item chosen in the column before it.
 func (m *Menu) columnsFor(keys []string, selected string) []Column {
+	if n := len(keys); n > 0 && selected == "" {
+		parent := m.columnAt(keys[:n-1], "")
+		for _, it := range parent.Items {
+			if it.Key == keys[n-1] && (it.Field != nil || !it.Opens) {
+				keys, selected = keys[:n-1], it.Key
+				break
+			}
+		}
+	}
 	cols := make([]Column, 0, len(keys)+1)
 	for i := 0; i <= len(keys); i++ {
 		next := selected

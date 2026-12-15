@@ -288,7 +288,7 @@ func TestMyCardFirst(t *testing.T) {
 	if share == nil || share.Share == nil || share.Do == nil || !share.Bottom {
 		t.Fatalf("no share on our card: %s", keysOf(card))
 	}
-	if name, data := share.Share(); !strings.HasSuffix(name, ".vcf") || !strings.Contains(string(data), "say:[200::1]:7001") {
+	if name, data := share.Share(); !strings.HasSuffix(name, ".vcf") || !strings.Contains(string(data), "say://[200::1]:7001") {
 		t.Fatalf("shared %q:\n%s", name, data)
 	}
 	for i, d := range sn.Me.Devices {

@@ -1,16 +1,17 @@
 package app
 
 import (
-	"github.com/svanichkin/say/internal/session"
-	"github.com/svanichkin/saycore/core/screen"
 	"testing"
+
+	"github.com/svanichkin/say/internal/session"
+	"github.com/svanichkin/saycore/api"
 )
 
 // A network loss is delivered through CallEnded just like a remote hangup.
 // No sockets, timers or platform windows are needed to replay that event.
 func TestCallAcrossViews(t *testing.T) {
 	defer installDesktop()()
-	original := screen.Get()
+	original := api.CurrentScreen()
 	var c session.Calls
 	defer session.Bind(&c)()
 	check := func(phase session.Phase) {
@@ -21,7 +22,7 @@ func TestCallAcrossViews(t *testing.T) {
 		}
 		for _, swap := range []func(){UseGridScreen, UseSystemScreen, UseGridScreen, UseSystemScreen} {
 			swap()
-			if session.Current() != &c || screen.Get() != original || c.Snapshot() != before {
+			if session.Current() != &c || api.CurrentScreen() != original || c.Snapshot() != before {
 				t.Fatalf("session changed: %+v -> %+v", before, c.Snapshot())
 			}
 		}

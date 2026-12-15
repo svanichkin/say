@@ -12,6 +12,7 @@ func (r rec) Refresh()             { *r.heard = append(*r.heard, r.name+" refres
 func (r rec) Flash(string, string) { *r.heard = append(*r.heard, r.name+" flash") }
 func (r rec) BackTo(string)        {}
 func (r rec) Descend([]string)     {}
+func (r rec) GoTo([]string)        {}
 func (r rec) OpenKey(string)       {}
 func (r rec) Blink(string)         {}
 func (r rec) DialCancel(func())    {}

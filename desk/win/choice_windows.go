@@ -66,6 +66,38 @@ func openChoice(i int) {
 	}
 }
 
+// openActs opens the menu of what row i does under its …, and does the
+// one chosen; one that deletes asked once more.
+func openActs(i int) {
+	r := wnd.rows[i]
+	menu := call(pCreatePopupMenu)
+	for k, a := range r.line.More {
+		flags := uintptr(mfString)
+		if a.Off {
+			flags |= mfGrayed
+		}
+		call(pAppendMenu, menu, flags, uintptr(k+1), uintptr(unsafe.Pointer(utf16(strings.ReplaceAll(a.Text, "&", "&&")))))
+	}
+	var at rect
+	call(pGetWindowRect, r.open, ptr(&at))
+	k := int(call(pTrackPopupMenu, menu, tpmReturnCmd|tpmRightAlign, uintptr(at.Right), uintptr(int(at.Bottom)+px(4, wnd.dpi)), 0, wnd.main, 0)) - 1
+	call(pDestroyMenu, menu)
+	if k < 0 || k >= len(r.line.More) {
+		return
+	}
+	a := r.line.More[k]
+	if a.Danger && !ask(firstNonEmpty(a.Confirm, a.Text)) {
+		return
+	}
+	wnd.m.Do(r.line.Keys, a)
+}
+
+// ask is Windows' question: yes pressed.
+func ask(question string) bool {
+	const yesNo, warning, yes = 0x4, 0x30, 6
+	return call(pMessageBox, wnd.main, uintptr(unsafe.Pointer(utf16(question))), uintptr(unsafe.Pointer(utf16("Say"))), yesNo|warning) == yes
+}
+
 // menusTheme: the program's menus dark with Windows' apps (Windows gives it
 // by number alone: uxtheme's SetPreferredAppMode, FlushMenuThemes).
 func menusTheme() {

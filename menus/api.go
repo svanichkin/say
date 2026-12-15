@@ -11,7 +11,6 @@ import (
 	"github.com/svanichkin/say/menus/callmenu"
 	"github.com/svanichkin/say/menus/menu"
 	"github.com/svanichkin/saycore/api"
-	"github.com/svanichkin/saycore/contacts"
 )
 
 var (
@@ -136,7 +135,8 @@ type Item struct {
 	// ticked chosen (the system's picker); "scale", such values in order
 	// (a slider over them); "section", its items under its
 	// name (those ticked one after another a choice of their own, one in
-	// place within it a section after it); "": a column of its own.
+	// place within it a section after it); "menu", what it does, in a menu
+	// at its row's … (menu.Item.Pop); "": a column of its own.
 	InPlace string `json:"inline,omitempty"` // not Inline: an Objective-C word (gomobile)
 	Items   []Item `json:"items,omitempty"`
 	More    []Item `json:"more,omitempty"` // a choice's: what its column does besides (set apart after them: Записать), done by their paths
@@ -179,6 +179,14 @@ func InPlaceOf(keys []string) []string {
 // not a switch, nothing it deletes) and one of them is ticked, those under
 // the line (+, −) left out: the column's own, not choices; else a section.
 func inlineOf(it menu.Item) (kind string, items, more []menu.Item) {
+	if it.Pop && it.Open != nil {
+		for _, c := range it.Open() {
+			if !c.Back && !c.Close {
+				items = append(items, c)
+			}
+		}
+		return "menu", items, nil
+	}
 	if !it.Inline && !it.Scale || it.Open == nil {
 		return "", nil, nil
 	}
@@ -324,34 +332,20 @@ func MenuShare(path string) (string, error) {
 	return menu.SharedFile(it)
 }
 
-// OpenURL opens a say: link (say:[201::1]:7777): a person in the book
-// with that address, their card (""); else the address, as it is typed,
-// for the app to offer a call to (its own field).
+// OpenURL opens a say: link (say://[201::1]:7777): a person in the book
+// with that address, their card (""); else its address in the Call tab's
+// field, that tab shown (the address for a look with a field of its own: a
+// phone's, the system looks').
 func OpenURL(link string) (string, error) {
 	a, err := theMenu()
 	if err != nil {
 		return "", err
 	}
-	d, known, err := a.ShowAddress(link)
+	d, known, err := a.OpenLink(link)
 	if err != nil || known {
 		return "", err
 	}
 	return d.Shown(), nil
-}
-
-// OfferCall offers in the menu the ways to call addr (a say: link's
-// address not in the book, OpenURL's): the contacts, then the ways.
-func OfferCall(addr string) error {
-	a, err := theMenu()
-	if err != nil {
-		return err
-	}
-	host, port, err := contacts.ParseAddr(addr)
-	if err != nil {
-		return err
-	}
-	a.OfferCall(contacts.Device{Host: host, Port: port})
-	return nil
 }
 
 // OpenCard takes the card in the file at path (a .vcf opened in the app)
@@ -553,6 +547,9 @@ func (l *listener) OpenKey(key string) { l.navigate(append(l.shownNow(), key)) }
 
 // Descend: the items keys, from the column shown, opened one by one.
 func (l *listener) Descend(keys []string) { l.navigate(append(l.shownNow(), keys...)) }
+
+// GoTo: the column at keys, from the first column.
+func (l *listener) GoTo(keys []string) { l.navigate(keys) }
 
 // BackTo: the nearest column, from the one shown up, with the item key.
 func (l *listener) BackTo(key string) {

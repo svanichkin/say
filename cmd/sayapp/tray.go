@@ -33,6 +33,7 @@ type trayState struct {
 	mu        sync.Mutex
 	path      string
 	skin      string
+	side      int
 	quit      func()
 	sound     func(name string)
 	desk      *desk.Desk
@@ -44,6 +45,7 @@ type trayState struct {
 // tray; a Tray kept by an older Say is not read).
 type trayChoice struct {
 	Skin string `json:",omitempty"`
+	Side int    `json:",omitempty"` // the system look's parts' column, its width (model.Side)
 }
 
 // initTray reads the choice of look (none made: the system's) and puts the icon
@@ -51,18 +53,38 @@ type trayChoice struct {
 func (a *trayApp) initTray(path string, quit func(), sound func(string)) {
 	menus.SetLook(a.look, a.setLook)
 	a.tray.mu.Lock()
-	a.tray.path, a.tray.quit, a.tray.sound, a.tray.skin = path, quit, sound, skinKept(path)
+	c := choiceKept(path)
+	a.tray.path, a.tray.quit, a.tray.sound, a.tray.skin, a.tray.side = path, quit, sound, skin.Of(c.Skin), c.Side
 	a.tray.mu.Unlock()
 	a.startTray()
 }
 
 // skinKept is the look kept in the file (none chosen: the system's).
-func skinKept(path string) string {
-	var v trayChoice
+func skinKept(path string) string { return skin.Of(choiceKept(path).Skin) }
+
+// choiceKept is what the file keeps (none: nothing chosen).
+func choiceKept(path string) (v trayChoice) {
 	if data, err := os.ReadFile(path); err == nil {
 		_ = json.Unmarshal(data, &v)
 	}
-	return skin.Of(v.Skin)
+	return v
+}
+
+// side is the system look's parts' column's width kept (0: none).
+func (a *trayApp) side() int {
+	a.tray.mu.Lock()
+	defer a.tray.mu.Unlock()
+	return a.tray.side
+}
+
+// setSide keeps the column's width, dragged.
+func (a *trayApp) setSide(w int) {
+	a.tray.mu.Lock()
+	defer a.tray.mu.Unlock()
+	if a.tray.side != w {
+		a.tray.side = w
+		a.keepLocked()
+	}
 }
 
 func (a *trayApp) traySkin() string {
@@ -74,7 +96,7 @@ func (a *trayApp) traySkin() string {
 // keepLocked persists the choice before returning to the menu. The next
 // launch can follow immediately, before the asynchronous switch finishes.
 func (a *trayApp) keepLocked() {
-	path, v := a.tray.path, trayChoice{a.tray.skin}
+	path, v := a.tray.path, trayChoice{a.tray.skin, a.tray.side}
 	if path == "" {
 		return
 	}
@@ -172,6 +194,8 @@ func (a *trayApp) startTray() {
 		Beside:   gui.Beside,
 		Place:    window.place,
 		SetPlace: window.setPlace,
+		Side:     a.side,
+		SetSide:  a.setSide,
 		At: func() *model.Navigation {
 			if window.hidden() {
 				return nil
@@ -213,23 +237,31 @@ func (a *trayApp) startTray() {
 }
 
 // opened: a say: link or a card's file the system opened in Say, shown in
-// the tray's panel: the link's person's card, else the ways to call the
-// address; the card among the new ones, to confirm.
+// the main window: the link's person's card, else the Call tab with the
+// address in its field; the card among the new ones, to confirm.
 func (a *trayApp) opened(d *desk.Desk, s string, file bool) {
+	// The main window, not the tray's panel: what is opened is shown in it.
+	// Its screen hears the menu as it is shown again: wait for that before
+	// going there (a link that starts Say comes before the window is up).
+	before := d.ShownCount()
+	d.Open()
+	if d.Skin() == skin.System {
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
+			if d.WindowShown() && d.ShownCount() != before {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
 	var err error
 	if file {
 		err = menus.OpenCard(s)
 	} else {
-		var addr string
-		if addr, err = menus.OpenURL(s); err == nil && addr != "" {
-			err = menus.OfferCall(addr)
-		}
+		_, err = menus.OpenURL(s)
 	}
 	if err != nil {
 		log.Printf("[desk] %q not opened: %v", s, err)
-		return
 	}
-	d.Show()
 }
 
 // reopenWait is how long an «open again» waits for a Quit that may follow it.

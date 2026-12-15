@@ -31,6 +31,7 @@ const (
 	signSend    = "\uE74A" // Up
 	signCopy    = "\uE8C8" // Copy
 	signDone    = "\uE73E" // CheckMark
+	signMore    = "\uE712" // More: a menu of what it does
 	signFolder  = "\uE838" // FolderOpen
 	signPicture = "\uE8B9" // Picture
 	signAttach  = "\uE723" // Attach

@@ -148,7 +148,7 @@ func makeRow(i int, kind model.RowKind, l model.PageLine) row {
 		for k := range min(len(l.More), rowIDs-partMore) {
 			r.more = append(r.more, control(wnd.pane, "BUTTON", "", bsOwnerDraw|wsTabStop, id+partMore+k))
 		}
-	case model.RowAct:
+	case model.RowAct, model.RowMenu:
 		r.ctl = name()
 		r.open = control(wnd.pane, "BUTTON", "", bsOwnerDraw|wsTabStop, id+partOpen)
 	case model.RowPicture: // pressed: another one chosen
@@ -165,7 +165,7 @@ func makeRow(i int, kind model.RowKind, l model.PageLine) row {
 
 // onCard: the row is controls over a card drawn on the page.
 func onCard(k model.RowKind) bool {
-	return k == model.RowField || k == model.RowValue || k == model.RowSlider || k == model.RowChoice || k == model.RowAct
+	return k == model.RowField || k == model.RowValue || k == model.RowSlider || k == model.RowChoice || k == model.RowAct || k == model.RowMenu
 }
 
 // clicked: row i pressed.
@@ -227,6 +227,12 @@ func fillRow(r *row, l model.PageLine) {
 			invalidate(r.open)
 		}
 		enable(r.open, !it.Off)
+	case model.RowMenu: // its words, the … showing what it does
+		setText(r.ctl, it.Text)
+		if r.text != signMore {
+			r.text = signMore
+			invalidate(r.open)
+		}
 	case model.RowChoice:
 		setText(r.ctl, model.ItemName(it))
 		at := model.Ticked(l.Choices)
@@ -364,14 +370,14 @@ func placeRows() {
 			move(r.ctl, pad, y, inner, r.high)
 			y += r.high + px(4, wnd.dpi) // cards nearly touch
 			continue
-		case model.RowField, model.RowValue, model.RowSlider, model.RowChoice, model.RowAct: // a card: the name at the left, the control at the right
+		case model.RowField, model.RowValue, model.RowSlider, model.RowChoice, model.RowAct, model.RowMenu: // a card: the name at the left, the control at the right
 			r.high = px(56, wnd.dpi)
 			r.card = rect{int32(pad), int32(y), int32(pad + inner), int32(y + r.high)}
 			in := px(16, wnd.dpi)
 			mid := y + r.high/2
 			cw := min(inner/2, px(360, wnd.dpi)) // the control's width
 			right := pad + inner - in
-			if r.kind == model.RowAct {
+			if r.kind == model.RowAct || r.kind == model.RowMenu {
 				right -= line
 				move(r.open, right, mid-line/2, line, line)
 				right += cw // no control but the button: the words up to it
@@ -537,6 +543,10 @@ func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 			if part == partOpen && code == bnClicked {
 				clicked(i)
 			}
+		case wnd.rows[i].kind == model.RowMenu: // the row itself does nothing
+			if part == partOpen && code == bnClicked {
+				openActs(i)
+			}
 		case part == 1 && code == enKillFocus && grid.child == 0:
 			set(i, false)
 		case part == 0 && code == bnClicked:
@@ -590,7 +600,7 @@ func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 			return 1, true
 		}
 		for i := range wnd.rows {
-			if w := wnd.rows[i]; w.kind == model.RowAct && d.Ctl == w.open {
+			if w := wnd.rows[i]; (w.kind == model.RowAct || w.kind == model.RowMenu) && d.Ctl == w.open {
 				actionOn(d, w.text, normal, theme.cCard)
 				return 1, true
 			} else if w.kind == model.RowChoice && d.Ctl == w.edit {

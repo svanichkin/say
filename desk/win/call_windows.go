@@ -204,6 +204,12 @@ func callScreen() {
 	for _, w := range []hwnd{wnd.bar, wnd.nav, wnd.foot, wnd.pane} {
 		show(w, !busy && !first)
 	}
+	if busy || first { // the column's edge and the floating tabs: the menu's
+		show(split.w, false)
+		show(wnd.tabs, false)
+	} else {
+		layout()
+	}
 	if joining.pane != 0 {
 		show(joining.pane, first)
 	}

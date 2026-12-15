@@ -7,40 +7,41 @@ import (
 	"github.com/svanichkin/saycore/contacts"
 )
 
-// A say: link (say:[201::1]:7777, as cards keep a device's address) or a
+// A say: link (say://[201::1]:7777, as cards keep a device's address) or a
 // card's file (.vcf) opened in Say: the system hands it to the app, the app
 // to these.
 
-// ShowAddress opens the card of the person with a device at the link's
-// address (true); an address no one in the book has: false, nothing done
-// (the screen offers to call it its way: OfferCall, a phone's own field).
-func (a *homeApp) ShowAddress(link string) (contacts.Device, bool, error) {
+// OpenLink opens a say: link: a device in the book at its address, the card
+// of the person (known: true); an address no one in the book has, its
+// address in the Call tab's field with that tab shown, ready to call (the
+// address, for a look with a field of its own: OpenURL's).
+func (a *homeApp) OpenLink(link string) (contacts.Device, bool, error) {
 	host, port, err := contacts.ParseAddr(link)
 	if err != nil {
 		return contacts.Device{}, false, err
 	}
 	d := contacts.Device{Host: host, Port: port}
 	sn := a.Store().Snapshot()
-	if sn.Me != nil && sn.Me.Has(host) {
-		menu.Get().BackTo("contacts")
-		menu.Get().Descend([]string{"contacts", "me"})
+	show := func(keys []string) (contacts.Device, bool, error) {
+		a.mu.Lock()
+		a.dialed = "" // the card shown: no address left in the Call tab's field
+		a.mu.Unlock()
+		menu.Get().GoTo(keys)
 		return d, true, nil
+	}
+	if sn.Me != nil && sn.Me.Has(host) {
+		return show([]string{"contacts", "me"})
 	}
 	for _, p := range sn.People {
 		if p.Has(host) {
-			menu.Get().BackTo("contacts")
-			menu.Get().Descend([]string{"contacts", "p:" + p.UID})
-			return d, true, nil
+			return show([]string{"contacts", "p:" + p.UID})
 		}
 	}
+	a.mu.Lock()
+	a.dialed = d.Shown()
+	a.mu.Unlock()
+	menu.Get().GoTo([]string{"dial"}) // the Call tab, the field chosen (its own column's item: no column)
 	return d, false, nil
-}
-
-// OfferCall shows the ways to call d from the first column (as an address
-// typed there).
-func (a *homeApp) OfferCall(d contacts.Device) {
-	menu.Get().BackTo("contacts")
-	a.chooseMode(d)
 }
 
 // OpenCard takes the card in the file at path (a .vcf opened in Say) among
@@ -55,7 +56,6 @@ func (a *homeApp) OpenCard(path string) error {
 	if err != nil {
 		return err
 	}
-	menu.Get().BackTo("contacts")
-	menu.Get().Descend([]string{"contacts", "pending", "pending:" + from})
+	menu.Get().GoTo([]string{"contacts", "pending", "pending:" + from})
 	return nil
 }

@@ -24,6 +24,7 @@ const (
 	RowRound                  // a way to call, the switch with them: a round button
 	RowValue                  // a card's field read: its name, its words (PageLine.Read)
 	RowAct                    // tells, a button at its end does it (a file chosen, a text copied)
+	RowMenu                   // tells, a … at its end shows what it does in a menu (PageLine.More: done by Keys); the row pressed does nothing
 )
 
 // Rows is which control each of a page's lines is; like: pages alike in it
@@ -68,6 +69,8 @@ func rowOf(l PageLine) RowKind {
 		return RowBar
 	case it.Picture:
 		return RowPicture
+	case it.InPlace == "menu":
+		return RowMenu
 	case it.Field != nil && it.Field.Choose != "", it.Icon == "copy" && it.Does:
 		return RowAct
 	case Slides(it):

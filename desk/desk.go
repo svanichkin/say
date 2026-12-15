@@ -39,8 +39,12 @@ type Options struct {
 	// top left, its content's size), one for both looks' windows.
 	Place    func() (p model.Place, ok bool)
 	SetPlace func(p model.Place)
-	At       func() *model.Navigation
-	Go       func(model.Navigation)
+	// Side and SetSide: the system look's parts' column, its width kept
+	// (0: none yet; model.Side).
+	Side    func() int
+	SetSide func(int)
+	At      func() *model.Navigation
+	Go      func(model.Navigation)
 }
 
 // Desk is the tray: the menu's model and the skin showing it.
@@ -53,7 +57,8 @@ type Desk struct {
 	mu                     sync.Mutex
 	skin                   string
 	tray                   skin.Tray
-	own                    bool // the system look's own window is on the screen
+	own                    bool   // the system look's own window is on the screen
+	shownCount             uint64 // how many times it was shown (shown again: its screen hears the menu again)
 }
 
 var (
@@ -166,10 +171,28 @@ func (d *Desk) Ringing(who, host string, peerGhost, ghostFirst bool) bool {
 // RingingOver takes the call that rang off the notification and the window.
 func (d *Desk) RingingOver() { ringingOverSystem() }
 
+// WindowShown reports whether the system look's own window is on the screen.
+func (d *Desk) WindowShown() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.own
+}
+
+// ShownCount is how many times the system look's window was shown (shown
+// again counts: its screen hears the menu again).
+func (d *Desk) ShownCount() uint64 {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.shownCount
+}
+
 // shown: the system look's window is on the screen, or no more.
 func (d *Desk) shown(on bool) {
 	d.mu.Lock()
 	d.own = on
+	if on {
+		d.shownCount++
+	}
 	d.mu.Unlock()
 	d.o.Beside(on)
 }

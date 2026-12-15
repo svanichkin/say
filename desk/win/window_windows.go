@@ -24,6 +24,9 @@ type Options struct {
 	// Place and SetPlace: Say's window's place, one for both looks' (place_windows.go).
 	Place    func() (p model.Place, ok bool)
 	SetPlace func(p model.Place)
+	// Side and SetSide: the parts' column's width kept (model.Side).
+	Side    func() int
+	SetSide func(int)
 }
 
 var wnd struct {
@@ -64,7 +67,6 @@ func Open(m *model.Menu, o Options) {
 		wnd.dpi = uint32(call(pGetDpiForWindow, wnd.main))
 		makeFonts(wnd.dpi)
 		applyTheme(windowsPalette())
-		move(wnd.main, px(120, wnd.dpi), px(80, wnd.dpi), px(900, wnd.dpi), px(640, wnd.dpi))
 		backdrop := uint32(dwmsbtMain) // Windows 11's Mica behind the window's frame
 		call(pDwmSetWindowAttribute, wnd.main, dwmwaBackdrop, ptr(&backdrop), 4)
 		makeNav()
@@ -75,6 +77,7 @@ func Open(m *model.Menu, o Options) {
 		wnd.head = control(wnd.pane, "STATIC", "", ssLeft|ssNoPrefix|ssEndEllipsis, 0)
 		send(wnd.head, wmSetFont, fonts.head, 1)
 		dialog = wnd.main
+		move(wnd.main, px(120, wnd.dpi), px(80, wnd.dpi), px(900, wnd.dpi), px(640, wnd.dpi)) // sized once its parts are made: its size lays them out (layout)
 		layout()
 		callScreen() // a call begun before the window was made
 	})
@@ -249,8 +252,8 @@ func layout() {
 		return
 	}
 	changed := nav.way.Narrow(w * 96 / int(wnd.dpi))
-	navW, barH, footH := min(px(220, wnd.dpi), w/3), px(48, wnd.dpi), px(44, wnd.dpi)
-	switch { // one column: the parts, or the page over them
+	navW, barH, footH := min(px(split.side, wnd.dpi), w-px(model.OneColumn-model.SideMost, wnd.dpi)), px(48, wnd.dpi), px(44, wnd.dpi) // the page keeps the rest
+	switch {                                                                                                                           // one column: the parts, or the page over them
 	case nav.way.Alone() && wnd.list:
 		navW = w
 	case nav.way.Alone():
@@ -266,6 +269,7 @@ func layout() {
 	placeTabs()
 	placeParts()
 	move(wnd.pane, navW, barH, w-navW, max(1, h-barH))
+	placeSplit(b2i(navW < w, navW, 0), barH, h)
 	placeRows()
 	floatTabs(w, h)
 	if changed {

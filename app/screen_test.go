@@ -11,7 +11,6 @@ import (
 	"github.com/svanichkin/say/internal/uiprobe"
 	"github.com/svanichkin/saycore/api"
 	"github.com/svanichkin/saycore/codec"
-	"github.com/svanichkin/saycore/core/screen"
 )
 
 type screenProbe struct {
@@ -30,7 +29,7 @@ func TestSwitchMediaSink(t *testing.T) {
 	grid := &screenProbe{Screen: d.native}
 	d.grid = grid
 	err := offlineSession(t, func(name string) { events = append(events, name) }, func(s *Session) {
-		original := screen.Get()
+		original := api.CurrentScreen()
 		if original != d {
 			t.Fatal("adapter unavailable")
 		}
@@ -43,7 +42,7 @@ func TestSwitchMediaSink(t *testing.T) {
 			t.Fatal("grid did not get frame")
 		}
 		UseSystemScreen()
-		if original != screen.Get() || grid.frames != 0 || original.SetRemote(&codec.TextFrame{}) {
+		if original != api.CurrentScreen() || grid.frames != 0 || original.SetRemote(&codec.TextFrame{}) {
 			t.Fatal("stale grid")
 		}
 		api.SetViewShape(640, 360)
@@ -79,7 +78,7 @@ func (v videoEvents) Gone(peer bool) {
 func TestMediaSinkIntegration(t *testing.T) {
 	a, b := make(videoEvents, 4), make(videoEvents, 4)
 	send := func() {
-		screen.TellRemote(&codec.TextFrame{Pixels: &codec.Pixels{W: 1, H: 1, Y: []byte{128}, Cb: []byte{128}, Cr: []byte{128}}})
+		api.DemoRemoteFrame(&codec.TextFrame{Pixels: &codec.Pixels{W: 1, H: 1, Y: []byte{128}, Cb: []byte{128}, Cr: []byte{128}}})
 	}
 	wait := func(v videoEvents, want string) {
 		t.Helper()
@@ -122,7 +121,7 @@ func TestSessionWithoutView(t *testing.T) {
 	tones := 0
 	w := calls{state: &state, play: func() func() { tones++; return func() { tones-- } }}
 	before := uiprobe.Read()
-	screen.Get().Start(t.Context())
+	api.CurrentScreen().Start(t.Context())
 	w.Ringing("Alice", "A", true, false, false)
 	w.Ringing("Alice", "A", true, false, false)
 	if tones != 1 || r.seen != 1 || state.Snapshot().Phase != session.Ringing {

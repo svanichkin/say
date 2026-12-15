@@ -134,6 +134,9 @@ func (w *Way) Now(open bool) Shown {
 	if w.narrow && len(cs) > 1 { // a tab of parts in one column
 		s.List = !s.Back && w.listed[w.Tab]
 		s.Back = !s.List
+		if s.List { // the window's title the tab's, as a phone's
+			s.Title = ItemName(page)
+		}
 	}
 	return s
 }
