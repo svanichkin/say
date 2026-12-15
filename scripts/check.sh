@@ -8,8 +8,7 @@
 #   SKIP_CROSS=1 bash scripts/check.sh # no builds for other systems
 #
 # The core is a module of its own (github.com/svanichkin/saycore, its own
-# check.sh). ui's TestSelfMenu, red before this work, is not run. vet's old warning on ui/term.go's
-# renderer (a cancel not used on all paths) is not reported.
+# check.sh).
 set -u
 cd "$(dirname "$0")/.."
 export PATH=/opt/homebrew/bin:$PATH
@@ -35,14 +34,13 @@ if [ -n "$unformatted" ]; then
 	echo "✗ gofmt: $unformatted"
 	failed=1
 fi
-# vet, but for its old warning on ui/term.go's renderer (before this work).
-vetout=$(go vet "${pkgs[@]}" 2>&1 | grep -v 'duplicate libraries' | grep -v '^#' | grep -v 'ui/term.go:[0-9]*:.*cancel')
+vetout=$(go vet "${pkgs[@]}" 2>&1 | grep -v 'duplicate libraries' | grep -v '^#')
 if [ -n "$vetout" ]; then
 	echo "✗ vet:"
 	printf '%s\n' "$vetout" | head -12
 	failed=1
 fi
-step "tests" go test -count=1 -skip 'TestSelfMenu' "${pkgs[@]}"
+step "tests" go test -count=1 "${pkgs[@]}"
 # The menus (menus: Say's, over the core's data) know the core through
 # api and its data packages alone (the address book, ghost mode's voices,
 # the devices, the frames, core/app): no screen, nothing of the network's.
