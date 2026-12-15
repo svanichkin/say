@@ -39,6 +39,13 @@ type homeApp struct {
 	mu     sync.Mutex
 	typed  *contacts.Device // an address typed or pasted, its call's mode being chosen (home_call.go)
 	dialed string           // an address a say: link gave, in the Call tab's field until it is called (OpenLink)
+	// previewed: a device's address being typed (its field's Preview), the
+	// links shown from it until it is set or given up; host the device's
+	// as it is on the card.
+	previewed struct {
+		uid, host string
+		d         contacts.Device
+	}
 
 	browsed map[string]dirList // the folder and file choosers' folders, read once while open
 
@@ -453,8 +460,9 @@ func (a *homeApp) deviceMenu(uid, key string) []menu.Item {
 	items := []menu.Item{{Key: "label", Field: &menu.Field{Value: d.Label, Placeholder: lang.T(lang.HomeLabel), Card: true, Set: func(v string) {
 		setDevice(func(d *contacts.Device) { d.Label = v })
 	}}}}
-	if !here {
-		items = append(items, menu.Item{Key: "addr", Field: &menu.Field{Value: d.Shown(), Placeholder: lang.T(lang.HomeAddress), Card: true, Set: func(v string) {
+	if !here { // the address edited (a system look: only while the card is)
+		items = append(items, menu.Item{Key: "addr", View: "edit", Field: &menu.Field{Value: d.Shown(), Placeholder: lang.T(lang.HomeAddress), Card: true, Set: func(v string) {
+			a.preview(uid, host, "")
 			if v == "" { // erased: the device goes
 				remove()
 				return
@@ -462,9 +470,9 @@ func (a *homeApp) deviceMenu(uid, key string) []menu.Item {
 			if h, port, err := contacts.ParseAddr(v); err == nil { // [address]:port, the port where not 7777
 				setDevice(func(d *contacts.Device) { d.Host, d.Port = h, port })
 			}
-		}}})
+		}, Preview: func(v string) { a.preview(uid, host, v) }}})
 	}
-	items = append(items, linkItems(d)...)
+	items = append(items, linkItems(a.previewOf(uid, d))...)
 	if !here { // this device is not called: no calls, no −
 		off := a.DeviceOffline(d.Host) // one not there: not called, its label chosen as it opens
 		ways := wayItems(a.LastWay(d.Host), a.Ghost(d.Host), !off, off, func(w app.Way) { actions.Current().Dial(func() { a.Call(d, w) }) }, func(on bool) { a.SetGhost(d.Host, on) })
@@ -477,14 +485,40 @@ func (a *homeApp) deviceMenu(uid, key string) []menu.Item {
 
 // linkItems are the device's address and port given away, its label not,
 // each line copying its link: say://[address]:port, and the same in Braille
-// (contacts.Device.Link, BrailleLink).
+// (contacts.Device.Link, BrailleLink); a block of their own, shown while a
+// card is read (a system look's: its fields edited, the address field
+// instead).
 func linkItems(d contacts.Device) []menu.Item {
 	d.Label = ""
 	link, braille := d.Link(), d.BrailleLink()
 	return []menu.Item{
-		{Key: "link", Text: strings.TrimPrefix(link, "say://"), Icon: "copy", Flash: lang.T(lang.HomeCopied), Do: func() { menu.Copy(link) }},
-		{Key: "braille", Text: strings.TrimPrefix(braille, "say://"), Icon: "copy", Flash: lang.T(lang.HomeCopied), Do: func() { menu.Copy(braille) }},
+		// shown as addresses are, the link's brackets only with a port
+		{Key: "link", Text: d.Shown(), Icon: "copy", View: "read", Apart: true, Flash: lang.T(lang.HomeCopied), Do: func() { menu.Copy(link) }},
+		{Key: "braille", Text: strings.TrimPrefix(braille, "say://"), Icon: "copy", View: "read", Flash: lang.T(lang.HomeCopied), Do: func() { menu.Copy(braille) }},
 	}
+}
+
+// preview keeps the address being typed for the device at host on uid's
+// card (v not an address, or "": none), its links shown from it.
+func (a *homeApp) preview(uid, host, v string) {
+	a.mu.Lock()
+	a.previewed.uid, a.previewed.host, a.previewed.d = "", "", contacts.Device{}
+	if d, err := contacts.ParseDevice(v); err == nil && v != "" {
+		a.previewed.uid, a.previewed.host, a.previewed.d = uid, host, d
+	}
+	a.mu.Unlock()
+	go menu.Refresh() // the links (the menu's lock may be held here)
+}
+
+// previewOf is the device d of uid's card as its address is being typed
+// (preview), else as it is.
+func (a *homeApp) previewOf(uid string, d contacts.Device) contacts.Device {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if p := a.previewed; p.uid == uid && p.host == d.Host {
+		d.Host, d.Port = p.d.Host, p.d.Port
+	}
+	return d
 }
 
 // updater writes changes to a card.

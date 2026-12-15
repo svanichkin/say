@@ -57,6 +57,11 @@ type Item struct {
 	// Apart: a block of its own begins with it (a device's fields in a
 	// form): a screen may set it off from those before.
 	Apart bool
+	// View: where a system look shows it on a person's card, which is read
+	// until its edit button is pressed: "read" only while it is read, "edit"
+	// only while it is edited ("": both). Say's own look, which has no such
+	// button, shows it always.
+	View string
 	// Short: its name where there is little room (a tab's), "": Text.
 	Short string
 	// Name: its name alone, where Text tells what is chosen after it
@@ -123,6 +128,10 @@ type Field struct {
 	// Live: what is typed is set as it is typed (a native field's every
 	// change; an emptied one only as it is left), not only on Enter.
 	Live bool
+	// Preview: what is being typed, as it is typed, kept by no one (the lines
+	// it changes show it); Set still on Enter. Given up: the value it had
+	// previewed again ("" where the field itself is gone).
+	Preview func(v string)
 	// Choose: the value is a file's path, of a kind ("image": a picture):
 	// a screen with a chooser of its own shows it as the item is entered
 	// and submits the path chosen; one without opens the item (its Open:

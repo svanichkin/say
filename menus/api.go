@@ -123,6 +123,7 @@ type Item struct {
 	Need     string      `json:"need,omitempty"`    // a group of which one is to be filled
 	Filled   bool        `json:"filled,omitempty"`
 	Apart    bool        `json:"apart,omitempty"` // a block of its own begins with it (set off from those before)
+	View     string      `json:"view,omitempty"`  // on a person's card: "read" shown only while it is read, "edit" only while edited (menu.Item.View)
 	Icon     string      `json:"icon,omitempty"`  // "phone" (a voice call), "video" (a video call), "ghost" (one in ghost mode): an app may draw it as a round button
 	Short    string      `json:"short,omitempty"` // its name where there is little room (a tab's)
 	Field    *Field      `json:"field,omitempty"`
@@ -233,7 +234,8 @@ type Field struct {
 	Suffix      string `json:"suffix,omitempty"`
 	Submit      bool   `json:"submit,omitempty"` // MenuSet does it with the value, and the field is empty again
 	Need        string `json:"need,omitempty"`
-	Live        bool   `json:"live,omitempty"` // set as typed (an emptied one as it is left)
+	Live        bool   `json:"live,omitempty"`    // set as typed (an emptied one as it is left)
+	Preview     bool   `json:"preview,omitempty"` // what is typed told as it is typed (MenuPreview), set on Enter
 	// Choose: the value is a file's path of a kind ("image": a picture),
 	// chosen by the app's own chooser as the item is entered (MenuSet).
 	Choose string `json:"choose,omitempty"`
@@ -375,6 +377,20 @@ func MenuSet(path, value string) error {
 	return nil
 }
 
+// MenuPreview tells the field at path what is being typed in it (its
+// Preview), nothing kept; the value it had when the typing is given up.
+func MenuPreview(path, value string) error {
+	it, err := itemAt(path)
+	if err != nil {
+		return err
+	}
+	if it.Field == nil || it.Field.Preview == nil {
+		return fmt.Errorf("say: %s previews nothing", path)
+	}
+	it.Field.Preview(value)
+	return nil
+}
+
 // MenuPaste is text pasted outside a field: an address, how to call it
 // asked (not an address: nothing).
 func MenuPaste(text string) error {
@@ -474,7 +490,7 @@ func itemOf(it menu.Item) Item {
 		Online: it.Online, Offline: it.Offline, Asking: it.Asking, Here: it.Here, State: it.State, Act: it.Act, Opens: it.Open != nil, Leaf: it.Leaf,
 		Does: it.Do != nil, Camera: it.Camera, Whole: it.Whole, Hovers: it.Hover != nil, Flash: it.Flash,
 		Danger: it.Danger, Confirm: it.Confirm, Off: it.Off, Back: it.Back, Close: it.Close, CloseTo: it.CloseTo,
-		Need: it.Need, Filled: it.Filled, Apart: it.Apart, Icon: it.Icon, Short: it.Short, Picture: it.Picture, Share: it.Share != nil,
+		Need: it.Need, Filled: it.Filled, Apart: it.Apart, View: it.View, Icon: it.Icon, Short: it.Short, Picture: it.Picture, Share: it.Share != nil,
 		Name: it.Name, Enters: it.Enter != nil}
 	if kind, col, more := inlineOf(it); kind != "" {
 		out.InPlace, out.Items = kind, itemsOf(col)
@@ -483,7 +499,7 @@ func itemOf(it menu.Item) Item {
 		}
 	}
 	if f := it.Field; f != nil {
-		out.Field = &Field{Value: f.Value, Placeholder: f.Placeholder, Suffix: f.Suffix, Submit: f.Submit != nil, Need: f.Need, Live: f.Live, Choose: f.Choose, Card: f.Card, Max: f.Max, Step: f.Step}
+		out.Field = &Field{Value: f.Value, Placeholder: f.Placeholder, Suffix: f.Suffix, Submit: f.Submit != nil, Need: f.Need, Live: f.Live, Preview: f.Preview != nil, Choose: f.Choose, Card: f.Card, Max: f.Max, Step: f.Step}
 	}
 	if a := it.Avatar; a != nil {
 		out.Avatar = &api.Avatar{UID: a.UID, Tag: a.Tag, Initials: a.Initials}

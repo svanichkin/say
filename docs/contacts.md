@@ -86,7 +86,11 @@ alone on it, grey. A device's column (yours, a contact's, Settings →
 Device) has two lines giving its address and port away, each copied by Enter
 or its ⧉: its link, `say://[200:abcd::1]:7001` (the port only where it is not
 7777), and the same in Braille patterns, `say://⠜⡏⠚⣽⡺⠒⡋⣞⡫⣽⡿⣪⢇⠍⠤⢷` (16 of them;
-another port: a dot and two more). **Share** (⧉,
+another port: a dot and two more), the address shown without brackets unless
+the port is another. In the system looks a card's device shows its label and
+these two lines; the card's pencil shows its label and address as fields
+instead. In the classic look all four are there, the two copied lines under a
+dashed line, and they follow the address as it is typed. **Share** (⧉,
 the system's share button where there is one) gives your card away as a
 `.vcf` with your names, nickname, picture and Say addresses only, nothing
 else of the card; where nothing can share, the file is copied. A `say:` link
@@ -115,7 +119,7 @@ system's address book, Plan 9, OpenBSD), Say keeps it beside its settings.
   has a name and an address; otherwise the empty fields blink the first time.
 - A person opens to their card: the names and the nickname are fields, each
   saved as you leave it; each device opens to its label and address, fields
-  too. `⧉` under a device copies its address. `−` under the person deletes
+  too. `−` under the person deletes
   them, `−` under a device removes it.
 - A device is also removed by erasing its address. `−` asks twice: the first
   press turns it into **Delete forever**.

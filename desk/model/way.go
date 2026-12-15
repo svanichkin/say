@@ -57,7 +57,8 @@ const (
 	ActDone = "done"
 )
 
-// card is a page's lines with that button, if it is a card's.
+// card is a page's lines with that button, if it is a card's: those shown
+// only while it is read, or only while edited (menus.Item.View), as it is.
 func card(ls []PageLine, edited bool) []PageLine {
 	is := false
 	for i, l := range ls {
@@ -68,6 +69,11 @@ func card(ls []PageLine, edited bool) []PageLine {
 	if !is {
 		return ls
 	}
+	hidden := "edit" // read: the lines edited alone hidden
+	if edited {
+		hidden = "read"
+	}
+	ls = slices.DeleteFunc(ls, func(l PageLine) bool { return l.Item.View == hidden })
 	act := ActEdit
 	if edited {
 		act = ActDone

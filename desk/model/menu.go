@@ -731,9 +731,33 @@ func (m *Menu) Type(r rune) {
 	default:
 		m.jumpLocked(r)
 	}
+	preview := m.previewLocked(it, ok)
 	m.mu.Unlock()
 	m.playSound()
+	preview()
 	m.changed()
+}
+
+// previewLocked is what tells the field chosen (it, ok: currentLocked's)
+// what is being typed in it, where it previews (menus.Field.Preview);
+// nothing to do otherwise.
+func (m *Menu) previewLocked(it menus.Item, ok bool) func() {
+	if !ok || it.Field == nil || !it.Field.Preview || !m.editing {
+		return func() {}
+	}
+	path, v := m.pathLocked(it.Key), strings.TrimSpace(m.edit)
+	return func() { menus.MenuPreview(path, v) }
+}
+
+// unpreviewLocked is what gives a preview up as the typing stops with
+// nothing set: the field's value previewed again.
+func (m *Menu) unpreviewLocked() func() {
+	it, ok := m.currentLocked()
+	if !ok || it.Field == nil || !it.Field.Preview || !m.editing {
+		return func() {}
+	}
+	path, v := m.pathLocked(it.Key), it.Field.Value
+	return func() { menus.MenuPreview(path, v) }
 }
 
 // Backspace takes the last character typed back; outside a field it goes
@@ -751,8 +775,10 @@ func (m *Menu) Backspace() {
 	if m.editLocked(it, "", true) {
 		m.soundLocked("type")
 	}
+	preview := m.previewLocked(it, ok)
 	m.mu.Unlock()
 	m.playSound()
+	preview()
 	m.changed()
 }
 
@@ -762,10 +788,13 @@ func (m *Menu) Paste(s string) {
 	m.mu.Lock()
 	it, ok := m.currentLocked()
 	field := ok && Types(it)
+	preview := func() {}
 	if field {
 		m.editLocked(it, strings.ReplaceAll(strings.TrimSpace(s), "\n", " "), false)
+		preview = m.previewLocked(it, ok)
 	}
 	m.mu.Unlock()
+	preview()
 	if !field {
 		menus.MenuPaste(s)
 	}
@@ -862,9 +891,11 @@ func (m *Menu) Go(keys []string) {
 
 func (m *Menu) goTo(keys []string) {
 	m.mu.Lock()
+	unpreview := m.unpreviewLocked()
 	m.editing, m.edit, m.armed = false, "", ""
 	m.cols = m.columnsFor(keys, "")
 	m.mu.Unlock()
+	unpreview()
 	m.hover()
 	m.changed()
 }
@@ -989,12 +1020,18 @@ func (m *Menu) refresh() {
 		cols = append(cols, n)
 	}
 	m.cols = cols
+	unpreview := func() {}
 	if m.editing {
 		if it, ok := m.currentLocked(); !ok || it.Field == nil || it.Key != before.Selected || !slices.Equal(before.Path, cols[len(cols)-1].Keys) {
 			m.editing, m.edit, m.cursor = false, "", 0
+			// the field typed in is gone: its preview given up (an error if
+			// it previews nothing, or is no more: nothing to give up)
+			path := pathOf(append(slices.Clone(before.Path), before.Selected))
+			unpreview = func() { menus.MenuPreview(path, "") }
 		}
 	}
 	m.mu.Unlock()
+	unpreview()
 	m.hover()
 	m.changed()
 }

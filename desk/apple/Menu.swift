@@ -70,6 +70,7 @@ struct MenuItem: Decodable, Identifiable {
     var close: Bool?
     var start: Bool? // chosen when its column opens: the first tab
     var apart: Bool? // a block of its own begins with it (a section)
+    var view: String? // on a person's card: "read" shown only while it is read, "edit" only while edited
     var camera: Bool? // its column shows our video (ghost mode's Appearance, Face shape)
     var whole: Bool?  // with camera: a picture is taken from it, its middle square kept
     var field: Field?
@@ -449,7 +450,9 @@ struct MenuColumn: View {
         let trash = all.first { $0.act == "delete" }
         let share = all.first { $0.share == true }
         let copy = all.first { $0.act == "copy" }
-        let items = all.filter { $0.back != true && $0.close != true && $0.key != plus?.key && $0.key != trash?.key && $0.key != copy?.key && $0.share != true }
+        // A card's lines shown only while it is read, or only while edited.
+        let card = all.contains { $0.field?.card == true }
+        let items = all.filter { $0.back != true && $0.close != true && $0.key != plus?.key && $0.key != trash?.key && $0.key != copy?.key && $0.share != true && (!card || $0.view != (editing ? "read" : "edit")) }
         ColumnList {
             if wants({ $0.camera == true }) { // our video over the column, as the window's and the tray's
                 Bare { OwnVideo(whole: wants { $0.whole == true }) }

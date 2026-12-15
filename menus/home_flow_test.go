@@ -246,6 +246,26 @@ func TestPersonAndDeviceMenus(t *testing.T) {
 	if phone[3].Do(); copied != copier(contacts.Device{Host: "201::2", Port: 7001}.BrailleLink()) || phone[3].Icon != "copy" {
 		t.Fatalf("its Braille link copied: %q", copied)
 	}
+	// A system look's card: the address field while edited, the links while
+	// read, set apart (Say's own look shows all four).
+	if phone[1].View != "edit" || phone[2].View != "read" || phone[3].View != "read" || !phone[2].Apart || phone[0].View != "" {
+		t.Fatalf("views: %q %q %q %q", phone[0].View, phone[1].View, phone[2].View, phone[3].View)
+	}
+	// An address being typed: the links show it, nothing written; Enter
+	// writes it, the preview gone.
+	phone[1].Field.Preview("[201::9]:7001")
+	if got := a.deviceMenu("BOB", "dev:1"); got[2].Text != "[201::9]:7001" || got[1].Field.Value != "[201::2]:7001" {
+		t.Fatalf("previewed: %q, the field %q", got[2].Text, got[1].Field.Value)
+	}
+	phone[1].Field.Preview("[201:9g") // not an address: the links as they are
+	if got := a.deviceMenu("BOB", "dev:1"); got[2].Text != "[201::2]:7001" {
+		t.Fatalf("a half address previewed: %q", got[2].Text)
+	}
+	phone[1].Field.Preview("201::9")
+	phone[1].Field.Set("[201::2]:7001") // set as it was: the preview gone
+	if got := a.deviceMenu("BOB", "dev:1"); got[2].Text != "[201::2]:7001" {
+		t.Fatalf("after Enter: %q", got[2].Text)
+	}
 	phone[0].Field.Set("mobile")
 	p := a.Store().Snapshot().ByUID("BOB")
 	if p.Given != "Robert" || p.Devices[1].Label != "mobile" {

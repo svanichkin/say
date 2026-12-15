@@ -73,4 +73,25 @@ func TestCard(t *testing.T) {
 	if ls := card(lines()[1:], false); len(ls) != 2 {
 		t.Errorf("no card's field, and a button: %+v", ls)
 	}
+	// A device's: its address field while edited, its links while read.
+	device := func() []PageLine {
+		return []PageLine{
+			{Item: menus.Item{Key: "label", Field: &menus.Field{Value: "phone", Card: true}}},
+			{Item: menus.Item{Key: "addr", View: "edit", Field: &menus.Field{Value: "201::2", Card: true}}},
+			{Item: menus.Item{Key: "link", View: "read", Icon: "copy", Does: true}},
+			{Item: menus.Item{Key: "braille", View: "read", Icon: "copy", Does: true}},
+		}
+	}
+	keys := func(ls []PageLine) (s string) {
+		for _, l := range ls {
+			s += l.Item.Key + " "
+		}
+		return s
+	}
+	if got := keys(card(device(), false)); got != "label link braille edit " {
+		t.Errorf("read: %s", got)
+	}
+	if got := keys(card(device(), true)); got != "label addr done " {
+		t.Errorf("edited: %s", got)
+	}
 }
