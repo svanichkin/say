@@ -26,10 +26,6 @@ const (
 	rowPoints = 16 // the height of a row of text, in points
 	minCols   = 40
 	minRows   = 16
-
-	// phoneRowPoints is a row's on a phone or a tablet, held closer and
-	// tapped with a finger: a little larger.
-	phoneRowPoints = 19
 )
 
 // closeWait is how long the window waits for Say to stop after its close
@@ -45,7 +41,6 @@ type game struct {
 	place     placeKeeper // the window's place, kept for the next start
 
 	// Cell size and font, in device pixels, for the monitor's scale.
-	phone bool // a phone's or a tablet's (phoneCell)
 	scale float64
 	font  *fonts
 
@@ -70,23 +65,17 @@ type game struct {
 	held    map[ebiten.Key]*press // the keys down that repeat
 	touches []ebiten.TouchID
 	touchID ebiten.TouchID // the finger on the screen's (touch.finger)
-	safe    atomic.Int32   // what the system covers at the top of the view, pixels (a phone's clock and camera)
-	covered int            // the rows that is, told (Input.Covered)
 }
 
 // setMetrics sizes the cells and the font for a device scale factor. A cell
 // is a multiple of 8x16 device pixels, so box drawing stays sharp and a
 // Unifont pixel is a whole number of device pixels: rows come out nearest to
-// rowPoints, the smaller size when two are as near (at 150%, say). A phone's
-// (width pixels wide): phoneCell.
-func (g *game) setMetrics(scale float64, width int) {
+// rowPoints, the smaller size when two are as near (at 150%, say).
+func (g *game) setMetrics(scale float64) {
 	if scale <= 0 {
 		scale = 1
 	}
 	k := 2 * max(1, int(math.Ceil(rowPoints*scale/(2*cellH)-0.5)))
-	if g.phone {
-		k = phoneCell(scale, width)
-	}
 	if scale == g.scale && g.cw == cellW*k {
 		// The font goes while the window is hidden (Draw) and comes back
 		// when it is drawn again.
@@ -104,18 +93,6 @@ func (g *game) setMetrics(scale float64, width int) {
 	if g.in.Resized != nil {
 		g.in.Resized() // text widths changed
 	}
-}
-
-// phoneCell is a phone's cell, in steps of cellW x cellH device pixels: the
-// rows nearest to phoneRowPoints, as long as minCols columns fit the width
-// (an address in its frame). Its pixels are too small for half a one at a
-// character's edge to be seen: not only the even steps a computer's takes.
-func phoneCell(scale float64, width int) int {
-	k := int(math.Round(phoneRowPoints * scale / cellH))
-	if width > 0 {
-		k = min(k, width/(minCols*cellW))
-	}
-	return max(1, k)
 }
 
 func (g *game) Update() error {
@@ -157,7 +134,7 @@ func (g *game) Update() error {
 	}
 	g.place.update(time.Now())
 	g.hidden = appHidden() || ebiten.IsWindowMinimized()
-	if windowHidden.Swap(g.hidden) != g.hidden && !g.phone {
+	if windowHidden.Swap(g.hidden) != g.hidden {
 		if g.in.Hidden != nil {
 			g.in.Hidden(g.hidden)
 		}
@@ -165,7 +142,7 @@ func (g *game) Update() error {
 			wakeWindow()
 		}
 	}
-	if g.hidden && !g.phone {
+	if g.hidden {
 		return nil
 	}
 	g.keys()
@@ -369,20 +346,10 @@ func ShowWindow() {
 func (g *game) Layout(w, h int) (int, int) {
 	s := ebiten.Monitor().DeviceScaleFactor()
 	dw, dh := int(float64(w)*s), int(float64(h)*s)
-	g.setMetrics(s, dw)
+	g.setMetrics(s)
 	// The screen taller than the view (a phone's call, its chat under the
 	// views): asked each time, it changes as a call starts and ends.
 	tall := false
-	if g.in.Covered != nil && g.ch > 0 {
-		n := 0
-		if safe := int(g.safe.Load()); safe > 0 { // a frame's line and plates too, 1.5 cells out
-			n = (safe - g.oy + 3*g.cw/2 + g.ch - 1) / g.ch
-		}
-		if n != g.covered {
-			g.covered, g.dirty = n, true
-			g.in.Covered(n)
-		}
-	}
 	if g.in.Rows != nil && g.cw > 0 {
 		cols, shown := max(minCols, dw/g.cw), max(minRows, dh/g.ch+1)
 		_, now := g.screen.Size()

@@ -217,7 +217,7 @@ func tryFace(f look.Face) { look.TryFace(f) }
 // shoot draws the window's inside into file.
 func shoot(t *testing.T, file string, parts ...hwnd) {
 	if len(parts) == 0 {
-		parts = []hwnd{wnd.bar, wnd.nav, wnd.foot, wnd.pane}
+		parts = []hwnd{wnd.bar, wnd.nav, wnd.pane}
 	}
 	w, h := clientSize(wnd.main)
 	picture(t, file, w, h, func(dc uintptr) {

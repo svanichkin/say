@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"github.com/svanichkin/say/lang"
+	"github.com/svanichkin/say/menus"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -355,10 +356,10 @@ func isLikelyDial(token string) bool {
 	if looksLikePort(token) {
 		return false
 	}
-	if strings.ContainsAny(token, "[]:") {
+	if _, err := menus.CommandAddress(token); err == nil { // IPv6, Braille
 		return true
 	}
-	return strings.Contains(token, ".")
+	return strings.ContainsAny(token, "[]:") // meant as one: told what is wrong with it
 }
 
 func collectDashPrefixedArgs(args []string) ([]string, map[int]struct{}) {

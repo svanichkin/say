@@ -33,12 +33,12 @@ func TestForms(t *testing.T) {
 	}
 }
 
-// Every effect: the middle whole, the edge gone, the same each time while it
-// is still, another as it moves.
+// Every effect: the middle whole, the edge gone, the same each time; it
+// moves only as a Move has it (no motion of its own).
 func TestEffects(t *testing.T) {
 	const w, h = 100, 100
 	for c := range curves {
-		e := Edge{Form: FormOval, Fade: 60, Curve: c, Grain: 30, Scatter: 50}
+		e := Edge{Form: FormOval, Fade: 60, Curve: c, Grain: 30, Scatter: 50, Force: 50}
 		a, b, moved := make([]byte, w*h*4), make([]byte, w*h*4), make([]byte, w*h*4)
 		e.Mask(a, w, h, 100, 0)
 		e.Mask(b, w, h, 100, 0)
@@ -46,8 +46,8 @@ func TestEffects(t *testing.T) {
 		if string(a) != string(b) {
 			t.Errorf("effect %d is another each time", c)
 		}
-		if string(a) == string(moved) {
-			t.Errorf("effect %d does not move", c)
+		if string(a) != string(moved) {
+			t.Errorf("effect %d moves of itself", c)
 		}
 		if mid := a[(50*w+50)*4]; mid != 255 || a[3] != 0 {
 			t.Errorf("effect %d: the middle %d, the corner %d", c, mid, a[3])
@@ -202,6 +202,114 @@ func TestGrainOfForms(t *testing.T) {
 			first = g
 		} else if math.Abs(g-first) > 0.01 {
 			t.Errorf("%s: a grain of %.1f, not %.1f", form, g, first)
+		}
+	}
+}
+
+// Each Move moves the mask and the neon its own way (a glitch the mask
+// alone): at the same moment no two alike, each different a moment later;
+// still (at 0), all the same.
+func TestMoves(t *testing.T) {
+	const w, h = 64, 64
+	mask := func(e Edge, at float64) string {
+		pix := make([]byte, w*h*4)
+		e.Mask(pix, w, h, 0, at)
+		return string(pix)
+	}
+	glow := func(e Edge, at float64) string {
+		pix := make([]byte, (w+16)*(h+16)*4)
+		e.Glow(pix, w+16, h+16, 8, 0, 190, 60, at)
+		return string(pix)
+	}
+	for i, draw := range []func(Edge, float64) string{mask, glow} {
+		seen := map[string]string{}
+		still := draw(Edge{Form: FormOval, Fade: 30}, 0)
+		for _, m := range Moves {
+			if i == 1 && m == MoveGlitch { // inside the form alone: the neon stands
+				continue
+			}
+			e := Edge{Form: FormOval, Fade: 30, Move: m, Force: 50}
+			if draw(e, 0) != still {
+				t.Errorf("%s: moves while still", m)
+			}
+			// a few moments: glitch and flicker stand still between their jerks
+			var at1, at2 string
+			for i := 1; i <= 40 && at1 == at2; i++ {
+				at1, at2 = draw(e, 0.37), draw(e, 0.37+float64(i)*0.29)
+			}
+			if at1 == at2 {
+				t.Errorf("%s: does not move", m)
+			}
+			if was, ok := seen[at2]; ok {
+				t.Errorf("%s moves as %s", m, was)
+			}
+			seen[at2] = m
+		}
+	}
+}
+
+// The kind is the edge's only while it moves: still, the mask is the same
+// whatever kind is chosen (kept, not drawn again).
+func TestMoveOnlyMoving(t *testing.T) {
+	KeepFace("")
+	defer KeepFace("")
+	SetFace(Face{Form: FormOval, Fade: 30, Move: MoveBand})
+	if e := PictureEdge(); e.Move != "" {
+		t.Fatalf("still, yet %q", e.Move)
+	}
+	SetFace(Face{Form: FormOval, Fade: 30, Move: MoveBand, Motion: 40})
+	if e := PictureEdge(); e.Move != MoveBand {
+		t.Fatalf("moving: %q", e.Move)
+	}
+	SetFace(Face{Form: FormOval, Fade: 30, Move: "nonsense"})
+	if f := FaceChosen(); f.Move != MoveBand {
+		t.Fatalf("an unknown kind: %q", f.Move)
+	}
+}
+
+// A glitch's rows jerk aside inside the form alone: nowhere is the mask more
+// opaque than it stands still.
+func TestGlitchInside(t *testing.T) {
+	const w, h = 96, 64
+	still := make([]byte, w*h*4)
+	Edge{Form: FormStar, Points: 5, Deep: 50, Fade: 20}.Mask(still, w, h, 0, 0)
+	moved := false
+	for i := 1; i <= 60; i++ {
+		pix := make([]byte, w*h*4)
+		Edge{Form: FormStar, Points: 5, Deep: 50, Fade: 20, Move: MoveGlitch, Force: 50}.Mask(pix, w, h, 0, float64(i)*0.27)
+		for j := 3; j < len(pix); j += 4 {
+			if pix[j] > still[j] {
+				t.Fatalf("at %d: out of the form at %d", i, j/4)
+			}
+			moved = moved || pix[j] != still[j]
+		}
+	}
+	if !moved {
+		t.Fatal("never jerked")
+	}
+}
+
+// Force is how strongly the edge moves: 0 not at all (the mask as it stands
+// still), more and it moves further.
+func TestMoveForce(t *testing.T) {
+	const w, h = 64, 64
+	mask := func(e Edge) []byte {
+		pix := make([]byte, w*h*4)
+		e.Mask(pix, w, h, 0, 1.7)
+		return pix
+	}
+	still := make([]byte, w*h*4)
+	Edge{Form: FormOval, Fade: 30}.Mask(still, w, h, 0, 0)
+	off := func(p []byte) (n int) {
+		for i := 3; i < len(p); i += 4 {
+			n += max(int(p[i]), int(still[i])) - min(int(p[i]), int(still[i]))
+		}
+		return n
+	}
+	for _, m := range []string{MoveBand} {
+		none, weak, strong := off(mask(Edge{Form: FormOval, Fade: 30, Move: m})), off(mask(Edge{Form: FormOval, Fade: 30, Move: m, Force: 30})), off(mask(Edge{Form: FormOval, Fade: 30, Move: m, Force: 90}))
+		if none != 0 || weak == 0 || strong <= weak {
+			t.Errorf("%s: force 0 moved %d, 30 %d, 90 %d", m, none, weak, strong)
 		}
 	}
 }

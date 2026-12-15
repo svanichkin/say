@@ -33,9 +33,6 @@ func trackHover(m msg) {
 	)
 	switch m.Message {
 	case mouseMove:
-		if m.Hwnd == wnd.nav && wnd.nav != 0 {
-			navHover(int(int16(hiword(m.LParam))))
-		}
 		if hovered == m.Hwnd {
 			return
 		}
@@ -51,9 +48,6 @@ func trackHover(m msg) {
 		invalidate(old)
 		invalidate(hovered)
 	case mouseLeave:
-		if m.Hwnd == wnd.nav && wnd.nav != 0 {
-			navHover(-1)
-		}
 		if hovered == m.Hwnd {
 			hovered = 0
 			invalidate(m.Hwnd)

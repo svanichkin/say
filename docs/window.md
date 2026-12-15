@@ -79,12 +79,15 @@ has **Open Say** and **Quit**.
 
   A narrow window (under 600 points; it can be made 360 wide) shows one
   column, as the iPhone: the list of parts, a part chosen over it, back to
-  the list; narrowed, the part shown stays, its list a step back; the tabs
-  then float at the bottom (on the Mac also while the part at the right is
-  too narrow for them beside its name). The same on the Mac, Windows and
-  Linux (a Linux phone too: Phosh and Plasma Mobile show the window
-  maximized, down to 360×294), and on an iPad or a folding phone made
-  narrow.
+  the list. Begun narrow, or on a tab not opened yet, the list comes
+  first, nothing chosen in it; narrowed, the part shown stays, its list a
+  step back, while the other tabs show their lists; each tab keeps its
+  own. The tabs then float at the bottom (on the Mac also while the part
+  at the right is too narrow for them beside its name). The same on the
+  Mac, Windows and Linux (a Linux phone too: Phosh and Plasma Mobile show
+  the window maximized, down to 360×294), and on an iPad or a folding
+  phone made narrow. 600 or wider, a phone on its side too (iPhone,
+  Android), shows the list and the part side by side.
 
 Either one is chosen on the go; the choice is kept in `config-tray.json`.
 

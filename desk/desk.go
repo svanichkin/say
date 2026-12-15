@@ -214,7 +214,7 @@ func (d *Desk) SetSkin(name string) error {
 	d.mu.Unlock()
 	defer d.finishSwitch()
 	if HasWindow() {
-		if err := switchView(d.view(previous), d.view(name)); err != nil {
+		if err := model.Switch(d.view(previous), d.view(name)); err != nil {
 			return err
 		}
 	}

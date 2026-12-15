@@ -33,27 +33,6 @@ func TestTyped(t *testing.T) {
 	}
 }
 
-// A phone's text is larger than a computer's would be there, and minCols
-// columns fit every phone.
-func TestPhoneCell(t *testing.T) {
-	for name, c := range map[string]struct {
-		scale     float64
-		width     int
-		ch, atCol int
-	}{
-		"iPhone 16":     {3, 1179, 56, 42},
-		"iPhone 16 Max": {3, 1320, 56, 47},
-		"iPhone mini":   {3, 1125, 56, 40},
-		"iPhone 11":     {2, 828, 40, 41},
-		"iPhone SE":     {2, 750, 32, 46},
-	} {
-		k := phoneCell(c.scale, c.width)
-		if k*cellH != c.ch || c.width/(k*cellW) != c.atCol {
-			t.Errorf("%s: rows of %d px, %d columns; want %d, %d", name, k*cellH, c.width/(k*cellW), c.ch, c.atCol)
-		}
-	}
-}
-
 // A key held: at once, again after a while, then at a steady rate, however
 // often the window ticks.
 func TestKeyRepeat(t *testing.T) {

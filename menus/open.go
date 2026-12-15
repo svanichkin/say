@@ -1,7 +1,10 @@
 package menus
 
 import (
+	"fmt"
+	"net"
 	"os"
+	"strings"
 
 	"github.com/svanichkin/say/menus/menu"
 	"github.com/svanichkin/saycore/contacts"
@@ -16,7 +19,7 @@ import (
 // address in the Call tab's field with that tab shown, ready to call (the
 // address, for a look with a field of its own: OpenURL's).
 func (a *homeApp) OpenLink(link string) (contacts.Device, bool, error) {
-	d, err := contacts.ParseDevice(link) // label@address, the address in Braille too
+	d, err := contacts.ParseDevice(link) // the address in Braille too
 	if err != nil {
 		return contacts.Device{}, false, err
 	}
@@ -38,7 +41,7 @@ func (a *homeApp) OpenLink(link string) (contacts.Device, bool, error) {
 		}
 	}
 	a.mu.Lock()
-	a.dialed = d.Named() // the address with its label, Braille read
+	a.dialed = d.Shown() // the address, Braille read
 	a.mu.Unlock()
 	menu.Get().GoTo([]string{"dial"}) // the Call tab, the field chosen (its own column's item: no column)
 	return d, false, nil
@@ -58,4 +61,26 @@ func (a *homeApp) OpenCard(path string) error {
 	}
 	menu.Get().GoTo([]string{"contacts", "pending", "pending:" + from})
 	return nil
+}
+
+// CommandAddress reads the address given on the command line: an IPv6
+// address, bare or [host]:port, or the address in Braille (its port in it
+// or after it); its Port 0 when it names none. Anything else is an error: a
+// link, label@, IPv4, a host name.
+func CommandAddress(s string) (contacts.Device, error) {
+	s = strings.TrimSpace(s)
+	if ip := net.ParseIP(strings.Trim(s, "[]")); ip != nil { // [host] or host: no port
+		if ip.To4() != nil {
+			return contacts.Device{}, fmt.Errorf("%q: IPv4", s)
+		}
+		return contacts.Device{Host: ip.String()}, nil
+	}
+	if strings.HasPrefix(strings.ToLower(s), "say:") {
+		return contacts.Device{}, fmt.Errorf("%q: a link", s)
+	}
+	d, err := contacts.ParseDevice(s) // [host]:port, or Braille
+	if err == nil && net.ParseIP(d.Host).To4() != nil {
+		err = fmt.Errorf("%q: IPv4", s)
+	}
+	return d, err
 }

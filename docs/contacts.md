@@ -98,8 +98,8 @@ else of the card; where nothing can share, the file is copied. A `say:` link
 opened with Say on a Mac or a phone opens the Contacts tab at the card of
 whoever has that address, your own included, from whatever was open; an
 address no one has, the Call tab with it in the field, ready to call. The Call
-tab's field takes any of them, with a label or without, pasted or typed: a
-Braille address shows as the usual one, its label kept. A `.vcf`
+tab's field takes either, pasted or typed: a Braille address shows as the
+usual one. A `.vcf`
 opened with Say waits among the new cards, open, to confirm.
 
 ## Ghost mode on a card

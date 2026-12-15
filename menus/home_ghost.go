@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"testing"
 	"time"
 
 	"github.com/svanichkin/say/lang"
@@ -294,8 +295,18 @@ func ghostRecord() {
 	}()
 }
 
-// GhostPlayStream plays a stream on the tones' device (a test's own: a screenshot's, heard nowhere).
-var GhostPlayStream = device.PlayStream
+// GhostPlayStream plays a stream on the tones' device (a test's own: a
+// screenshot's, heard nowhere).
+var GhostPlayStream = ghostSpeakers()
+
+// ghostSpeakers is where the voices' samples are played: the tones' device;
+// in a test (go test), nowhere: a test going through the menus is not heard.
+func ghostSpeakers() func(gen func([]int16), rate int) (stop func()) {
+	if testing.Testing() {
+		return func(func([]int16), int) func() { return func() {} }
+	}
+	return device.PlayStream
+}
 
 // ghostPreview plays a sample through a voice on the tones' device, the
 // voice changeable as it plays (set). One at a time: a new one replaces it.
@@ -444,10 +455,10 @@ func chosenVoice() string {
 
 // DemoGhostSound plays the voices' samples (as the cursor comes onto a
 // voice or a value) with play, as for screenshots and tests: heard
-// nowhere, or counted; nil: on the tones' device again.
+// nowhere, or counted; nil: where they are played again (ghostSpeakers).
 func DemoGhostSound(play func(gen func([]int16), rate int) (stop func())) {
 	if play == nil {
-		play = device.PlayStream
+		play = ghostSpeakers()
 	}
 	GhostPlayStream = play
 }

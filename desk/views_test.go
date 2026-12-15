@@ -25,13 +25,13 @@ func TestLazyViewCreation(t *testing.T) {
 func TestViewSwitchSequence(t *testing.T) {
 	nav := model.Navigation{Path: []string{"contacts"}, Selected: "given", Editing: true, Text: "А🙂я", Cursor: 2, Dirty: true}
 	active, retired := 1, 0
-	view := func() windowView {
+	view := func() model.View {
 		released := false
-		return windowView{
-			snapshot: func() *model.Navigation { return &nav },
-			prepare:  func() error { return nil },
-			show:     func() { active++ },
-			release: func() {
+		return model.View{
+			Snapshot: func() *model.Navigation { return &nav },
+			Prepare:  func() error { return nil },
+			Show:     func() { active++ },
+			Release: func() {
 				if released {
 					t.Fatal("released twice")
 				}
@@ -39,7 +39,7 @@ func TestViewSwitchSequence(t *testing.T) {
 				retired++
 				active--
 			},
-			restore: func(got model.Navigation) {
+			Restore: func(got model.Navigation) {
 				if !reflect.DeepEqual(nav, got) {
 					t.Fatalf("lost edit: %+v", got)
 				}
@@ -49,7 +49,7 @@ func TestViewSwitchSequence(t *testing.T) {
 	current := view()
 	for i := range 100 {
 		next := view()
-		if err := switchView(current, next); err != nil {
+		if err := model.Switch(current, next); err != nil {
 			t.Fatal(err)
 		}
 		current = next
@@ -62,9 +62,9 @@ func TestViewSwitchSequence(t *testing.T) {
 func TestViewCreationFailure(t *testing.T) {
 	want := errors.New("renderer unavailable")
 	nav := model.Navigation{Editing: true, Text: "unsaved"}
-	from := windowView{snapshot: func() *model.Navigation { return &nav }, release: func() { t.Fatal("lost previous window") }}
-	to := windowView{prepare: func() error { return want }, show: func() { t.Fatal("show after failure") }}
-	if err := switchView(from, to); err != want || !nav.Editing || nav.Text != "unsaved" {
+	from := model.View{Snapshot: func() *model.Navigation { return &nav }, Release: func() { t.Fatal("lost previous window") }}
+	to := model.View{Prepare: func() error { return want }, Show: func() { t.Fatal("show after failure") }}
+	if err := model.Switch(from, to); err != want || !nav.Editing || nav.Text != "unsaved" {
 		t.Fatal("failure lost")
 	}
 }
@@ -72,8 +72,8 @@ func TestViewCreationFailure(t *testing.T) {
 func TestTrayWhileClosed(t *testing.T) {
 	opened := 0
 	d := &Desk{skin: skin.Classic, o: Options{Window: func() { opened++ }}}
-	from := windowView{snapshot: func() *model.Navigation { return nil }, release: func() {}}
-	if err := switchView(from, d.view(skin.Classic)); err != nil || opened != 0 {
+	from := model.View{Snapshot: func() *model.Navigation { return nil }, Release: func() {}}
+	if err := model.Switch(from, d.view(skin.Classic)); err != nil || opened != 0 {
 		t.Fatal("tray created window")
 	}
 	d.switching = true

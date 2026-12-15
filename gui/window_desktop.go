@@ -52,7 +52,7 @@ func Run(app func() error, in Input) error {
 
 	g := &game{touch: touch{in: in, size: screen.Size}, screen: screen}
 	s := ebiten.Monitor().DeviceScaleFactor()
-	g.setMetrics(s, 0)
+	g.setMetrics(s)
 
 	titleHeight = desktopTitleHeight()
 	saved, restored := g.place.restore(in.Place)

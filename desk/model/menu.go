@@ -35,6 +35,7 @@ type Menu struct {
 	needFor string               // the form whose empty fields blinked (a second try leaves)
 	status  string               // a call being dialled: where it is
 	dialing bool
+	went    bool      // the core went to a part's place (goTo): the way shows it over the parts
 	sounded string    // a sound marked under the lock, played after it
 	typed   string    // letters typed outside a field: the word jumped to
 	typedAt time.Time // when the last of them was
@@ -894,10 +895,20 @@ func (m *Menu) goTo(keys []string) {
 	unpreview := m.unpreviewLocked()
 	m.editing, m.edit, m.armed = false, "", ""
 	m.cols = m.columnsFor(keys, "")
+	m.went = len(keys) > 1
 	m.mu.Unlock()
 	unpreview()
 	m.hover()
 	m.changed()
+}
+
+// wentIn tells once whether the core went to a part's place since asked.
+func (m *Menu) wentIn() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	went := m.went
+	m.went = false
+	return went
 }
 
 func (e events) Flash(key, text string) {

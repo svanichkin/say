@@ -53,7 +53,7 @@ func mountGrid(send func(native.Event)) int {
 		grid.GPU = grid.gpu.gl != nil
 		dialog = 0
 		shown(false)
-		for _, child := range []hwnd{wnd.bar, wnd.nav, wnd.foot, wnd.pane, split.w, wnd.tabs, joining.pane, talk.panel} {
+		for _, child := range []hwnd{wnd.bar, wnd.nav, wnd.pane, split.w, wnd.tabs, joining.pane, talk.panel} {
 			if child != 0 {
 				call(pShowWindow, child, swHide)
 			}

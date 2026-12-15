@@ -10,6 +10,7 @@ say                                 # wait for calls (the home screen)
 say 200:abcd:1234:…                 # call an address
 say "[200:abcd:1234:…]:7001"        # with a port other than 7777
 say 7001 200:abcd:1234:…            # the port as its own argument, in any order
+say ⠜⡏⠚⣽⡺⠒⡋⣞⡫⣽⡿⣪⢇⠍⠤⢷           # the address in Braille (its port after a colon, or in it)
 say "Jordan Lee"                    # call a contact: the device called last, else the first
 ```
 

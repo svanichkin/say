@@ -319,7 +319,7 @@ func (s *Session) serve(node sessionNode) error {
 		log.Printf("[hint] %s", sayHint(localAddr, opts.ListenPort))
 	}
 	if opts.DialAddr != "" {
-		host, port, err := conf.ParseDialTarget(opts.DialAddr, opts.ListenPort)
+		host, port, err := dialTarget(opts.DialAddr, opts.ListenPort)
 		if err != nil {
 			return s.failed(fmt.Errorf("dial target: %w", err))
 		}
@@ -334,6 +334,20 @@ func (s *Session) serve(node sessionNode) error {
 	node.hangUp()
 	ui.SetStatusMessage("")
 	return nil
+}
+
+// dialTarget is the address on the command line (menus.CommandAddress): an
+// IPv6 address, bare or [host]:port, or the address in Braille; defPort
+// where it names none. Nothing else.
+func dialTarget(raw string, defPort int) (string, int, error) {
+	d, err := menus.CommandAddress(raw)
+	if err != nil {
+		return "", 0, fmt.Errorf("not an IPv6 address nor the address in Braille: %w", err)
+	}
+	if d.Port == 0 {
+		d.Port = defPort
+	}
+	return d.Host, d.Port, nil
 }
 
 // sayHint is the command that calls addr.

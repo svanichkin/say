@@ -35,16 +35,14 @@ type navPart struct {
 }
 
 var nav struct {
-	way       *model.Way // what is chosen
-	bar       hwnd       // the tabs' toolbar
-	tabs      []navTab
-	parts     []navPart
-	plus      hwnd    // the tab's +
-	images    uintptr // the parts' pictures (an image list)
-	of        string  // the tab the list was given
-	giving    bool    // the list is being given its items: what it tells is not the user's
-	hot       int     // the item under the pointer
-	connected bool
+	way    *model.Way // what is chosen
+	bar    hwnd       // the tabs' toolbar
+	tabs   []navTab
+	parts  []navPart
+	plus   hwnd    // the tab's +
+	images uintptr // the parts' pictures (an image list)
+	of     string  // the tab the list was given
+	giving bool    // the list is being given its items: what it tells is not the user's
 }
 
 const (
@@ -53,7 +51,7 @@ const (
 )
 
 func makeNav() {
-	nav.way, nav.hot = model.NewWay(wnd.m), -1
+	nav.way = model.NewWay(wnd.m)
 	wnd.bar = create(wsExControlParent, "SayPane", "", wsChild|wsVisible|wsClipChildren, 0, 0, 0, 0, wnd.main)
 	handlers[wnd.bar] = barProc
 	nav.plus = control(wnd.bar, "BUTTON", glyphs[menus.ActAdd], bsOwnerDraw|wsTabStop, idPlus)
@@ -65,8 +63,6 @@ func makeNav() {
 	send(wnd.nav, lvmSetExtendedStyle, 0, lvsExFullRowSelect|lvsExDoubleBuffer)
 	col := lvColumn{}
 	send(wnd.nav, lvmInsertColumn, 0, ptr(&col))
-	wnd.foot = create(0, "SayPane", "", wsChild|wsVisible|wsClipSiblings, 0, 0, 0, 0, wnd.main)
-	handlers[wnd.foot] = footProc
 	makeSplit()
 	navFonts()
 	navTheme()
@@ -357,11 +353,6 @@ func drawParts(cs []model.Column) {
 	}
 	nav.giving = false
 	placeParts()
-	if on := menus.Connected(); on != nav.connected || text(wnd.foot) == "" {
-		nav.connected = on
-		setText(wnd.foot, menus.ConnectedText())
-		call(pInvalidateRect, wnd.foot, 0, 1)
-	}
 }
 
 // partHigh is the side of a part's picture.
@@ -440,8 +431,8 @@ func navNotify(lp uintptr) uintptr {
 }
 
 // drawPart draws the list's item i as Windows 11's Settings draw theirs: the
-// one chosen on a soft plate with the accent's mark at its left, the one
-// under the pointer on a fainter one.
+// one chosen on a soft plate with the accent's mark at its left, the others
+// on none.
 func drawPart(dc uintptr, i int) {
 	if i < 0 || i >= len(nav.parts) {
 		return
@@ -450,7 +441,7 @@ func drawPart(dc uintptr, i int) {
 	send(wnd.nav, lvmGetItemRect, uintptr(i), ptr(&rc))
 	in, gap := int32(px(8, wnd.dpi)), int32(px(2, wnd.dpi))
 	plate := rect{rc.Left + in, rc.Top + gap, rc.Right - in, rc.Bottom - gap}
-	on := send(wnd.nav, lvmGetItemState, uintptr(i), lvisSelected) != 0
+	on := send(wnd.nav, lvmGetItemState, uintptr(i), lvisSelected) != 0 && !nav.way.Alone() // one column: the list alone, none chosen in it
 	ink := side.cText
 	switch {
 	case on && side.contrast:
@@ -460,8 +451,6 @@ func drawPart(dc uintptr, i int) {
 		rounded(dc, plate, px(5, wnd.dpi), side.cSelected, side.cSelected)
 		mid, half := (plate.Top+plate.Bottom)/2, int32(px(9, wnd.dpi))
 		rounded(dc, rect{plate.Left, mid - half, plate.Left + int32(px(4, wnd.dpi)), mid + half}, px(2, wnd.dpi), accent(), accent())
-	case i == nav.hot:
-		rounded(dc, plate, px(5, wnd.dpi), side.cCard, side.cCard)
 	}
 	high := int32(partHigh())
 	x := plate.Left + int32(px(6, wnd.dpi))
@@ -483,19 +472,6 @@ func drawPart(dc uintptr, i int) {
 	}
 }
 
-// navHover: the pointer is at y of the list (-1: gone from it).
-func navHover(y int) {
-	hot := -1
-	var r rect
-	if send(wnd.nav, lvmGetItemRect, 0, ptr(&r)) != 0 && y >= 0 && r.Bottom > r.Top {
-		hot = (y - int(r.Top)) / int(r.Bottom-r.Top)
-	}
-	if hot != nav.hot {
-		nav.hot = hot
-		invalidate(wnd.nav)
-	}
-}
-
 // listTop is how far the list is scrolled down.
 func listTop() int {
 	if len(nav.parts) == 0 {
@@ -506,8 +482,6 @@ func listTop() int {
 	return max(0, -int(r.Top))
 }
 
-// footProc: the network's mark under the parts, green while there is one,
-// red while there is none.
 // tabsProc: the floating tabs' capsule, the card's colour with its line.
 func tabsProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 	if m != wmEraseBkgnd {
@@ -517,21 +491,5 @@ func tabsProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 	call(pGetClientRect, wnd.tabs, ptr(&all))
 	call(pFillRect, wp, ptr(&all), brushOf(theme.cCard))
 	rounded(wp, all, int(all.Bottom)/2, theme.cCard, theme.cLine)
-	return 1, true
-}
-
-func footProc(m uint32, wp, lp uintptr) (uintptr, bool) {
-	if m != wmEraseBkgnd {
-		return 0, false
-	}
-	var all rect
-	call(pGetClientRect, wnd.foot, ptr(&all))
-	surface(wp, wnd.foot, all)
-	ink := colorOf(look.Red)
-	if nav.connected {
-		ink = colorOf(look.Green)
-	}
-	all.Left = int32(px(16, wnd.dpi))
-	label(wp, all, fonts.icon, ink, "\uE968", dtLeft) // Network
 	return 1, true
 }

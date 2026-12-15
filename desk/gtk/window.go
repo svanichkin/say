@@ -298,13 +298,17 @@ func redraw() {
 		return
 	}
 	s := nav.way.Now(win.shown)
-	win.giving = true
-	drawTabs(s.Columns[0])
-	drawParts(s.Columns)
-	win.giving = false
-	show(nav.plus, nav.way.Add != "")
-	drawPage(s)
-	columns(s)
+	sl, way := slid(nav.shown, s)
+	nav.shown = s
+	sl.slide(way, func() {
+		win.giving = true
+		drawTabs(s.Columns[0])
+		drawParts(s.Columns)
+		win.giving = false
+		show(nav.plus, nav.way.Add != "")
+		drawPage(s)
+		columns(s)
+	})
 	if s.Title != "" {
 		setTitle(s.Title)
 	} else {

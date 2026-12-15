@@ -67,8 +67,9 @@ func restyle() {
 .say-side list { background: none; color: #fff; }
 .say-side row { border-radius: 9px; margin: 1px 8px; padding: 6px 8px; color: #fff; }
 .say-card image.edit-icon { opacity: 0; }
-.say-side row:hover { background-color: #2c2c2e; }
+.say-side row:not(:selected), .say-side row:not(:selected):hover { background: none; }
 .say-side row:selected { background-color: #3c3c3e; color: #fff; }
+.say-side.say-alone row:selected { background: none; }
 .say-page { background-color: %s; %s }
 .say-off { opacity: .55; }
 .say-over { min-width: 0; min-height: 0; padding: 0; border-radius: 9999px; background-color: rgba(30,30,32,.62); color: #fff; }
@@ -80,8 +81,6 @@ func restyle() {
 .say-dot { min-width: 10px; min-height: 10px; border-radius: 9999px; background-color: #8e8e93; }
 .say-dot.say-on { background-color: %s; }
 .say-dot.say-gone { background-color: %s; }
-.say-mark { color: %[6]s; }
-.say-mark.say-on { color: %[5]s; }
 .say-done { color: %[5]s; }
 .say-mine, .say-theirs { border-radius: 18px; padding: 8px 12px; }
 .say-mine { background-color: @accent_bg_color; color: @accent_fg_color; }

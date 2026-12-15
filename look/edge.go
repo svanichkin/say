@@ -55,6 +55,18 @@ func Rounds(form string) bool {
 
 func Pointed(form string) bool { return form == FormStar || form == FormFlower }
 
+// The ways the edge and the neon move (Face.Move), as fast as Face.Motion,
+// as strongly as Face.Force: a band running down across the face, the edge
+// further in and the neon brighter in it; rows jerked aside now and then,
+// inside the form.
+const (
+	MoveBand   = "band"
+	MoveGlitch = "glitch"
+)
+
+// Moves are all of them, as they are offered.
+var Moves = []string{MoveBand, MoveGlitch}
+
 // Edge is what a picture's mask is made of: its form and its edge's fading.
 // It travels with a picture, so one drawn and kept is drawn again when any
 // of it changes. The zero one: a rectangle, its edges sharp.
@@ -66,6 +78,8 @@ type Edge struct {
 	Curve   int    `json:"curve,omitempty"`
 	Grain   int    `json:"grain,omitempty"`
 	Scatter int    `json:"scatter,omitempty"`
+	Move    string `json:"move,omitempty"`  // how it moves (MoveBand, MoveGlitch; "": still)
+	Force   int    `json:"force,omitempty"` // how strongly, 0 to 100 (50: as it always did)
 }
 
 // PictureEdge is the edge chosen (none until a shape is). What does not
@@ -76,6 +90,9 @@ func PictureEdge() Edge {
 		return Edge{}
 	}
 	e := Edge{Form: f.Form, Fade: f.Fade}
+	if f.Motion > 0 {
+		e.Move, e.Force = f.Move, f.Force
+	}
 	if Pointed(f.Form) {
 		e.Points, e.Deep = f.Points, f.Deep
 	}
@@ -133,15 +150,19 @@ type outline struct {
 	round      int
 	// A star of n points (a triangle and a hexagon are its shallowest): one
 	// half of one point, the rest folded onto it.
-	n                int
-	tip, notch       [2]float64 // that half's line, shrunk by the corners' radius
-	corner           float64
-	cx, cy           float64
-	grain, fade, now float64
+	n           int
+	tip, notch  [2]float64 // that half's line, shrunk by the corners' radius
+	corner      float64
+	cx, cy      float64
+	grain, fade float64
+	at          float64 // where the edge's Move is (0: still)
 }
 
 func (e Edge) outline(w, h float64, round int, at float64) *outline {
-	o := &outline{Edge: e, w: w, h: h, half: min(w, h) / 2, long: max(w, h) / 2, round: round, cx: w / 2, cy: h / 2, now: at}
+	o := &outline{Edge: e, w: w, h: h, half: min(w, h) / 2, long: max(w, h) / 2, round: round, cx: w / 2, cy: h / 2}
+	if e.Move != "" {
+		o.at = at
+	}
 	o.grain = max(1, o.long*(0.02+0.28*float64(e.Grain)/100))
 	o.fade = o.half * float64(e.Fade) / 100
 	switch e.Form {
@@ -257,8 +278,66 @@ func (e Edge) Ring(w, h float64, round int) func(angle, out float64) (x, y float
 // edgeSteps is how many steps of transparency a crumbled or a torn edge has.
 const edgeSteps = 4
 
-// alpha is how opaque the picture is at (x, y), 0 to 1.
+// alpha is how opaque the picture is at (x, y), 0 to 1: as the edge's Move
+// has it now.
 func (o *outline) alpha(x, y float64) float64 {
+	if o.at == 0 {
+		return o.still(x, y)
+	}
+	if dx := o.jerk(y); dx != 0 { // the row moved aside, cut where it stands: nothing out of the form
+		return min(o.still(x, y), o.still(x+dx, y))
+	}
+	base := max(o.fade, o.half*0.12) * o.force() // how far the edge goes in at most
+	if o.Move == MoveBand {
+		return o.moved(x, y, base*o.band(y))
+	}
+	return o.still(x, y)
+}
+
+// moved is still's alpha with the edge in by in pixels: the picture as
+// much smaller, its edge as wide.
+func (o *outline) moved(x, y, in float64) float64 {
+	if in <= 0 {
+		return o.still(x, y)
+	}
+	cx, cy := o.cx, o.cy
+	k := max(0.05, 1-in/o.half)
+	return o.still(cx+(x-cx)/k, cy+(y-cy)/k)
+}
+
+// force is how strongly the edge moves: 0 not at all, 1 as it always did,
+// 2 twice that.
+func (o *outline) force() float64 { return float64(o.Force) / 50 }
+
+// band is how much a band running down the picture is at y, 0 to 1: it
+// crosses it in 3 of at, a fifth of its height wide.
+func (o *outline) band(y float64) float64 {
+	wide := o.h / 5
+	t := o.at / 3
+	mid := (t-math.Floor(t))*(o.h+2*wide) - wide
+	d := math.Abs(y-mid) / wide
+	if d >= 1 {
+		return 0
+	}
+	return (1 + math.Cos(math.Pi*d)) / 2
+}
+
+// jerk is how far the row at y is moved aside now (Move glitch): a few rows
+// at a time, each for a moment; within the form, as all of a Move.
+func (o *outline) jerk(y float64) float64 {
+	if o.Move != MoveGlitch {
+		return 0
+	}
+	k := o.force()
+	slot, row := math.Floor(o.at*4), math.Floor(y/max(1, o.h/14))
+	if k == 0 || random(slot, row) < 1-0.09*k { // the stronger, the more rows
+		return 0
+	}
+	return (random(row, slot) - 0.5) * o.half * 0.35 * k
+}
+
+// still is how opaque the picture is at (x, y), the edge where it stands.
+func (o *outline) still(x, y float64) float64 {
 	if o.fade == 0 {
 		return clamp(o.depth(x, y) + 0.5) // a pixel wide: smooth
 	}
@@ -268,16 +347,13 @@ func (o *outline) alpha(x, y float64) float64 {
 		cx, cy := math.Floor(x/g), math.Floor(y/g)
 		t := clamp(o.depth((cx+0.5)*g, (cy+0.5)*g) / o.fade)
 		h := random(cx, cy)
-		if o.now != 0 { // each comes and goes in its own time
-			h = math.Abs(math.Remainder(h+o.now*(0.3+0.4*random(cy, cx)), 1)) * 2
-		}
 		// Scattered most where the edge is half gone, not at its ends.
 		return math.Round(clamp(t+float64(o.Scatter)/100*(h-0.5)*5*t*(1-t))*edgeSteps) / edgeSteps
 	case CurveDots:
 		u, v := (x+y)/math.Sqrt2/g, (y-x)/math.Sqrt2/g // a newspaper's, on the slant
 		u0, v0 := math.Floor(u)+0.5, math.Floor(v)+0.5
 		d := o.depth((u0-v0)*g/math.Sqrt2, (u0+v0)*g/math.Sqrt2)
-		t := clamp(o.waved(d) / o.fade)
+		t := clamp(d / o.fade)
 		if t == 0 {
 			return 0
 		}
@@ -287,7 +363,7 @@ func (o *outline) alpha(x, y float64) float64 {
 		if t == 0 {
 			return 0
 		}
-		s := y/g/1.5 + o.now/2
+		s := y / g / 1.5
 		return clamp((t/2-math.Abs(s-math.Floor(s)-0.5))*g*1.5 + 0.5)
 	case CurveTorn:
 		d, s := o.depth(x, y), float64(o.Scatter)/100
@@ -296,7 +372,7 @@ func (o *outline) alpha(x, y float64) float64 {
 		}
 		// Layers of paper, each torn a little further in than the one
 		// below, its line rougher.
-		rough, fine := noise(x/g/2+o.now/3, y/g/2), noise(x/g*2, y/g*2+o.now/2)
+		rough, fine := noise(x/g/2, y/g/2), noise(x/g*2, y/g*2)
 		a := 0.0
 		for i := range edgeSteps {
 			k := s * (0.2 + 0.15*float64(i))
@@ -304,15 +380,16 @@ func (o *outline) alpha(x, y float64) float64 {
 		}
 		return a / edgeSteps
 	}
-	return EdgeAlpha(o.waved(o.depth(x, y)), o.fade, o.Curve)
+	return EdgeAlpha(o.depth(x, y), o.fade, o.Curve)
 }
 
-// waved is a depth as waves run inwards from the edge (still: itself).
-func (o *outline) waved(d float64) float64 {
-	if o.now == 0 || d <= 0 {
-		return d
+// lit is how bright the neon is at y as the edge's Move has it now.
+func (o *outline) lit(y float64) float64 {
+	if o.Move != MoveBand {
+		return 1 // a glitch's: inside the form alone, the neon as it stands
 	}
-	return d * (1 + 0.35*math.Sin(6*d/o.fade-3*o.now))
+	k := min(1, o.force()/2) // dark out of the band at force 100; in it no brighter (its bytes would overflow)
+	return max(0, 1-1.2*k*(1-o.band(y)))
 }
 
 func clamp(v float64) float64 { return min(max(0, v), 1) }
@@ -405,10 +482,13 @@ func (e Edge) Mask(pix []byte, w, h, round int, at float64) {
 
 // Glow fills a premultiplied RGBA picture with the form's outline as a neon
 // tube of the hue (degrees): w by h, the form in it margin from each side,
-// power of 100 bright and wide; a light runs along it, at is where (0:
-// still, lit evenly).
+// power of 100 bright and wide; at is where its Move is (0: still, lit
+// evenly).
 func (e Edge) Glow(pix []byte, w, h, margin, round, hue, power int, at float64) {
 	o := e.outline(float64(w-2*margin), float64(h-2*margin), round, 0)
+	if e.Move != "" {
+		o.at = at
+	}
 	tube := max(0.8, o.long*0.012)
 	spread := max(1, float64(margin)*(0.12+0.23*float64(power)/100))
 	bright := 0.35 + 0.65*float64(power)/100
@@ -416,12 +496,12 @@ func (e Edge) Glow(pix []byte, w, h, margin, round, hue, power int, at float64) 
 	for y := range h {
 		for x := range w {
 			fx, fy := float64(x-margin)+.5, float64(y-margin)+.5
+			light := bright
+			if o.at != 0 {
+				light *= o.lit(fy)
+			}
 			d := math.Abs(o.depth(fx, fy))
 			core := clamp(tube - d + 0.5)
-			light := bright
-			if at != 0 {
-				light *= 0.65 + 0.35*math.Sin(math.Atan2(fx-o.cx, o.cy-fy)-2*at)
-			}
 			a := max(core, math.Exp(-d/spread)*0.85) * light
 			// The glow out at the picture's own edge: none cut straight.
 			if margin > 0 {

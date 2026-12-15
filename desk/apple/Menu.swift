@@ -270,7 +270,7 @@ final class SayMenu: NSObject, ObservableObject, MenusMenuEventsProtocol, MenusC
     /// Mac's and a tablet's show both).
     @Published var opened: [String: Bool] = [:]
     /// The tabs of parts show one column (a phone): the part or the parts.
-    @Published var oneColumn = false
+    @Published var oneColumn = true // until measured: begun narrow is no narrowing
     #if os(macOS)
     /// No room for the tabs in the window's bar (one column, or the part at
     /// the right narrow): at the bottom, over what is shown.
@@ -305,26 +305,13 @@ final class SayMenu: NSObject, ObservableObject, MenusMenuEventsProtocol, MenusC
         try? listener?.shown(Self.json(paths[key]?.last?.keys ?? partKeys(key)))
     }
 
-    /// The native lists left for Say's window: the path of the column shown,
-    /// for it to go on from. The other tabs' columns are closed: the window
-    /// has one column on top.
-    func leave() -> String {
-        moving = true
-        for key in Array(paths.keys) where key != tab { path(key).wrappedValue = [] }
-        moving = false
+    /// The column the native lists show (its path), for Say's window to go
+    /// on from: a phone's one column with nothing opened over the tab, the
+    /// tab's own (its parts).
+    func at() -> String {
         guard !tab.isEmpty else { return "[]" }
-        // nothing opened over the tab: its part, if it is seen (a phone's one
-        // column: only over the parts), else the tab's own column
         let seen = opened[tab] == true || !oneColumn
         return Self.json(paths[tab]?.last?.keys ?? (seen ? partKeys(tab) : [tab]))
-    }
-
-    /// The native lists shown in place of Say's window: at its column (path;
-    /// "": it was not shown). What was open here is the window's since.
-    func take(_ path: String) {
-        paths = [:]
-        seen = [:]
-        navigate(path)
     }
 
     static func json(_ keys: [String]) -> String {
@@ -1283,20 +1270,6 @@ struct FaceImage: View {
     }
 }
 
-/// Say on the network or not (it has peers: people can be called): three
-/// points joined, filled and green, or empty and red.
-struct ConnectionMark: View {
-    @ObservedObject var menu = SayMenu.shared
-
-    var body: some View {
-        let _ = menu.version
-        let on = MenusConnected()
-        Image(systemName: on ? "point.3.filled.connected.trianglepath.dotted" : "point.3.connected.trianglepath.dotted")
-            .foregroundStyle(on ? Color.green : Color.red)
-            .accessibilityLabel(MenusConnectedText())
-    }
-}
-
 private struct CardEdited: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
     /// The person's card shown is being edited (MenuColumn's ✎).
@@ -1511,7 +1484,6 @@ struct MenuTab: View {
             }
             .navigationTitle(Platform.tabTitle(item.text ?? item.field?.placeholder ?? "", tab: title))
             .smallTitle() // no large ones
-            .toolbar { ToolbarItem(placement: .navigation) { ConnectionMark() } }
             .navigationDestination(for: MenuPath.self) { p in
                 MenuColumn(keys: p.keys).navigationTitle(p.title).smallTitle()
             }
@@ -1527,10 +1499,12 @@ struct SidebarTab: View {
     let item: MenuItem
     @ObservedObject var menu = SayMenu.shared
     @Environment(\.colorScheme) private var scheme // the system's: the right side's, the parts dark whatever it is
+    @State private var narrow = SayMenu.shared.oneColumn // under oneColumn: the parts, or the part over them (the last measured until this one is)
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var size
+    /// The parts' width beside the part where the system gives no sidebar (a phone on its side): desk/model.SideFirst.
+    private static let sideFirst: CGFloat = 220
     #else
-    @State private var narrow = false // the window under oneColumn: the parts, or the part over them
     @State private var side: CGFloat = .infinity // the part's width at the right, side by side
     /// The least width of the part at the right with the tabs in the window's bar beside its name.
     private static let tabsAbove: CGFloat = 520
@@ -1549,7 +1523,7 @@ struct SidebarTab: View {
             ScrollView { // the parts: buttons on cards, the one chosen in the system's colour
                 VStack(spacing: 4) {
                     ForEach(parts) { p in
-                        let on = p.key == at
+                        let on = p.key == at && !oneColumn // one column: the list alone, none chosen in it
                         Button {
                             menu.path(tab).wrappedValue = [] // another part: what was opened in the one before closes
                             if p.field == nil { menu.part(tab, p.key) }
@@ -1561,9 +1535,6 @@ struct SidebarTab: View {
                     }
                 }
                 .padding(12)
-            }
-            .safeAreaInset(edge: .bottom, alignment: .leading, spacing: 0) {
-                ConnectionMark().font(.title2).padding(.horizontal, 16).padding(.vertical, 12)
             }
             .modifier(ScrollingBackdrop()) // our waves behind the parts
             #if os(iOS)
@@ -1601,16 +1572,11 @@ struct SidebarTab: View {
             .environment(\.colorScheme, scheme)
         }
         .onAppear { if let at, item.field == nil { menu.part(tab, at) } } // the part shown first: the core told
-        #if os(iOS)
-        .onAppear { menu.oneColumn = size == .compact }
-        .onChange(of: size) { menu.oneColumn = $0 == .compact }
-        #else
-        .background(GeometryReader { g in
+        .background(GeometryReader { g in // one column or two by the width, as everywhere
             Color.clear
                 .onAppear { measured(g.size.width) }
                 .onChange(of: g.size.width) { measured($0) }
         })
-        #endif
     }
 
     /// The parts and the part chosen side by side; where there is room for
@@ -1618,8 +1584,16 @@ struct SidebarTab: View {
     /// parts again.
     @ViewBuilder private func split<Parts: View, Part: View>(_ tab: String, @ViewBuilder parts: () -> Parts, @ViewBuilder detail: () -> Part) -> some View {
         #if os(macOS)
-        if narrow { // the window's own one column: the system's split has none
-            if menu.opened[tab] == true { detail() } else { NavigationStack { parts() } }
+        if narrow { // the window's own one column: the system's split has none; the part slides over the parts, as a phone's
+            ZStack {
+                if menu.opened[tab] == true {
+                    detail().transition(.move(edge: .trailing))
+                } else {
+                    NavigationStack { parts() }.transition(.move(edge: .leading))
+                }
+            }
+            .clipped()
+            .animation(.easeInOut(duration: 0.3), value: menu.opened[tab] == true)
         } else {
             NavigationSplitView(columnVisibility: .constant(.all)) { parts().keptSidebar() } detail: {
                 detail().background(GeometryReader { g in
@@ -1630,7 +1604,13 @@ struct SidebarTab: View {
             }
         }
         #else
-        if #available(iOS 17, *) {
+        if !narrow, size == .compact { // wide, the system's split still one column (a phone on its side): the parts beside the part
+            HStack(spacing: 0) {
+                NavigationStack { parts() }.frame(width: Self.sideFirst)
+                Divider()
+                detail()
+            }
+        } else if #available(iOS 17, *) {
             NavigationSplitView(columnVisibility: .constant(.all), preferredCompactColumn: Binding(
                 get: { menu.opened[tab] == true ? .detail : .sidebar },
                 set: { menu.opened[tab] = $0 == .detail })) {
@@ -1644,6 +1624,9 @@ struct SidebarTab: View {
         #endif
     }
 
+    /// One column, a phone's or a narrow Mac's: the parts or the part, never side by side.
+    private var oneColumn: Bool { narrow }
+
     /// One column on a Mac: the part over the parts (back: the parts).
     private var alone: Bool {
         #if os(macOS)
@@ -1653,15 +1636,17 @@ struct SidebarTab: View {
         #endif
     }
 
-    #if os(macOS)
     private func measured(_ width: CGFloat) {
-        guard narrow != (width < Self.oneColumn) || menu.oneColumn != narrow else { return }
-        if !narrow, width < Self.oneColumn { menu.opened[item.key] = true } // narrowed: the page shown stays, not the parts
-        narrow = width < Self.oneColumn
-        menu.oneColumn = narrow
+        let one = width < Self.oneColumn
+        if one, !menu.oneColumn { menu.opened = [item.key: true] } // narrowed: the tab shown keeps its page, the others show their parts
+        if menu.oneColumn != one { menu.oneColumn = one }
+        narrow = one
+        #if os(macOS)
         tabsPlaced()
+        #endif
     }
 
+    #if os(macOS)
     private func tabsPlaced() {
         let below = narrow || side < Self.tabsAbove
         if menu.tabsBelow != below { menu.tabsBelow = below }
@@ -1733,7 +1718,7 @@ struct PartButton: View {
         .padding(.leading, 5)
         .padding(.trailing, 12)
         .frame(minHeight: AvatarView.sidebarSide + 8)
-        .background(on ? Color.accentColor : Color.row)
+        .background(on ? Color.accentColor : Color.clear) // a plate under the one chosen alone
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .contentShape(Rectangle())
     }

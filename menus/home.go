@@ -167,7 +167,7 @@ func (a *homeApp) PersonAt(host string) (name, label string, av *menu.Avatar) {
 
 // paste is an address pasted on the home screen: it is called.
 func (a *homeApp) Paste(s string) {
-	d, err := contacts.ParseDevice(s) // label@address, the address in Braille too
+	d, err := contacts.ParseDevice(s) // the address, in Braille too
 	if err != nil {
 		return
 	}
@@ -212,7 +212,7 @@ func (a *homeApp) dialTyped(v string) {
 	a.mu.Lock()
 	a.dialed = "" // the link's address: used
 	a.mu.Unlock()
-	d, err := contacts.ParseDevice(v) // label@address, the address in Braille too
+	d, err := contacts.ParseDevice(v) // the address, in Braille too
 	if err != nil {
 		menu.Get().Blink("dial")
 		return
@@ -689,9 +689,9 @@ func (a *homeApp) settingsMenu() []menu.Item {
 	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
-// appearanceItem is «Внешность»: how we look, our camera over it (ghost
-// mode's cover on it): the screen's own (the shape of faces), then ghost
-// mode's cover.
+// appearanceItem is «Внешность»: how we look, our camera over it and its
+// groups (ghost mode's cover on it): the screen's own (the shape of faces,
+// in groups), then Призрак, ghost mode's cover.
 func (a *homeApp) appearanceItem() menu.Item {
 	return menu.Item{Key: "look", Text: lang.T(lang.GhostLook), Camera: true, Open: func() []menu.Item {
 		a.mu.Lock()
@@ -701,11 +701,10 @@ func (a *homeApp) appearanceItem() menu.Item {
 		if h.Appearance != nil {
 			items = h.Appearance()
 		}
-		ghost := a.ghostLookItems()
-		if len(items) > 0 && len(ghost) > 0 {
-			ghost[0].Apart = true // ghost mode's apart from the shape
-		}
-		return append(append(items, ghost...), menu.BackItem(), menu.CloseItem())
+		ghost := menu.Item{Key: "ghost", Text: lang.T(lang.FaceGhost), Open: func() []menu.Item {
+			return append(a.ghostLookItems(), menu.BackItem(), menu.CloseItem())
+		}}
+		return append(items, ghost, menu.BackItem(), menu.CloseItem())
 	}}
 }
 

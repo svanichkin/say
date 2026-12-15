@@ -201,7 +201,7 @@ func callScreen() {
 	}
 	show := func(w hwnd, on bool) { call(pShowWindow, w, uintptr(b2i(on, swShow, swHide))) }
 	first := joining.on && !busy // Say's first screen: into the network
-	for _, w := range []hwnd{wnd.bar, wnd.nav, wnd.foot, wnd.pane} {
+	for _, w := range []hwnd{wnd.bar, wnd.nav, wnd.pane} {
 		show(w, !busy && !first)
 	}
 	if busy || first { // the column's edge and the floating tabs: the menu's

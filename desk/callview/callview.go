@@ -140,6 +140,13 @@ func Ping() string { return marshal(the().Ping()) }
 // Who is who the call is with (JSON: api.Peer).
 func Who() string { return marshal(the().Peer()) }
 
+// Ring is the call from who at host ringing as its screen shows it (JSON:
+// model.Ring); peerGhost: the caller is in ghost mode. Its answer:
+// api.Answer.
+func Ring(who, host string, peerGhost bool) string {
+	return marshal(model.RingOf(who, host, peerGhost))
+}
+
 // Dialing is where the call being dialled is (JSON: model.Dial; "": none).
 func Dialing() string {
 	d, ok := the().Dialing()
@@ -227,13 +234,17 @@ func FaceMask(edge string, w, h, round int, at float64) []byte {
 }
 
 // FaceGlow is the neon of edge's form: a picture w by h over the person's,
-// margin larger on each side (look.Edge.Glow).
+// margin larger on each side (look.Edge.Glow); it moves as the shape chosen
+// does (its Move and Force, as its brightness and hue are the shape's), its
+// edge needing no mask ("") too.
 func FaceGlow(edge string, w, h, margin, round, hue, power int, at float64) []byte {
 	if w <= 2*margin || h <= 2*margin {
 		return nil
 	}
 	pix := make([]byte, w*h*4)
-	look.EdgeOf(edge).Glow(pix, w, h, margin, round, hue, power, at)
+	e, chosen := look.EdgeOf(edge), look.PictureEdge()
+	e.Move, e.Force = chosen.Move, chosen.Force
+	e.Glow(pix, w, h, margin, round, hue, power, at)
 	return pix
 }
 

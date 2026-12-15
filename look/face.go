@@ -33,6 +33,10 @@ type Face struct {
 	Neon     int `json:"neon"`
 	Hue      int `json:"hue"`
 	Motion   int `json:"motion"`
+	// How they move (MoveBand, MoveGlitch), and how strongly (0: not at
+	// all, 50: as they always moved, to 100).
+	Move  string `json:"move"`
+	Force int    `json:"force"`
 }
 
 // SplitMost is how far, in points, a picture's colours move at most.
@@ -45,14 +49,14 @@ const (
 )
 
 // faceFirst is what the settings start from.
-var faceFirst = Face{Form: FormSquare, Points: 5, Deep: 50, Curve: CurveLinear, Grain: 30, Scatter: 60, Hue: 190}
+var faceFirst = Face{Form: FormSquare, Points: 5, Deep: 50, Curve: CurveLinear, Grain: 30, Scatter: 60, Hue: 190, Move: MoveBand, Force: 50}
 
 // fit brings f into its bounds.
 func (f Face) fit() Face {
 	if !slices.Contains(Forms, f.Form) {
 		f.Form = FormSquare
 	}
-	for _, v := range []*int{&f.Round, &f.Deep, &f.Fade, &f.Grain, &f.Scatter, &f.Split, &f.Neon, &f.Motion} {
+	for _, v := range []*int{&f.Round, &f.Deep, &f.Fade, &f.Grain, &f.Scatter, &f.Split, &f.Neon, &f.Motion, &f.Force} {
 		*v = min(max(0, *v), 100)
 	}
 	f.Points = min(max(MinPoints, f.Points), MaxPoints)
@@ -60,6 +64,9 @@ func (f Face) fit() Face {
 	f.SplitHue = (min(max(0, f.SplitHue), 360) + SplitTurn/2) / SplitTurn * SplitTurn % 360
 	if f.Curve < 0 || f.Curve >= curves {
 		f.Curve = CurveLinear
+	}
+	if !slices.Contains(Moves, f.Move) {
+		f.Move = MoveBand // none, or one no longer offered (flow, pulse, flicker)
 	}
 	return f
 }

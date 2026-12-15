@@ -30,13 +30,13 @@ type Options struct {
 }
 
 var wnd struct {
+	was     model.Shown // the page drawn last: the next slides from it (slide_windows.go)
 	m       *model.Menu
 	o       Options
 	main    hwnd
 	bar     hwnd // the tabs, over the rest
 	tabs    hwnd // one column: the tabs floating at the bottom, a capsule
 	nav     hwnd // the tab's items
-	foot    hwnd // under them: the network's mark
 	pane    hwnd // the column on top, scrolled
 	head    hwnd // its title
 	back    hwnd // back to the column before
@@ -214,7 +214,7 @@ func mainProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 		move(wnd.main, int(r.Left), int(r.Top), int(r.Right-r.Left), int(r.Bottom-r.Top))
 		navFonts()
 		layout()
-		for _, w := range []hwnd{wnd.bar, wnd.nav, wnd.foot} {
+		for _, w := range []hwnd{wnd.bar, wnd.nav} {
 			call(pInvalidateRect, w, 0, 1)
 		}
 		send(wnd.back, wmSetFont, fonts.icon, 1)
@@ -252,20 +252,17 @@ func layout() {
 		return
 	}
 	changed := nav.way.Narrow(w * 96 / int(wnd.dpi))
-	navW, barH, footH := min(px(split.side, wnd.dpi), w-px(model.OneColumn-model.SideMost, wnd.dpi)), px(48, wnd.dpi), px(44, wnd.dpi) // the page keeps the rest
-	switch {                                                                                                                           // one column: the parts, or the page over them
+	navW, barH := min(px(split.side, wnd.dpi), w-px(model.OneColumn-model.SideMost, wnd.dpi)), px(48, wnd.dpi) // the page keeps the rest
+	switch {                                                                                                   // one column: the parts, or the page over them
 	case nav.way.Alone() && wnd.list:
 		navW = w
 	case nav.way.Alone():
 		navW = 0
 	}
-	for _, c := range []hwnd{wnd.nav, wnd.foot} {
-		call(pShowWindow, c, uintptr(b2i(navW > 0, swShow, swHide)))
-	}
+	call(pShowWindow, wnd.nav, uintptr(b2i(navW > 0, swShow, swHide)))
 	call(pShowWindow, wnd.pane, uintptr(b2i(navW < w, swShow, swHide)))
 	move(wnd.bar, 0, 0, w, barH)
-	move(wnd.nav, 0, barH, navW, max(1, h-barH-footH))
-	move(wnd.foot, 0, h-footH, navW, footH)
+	move(wnd.nav, 0, barH, navW, max(1, h-barH))
 	placeTabs()
 	placeParts()
 	move(wnd.pane, navW, barH, w-navW, max(1, h-barH))
@@ -302,6 +299,11 @@ func redraw() {
 		return
 	}
 	s := nav.way.Now(wnd.shown)
+	var from shot
+	way := slideOf(s)
+	if way != 0 {
+		from = pageShot() // the page as it was
+	}
 	drawTabs(s.Columns[0])
 	drawParts(s.Columns)
 	if s.Place != wnd.place {
@@ -317,6 +319,9 @@ func redraw() {
 	if s.List != wnd.list { // one column: the parts in place of the page, or back
 		wnd.list = s.List
 		layout()
+	}
+	if way != 0 {
+		slidePage(way, from)
 	}
 }
 

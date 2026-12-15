@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -87,8 +88,8 @@ func Walk(t *testing.T, cols, rows int, capture func(string, *cells.Grid)) {
 			t.Fatalf("%s: got %q, want %q", name, got, path)
 		}
 		ui.Shot(cols, rows)
-		time.Sleep(250 * time.Millisecond) // let the menu slide settle on the fake clock
-		if name == "appearance" {
+		time.Sleep(250 * time.Millisecond)         // let the menu slide settle on the fake clock
+		if strings.HasPrefix(name, "appearance") { // its groups show the camera too
 			if !ui.ShotCamera(self) {
 				t.Fatal("no appearance preview")
 			}
@@ -100,6 +101,7 @@ func Walk(t *testing.T, cols, rows int, capture func(string, *cells.Grid)) {
 	menu("device", "contacts", "p:JORDAN", "dev:0")
 	look.SetFace(look.Face{Form: look.FormWide, Round: 45, Fade: 35})
 	menu("appearance", "settings", "look")
+	menu("appearance-shape", "settings", "look", "shape")
 	ui.ShowHome(false)
 	ui.StopHome()
 	ui.SetStatusMessage(fmt.Sprintf("%s\nJordan Lee · laptop\n%s", lang.T(lang.Dialing), lang.T(lang.RingingThere)))

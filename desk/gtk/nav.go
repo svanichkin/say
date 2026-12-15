@@ -20,24 +20,26 @@ import (
 // The window's way through the menu (model.Way) of GNOME's own controls: the
 // first column's pages as a view switcher in the header bar, + of the tab at
 // its left, what can be done with the page shown at its right; at the left
-// the tab's parts as a sidebar's list, under them the network's mark.
+// the tab's parts as a sidebar's list.
 var nav struct {
-	way      *model.Way
-	switcher widget
-	tabs     *C.AdwViewStack // the switcher's, its pages empty
-	names    []string        // the tabs' keys and names shown
-	plus     widget
-	doing    widget // the page's buttons
-	list     *C.GtkListBox
-	parts    []navPart
-	of       string      // the tab the list was given
-	mark     widget      // the network's
-	side     widget      // the parts and the mark
-	page     widget      // the page at the right
-	bottom   widget      // one column's tabs: floating at the bottom, a capsule
-	split    *C.GtkPaned // the parts and the page, its handle dragged: the parts' width (model.Side)
-	sideW    int         // the parts' width, points
-	keep     *time.Timer // the width kept once the dragging rests
+	way       *model.Way
+	switcher  widget
+	tabs      *C.AdwViewStack // the switcher's, its pages empty
+	names     []string        // the tabs' keys and names shown
+	plus      widget
+	doing     widget // the page's buttons
+	list      *C.GtkListBox
+	parts     []navPart
+	of        string      // the tab the list was given
+	side      widget      // the parts
+	page      widget      // the page at the right (its slider's)
+	pageSlide *slider     // the page sliding, side by side
+	whole     *slider     // one column: the parts and the page sliding
+	shown     model.Shown // the page last drawn: the next slides from it
+	bottom    widget      // one column's tabs: floating at the bottom, a capsule
+	split     *C.GtkPaned // the parts and the page, its handle dragged: the parts' width (model.Side)
+	sideW     int         // the parts' width, points
+	keep      *time.Timer // the width kept once the dragging rests
 }
 
 type navPart struct {
@@ -86,11 +88,8 @@ func makeMenu() widget {
 		}
 		return false
 	}))
-	nav.mark = class(icon("network-wired-symbolic", 16), "say-mark")
-	C.gtk_widget_set_halign(nav.mark, C.GTK_ALIGN_START)
-	margins(nav.mark, 10, 18, 12)
-	nav.side = class(sized(boxOf(down, 0, expand(scrolled(list), false, true), nav.mark), model.SideLeast, -1), "say-side")
-	nav.page = makePage()
+	nav.side = class(sized(boxOf(down, 0, expand(scrolled(list), false, true)), model.SideLeast, -1), "say-side")
+	nav.pageSlide, nav.page = newSlider(makePage())
 	under := C.adw_view_switcher_new() // the same tabs, a second switcher
 	C.adw_view_switcher_set_stack((*C.AdwViewSwitcher)(ptr(under)), nav.tabs)
 	C.adw_view_switcher_set_policy((*C.AdwViewSwitcher)(ptr(under)), C.ADW_VIEW_SWITCHER_POLICY_NARROW) // the icon over its name, as the Mac's: a phone's width
@@ -100,7 +99,9 @@ func makeMenu() widget {
 	C.gtk_widget_set_margin_bottom(nav.bottom, 12)
 	show(nav.bottom, false)
 	over := C.gtk_overlay_new() // the tabs over the columns, not under them
-	C.gtk_overlay_set_child((*C.GtkOverlay)(ptr(over)), makeSplit())
+	var split widget
+	nav.whole, split = newSlider(makeSplit())
+	C.gtk_overlay_set_child((*C.GtkOverlay)(ptr(over)), split)
 	C.gtk_overlay_add_overlay((*C.GtkOverlay)(ptr(over)), nav.bottom)
 	return over
 }
@@ -237,8 +238,7 @@ func drawParts(cs []model.Column) {
 			C.gtk_list_box_select_row(nav.list, C.gtk_list_box_get_row_at_index(nav.list, C.int(i)))
 		}
 	}
-	classIf(nav.mark, menus.Connected(), "say-on")
-	tip(nav.mark, menus.ConnectedText())
+	classIf(nav.side, nav.way.Alone(), "say-alone") // one column: the list alone, none chosen in it
 }
 
 const listSide = 32 // a person's picture in the list

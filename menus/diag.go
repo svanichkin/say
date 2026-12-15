@@ -13,9 +13,9 @@ func (a *homeApp) diagItem() menu.Item {
 }
 
 // diagMenu: the lines as they are now: the network's peers (as Say's first
-// screen has them), the relay (a build that has one), the registration with it.
+// screen has them), the relay (a build that has one).
 func (a *homeApp) diagMenu() []menu.Item {
-	rel, push := a.Diag()
+	rel, _ := a.Diag()
 	line := func(key string, text lang.Key, v int) menu.Item { // a dot: green yes, red no, grey being asked
 		return menu.Item{Key: key, Text: lang.T(text), Online: v > 0, Offline: v < 0, Asking: v == 0}
 	}
@@ -26,24 +26,5 @@ func (a *homeApp) diagMenu() []menu.Item {
 	if api.HasRelay() { // an official build
 		items = append(items, line("relay", lang.HomeDiagRelay, rel))
 	}
-	if push != 0 {
-		items = append(items, line("push", lang.HomeDiagPush, push))
-	}
 	return append(items, menu.BackItem(), menu.CloseItem())
-}
-
-// Connected reports whether Say is on the network (it has peers: people can
-// be called): a screen's sign of it. Changed is told as it turns.
-func Connected() bool {
-	a, err := api.TheApp()
-	return err == nil && a.Peers() > 0
-}
-
-// ConnectedText is Connected in words: the peers.
-func ConnectedText() string {
-	a, err := api.TheApp()
-	if err != nil {
-		return lang.T(lang.Peers, 0)
-	}
-	return lang.T(lang.Peers, a.Peers())
 }

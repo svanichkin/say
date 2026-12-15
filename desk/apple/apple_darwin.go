@@ -30,7 +30,6 @@ import (
 
 	"github.com/svanichkin/say/desk/callview"
 	"github.com/svanichkin/say/desk/model"
-	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/saycore/api"
 )
@@ -133,27 +132,10 @@ func Navigation() model.Navigation {
 	return model.Navigation{Path: slices.Clone(at)}
 }
 
-// PageOf is keys (a column's, from the first) as the window shows them on
-// a Mac: a tab, its part at the left (a page of its own there, one shown
-// in place too: Settings' Contacts, Interface), then the columns opened
-// from it, but those shown in their place.
-func PageOf(keys []string) []string {
-	page := menus.InPlaceOf(keys)
-	if len(page) < 2 && len(keys) >= 2 {
-		page = keys[:2]
-	}
-	return page
-}
-
-// Restore delivers the edit after navigation, once the native column exists.
-// A tab or a part chosen (not opened) in Say's window is the page here:
-// the window shows what is chosen at the left.
+// Restore delivers the edit after navigation, once the native column exists:
+// the page the lists show for it (model.PageAt).
 func Restore(nav model.Navigation) {
-	path := nav.Path
-	if !nav.Editing && len(path) < 2 && nav.Selected != "" && menus.Opens(path, nav.Selected) {
-		path = append(slices.Clone(path), nav.Selected)
-	}
-	Go(PageOf(path))
+	Go(model.PageAt(nav))
 	if nav.Editing {
 		keys := append(slices.Clone(nav.Path), nav.Selected)
 		tell("menu.resume", nil, keys, nav.Text, nav.Cursor)
@@ -186,14 +168,10 @@ func Call(on bool) {
 	}
 }
 
-// ring is a call coming in as the screens show it: who (the call's peer as
-// callview's), the heading and the three answers' words.
+// ring is a call coming in as the screens show it (model.Ring), and
+// whether it was answered.
 type ring struct {
-	Who      api.Peer `json:"who"`
-	Head     string   `json:"head"`
-	Accept   string   `json:"accept"`
-	Ghost    string   `json:"ghost"`
-	Decline  string   `json:"decline"`
+	model.Ring
 	answered bool
 }
 
@@ -201,17 +179,7 @@ type ring struct {
 // with its three answers, and the window's screen of them (none chosen
 // first: ghostFirst is the menu's).
 func Ringing(who, host string, peerGhost, _ bool) {
-	peer := api.Peer{Name: who, Host: host}
-	if a, err := api.TheApp(); err == nil {
-		_, label, person := a.PersonAt(host)
-		peer.Label, peer.Avatar = label, api.AvatarOf(person)
-	}
-	r := &ring{Who: peer,
-		Head: lang.T(lang.IncomingCall), Accept: lang.T(lang.AnswerPlain), Ghost: lang.T(lang.AnswerGhost),
-		Decline: lang.T(lang.Decline)}
-	if peerGhost {
-		r.Head, r.Ghost = lang.T(lang.IncomingGhost), lang.T(lang.AnswerGhostToo)
-	}
+	r := &ring{Ring: model.RingOf(who, host, peerGhost)}
 	mu.Lock()
 	rings = r
 	mu.Unlock()
@@ -395,12 +363,10 @@ func init() {
 		"api.CallAddress": func(a arguments) answer {
 			return acts(func() error { return actions.Current().DialAddress(a.text(0), a.int(1), a.on(2)) })
 		},
-		"menus.Connected":     func(arguments) answer { return value(menus.Connected()) },
-		"menus.ConnectedText": func(arguments) answer { return value(menus.ConnectedText()) },
-		"menus.GhostMode":     func(arguments) answer { return value(menus.GhostMode()) },
-		"api.HangUp":          func(arguments) answer { return does(actions.Current().HangUp) },
-		"menus.Photo":         func(a arguments) answer { return answer{bytes: menus.Photo(a.text(0), a.text(1))} },
-		"api.Noise":           func(a arguments) answer { return answer{bytes: api.Noise(a.int(0), a.int(1))} },
+		"menus.GhostMode": func(arguments) answer { return value(menus.GhostMode()) },
+		"api.HangUp":      func(arguments) answer { return does(actions.Current().HangUp) },
+		"menus.Photo":     func(a arguments) answer { return answer{bytes: menus.Photo(a.text(0), a.text(1))} },
+		"api.Noise":       func(a arguments) answer { return answer{bytes: api.Noise(a.int(0), a.int(1))} },
 
 		"menu.listen": func(arguments) answer {
 			l := menus.ListenMenu(events{})

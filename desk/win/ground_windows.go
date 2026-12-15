@@ -44,7 +44,7 @@ const (
 func standsOn(w hwnd) (at image.Point, on page) {
 	in := w
 	switch w {
-	case wnd.bar, wnd.nav, wnd.foot, wnd.pane, talk.panel, joining.pane:
+	case wnd.bar, wnd.nav, wnd.pane, talk.panel, joining.pane:
 	default:
 		at = image.Pt(int(placed[w].Left), int(placed[w].Top))
 		in = call(pGetParent, w)
@@ -54,9 +54,6 @@ func standsOn(w hwnd) (at image.Point, on page) {
 		on = onBar
 	case wnd.nav:
 		at.Y += listTop()
-		on = onList
-	case wnd.foot: // goes on from the list's
-		at.Y += int(placed[wnd.nav].Bottom)
 		on = onList
 	case wnd.pane:
 		at.Y += wnd.top

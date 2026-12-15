@@ -9,8 +9,6 @@ import (
 	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/say/desk/skin"
 	"github.com/svanichkin/say/desk/system"
-	"github.com/svanichkin/say/menus"
-	"slices"
 )
 
 // HasWindow reports whether the system look has a window of its own here
@@ -28,15 +26,8 @@ func callSystem(on bool) { apple.Call(on) }
 func ringingSystem(who, host string, peerGhost, ghostFirst bool) {
 	apple.Ringing(who, host, peerGhost, ghostFirst)
 }
-func ringingOverSystem() { apple.RingingOver() }
-func systemNavigation(*Desk) model.Navigation {
-	nav := apple.Navigation()
-	// The look's choice is in place on Interface's page: where it was chosen.
-	if !nav.Editing && slices.Equal(nav.Path, apple.PageOf(menus.LookPlace())) {
-		nav.Path = menus.LookPlace()
-	}
-	return nav
-}
+func ringingOverSystem()                      { apple.RingingOver() }
+func systemNavigation(*Desk) model.Navigation { return apple.Navigation() }
 
 func systemGo(nav model.Navigation) { apple.Restore(nav) }
 

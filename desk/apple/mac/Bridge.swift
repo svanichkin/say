@@ -72,8 +72,6 @@ func MenusMenuShare(_ path: String?, _ e: NSErrorPointer) -> String { let a = Go
 func MenusOpenURL(_ link: String?, _ e: NSErrorPointer) -> String { let a = Go.ask("menus.OpenURL", link ?? ""); return a.done(e) ? a.string : "" }
 func MenusOpenCard(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("menus.OpenCard", path ?? "").done(e) }
 func ApiCallAddress(_ addr: String?, _ way: Int, _ inGhost: Bool, _ e: NSErrorPointer) -> Bool { Go.ask("api.CallAddress", addr ?? "", way, inGhost).done(e) }
-func MenusConnected() -> Bool { Go.ask("menus.Connected").bool }
-func MenusConnectedText() -> String { Go.ask("menus.ConnectedText").string }
 func MenusGhostMode() -> String { Go.ask("menus.GhostMode").string }
 func ApiHangUp() { Go.ask("api.HangUp") }
 func MenusPhoto(_ uid: String?, _ tag: String?) -> Data? { Go.ask("menus.Photo", uid ?? "", tag ?? "").data }

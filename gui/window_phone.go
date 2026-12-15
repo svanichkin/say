@@ -1,4 +1,4 @@
-//go:build ios
+//go:build ios || android
 
 package gui
 
@@ -6,7 +6,6 @@ import (
 	"image"
 	"log"
 	"sync"
-	"unsafe"
 
 	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/internal/surface"
@@ -18,21 +17,20 @@ import (
 func Available() bool { return false }
 
 // Phone is Say's window in a phone's app: the classic look in the app's
-// view (its layer, View), drawn as the computer's system window draws it
-// (MountSurface: the screen laid out by SoftSurface and put together by
-// the GL compositor, here OpenGL ES's into IOSurfaces). The fingers on it
-// are the window's keys and clicks (touch).
+// view, drawn as the computer's system window draws it (MountSurface: the
+// screen laid out by SoftSurface and put together by the GL compositor, in
+// OpenGL ES; where the picture goes is the system's, phoneGPU). The fingers
+// on it are the window's keys and clicks (touch).
 type Phone struct {
 	// fingers: t, on the app's main thread (the fingers, the keyboard); mu:
 	// the rest, the drawing's too. Both held: fingers first.
 	fingers sync.Mutex
 	t       touch // the fingers on the screen, where the cells are, the scroll and the keyboard
 
-	mu      sync.Mutex
+	mu sync.Mutex
+	phoneGPU
 	in      Input
-	layer   surface.View
-	gpu     *surface.EAGL // nil: the software's pictures
-	view    *SurfaceView  // shown (nil: closed)
+	view    *SurfaceView // shown (nil: closed)
 	input   func(surface.Event)
 	id      int
 	w, h    int     // the view, pixels
@@ -45,10 +43,9 @@ type Phone struct {
 	over    int     // the screen taller than the view, pixels
 	shift   int     // the picture drawn so much higher (touch.settle)
 	cols    int
-	rows    int            // the screen's, rows more than shown: a call's chat under the views
-	shown   int            // the rows in view
-	size    image.Point    // the picture's, pixels
-	last    unsafe.Pointer // the IOSurface shown last (nil: none, or the software's picture)
+	rows    int         // the screen's, rows more than shown: a call's chat under the views
+	shown   int         // the rows in view
+	size    image.Point // the picture's, pixels
 }
 
 // Mobile makes the window for a phone's app; keyboard: the app brings its
@@ -63,18 +60,6 @@ func Mobile(in Input, keyboard func(up bool)) *Phone {
 		return p.cols, p.rows
 	})
 	return p
-}
-
-// View is the app's view's layer (a CALayer's address) that the window is
-// shown on, the one before let go.
-func (p *Phone) View(layer uintptr) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.layer.Release()
-	p.layer = surface.NewView(layer)
-	if p.last != nil { // the picture there is, on it too
-		p.layer.Show(p.last, p.frameLocked(), nil)
-	}
 }
 
 // Layout is the view's size, w x h pixels, scale pixels to a point.
@@ -105,7 +90,7 @@ func (p *Phone) layoutLocked() {
 		p.covered = n
 		go p.in.Covered(n) // it asks for a redraw: not under the lock
 	}
-	p.emitLocked(surface.Event{Kind: "resize", GPU: p.gpu != nil, X: cols * glyphW, Y: shown * glyphH, Scale: p.k})
+	p.emitLocked(surface.Event{Kind: "resize", GPU: p.gpuLocked(), X: cols * glyphW, Y: shown * glyphH, Scale: p.k})
 }
 
 // sized is the screen's size, as drawn: cols x rows, shown of them in view.
@@ -174,18 +159,10 @@ func (p *Phone) shiftTo() {
 	}
 }
 
-// frameLocked is where the picture lies in the view, in points: the
-// screen's corner, up by the shift (scrolled, the keyboard up).
-func (p *Phone) frameLocked() [4]float64 {
-	s := p.scale
-	return [4]float64{float64(p.ox) / s, float64(p.oy-p.shift) / s, float64(p.size.X) / s, float64(p.size.Y) / s}
-}
-
-// placeLocked moves the picture there is where the shift has it.
-func (p *Phone) placeLocked() {
-	if p.size != (image.Point{}) {
-		p.layer.Show(nil, p.frameLocked(), nil)
-	}
+// atLocked is where the picture lies in the view, in pixels: the screen's
+// corner, up by the shift (scrolled, the keyboard up).
+func (p *Phone) atLocked() image.Rectangle {
+	return image.Rectangle{Max: p.size}.Add(image.Pt(p.ox, p.oy-p.shift))
 }
 
 // Lift is the keyboard's height over the view, in pixels (0: down): the
@@ -249,9 +226,8 @@ func (p *Phone) Close() {
 	<-v.Done
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.gpu.Close()
-	p.gpu = nil
-	p.size, p.last = image.Point{}, nil
+	p.stopLocked()
+	p.size = image.Point{}
 }
 
 // The view's driver (surface.Driver) for MountSurface.
@@ -261,13 +237,7 @@ func (p *Phone) mount(input func(surface.Event)) int {
 	defer p.mu.Unlock()
 	p.id++
 	p.input = input
-	if p.gpu == nil {
-		gpu, err := surface.NewEAGL()
-		if err != nil {
-			log.Printf("[window] %v, using software", err)
-		}
-		p.gpu = gpu
-	}
+	p.startLocked()
 	p.layoutLocked()
 	return p.id
 }
@@ -289,36 +259,4 @@ func (p *Phone) painted(id int) func() {
 			p.emitLocked(surface.Event{Kind: "painted"})
 		}
 	}
-}
-
-func (p *Phone) draw(id int, scene *surface.Scene) {
-	p.mu.Lock()
-	gpu := p.gpu
-	p.mu.Unlock()
-	if gpu == nil {
-		p.painted(id)()
-		return
-	}
-	surf, err := gpu.Draw(scene) // not under the lock: the fingers go on meanwhile
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if err != nil {
-		log.Printf("[window] %v, using software", err)
-		if p.gpu == gpu {
-			p.gpu.Close()
-			p.gpu = nil
-		}
-		p.layoutLocked() // the drawing is told: no GPU
-		p.emitLocked(surface.Event{Kind: "painted"})
-		return
-	}
-	p.size, p.last = image.Pt(scene.Width, scene.Height), surf
-	p.layer.Show(surf, p.frameLocked(), p.painted(id))
-}
-
-func (p *Phone) paint(id int, img *image.RGBA, _ []image.Rectangle) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.size, p.last = img.Rect.Size(), nil
-	p.layer.Paint(img, p.frameLocked(), p.painted(id))
 }

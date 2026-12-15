@@ -10,13 +10,32 @@ import (
 )
 
 // FaceItems are the shape people are shown in (look.Face) in Settings →
-// Внешность (menus.SetAppearance), our camera over them in it as it is
-// chosen: its form with what that form has, how wide its edge goes into
-// transparency (0: sharp) with how and what that has, the picture's colours
-// moved apart, its neon and their motion. What does nothing as it is chosen
-// is not there.
+// Внешность (menus.SetAppearance), our camera over them in it and in each
+// of its groups as it is chosen: Форма (the form, with what that form
+// has), Прозрачность (how wide its edge goes into transparency, 0: sharp,
+// with how and what that has), Сдвиг (the picture's colours moved apart),
+// Обводка (its neon) and Движение (how they move, and how fast). What does
+// nothing as it is chosen is not there.
 func FaceItems() []menus.Own {
-	f := look.FaceChosen()
+	items := []menus.Own{
+		faceGroup("shape", lang.FaceForm, faceShape),
+		faceGroup("fade", lang.FaceCurve, faceFade),
+		faceGroup("shift", lang.FaceShift, faceShift),
+		faceGroup("outline", lang.FaceOutline, faceOutline),
+	}
+	if runtime.GOOS != "plan9" { // no GPU there: still
+		items = append(items, faceGroup("motion", lang.FaceMotion, faceMotion))
+	}
+	return items
+}
+
+// faceGroup is a group of the face's settings, opening its own column.
+func faceGroup(key string, name lang.Key, items func(f look.Face) []menus.Own) menus.Own {
+	return menus.Own{Key: key, Text: lang.T(name), Open: func() []menus.Own { return items(look.FaceChosen()) }}
+}
+
+// faceShape is Форма: the form and what that form has.
+func faceShape(f look.Face) []menus.Own {
 	items := []menus.Own{faceForm(f)}
 	if look.Pointed(f.Form) {
 		items = append(items, facePoints(f),
@@ -25,7 +44,12 @@ func FaceItems() []menus.Own {
 	if look.Rounds(f.Form) {
 		items = append(items, faceSlide("round", lang.FaceRound, func(f *look.Face) *int { return &f.Round }))
 	}
-	items = append(items, faceSlide("fade", lang.FaceFade, func(f *look.Face) *int { return &f.Fade }))
+	return items
+}
+
+// faceFade is Прозрачность: the edge's width, how it goes, its grains.
+func faceFade(f look.Face) []menus.Own {
+	items := []menus.Own{faceSlide("fade", lang.FaceFade, func(f *look.Face) *int { return &f.Fade })}
 	if f.Fade > 0 {
 		items = append(items, faceEffect(f))
 		if look.Grained(f.Curve) {
@@ -35,20 +59,43 @@ func FaceItems() []menus.Own {
 			items = append(items, faceSlide("scatter", lang.FaceScatter, func(f *look.Face) *int { return &f.Scatter }))
 		}
 	}
-	items = append(items, faceSlide("split", lang.FaceSplit, func(f *look.Face) *int { return &f.Split }))
+	return items
+}
+
+// faceShift is Сдвиг: how far the colours move apart, and which.
+func faceShift(f look.Face) []menus.Own {
+	items := []menus.Own{faceSlide("split", lang.FaceStrength, func(f *look.Face) *int { return &f.Split })}
 	if f.Split > 0 {
-		colours := faceHue("splitHue", lang.FaceSplitHue, func(f *look.Face) *int { return &f.SplitHue })
+		colours := faceHue("splitHue", lang.FaceColour, func(f *look.Face) *int { return &f.SplitHue })
 		colours.Slide.Max, colours.Slide.Step = 360-look.SplitTurn, look.SplitTurn
 		items = append(items, colours)
 	}
-	items = append(items, faceSlide("neon", lang.FaceNeon, func(f *look.Face) *int { return &f.Neon }))
+	return items
+}
+
+// faceOutline is Обводка: the neon and its colour.
+func faceOutline(f look.Face) []menus.Own {
+	items := []menus.Own{faceSlide("neon", lang.FaceNeon, func(f *look.Face) *int { return &f.Neon })}
 	if f.Neon > 0 {
-		items = append(items, faceHue("hue", lang.FaceNeonHue, func(f *look.Face) *int { return &f.Hue }))
-	}
-	if (f.Neon > 0 || f.Fade > 0) && runtime.GOOS != "plan9" { // no GPU there: still
-		items = append(items, faceSlide("motion", lang.FaceMotion, func(f *look.Face) *int { return &f.Motion }))
+		items = append(items, faceHue("hue", lang.FaceColour, func(f *look.Face) *int { return &f.Hue }))
 	}
 	return items
+}
+
+// faceMotion is Движение: how the edge and the neon move (look.Moves), how
+// fast (0: still) and how strongly.
+func faceMotion(f look.Face) []menus.Own {
+	var of []menus.Own
+	for _, m := range look.Moves {
+		of = append(of, faceOne(m, lang.T(faceMoves[m]), f.Move == m, func(f *look.Face) { f.Move = m }))
+	}
+	return []menus.Own{faceChoice("move", lang.FaceMove, of),
+		faceSlide("motion", lang.FaceSpeed, func(f *look.Face) *int { return &f.Motion }),
+		faceSlide("force", lang.FaceStrength, func(f *look.Face) *int { return &f.Force })}
+}
+
+var faceMoves = map[string]lang.Key{
+	look.MoveBand: lang.FaceBand, look.MoveGlitch: lang.FaceGlitch,
 }
 
 // faceSet changes the face chosen.

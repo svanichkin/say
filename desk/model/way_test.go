@@ -7,9 +7,11 @@ import (
 	"github.com/svanichkin/saycore/core"
 )
 
-// A narrow window's one column: narrowed, the page shown stays; back, the
-// parts; a part chosen over them, back to the parts; the other look told the parts' column at the part; told a
-// part's page, shown over the parts; wide again, side by side.
+// A narrow window's one column: begun narrow, the parts; narrowed, the tab
+// shown keeps its page, another tab shows its parts, each tab its own; back,
+// the parts; a part chosen over them, back to the parts; the other look told
+// the parts' column at the part; told a part's page, shown over the parts;
+// wide again, side by side.
 func TestWayOneColumn(t *testing.T) {
 	core.LoadPrefs("", false, false)
 	startMenu(t, t.TempDir())
@@ -17,8 +19,24 @@ func TestWayOneColumn(t *testing.T) {
 	w := NewWay(m)
 	w.ChooseTab("settings")
 	w.Narrow(OneColumn - 1)
+	if s := w.Now(true); !s.List {
+		t.Fatal("begun narrow: no parts")
+	}
+	w.Narrow(OneColumn)
+	w.ChooseTab("contacts")
+	w.ChoosePart(w.Part)
+	w.ChooseTab("settings")
+	w.Narrow(OneColumn - 1)
 	if s := w.Now(true); s.List || !s.Back {
 		t.Fatalf("narrowed: the page not kept: list %v, back %v", s.List, s.Back)
+	}
+	w.ChooseTab("contacts")
+	if s := w.Now(true); !s.List {
+		t.Fatal("narrowed: another tab's page, not its parts")
+	}
+	w.ChooseTab("settings")
+	if s := w.Now(true); s.List {
+		t.Fatal("back on the tab: its page not kept")
 	}
 	w.Back()
 	if s := w.Now(true); !s.List || s.Back || s.Title != ItemName(s.Columns[0].Items[s.Columns[0].Cur]) {
@@ -63,5 +81,58 @@ func TestWayDialTab(t *testing.T) {
 	s := w.Now(true)
 	if w.Tab != "dial" || !s.Dial || s.From.Key != "dial" || s.From.Field == nil || len(s.Columns) != 1 {
 		t.Fatalf("the Call tab: %+v (tab %q)", s, w.Tab)
+	}
+}
+
+// A page slides as it goes deeper (1) or back (-1); another part beside it,
+// another tab or the same page again do not (0). One column: the parts,
+// a part over them, back to them, the same.
+func TestWaySlide(t *testing.T) {
+	core.LoadPrefs("", false, false)
+	startMenu(t, t.TempDir())
+	m := NewMenu(nil)
+	defer m.Stop()
+	w := NewWay(m)
+	w.ChooseTab("settings")
+	w.ChoosePart("interface")
+	was := w.Now(true)
+	step := func(name string, want int, do func()) {
+		t.Helper()
+		do()
+		now := w.Now(true)
+		if got := Slide(was, now); got != want {
+			t.Fatalf("%s: slide %d, want %d (depth %d → %d)", name, got, want, was.Depth, now.Depth)
+		}
+		was = now
+	}
+	step("the same page", 0, func() {})
+	step("another part", 0, func() { w.ChoosePart("look") })
+	step("deeper", 1, func() { m.Open([]string{"settings", "look", "ghost"}, false) })
+	step("back", -1, func() { w.Back() })
+	step("another tab", 0, func() { w.ChooseTab("contacts") })
+	w.ChooseTab("settings")
+	w.ChoosePart("interface")
+	w.Narrow(OneColumn - 1)
+	was = w.Now(true)
+	step("the parts", -1, func() { w.Back() })
+	step("a part over them", 1, func() { w.ChoosePart("device") })
+}
+
+// One column, the parts shown: the core going to a part (a link, a card)
+// shows it over them.
+func TestWayWentIn(t *testing.T) {
+	core.LoadPrefs("", false, false)
+	startMenu(t, t.TempDir())
+	m := NewMenu(nil)
+	defer m.Stop()
+	w := NewWay(m)
+	w.ChooseTab("settings")
+	w.Narrow(OneColumn - 1)
+	if s := w.Now(true); !s.List {
+		t.Fatal("begun narrow: no parts")
+	}
+	events{m}.Navigate(`["settings","device"]`)
+	if s := w.Now(true); s.List || w.Part != "device" {
+		t.Fatalf("gone to a part: list %v, part %q", s.List, w.Part)
 	}
 }

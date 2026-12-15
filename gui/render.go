@@ -180,10 +180,9 @@ func (g *game) Draw(dst *ebiten.Image) {
 	}
 	// A screen drawn for another size stands off its place. A computer's
 	// window shows it all the same while it is dragged (Screen.Resize); not
-	// as Say starts (the size is known after the first screen is drawn), nor
-	// on a phone or a tablet (turned): what was there stays, or black, until
-	// the interface has drawn it for this size.
-	if !g.screen.Fits() && (g.phone || !g.shown) {
+	// as Say starts (the size is known after the first screen is drawn): black
+	// until the interface has drawn it for this size.
+	if !g.screen.Fits() && !g.shown {
 		if b := dst.Bounds(); b.Dx() != g.drawnW || b.Dy() != g.drawnH {
 			dst.Fill(cells.DefaultBg)
 		}
