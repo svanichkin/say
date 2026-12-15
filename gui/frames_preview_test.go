@@ -38,7 +38,7 @@ func TestFramesPreview(t *testing.T) {
 	img := image.NewRGBA(image.Rect(0, 0, W, H))
 	draw.Draw(img, img.Bounds(), image.NewUniform(color.RGBA{8, 8, 12, 255}), image.Point{}, draw.Src)
 	accents := []color.RGBA{{255, 128, 0, 255}, {0, 255, 255, 255}, {255, 64, 160, 255}, {0, 255, 64, 255}, {200, 90, 255, 255}, {255, 230, 0, 255}, {80, 150, 255, 255}, {255, 64, 64, 255}}
-	g := &game{cw: cw, ch: ch}
+	g := &game{touch: touch{cw: cw, ch: ch}}
 	ttf, err := opentype.Parse(gomono.TTF)
 	if err != nil {
 		t.Fatal(err)

@@ -37,22 +37,20 @@ const (
 const closeWait = 5 * time.Second
 
 type game struct {
+	touch
 	screen    *Screen
-	in        Input
 	done      atomic.Bool
 	closing   bool
 	closingAt time.Time
 	place     placeKeeper // the window's place, kept for the next start
 
 	// Cell size and font, in device pixels, for the monitor's scale.
-	phone  bool // a phone's or a tablet's (phoneCell)
-	scale  float64
-	cw, ch int
-	font   *fonts
+	phone bool // a phone's or a tablet's (phoneCell)
+	scale float64
+	font  *fonts
 
-	// Layout in device pixels: the window and where the grid starts in it.
+	// Layout in device pixels: the window (where the grid starts in it: touch).
 	outW, outH int
-	ox, oy     int
 
 	// What was drawn last: redraw only when something changed.
 	drawnAt        time.Time
@@ -69,16 +67,11 @@ type game struct {
 
 	r renderer
 
-	held     map[ebiten.Key]*press // the keys down that repeat
-	touches  []ebiten.TouchID
-	finger   finger        // the finger on the screen (a phone's, a tablet's)
-	over     int           // how much taller the screen is than the view, pixels (a phone's chat under the views)
-	safe     atomic.Int32  // what the system covers at the top of the view, pixels (a phone's clock and camera)
-	covered  int           // the rows that is, told (Input.Covered)
-	scroll   int           // the screen moved up this many pixels, 0 to over
-	shift    int           // and with the keyboard up (settle): the screen's picture is drawn so much higher
-	lift     atomic.Int32  // a phone's keyboard's height over the view, pixels (0: down)
-	keyboard func(up bool) // a phone's: its keyboard comes up, or goes (nil: none)
+	held    map[ebiten.Key]*press // the keys down that repeat
+	touches []ebiten.TouchID
+	touchID ebiten.TouchID // the finger on the screen's (touch.finger)
+	safe    atomic.Int32   // what the system covers at the top of the view, pixels (a phone's clock and camera)
+	covered int            // the rows that is, told (Input.Covered)
 }
 
 // setMetrics sizes the cells and the font for a device scale factor. A cell
@@ -285,37 +278,8 @@ func (g *game) repeated(k ebiten.Key) bool {
 	return g.held[k].now(time.Now())
 }
 
-// A key held is pressed at once, again after repeatAfter and from then on
-// every repeatEvery: by the clock, for the window's ticks come as it is
-// drawn, not at a steady rate.
-const (
-	repeatAfter = 500 * time.Millisecond
-	repeatEvery = 50 * time.Millisecond
-)
-
-// press is a key (or a finger's swipe) held: when it is pressed next.
-type press struct{ next time.Time }
-
-func (p *press) now(t time.Time) bool {
-	switch {
-	case p.next.IsZero():
-		p.next = t.Add(repeatAfter)
-	case t.Before(p.next):
-		return false
-	default:
-		p.next = p.next.Add(repeatEvery)
-		if p.next.Before(t) { // the window did not tick for a while
-			p.next = t.Add(repeatEvery)
-		}
-	}
-	return true
-}
-
 // mouse clicks where the mouse is pressed; a finger (a phone's, a
-// tablet's) clicks where it is lifted, unless it moved: then it dragged
-// the screen (taller than the view: a phone's chat under the views). In a
-// menu a finger is its keys, wherever on the screen: a swipe the arrow that
-// way, held the arrow held, a tap Enter on the chosen item.
+// tablet's) is the touch's (down, move, up).
 func (g *game) mouse() {
 	g.hover()
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
@@ -323,134 +287,17 @@ func (g *game) mouse() {
 	}
 	g.touches = inpututil.AppendJustPressedTouchIDs(g.touches[:0])
 	if len(g.touches) > 0 && !g.finger.on {
-		x, y := ebiten.TouchPosition(g.touches[0])
-		g.finger = finger{on: true, id: g.touches[0], x: x, y: y, from: g.scroll, menu: g.in.Menu != nil && g.in.Menu()}
+		g.touchID = g.touches[0]
+		g.down(ebiten.TouchPosition(g.touchID))
 	}
 	if !g.finger.on {
 		return
 	}
-	if inpututil.IsTouchJustReleased(g.finger.id) {
-		g.finger.on = false
-		if g.finger.menu {
-			if !g.finger.moved && g.in.Tap != nil && g.in.Tap(g.lift.Load() > 0) && g.keyboard != nil {
-				g.keyboard(true)
-			}
-			return
-		}
-		if !g.finger.moved {
-			g.click(g.finger.x, g.finger.y)
-			return
-		}
-		// At rest at the top or at the end, whichever is nearer.
-		if g.scroll*2 < g.over {
-			g.scroll = 0
-		} else {
-			g.scroll = g.over
-		}
+	if inpututil.IsTouchJustReleased(g.touchID) {
+		g.up()
 		return
 	}
-	x, y := ebiten.TouchPosition(g.finger.id)
-	if g.finger.menu {
-		g.swipe(x, y)
-		return
-	}
-	if d := g.finger.y - y; g.finger.moved || d > g.ch/2 || -d > g.ch/2 {
-		if !g.finger.moved && g.hideKeyboard() {
-			g.finger.from = g.over // where the keyboard had it: the screen's end
-		}
-		g.finger.moved = true
-		g.scroll = min(max(0, g.finger.from+d), g.over)
-	}
-}
-
-// swipe is the finger at x, y in a menu: moved far enough, the arrow that
-// way is pressed, once a swipe; the finger kept down then, again and again,
-// as a key held.
-func (g *game) swipe(x, y int) {
-	f := &g.finger
-	if !f.moved {
-		f.arrow = swipeKey(x-f.x, y-f.y, g.ch)
-		if f.moved = f.arrow != 0; f.moved {
-			g.hideKeyboard() // off the field
-		}
-	}
-	if !f.moved {
-		return
-	}
-	if f.held.now(time.Now()) && g.in.Key != nil {
-		g.in.Key(f.arrow)
-	}
-}
-
-// hideKeyboard puts a phone's keyboard away: the screen dragged, a menu
-// swiped, a tap past the line typed in; false: it is not up.
-func (g *game) hideKeyboard() bool {
-	if g.keyboard == nil || g.lift.Load() == 0 {
-		return false
-	}
-	g.keyboard(false)
-	return true
-}
-
-// swipeKey is the arrow of a finger moved dx, dy pixels (0: less than
-// least, no swipe).
-func swipeKey(dx, dy, least int) rune {
-	ax, ay := max(dx, -dx), max(dy, -dy)
-	switch {
-	case max(ax, ay) < least:
-		return 0
-	case ay >= ax && dy < 0:
-		return keys.Up
-	case ay >= ax:
-		return keys.Down
-	case dx < 0:
-		return keys.Left
-	}
-	return keys.Right
-}
-
-// finger is a finger on the screen: where it touched, the screen's scroll
-// then, whether it has moved since (a drag or a swipe, not a tap); in a
-// menu, the arrow it swiped, held since.
-type finger struct {
-	on, moved bool
-	id        ebiten.TouchID
-	x, y      int
-	from      int
-	menu      bool
-	arrow     rune
-	held      press
-}
-
-// settle finds how far up the screen's picture is drawn: scrolled, or with
-// the keyboard up its end just over it. The picture itself stays as it is.
-func (g *game) settle() {
-	g.shift = g.scroll
-	if lift := int(g.lift.Load()); lift > 0 {
-		g.shift = g.over + lift
-	}
-}
-
-// click is a click at pixel x, y: on its cell; on a line typed in, a
-// phone's keyboard comes up, elsewhere it goes.
-func (g *game) click(x, y int) {
-	y += g.shift
-	if g.in.Click == nil || x < g.ox || y < g.oy {
-		g.hideKeyboard()
-		return
-	}
-	col, row := (x-g.ox)/g.cw, (y-g.oy)/g.ch
-	cols, rows := g.screen.Size()
-	if col >= cols || row >= rows {
-		g.hideKeyboard()
-		return
-	}
-	g.in.Click(col+1, row+1)
-	if g.keyboard != nil && g.in.Typed != nil && g.in.Typed(col+1, row+1) {
-		g.keyboard(true)
-	} else {
-		g.hideKeyboard()
-	}
+	g.move(ebiten.TouchPosition(g.touchID))
 }
 
 // hover tells where the pointer is when it moves to another cell (0, 0:

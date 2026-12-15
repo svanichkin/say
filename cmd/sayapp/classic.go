@@ -35,12 +35,8 @@ type classicHost struct {
 }
 type viewSize struct{ cols, rows, shown int }
 type classicView struct {
+	*gui.SurfaceView
 	closing bool // protected by host.mu
-	id      int
-	done    chan struct{}
-	stop    chan struct{}
-	grids   chan ui.GridFrame
-	raise   chan struct{}
 }
 
 func init() {
@@ -117,17 +113,15 @@ func (h *classicHost) open() error {
 	defer h.mu.Unlock()
 	if v := h.view; v != nil {
 		select {
-		case v.raise <- struct{}{}:
+		case v.Raise <- struct{}{}:
 		default:
 		}
 		return nil
 	}
 	h.flushPlace()
-	v := &classicView{
-		done: make(chan struct{}), stop: make(chan struct{}),
-		grids: make(chan ui.GridFrame, 1), raise: make(chan struct{}, 1),
-	}
-	run, err := mountClassic(h, v)
+	v := &classicView{SurfaceView: gui.NewSurfaceView()}
+	run, err := gui.MountSurface(nativeSurface, v.SurfaceView, func(e surface.Event) bool { return h.dispatch(v, e) },
+		func(cols, rows, shown int) { h.size.Store(&viewSize{cols, rows, shown}) })
 	if err != nil {
 		return err
 	}
@@ -140,7 +134,7 @@ func (h *classicHost) activate(v *classicView) {
 	h.view = v
 	app.UseGridScreen()
 	h.hidden.Store(false)
-	ui.SetWindow(v.push)
+	ui.SetWindow(v.Push)
 	ui.StartHome(func() { go h.actions(v).close() })
 	ui.UseHome()
 	ui.SetWindowHidden(false)
@@ -180,7 +174,7 @@ func (h *classicHost) retire(which *classicView) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if v := h.view; v != nil && (which == nil || which == v) {
-		close(v.stop)
+		close(v.Stop)
 		h.view = nil
 		app.UseSystemScreen()
 		h.hidden.Store(true)
@@ -188,26 +182,9 @@ func (h *classicHost) retire(which *classicView) {
 		ui.DetachGrid()
 		ui.SetWindow(func(*cells.Grid) {})
 		if which != nil {
-			nativeSurface.Hide(v.id)
+			nativeSurface.Hide(v.ID)
 		}
-		<-v.done
-	}
-}
-
-// Keep only the latest grid while the consumer is busy.
-func (v *classicView) push(g *cells.Grid) {
-	select {
-	case <-v.stop:
-		return
-	default:
-	}
-	select {
-	case <-v.grids:
-	default:
-	}
-	select {
-	case <-v.stop:
-	case v.grids <- ui.RetainGrid(g):
+		<-v.Done
 	}
 }
 

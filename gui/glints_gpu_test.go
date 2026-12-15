@@ -46,7 +46,7 @@ func (p *glintProbe) compare(scale int) error {
 	steps := <-m.loading
 	m.loading = nil
 	m.images[m.key] = steps
-	gpu := game{cw: cw, ch: ch}
+	gpu := game{touch: touch{cw: cw, ch: ch}}
 	defer gpu.r.freeGlints()
 	made := make(chan [][2]*image.RGBA, 1)
 	made <- steps

@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || windows || (((linux && !android) || freebsd || netbsd) && cgo)
+//go:build darwin || windows || (((linux && !android) || freebsd || netbsd) && cgo)
 
 package gui
 

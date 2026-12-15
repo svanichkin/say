@@ -12,8 +12,8 @@ import (
 	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/say/desk/skin"
+	"github.com/svanichkin/say/gui"
 	"github.com/svanichkin/say/internal/surface"
-	"github.com/svanichkin/say/ui"
 )
 
 func TestOldClassicExitDoesNotStopNewWindow(t *testing.T) {
@@ -27,15 +27,15 @@ func TestOldClassicExitDoesNotStopNewWindow(t *testing.T) {
 func TestStaleViewEvents(t *testing.T) {
 	current := new(classicView)
 	h := &classicHost{view: current}
-	old := &classicView{grids: make(chan ui.GridFrame, 1), stop: make(chan struct{})}
+	old := &classicView{SurfaceView: gui.NewSurfaceView()}
 	for _, kind := range []string{"resize", "key", "click", "hover", "paste", "file", "url", "hidden", "close", "quit"} {
 		if h.dispatch(old, surface.Event{Kind: kind, X: 2, Y: 3}) {
 			t.Fatalf("accepted stale %s", kind)
 		}
 	}
-	close(old.stop)
-	old.push(cells.New(1, 1))
-	if len(old.grids) != 0 || h.view != current || h.size.Load() != nil || h.hidden.Load() {
+	close(old.Stop)
+	old.Push(cells.New(1, 1))
+	if len(old.Grids) != 0 || h.view != current || h.size.Load() != nil || h.hidden.Load() {
 		t.Fatal("stale update reached current view")
 	}
 }
@@ -69,12 +69,12 @@ func TestInProcessFrames(t *testing.T) {
 	// grid. The receiving view gets only its own most recent grid.
 	var previous *classicView
 	for range 100 {
-		v := &classicView{stop: make(chan struct{}), grids: make(chan ui.GridFrame, 1)}
+		v := &classicView{SurfaceView: gui.NewSurfaceView()}
 		last := cells.New(1, 1)
 		sent := make(chan struct{})
 		go func() {
-			v.push(cells.New(2, 1))
-			v.push(last)
+			v.Push(cells.New(2, 1))
+			v.Push(last)
 			close(sent)
 		}()
 		select {
@@ -82,16 +82,16 @@ func TestInProcessFrames(t *testing.T) {
 		case <-time.After(time.Second):
 			t.Fatal("producer blocked on presentation")
 		}
-		if len(v.grids) != 1 || (<-v.grids).Grid != last {
+		if len(v.Grids) != 1 || (<-v.Grids).Grid != last {
 			t.Fatal("frame replaced or copied")
 		}
 		if previous != nil {
-			previous.push(last)
-			if len(previous.grids) != 0 || len(v.grids) != 0 {
+			previous.Push(last)
+			if len(previous.Grids) != 0 || len(v.Grids) != 0 {
 				t.Fatal("retired view accepted a frame")
 			}
 		}
-		close(v.stop)
+		close(v.Stop)
 		previous = v
 	}
 }

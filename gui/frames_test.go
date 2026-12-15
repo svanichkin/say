@@ -11,7 +11,7 @@ import (
 )
 
 func TestFrameContoursFitSmallAndWidePanes(t *testing.T) {
-	g := &game{cw: 8, ch: 16}
+	g := &game{touch: touch{cw: 8, ch: 16}}
 	for seed := uint64(0); seed < 200; seed++ {
 		round := []int{0, 0, 5, 50, 100}[seed%5]
 		for _, size := range [][2]int{{4, 2}, {10, 3}, {30, 15}, {90, 6}, {12, 30}} {
@@ -57,7 +57,7 @@ func frameEdgesCross(a, b, c, d hud.Pt) bool {
 
 func TestFrameGeometryCacheTracksLayoutNotVideo(t *testing.T) {
 	seed := uint64(100)
-	g := &game{cw: 8, ch: 16, in: Input{Seeds: func() (uint64, uint64, uint64) { return seed, 2, 3 }}}
+	g := &game{touch: touch{cw: 8, ch: 16, in: Input{Seeds: func() (uint64, uint64, uint64) { return seed, 2, 3 }}}}
 	p := cells.Pane{Row: 2, Col: 2, Cols: 30, Rows: 12, Caption: "30fps"}
 	a := g.paneFrame(p)
 	p.Frame++
@@ -78,7 +78,7 @@ func TestFrameGeometryCacheTracksLayoutNotVideo(t *testing.T) {
 }
 
 func BenchmarkCachedPaneFrame(b *testing.B) {
-	g := &game{cw: 16, ch: 32}
+	g := &game{touch: touch{cw: 16, ch: 32}}
 	p := cells.Pane{Row: 2, Col: 2, Cols: 44, Rows: 22, Caption: "30fps TX 12kBps"}
 	g.paneFrame(p)
 	b.ReportAllocs()

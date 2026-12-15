@@ -1,4 +1,4 @@
-//go:build ios || android
+//go:build android
 
 package gui
 
@@ -36,7 +36,7 @@ func Mobile(in Input, keyboard func(up bool)) *Phone {
 	if in.Screens != nil {
 		in.Screens(screen.Set)
 	}
-	g := &game{screen: screen, in: in, keyboard: keyboard, phone: true}
+	g := &game{touch: touch{in: in, size: screen.Size, keyboard: keyboard}, screen: screen, phone: true}
 	// As Run: Draw draws only what changed, the rest of the picture kept.
 	ebiten.SetScreenClearedEveryFrame(false)
 	// A frame when asked for (tick) or with a finger, as Run.

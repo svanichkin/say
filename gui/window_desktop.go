@@ -50,7 +50,7 @@ func Run(app func() error, in Input) error {
 	}
 	keepAwake()
 
-	g := &game{screen: screen, in: in}
+	g := &game{touch: touch{in: in, size: screen.Size}, screen: screen}
 	s := ebiten.Monitor().DeviceScaleFactor()
 	g.setMetrics(s, 0)
 

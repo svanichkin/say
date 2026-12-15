@@ -44,7 +44,6 @@ import (
 	"github.com/ebitengine/purego"
 	"image"
 	"runtime"
-	"time"
 	"unsafe"
 )
 
@@ -52,24 +51,15 @@ import (
 // A buffer is drawn into only when the window server holds it no more
 // (IOSurfaceIsInUse): never the one handed last, which is shown or about to be.
 type CGL struct {
-	ctx     C.CGLContextObj
-	gl      *GL
-	buffers [maxBuffers]struct {
-		texture C.GLuint
-		surface C.IOSurfaceRef
-		drawn   uint64 // when it was handed (c.count), for the oldest
-	}
+	ctx C.CGLContextObj
+	gl  *GL
+	ring
 	frame C.GLuint
 	size  image.Point
-	last  int // the buffer handed last (-1: none)
-	count uint64
 }
 
-// maxBuffers: two in turn, a third while the compositor holds both.
-const maxBuffers = 3
-
 func NewCGL() (*CGL, error) {
-	c := &CGL{ctx: C.createContext(), last: -1}
+	c := &CGL{ctx: C.createContext(), ring: newRing()}
 	if c.ctx == nil {
 		return nil, fmt.Errorf("accelerated CGL context unavailable")
 	}
@@ -93,50 +83,6 @@ func (c *CGL) current() func() {
 	return func() { C.CGLSetCurrentContext(old); runtime.UnlockOSThread() }
 }
 
-func (c *CGL) freeBuffers() {
-	for i, b := range c.buffers {
-		if b.texture != 0 {
-			t := b.texture
-			C.glDeleteTextures(1, &t)
-		}
-		if b.surface != 0 {
-			C.CFRelease(C.CFTypeRef(b.surface))
-		}
-		c.buffers[i].texture = 0
-		c.buffers[i].surface = 0
-		c.buffers[i].drawn = 0
-	}
-	c.last = -1
-}
-
-// free is a buffer to draw into: one the compositor holds no more (a new
-// one rather than waiting, up to maxBuffers), else, after a frame's wait,
-// the oldest.
-func (c *CGL) free() int {
-	for wait := 0; ; wait++ {
-		for i, b := range c.buffers {
-			if i != c.last && b.surface != 0 && C.IOSurfaceIsInUse(b.surface) == 0 {
-				return i
-			}
-		}
-		for i, b := range c.buffers {
-			if b.surface == 0 && (i < 2 || wait > 0) {
-				return i
-			}
-		}
-		if wait == 16 {
-			oldest := -1
-			for i, b := range c.buffers {
-				if i != c.last && (oldest < 0 || b.drawn < c.buffers[oldest].drawn) {
-					oldest = i
-				}
-			}
-			return oldest
-		}
-		time.Sleep(time.Millisecond)
-	}
-}
-
 func (c *CGL) Close() {
 	if c == nil {
 		return
@@ -145,7 +91,7 @@ func (c *CGL) Close() {
 	c.gl.Close()
 	f := c.frame
 	C.glDeleteFramebuffers(1, &f)
-	c.freeBuffers()
+	c.clear(func(t uint32) { tex := C.GLuint(t); C.glDeleteTextures(1, &tex) })
 	done()
 	C.CGLReleaseContext(c.ctx)
 }
@@ -154,7 +100,7 @@ func (c *CGL) Draw(s *Scene) (unsafe.Pointer, error) {
 	defer c.current()()
 	size := image.Pt(s.Width, s.Height)
 	if c.size != size {
-		c.freeBuffers()
+		c.clear(func(t uint32) { tex := C.GLuint(t); C.glDeleteTextures(1, &tex) })
 		c.size = size
 	}
 	n := c.free()
@@ -162,7 +108,7 @@ func (c *CGL) Draw(s *Scene) (unsafe.Pointer, error) {
 	if b.surface == 0 {
 		var tex C.GLuint
 		C.glGenTextures(1, &tex)
-		b.texture = tex
+		b.texture = uint32(tex)
 		C.glBindTexture(C.GL_TEXTURE_RECTANGLE, tex)
 		b.surface = C.target(c.ctx, C.int(s.Width), C.int(s.Height))
 		if b.surface == 0 {
@@ -170,7 +116,7 @@ func (c *CGL) Draw(s *Scene) (unsafe.Pointer, error) {
 		}
 	}
 	C.glBindFramebuffer(C.GL_FRAMEBUFFER, c.frame)
-	C.glFramebufferTexture2D(C.GL_FRAMEBUFFER, C.GL_COLOR_ATTACHMENT0, C.GL_TEXTURE_RECTANGLE, b.texture, 0)
+	C.glFramebufferTexture2D(C.GL_FRAMEBUFFER, C.GL_COLOR_ATTACHMENT0, C.GL_TEXTURE_RECTANGLE, C.GLuint(b.texture), 0)
 	if C.glCheckFramebufferStatus(C.GL_FRAMEBUFFER) != C.GL_FRAMEBUFFER_COMPLETE {
 		return nil, fmt.Errorf("incomplete IOSurface framebuffer")
 	}
@@ -178,7 +124,6 @@ func (c *CGL) Draw(s *Scene) (unsafe.Pointer, error) {
 		return nil, err
 	}
 	C.glFinish()
-	c.count++
-	b.drawn, c.last = c.count, n
+	c.hand(n)
 	return C.surfacePointer(b.surface), nil
 }
