@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -69,7 +70,14 @@ func Run(t *testing.T, modes []string, run func(*testing.T, string, func(string,
 	if t.Failed() {
 		return
 	}
+	// A mode whose pictures are rasterized with floats (x/image/vector past
+	// 512 pixels) has a manifest per CPU: arm64 fuses a*b+c, amd64 does not,
+	// edges a level apart. Only the CPU's own is compared; none: the walk
+	// alone.
 	path := filepath.Join("testdata", mode+".sha256")
+	if _, err := os.Stat(path); err != nil {
+		path = filepath.Join("testdata", mode+"."+runtime.GOARCH+".sha256")
+	}
 	if os.Getenv("SAY_UPDATE_UI_FIXTURES") == "1" {
 		if err := os.MkdirAll("testdata", 0755); err != nil {
 			t.Fatal(err)
@@ -81,6 +89,10 @@ func Run(t *testing.T, modes []string, run func(*testing.T, string, func(string,
 	}
 	want, err := os.ReadFile(path)
 	if err != nil {
+		if other, _ := filepath.Glob(filepath.Join("testdata", mode+".*.sha256")); os.IsNotExist(err) && len(other) > 0 {
+			t.Logf("%s: pictures of another CPU (%s), not compared", mode, other)
+			return
+		}
 		t.Fatal(err)
 	}
 	if !bytes.Equal(want, manifest.Bytes()) {
