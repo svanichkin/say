@@ -8,7 +8,8 @@
 #   make android   build/saycore.aar (needs the Android SDK and NDK)
 #   make android-release  say-android-<arch>.apk: the core, then the app signed with
 #                  the release key (~/Vault/secrets), its version the tag
-PATH := $(HOME)/go/bin:/opt/homebrew/bin:$(PATH)
+# After the PATH given: the Go a CI sets up comes first.
+PATH := $(PATH):$(HOME)/go/bin:/opt/homebrew/bin
 # ebitenmobile at the version go.mod has (tools.go).
 EBITENMOBILE := go run github.com/hajimehoshi/ebiten/v2/cmd/ebitenmobile
 CORE := github.com/svanichkin/saycore/api github.com/svanichkin/say/menus github.com/svanichkin/say/lang github.com/svanichkin/say/mobile/menuview github.com/svanichkin/say/desk/callview github.com/svanichkin/say/mobile/window

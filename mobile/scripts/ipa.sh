@@ -8,7 +8,7 @@
 # The version is say's last tag (v3.0.3: 3.0.3), the build the time (UTC).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export PATH="$HOME/go/bin:/opt/homebrew/bin:$PATH"
+export PATH="$PATH:$HOME/go/bin:/opt/homebrew/bin" # the Go a CI sets up first
 
 version=$(git -C .. describe --tags --abbrev=0 | sed 's/^v//')
 build=$(date -u +%Y%m%d%H%M)

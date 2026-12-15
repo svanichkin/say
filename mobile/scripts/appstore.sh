@@ -13,7 +13,7 @@
 # distribution certificate.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export PATH="$HOME/go/bin:/opt/homebrew/bin:$PATH"
+export PATH="$PATH:$HOME/go/bin:/opt/homebrew/bin"
 
 team=9T562547W8
 version=$(git -C .. describe --tags --abbrev=0 | sed 's/^v//')

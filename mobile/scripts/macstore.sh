@@ -11,7 +11,7 @@
 # Signed and sent by the account signed in to Xcode, as the iPhone's.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export PATH="/opt/homebrew/bin:$PATH"
+export PATH="$PATH:/opt/homebrew/bin"
 
 team=9T562547W8
 tag=$(git -C .. describe --tags --abbrev=0)
