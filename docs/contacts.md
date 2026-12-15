@@ -83,10 +83,10 @@ takes it off any other.
 
 Your card's dot is green or red by your other devices; with this device
 alone on it, grey. A device's column (yours, a contact's, Settings →
-Device) has two lines giving it away, each copied by Enter or its ⧉: its link,
-`say://laptop@[200:abcd::1]:7001`, and the same with the address as 16 Braille
-patterns, `say://laptop@⠜⡏⠚⣽⡺⠒⡋⣞⡫⣽⡿⣪⢇⠍⠤⢷:7001` (the port only where it is not
-7777; the label before `@` is only shown, the address calls). **Share** (⧉,
+Device) has two lines giving its address and port away, each copied by Enter
+or its ⧉: its link, `say://[200:abcd::1]:7001` (the port only where it is not
+7777), and the same in Braille patterns, `say://⠜⡏⠚⣽⡺⠒⡋⣞⡫⣽⡿⣪⢇⠍⠤⢷` (16 of them;
+another port: a dot and two more). **Share** (⧉,
 the system's share button where there is one) gives your card away as a
 `.vcf` with your names, nickname, picture and Say addresses only, nothing
 else of the card; where nothing can share, the file is copied. A `say:` link

@@ -239,11 +239,11 @@ func TestPersonAndDeviceMenus(t *testing.T) {
 	var copied copier
 	menu.SetClipboard(&copied)
 	defer menu.SetClipboard(nil)
-	// Its links copied from their lines: the address, and the same in Braille.
-	if phone[2].Do(); copied != "say://phone@[201::2]:7001" || phone[2].Icon != "copy" || phone[2].Flash == "" || phone[2].Text != "phone@[201::2]:7001" {
+	// Its links copied from their lines: the address and port, and the same in Braille.
+	if phone[2].Do(); copied != "say://[201::2]:7001" || phone[2].Icon != "copy" || phone[2].Flash == "" || phone[2].Text != "[201::2]:7001" {
 		t.Fatalf("its link copied: %q, %+v", copied, phone[2])
 	}
-	if phone[3].Do(); copied != copier(contacts.Device{Label: "phone", Host: "201::2", Port: 7001}.BrailleLink()) || phone[3].Icon != "copy" {
+	if phone[3].Do(); copied != copier(contacts.Device{Host: "201::2", Port: 7001}.BrailleLink()) || phone[3].Icon != "copy" {
 		t.Fatalf("its Braille link copied: %q", copied)
 	}
 	phone[0].Field.Set("mobile")
@@ -298,7 +298,7 @@ func TestMyCardFirst(t *testing.T) {
 	for i, d := range sn.Me.Devices {
 		if d.Host == sn.Self {
 			addr := a.deviceMenu(sn.Me.UID, a.devices.keys(sn.Me)[i])[1]
-			if addr.Text != d.Label+"@[200::1]:7001" || addr.Do == nil || addr.Flash != lang.T(lang.HomeCopied) {
+			if addr.Text != "[200::1]:7001" || addr.Do == nil || addr.Flash != lang.T(lang.HomeCopied) {
 				t.Fatalf("this device's address: %+v", addr)
 			}
 		}

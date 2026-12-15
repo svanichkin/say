@@ -475,10 +475,11 @@ func (a *homeApp) deviceMenu(uid, key string) []menu.Item {
 	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
-// linkItems are the device's address given away, each line copying its
-// link: say://label@[address]:port, and the same with the address in
-// Braille (contacts.Device.Link, BrailleLink).
+// linkItems are the device's address and port given away, its label not,
+// each line copying its link: say://[address]:port, and the same in Braille
+// (contacts.Device.Link, BrailleLink).
 func linkItems(d contacts.Device) []menu.Item {
+	d.Label = ""
 	link, braille := d.Link(), d.BrailleLink()
 	return []menu.Item{
 		{Key: "link", Text: strings.TrimPrefix(link, "say://"), Icon: "copy", Flash: lang.T(lang.HomeCopied), Do: func() { menu.Copy(link) }},
