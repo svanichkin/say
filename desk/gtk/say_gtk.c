@@ -157,7 +157,7 @@ void say_choose(GtkWindow *parent, int folder, int images, uintptr_t id) {
 	}
 	if (images) {
 		GtkFileFilter *f = gtk_file_filter_new();
-		gtk_file_filter_add_pixbuf_formats(f);
+		gtk_file_filter_add_mime_type(f, "image/*"); // pixbuf's formats: deprecated (GTK 4.20)
 		gtk_file_dialog_set_default_filter(d, f);
 		g_object_unref(f);
 	}
