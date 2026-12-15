@@ -44,9 +44,7 @@ func copyViaOSC52(text string) bool {
 
 func copyViaPlatformClipboard(text string) error {
 	switch runtime.GOOS {
-	case "darwin":
-		return runClipboardCommand(text, "pbcopy")
-	case "windows":
+	case "darwin", "windows":
 		return setClipboard(text)
 	case "plan9":
 		return os.WriteFile("/dev/snarf", []byte(text), 0)
