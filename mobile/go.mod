@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/hajimehoshi/ebiten/v2 v2.10.5
 	github.com/svanichkin/say v3.0.0+incompatible
-	github.com/svanichkin/saycore v0.5.19
+	github.com/svanichkin/saycore v0.5.21
 	golang.org/x/mobile v0.0.0-20261202152028-1141fba19917
 )
 
