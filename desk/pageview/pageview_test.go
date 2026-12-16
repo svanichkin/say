@@ -137,3 +137,23 @@ func TestStale(t *testing.T) {
 	Set("nowhere", 3, "x", true)
 	Choose("nowhere", 0, 1)
 }
+
+// The other look's place: the page shown, and shown again from it.
+func TestAtGoTo(t *testing.T) {
+	start(t)
+	shown(t, 800)
+	Tab("call")
+	shown(t, 800) // the look draws between what is done (the way knows its tab by it)
+	Part("invite")
+	shown(t, 800)
+	at := At()
+	if at != `["call","invite"]` {
+		t.Fatalf("at %s", at)
+	}
+	Tab("settings")
+	shown(t, 800)
+	GoTo(at)
+	if s := shown(t, 800); s.Tab != "call" || s.Part != "invite" {
+		t.Fatalf("back at %s: tab %q part %q", at, s.Tab, s.Part)
+	}
+}

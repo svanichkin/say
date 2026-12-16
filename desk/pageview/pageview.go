@@ -136,7 +136,9 @@ func lineAt(place string, i int) (model.PageLine, bool) {
 // picture|bar|round|value|act|menu, "text": as it reads now (a flash, a
 // delete pressed once), "item": the menu's item (menus.Item), "keys": the
 // column it is in, "choices", "ticked", "more", "head", "apart", "read",
-// "further": its … opens what it opens}.
+// "further": its … opens what it opens, "blink", "edit": the choice
+// chosen opens a column of its own}; "camera", "whole": our camera's
+// picture over the page on top.
 func Screen(w int) string {
 	var out screen
 	with(func(way *model.Way, m *model.Menu) {
@@ -160,6 +162,10 @@ type screen struct {
 	Part  string `json:"part,omitempty"`
 	Plus  bool   `json:"plus,omitempty"`
 	Pages []page `json:"pages"`
+	// Camera: our camera's picture over the page on top (ghost mode's
+	// look), Whole its whole frame (a picture is taken from it).
+	Camera bool `json:"camera,omitempty"`
+	Whole  bool `json:"whole,omitempty"`
 }
 
 type tab struct {
@@ -202,6 +208,8 @@ type line struct {
 	Apart   bool         `json:"apart,omitempty"`
 	Read    bool         `json:"read,omitempty"`
 	Further bool         `json:"further,omitempty"`
+	Blink   bool         `json:"blink,omitempty"` // it blinks, and is lit this moment (a field to fill, one not to be done)
+	Edit    bool         `json:"edit,omitempty"`  // a choice whose one chosen opens a column of its own (EditChoice)
 }
 
 var kinds = map[model.RowKind]string{
@@ -211,7 +219,7 @@ var kinds = map[model.RowKind]string{
 }
 
 func screenOf(w *model.Way, m *model.Menu, s model.Shown) screen {
-	out := screen{Tab: w.Tab, Alone: w.Alone(), List: s.List, Part: w.Part, Plus: w.Plus()}
+	out := screen{Tab: w.Tab, Alone: w.Alone(), List: s.List, Part: w.Part, Plus: w.Plus(), Camera: m.Camera(), Whole: s.From.Whole}
 	for _, it := range model.Tabs(s.Columns[0]) {
 		title := it.Short
 		if title == "" {
@@ -332,11 +340,11 @@ func pageOf(m *model.Menu, pg shownPage) page {
 	pages[pg.place] = pg.lines
 	ks, _ := model.Rows(pg.lines)
 	for i, l := range pg.lines {
-		text, _ := m.ShownAt(l.Keys, l.Item)
+		text, blink := m.ShownAt(l.Keys, l.Item)
 		out.Lines = append(out.Lines, line{
 			Kind: kinds[ks[i]], Text: text, Item: l.Item, Keys: l.Keys,
 			Choices: l.Choices, Ticked: model.Ticked(l.Choices), More: l.More,
-			Head: l.Head, Apart: l.Apart, Read: l.Read, Further: model.OpensFurther(l.Item),
+			Head: l.Head, Apart: l.Apart, Read: l.Read, Further: model.OpensFurther(l.Item), Blink: blink, Edit: l.Edit,
 		})
 	}
 	return out
@@ -393,6 +401,20 @@ func EditChoice(place string, i int) {
 	})
 }
 
+// Confirm: line i, which deletes, done after the system's question was
+// answered yes (not pressed twice, as Say's own menus have it).
+func Confirm(place string, i int) {
+	with(func(_ *model.Way, m *model.Menu) {
+		if l, ok := lineAt(place, i); ok {
+			m.Do(l.Keys, l.Item)
+		}
+	})
+}
+
+// ConfirmMore: what line i does besides, its k-th, which deletes, done
+// after the system's question was answered yes.
+func ConfirmMore(place string, i, k int) { More(place, i, k) }
+
 // More: what line i does besides, its k-th (a menu's at its …).
 func More(place string, i, k int) {
 	with(func(_ *model.Way, m *model.Menu) {
@@ -433,6 +455,28 @@ func Answer(yes bool) {
 	if do != nil && yes {
 		with(func(*model.Way, *model.Menu) { do() })
 	}
+}
+
+// At is the page the look shows, its path as JSON, for the other look to
+// go on from (model.Switch: a phone's look changed).
+func At() string {
+	page := []string{}
+	with(func(w *model.Way, _ *model.Menu) {
+		if p := model.PageAt(w.Navigation()); p != nil {
+			page = p
+		}
+	})
+	b, _ := json.Marshal(page)
+	return string(b)
+}
+
+// GoTo shows the page at path (JSON), where the other look left the menu.
+func GoTo(path string) {
+	var keys []string
+	if json.Unmarshal([]byte(path), &keys) != nil {
+		return
+	}
+	with(func(w *model.Way, _ *model.Menu) { w.Restore(model.Navigation{Path: keys}) })
 }
 
 // Use: the user acts in this look: the menu's answers come to it.

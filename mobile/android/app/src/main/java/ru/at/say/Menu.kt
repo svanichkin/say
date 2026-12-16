@@ -1,13 +1,13 @@
-// Say's menu in the system's look on Android (Material 3), as Menu.swift
-// is an iPhone's, an iPad's and a Mac's: the core's (Menus.menu: the same
-// tree as Say's on a computer, its items found by their paths of keys) as
-// native lists. Each tab: its parts at the left, the one chosen at the right
-// (a phone's one column: the part over the parts); a column opened from it
-// over it. A switch is the system's switch; the one chosen of its kind has a
+// Say's menu in the system's look on Android (Material 3): what Say's model
+// decides (say/desk/pageview: the tabs, the parts of the tab chosen, the
+// pages, each line the control it is; desk/model's Way, Page and Rows, as
+// Windows' and Linux' looks have them) drawn with the system's own
+// elements. Nothing of where things go is decided here: the screen is
+// asked again whenever the model says it changed (Pageview.screen), and
+// what is done to it goes back to it (Pageview.press, .tab, .back…). A
+// switch is the system's switch; the one chosen of its kind has a
 // checkmark; a person online a green dot, one not there a red one; an item
-// that deletes is red and asks first; a field is a text field. The core's
-// own moves (a form's new part, back where a way down began) come as
-// Navigate.
+// that deletes is red and asks first; a field is a text field.
 package ru.at.say
 
 import android.content.Context
@@ -17,9 +17,9 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
@@ -28,8 +28,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -46,21 +44,17 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -71,20 +65,13 @@ import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
 import ru.at.say.core.api.Api
-import ru.at.say.core.api.Frames
-import ru.at.say.core.api.Watching
-import ru.at.say.core.callview.Callview
 import ru.at.say.core.menus.Clipboard
-import ru.at.say.core.menus.MenuEvents
-import ru.at.say.core.menus.MenuListener
 import ru.at.say.core.menus.Menus
-import ru.at.say.core.menuview.Menuview
+import ru.at.say.core.pageview.Pageview
 import java.io.File
-import kotlin.math.PI
-import kotlin.math.min
-import kotlin.math.sin
+import ru.at.say.core.pageview.Events as PageEvents
 
-/** An item as the core gives it (api.Item). */
+/** An item as the core gives it (menus.Item). */
 class MenuItem(o: JSONObject) {
     class Field(o: JSONObject) {
         val value = o.optString("value")
@@ -93,7 +80,6 @@ class MenuItem(o: JSONObject) {
         val submit = o.optBoolean("submit")
         val live = o.optBoolean("live") // set as typed (an emptied one as it is left)
         val choose = o.str("choose")    // the value a file's path of a kind ("image", "folder"), chosen, not typed
-        val card = o.optBoolean("card") // a line of a person's card: words until its edit button is pressed
         val max = o.optInt("max")       // a slider: a number from 0 to it,
         val step = o.optInt("step")     // a step at a time; the placeholder its name
     }
@@ -107,40 +93,23 @@ class MenuItem(o: JSONObject) {
     val key = o.optString("key")
     val text = o.str("text")
     val avatar = o.optJSONObject("avatar")?.let { Avatar(it) } // a person's picture, at the row's right
-    val picture = o.optBoolean("picture") // the row is that picture alone
-    val bottom = o.optBoolean("bottom")
     val tick = o.optBoolean("tick")
     val online = o.optBoolean("online")
     val offline = o.optBoolean("offline")
     val asking = o.optBoolean("asking") // not known yet: grey
     val here = o.optBoolean("here")     // this device itself: a grey dot
-    val icon = o.str("icon")            // "phone", "video", "copy"
-    val short = o.str("short")          // its name where there is little room (a tab's)
-    val hovers = o.optBoolean("hovers") // heard as it is chosen (a voice, a sample): a tap plays it
+    val icon = o.str("icon")            // "phone", "video", "ghost", "copy"
     val state = o.str("state")          // a switch: "on" or "off"
-    val act = o.str("act")              // "add", "delete", "share", "copy"; or "save"
+    val act = o.str("act")              // "add", "delete", "share", "copy", "edit", "done"; or "save"
     val opens = o.optBoolean("opens")
-    val leaf = o.optBoolean("leaf")
     val does = o.optBoolean("does")
     val flash = o.str("flash")
-    val sound = o.str("sound")
     val share = o.optBoolean("share")
     val danger = o.optBoolean("danger")
     val confirm = o.str("confirm")
     val off = o.optBoolean("off")
-    val back = o.optBoolean("back")
-    val close = o.optBoolean("close")
-    val start = o.optBoolean("start")
-    val apart = o.optBoolean("apart")
-    val view = o.str("view")            // a person's card: "read" or "edit", shown only then
-    val camera = o.optBoolean("camera") // its column shows our video
-    val whole = o.optBoolean("whole")   // a picture is taken from it: its middle square
     val field = o.optJSONObject("field")?.let { Field(it) }
     val name = o.str("name")
-    val enters = o.optBoolean("enters")
-    val inline = o.str("inline")        // "choice", "section", "menu", "scale"
-    val items = list(o.optJSONArray("items"))
-    val more = list(o.optJSONArray("more"))
 
     /** A person's or a device's dot: online, not there, being asked, this one. */
     val hasDot get() = online || offline || asking || here
@@ -153,160 +122,74 @@ class MenuItem(o: JSONObject) {
 
 fun JSONObject.str(name: String): String? = if (has(name) && !isNull(name)) optString(name) else null
 
-/** A column's place: its keys from the first column, and its title. */
-class MenuPath(val keys: List<String>, val title: String) {
-    override fun equals(other: Any?) = other is MenuPath && other.keys == keys
-    override fun hashCode() = keys.hashCode()
+/** The screen as Say's model gives it (Pageview.screen). */
+class MenuScreenData(o: JSONObject) {
+    class Tab(o: JSONObject) {
+        val key = o.optString("key")
+        val title = o.optString("title")
+        val icon = o.optString("icon")
+    }
+
+    class Part(o: JSONObject) {
+        val key = o.optString("key")
+        val name = o.optString("name")
+        val icon = o.optString("icon")
+        val avatar = o.optJSONObject("avatar")?.let { MenuItem.Avatar(it) }
+        val item = MenuItem(o.optJSONObject("item") ?: JSONObject())
+    }
+
+    class Line(val at: Int, o: JSONObject) {
+        val kind = o.optString("kind")
+        val text = o.optString("text")
+        val item = MenuItem(o.optJSONObject("item") ?: JSONObject())
+        val choices = MenuItem.list(o.optJSONArray("choices"))
+        val ticked = o.optInt("ticked")
+        val more = MenuItem.list(o.optJSONArray("more"))
+        val head = o.str("head")
+        val apart = o.optBoolean("apart")
+        val further = o.optBoolean("further") // its … opens what it opens
+        val blink = o.optBoolean("blink")
+        val edit = o.optBoolean("edit")       // a choice whose one chosen opens a column of its own
+    }
+
+    class Page(o: JSONObject) {
+        val place = o.optString("place")
+        val title = o.optString("title")
+        val dial = o.optBoolean("dial")
+        val placeholder = o.optJSONObject("field")?.str("placeholder") ?: ""
+        val value = o.optJSONObject("field")?.str("value") ?: ""
+        val lines = o.optJSONArray("lines").let { a -> if (a == null) emptyList() else (0 until a.length()).map { Line(it, a.getJSONObject(it)) } }
+    }
+
+    val tabs = o.optJSONArray("tabs").let { a -> if (a == null) emptyList() else (0 until a.length()).map { Tab(a.getJSONObject(it)) } }
+    val tab = o.optString("tab")
+    val alone = o.optBoolean("alone")
+    val list = o.optBoolean("list")
+    val parts = o.optJSONArray("parts").let { a -> if (a == null) emptyList() else (0 until a.length()).map { Part(a.getJSONObject(it)) } }
+    val part = o.optString("part")
+    val plus = o.optBoolean("plus")
+    val pages = o.optJSONArray("pages").let { a -> if (a == null) emptyList() else (0 until a.length()).map { Page(a.getJSONObject(it)) } }
+    val camera = o.optBoolean("camera")
+    val whole = o.optBoolean("whole")
 }
 
-/** The menu: the core's events, the columns opened, what is flashed. */
-object SayMenu : MenuEvents, Clipboard {
+/** The menu: what Say's model tells (any thread), and the clipboard. */
+object SayMenu : PageEvents, Clipboard {
     private val main = Handler(Looper.getMainLooper())
     lateinit var app: Context
 
-    /** The first column's items are tabs: the one shown, and each one's
-     *  columns opened from it. */
-    var tab by mutableStateOf("")
-    var dialed by mutableStateOf("") // an address a say: link gave, put in the Call tab's field
-    val paths: SnapshotStateMap<String, List<MenuPath>> = mutableStateMapOf()
-    var version by mutableIntStateOf(0) // the core's menu changed: columns asked again
-    val flashes: SnapshotStateMap<String, String> = mutableStateMapOf()
-    var blinking by mutableStateOf<String?>(null)
+    var version by mutableIntStateOf(0) // the model changed: the screen asked again
     var dialing by mutableStateOf(false) // a call being dialled from the menu
-    var steps by mutableIntStateOf(0)    // the call being dialled is at another step
-    private var listener: MenuListener? = null
+    var choosing by mutableStateOf<String?>(null) // the system's chooser asked for, of a kind
+    var question by mutableStateOf<String?>(null) // a question asked (a form not filled left)
 
-    /** The native lists hear Say's menu (again: Say's own look left). */
-    fun listen() {
-        listener?.stop()
-        listener = Menus.listenMenu(this)
-    }
+    /** The native lists show Say's menu (again: Say's own look left). */
+    fun listen() = Pageview.start(this)
 
-    /** The native lists hear Say's menu no more (Say's own look shown). */
-    fun unlisten() {
-        listener?.stop()
-        listener = null
-    }
+    /** The native lists show it no more (Say's own look shown). */
+    fun unlisten() = Pageview.stop()
 
-    private val seen = mutableMapOf<List<String>, List<MenuItem>>()
-
-    /** The column at keys as shown: asked again only while it is on top of
-     *  its tab (one under another stays as it was left). */
-    fun shown(keys: List<String>): List<MenuItem> {
-        val over = paths[keys[0]] ?: emptyList()
-        val top = if (over.isEmpty()) keys.size <= 2 else over.last().keys == keys
-        if (top || seen[keys] == null) {
-            val c = column(keys)
-            seen[keys] = c
-            return c
-        }
-        return seen[keys]!!
-    }
-
-    /** The column at keys ([]: the first). */
-    fun column(keys: List<String>): List<MenuItem> = try {
-        MenuItem.list(JSONArray(Menus.menu(json(keys))))
-    } catch (_: Exception) {
-        emptyList()
-    }
-
-    fun enter(keys: List<String>) = quiet { Menus.menuEnter(json(keys)) }
-
-    fun perform(keys: List<String>, item: MenuItem) {
-        Menuview.sound(item.sound ?: "set")
-        val done = quiet { Menus.menuDo(json(keys)) }
-        if (done && !item.flash.isNullOrEmpty()) flashFor(item.key, item.flash)
-    }
-
-    fun hover(keys: List<String>) = quiet { Menus.menuHover(json(keys)) }
-
-    /** A field set: the columns asked again (a value set can change others). */
-    fun set(keys: List<String>, value: String) {
-        Menuview.sound("set")
-        give(keys, value)
-    }
-
-    private fun give(keys: List<String>, value: String) {
-        typed.remove(keys)
-        quiet { Menus.menuSet(json(keys), value) }
-        version++
-    }
-
-    /** What is typed in fields and not yet given to the core (by their
-     *  paths): given before their column is left. */
-    private val typed = mutableMapOf<List<String>, String>()
-
-    fun typing(keys: List<String>, text: String) { typed[keys] = text }
-
-    private fun flush(keys: List<String>) {
-        for ((k, v) in typed.toMap()) if (k.size >= keys.size && k.subList(0, keys.size) == keys) give(k, v)
-    }
-
-    private var moving = false // the core moves the columns (Navigate): no Enter
-
-    fun path(tab: String): List<MenuPath> = paths[tab] ?: emptyList()
-
-    /** The columns over tab's part: those opened entered, those closed left. */
-    fun setPath(tab: String, new: List<MenuPath>) {
-        val old = path(tab)
-        paths[tab] = new
-        for (p in old.reversed()) if (p !in new) {
-            flush(p.keys)
-            quiet { Menus.menuLeave(json(p.keys)) }
-        }
-        if (!moving) {
-            if (new.size > old.size) Menuview.sound("open") else if (new.size < old.size) Menuview.sound("back")
-            for (p in new) if (p !in old) enter(p.keys)
-        }
-        quiet { listener?.shown(json(new.lastOrNull()?.keys ?: partKeys(tab))) }
-    }
-
-    fun push(tab: String, p: MenuPath) = setPath(tab, path(tab) + p)
-    fun pop(tab: String) = setPath(tab, path(tab).dropLast(1))
-
-    /** The part of each tab shown at the right, by the tab's key. */
-    val parts: SnapshotStateMap<String, String> = mutableStateMapOf()
-
-    /** A tab whose part is shown over its parts: a phone's one column. */
-    val opened: SnapshotStateMap<String, Boolean> = mutableStateMapOf()
-    var oneColumn by mutableStateOf(true)
-
-    private fun partKeys(tab: String): List<String> = parts[tab]?.let { listOf(tab, it) } ?: listOf(tab)
-
-    /** A part chosen at the left: the one before left, this one entered. */
-    fun part(tab: String, key: String) {
-        if (parts[tab] == key) return
-        parts[tab]?.let { old -> quiet { Menus.menuLeave(json(listOf(tab, old))) } }
-        parts[tab] = key
-        enter(listOf(tab, key))
-        quiet { listener?.shown(json(paths[tab]?.lastOrNull()?.keys ?: listOf(tab, key))) }
-    }
-
-    /** A tab chosen: its item entered, its top column shown. */
-    fun chose(key: String) {
-        if (key.isEmpty()) return
-        enter(listOf(key))
-        quiet { listener?.shown(json(paths[key]?.lastOrNull()?.keys ?: partKeys(key))) }
-    }
-
-    /** The column the native lists show (its path): a phone's one column
-     *  with nothing opened over the tab, the tab's own (its parts). */
-    fun at(): String {
-        if (tab.isEmpty()) return "[]"
-        val seen = opened[tab] == true || !oneColumn
-        return json(paths[tab]?.lastOrNull()?.keys ?: if (seen) partKeys(tab) else listOf(tab))
-    }
-
-    fun json(keys: List<String>): String = JSONArray(keys).toString()
-
-    private fun flashFor(key: String, text: String) {
-        flashes[key] = text
-        main.postDelayed({ flashes.remove(key) }, 3000)
-    }
-
-    private fun quiet(f: () -> Unit): Boolean = try { f(); true } catch (_: Exception) { false }
-
-    /** A say: link or a card's file opened in Say. */
+    /** A say: link or a card's file opened in Say: the core goes where it is. */
     fun open(uri: Uri) {
         if (uri.scheme == "content" || uri.scheme == "file") {
             val file = File(app.cacheDir, "card.vcf")
@@ -317,59 +200,18 @@ object SayMenu : MenuEvents, Clipboard {
             }
             return
         }
-        val addr = try { Menus.openURL(uri.toString()) } catch (_: Exception) { "" }
-        if (addr.isEmpty() || Look.classic) return
-        dialed = addr
-        tab = "call" // the Call tab, its address to call shown
-        part("call", "dial")
-        opened["call"] = true
+        try { Menus.openURL(uri.toString()) } catch (_: Exception) { }
     }
 
-    // The core's events (any thread).
+    // What the model tells (any thread; drawn later, on the main one).
 
     override fun changed() = main.post { version++ }.let {}
-
-    override fun navigate(path: String) {
-        val keys = try { JSONArray(path).let { a -> (0 until a.length()).map { a.getString(it) } } } catch (_: Exception) { return }
-        main.post {
-            val tab = keys.firstOrNull() ?: return@post
-            val ps = mutableListOf<MenuPath>()
-            for (i in 1 until keys.size) {
-                val parent = keys.subList(0, i)
-                val it = column(parent).firstOrNull { it.key == keys[i] }
-                if (it?.inline != null && i > 1) break // shown in its column's place
-                ps += MenuPath(keys.subList(0, i + 1), it?.text ?: keys[i])
-            }
-            // The tab's part: its right side, opened by its key.
-            var part: String? = null
-            if (keys.size >= 2 && column(listOf(tab)).any { it.key == keys[1] }) {
-                part = keys[1]
-                ps.removeAt(0)
-            }
-            moving = true
-            this.tab = tab
-            setPath(tab, ps)
-            moving = false
-            if (part != null) {
-                part(tab, part)
-                opened[tab] = true
-            }
-        }
-    }
-
-    override fun flash(key: String?, text: String?) {
-        if (key != null && text != null) main.post { flashFor(key, text) }
-    }
-
-    override fun blink(key: String?) {
-        main.post {
-            blinking = key
-            main.postDelayed({ blinking = null }, 600)
-        }
-    }
-
     override fun show(on: Boolean) = main.post { dialing = !on }.let {}
-    override fun dialled() = main.post { steps++ }.let {}
+    override fun share(what: String?) {
+        if (!what.isNullOrEmpty()) main.post { shareFile(app, what) }
+    }
+    override fun chooseFile(kind: String?) = main.post { choosing = kind ?: "image" }.let {}
+    override fun ask(q: String?) = main.post { question = q ?: "" }.let {}
 
     // The clipboard.
 
@@ -381,55 +223,45 @@ object SayMenu : MenuEvents, Clipboard {
 
 // ----- The tabs -----
 
-/** The first column as tabs (at the bottom; a wide screen's at the left):
- *  each its own parts and columns; a field (an address to call) a tab of
- *  its own. */
+/** The tabs (at the bottom; a wide screen's at the left), the tab chosen:
+ *  its parts and pages. */
 @Composable
 fun MenuScreen() {
-    val menu = SayMenu
-    @Suppress("UNUSED_EXPRESSION") menu.version
-    val tabs = menu.column(emptyList()).filter { it.opens || it.field != null }
-    val first = (tabs.firstOrNull { it.start } ?: tabs.firstOrNull())?.key ?: ""
-    val chosen = menu.tab.ifEmpty { first }
-    LaunchedEffect(chosen) { menu.chose(chosen) }
-    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= WIDE
-    if (menu.oneColumn == wide) { // one column or two since: narrowed, the tab shown keeps its page, the others show their parts
-        if (!wide) { menu.opened.clear(); menu.opened[chosen] = true }
-        menu.oneColumn = !wide
-    }
-    val tab = tabs.firstOrNull { it.key == chosen }
+    @Suppress("UNUSED_EXPRESSION") SayMenu.version
+    val width = LocalConfiguration.current.screenWidthDp
+    val s = remember(SayMenu.version, width) { MenuScreenData(JSONObject(Pageview.screen(width.toLong()))) }
+    val wide = !s.alone
     if (wide) {
         Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
             NavigationRail(Modifier.statusBarsPadding()) {
                 Spacer(Modifier.weight(1f))
-                tabs.forEach { t ->
-                    NavigationRailItem(selected = t.key == chosen, onClick = { menu.tab = t.key },
-                        icon = { Icon(tabIcon(t.key), null) }, label = { Text(tabTitle(t)) },
+                s.tabs.forEach { t ->
+                    NavigationRailItem(t.key == s.tab, { Pageview.tab(t.key) }, icon = { Icon(sign(t.icon), null) }, label = { Text(t.title) },
                         colors = NavigationRailItemDefaults.colors(selectedIconColor = MaterialTheme.colorScheme.primary,
                             selectedTextColor = MaterialTheme.colorScheme.primary, indicatorColor = Color.Transparent,
                             unselectedIconColor = Greys.secondary, unselectedTextColor = Greys.secondary))
                 }
                 Spacer(Modifier.weight(1f))
             }
-            Box(Modifier.weight(1f)) { if (tab != null) TabScreen(tab, wide = true) }
+            Box(Modifier.weight(1f)) { TabScreen(s) }
         }
     } else {
         Scaffold(bottomBar = {
             NavigationBar {
-                tabs.forEach { t ->
-                    NavigationBarItem(selected = t.key == chosen, onClick = { menu.tab = t.key },
-                        icon = { Icon(tabIcon(t.key), null) }, label = { Text(tabTitle(t), maxLines = 1) },
-                        colors = tabColors())
+                s.tabs.forEach { t ->
+                    NavigationBarItem(t.key == s.tab, { Pageview.tab(t.key) },
+                        icon = { Icon(sign(t.icon), null) }, label = { Text(t.title, maxLines = 1) }, colors = tabColors())
                 }
             }
         }, contentWindowInsets = WindowInsets(0)) { pad ->
-            Box(Modifier.padding(pad)) { if (tab != null) TabScreen(tab, wide = false) }
+            Box(Modifier.padding(pad)) { TabScreen(s) }
         }
     }
+    Asked()
 }
 
-/** The width from which the parts and the part stand side by side (a
- *  tablet's, a Chromebook's; desk/model.OneColumn's, in dp). */
+/** The width from which two columns stand side by side (a tablet's, a
+ *  Chromebook's; desk/model.OneColumn's, in dp): the call's screen's too. */
 const val WIDE = 600
 
 /** A tab's colours, the iPhone's: the one chosen blue, the others grey. */
@@ -438,75 +270,81 @@ private fun tabColors() = NavigationBarItemDefaults.colors(selectedIconColor = M
     selectedTextColor = MaterialTheme.colorScheme.primary, indicatorColor = Color.Transparent,
     unselectedIconColor = Greys.secondary, unselectedTextColor = Greys.secondary)
 
-private fun tabTitle(it: MenuItem) = it.short ?: it.text ?: it.field?.placeholder ?: it.key
-
-/** A tab's icon by its item's key (the core's): one for any other. */
-private fun tabIcon(key: String): ImageVector = when (key) {
-    "contacts" -> Icons.Outlined.People
-    "call", "dial" -> Icons.Outlined.Phone
+/** A sign by what it is (desk/model.Icon), Android's picture of it. */
+private fun sign(name: String): ImageVector = when (name) {
+    "people" -> Icons.Outlined.People
+    "phone" -> Icons.Outlined.Phone
     "settings" -> Icons.Outlined.Settings
-    else -> Icons.Outlined.MoreHoriz
+    "person" -> Icons.Outlined.AccountCircle
+    "person-add" -> Icons.Outlined.PersonAdd
+    "laptop" -> Icons.Outlined.Laptop
+    "palette" -> Icons.Outlined.Palette
+    "face" -> Icons.Outlined.Face
+    "mic" -> Icons.Outlined.Mic
+    "pulse" -> Icons.Outlined.MonitorHeart
+    "mail" -> Icons.Outlined.Email
+    else -> Icons.Outlined.Folder
 }
 
-/** A tab: its parts at the left, the one chosen at the right; a phone's one
- *  column: the parts, or the part over them (back: the parts). */
+/** What the model asked of the system: a file chosen, a question answered. */
 @Composable
-private fun TabScreen(item: MenuItem, wide: Boolean) {
-    val menu = SayMenu
-    @Suppress("UNUSED_EXPRESSION") menu.version
-    val tab = item.key
-    val column = if (item.field != null) listOf(item) else menu.column(listOf(tab)).filter { !it.back && !it.close }
-        .let { c -> c.filter { !it.bottom } + c.filter { it.bottom } }
-    val plus = column.firstOrNull { it.act == "add" }
-    val parts = column.filter { it.act != "add" }
-    val at = menu.parts[tab] ?: (parts.firstOrNull { it.start } ?: parts.firstOrNull())?.key
-    LaunchedEffect(tab, at) { if (at != null && item.field == null) menu.part(tab, at) }
-    val stack = menu.path(tab)
-    val opened = menu.opened[tab] == true
-    BackHandler(enabled = stack.isNotEmpty() || (!wide && opened)) {
-        if (stack.isNotEmpty()) menu.pop(tab) else menu.opened[tab] = false
+private fun Asked() {
+    val context = LocalContext.current
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        Pageview.chosen(uri?.let { Attachment.jpeg(context, it) } ?: "")
     }
-    val partsList = @Composable { m: Modifier ->
-        Parts(item, parts, plus, if (wide) at else null, m) { p ->
-            menu.setPath(tab, emptyList()) // another part: what was opened in the one before closes
-            if (item.field == null) menu.part(tab, p.key) // a tab that is a field alone: no part
-            menu.opened[tab] = true
-        }
+    LaunchedEffect(SayMenu.choosing) {
+        val kind = SayMenu.choosing ?: return@LaunchedEffect
+        SayMenu.choosing = null
+        if (kind == "folder") Pageview.chosen("") // a folder's path: the system's folders are not paths here
+        else pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
-    // What is shown: the parts (one column), a part, or a page opened over
-    // it; deeper slides in from the right, back out to it (Slide).
-    val now = if (!wide && !opened) Shown(1, null, null) else Shown(2 + stack.size, stack.lastOrNull(), at)
-    val page = @Composable { m: Modifier ->
-        Slide(now, m) { s ->
-            val part = parts.firstOrNull { it.key == s.part }
+    SayMenu.question?.let { q ->
+        val done = { yes: Boolean -> SayMenu.question = null; Pageview.answer(yes) }
+        AlertDialog(onDismissRequest = { done(false) }, text = { Text(q) },
+            confirmButton = { TextButton({ done(true) }) { Text(context.getString(android.R.string.ok)) } },
+            dismissButton = { TextButton({ done(false) }) { Text(context.getString(android.R.string.cancel)) } })
+    }
+}
+
+/** A tab: its parts at the left, its page at the right; one column: the
+ *  parts, or the page over them (back: the parts). */
+@Composable
+private fun TabScreen(s: MenuScreenData) {
+    val page = s.pages.lastOrNull()
+    BackHandler(enabled = s.pages.size > 1 || (s.alone && !s.list)) { Pageview.back() }
+    // What is shown: the parts (one column), or the page on top; deeper
+    // slides in from the right, back out to it (Slide).
+    val now = Shown(if (s.list) 1 else 1 + s.pages.size, if (s.list) "" else page?.place ?: "", s.tab)
+    val shown = @Composable { m: Modifier ->
+        Slide(now, m) { n ->
             when {
-                s.depth == 1 -> partsList(Modifier.fillMaxSize())
-                s.top != null -> ColumnPage(s.top.keys, s.top.title, back = { menu.pop(tab) })
-                part != null -> PartPage(tab, part, back = if (wide) null else ({ menu.opened[tab] = false }))
+                n.depth == 1 -> Parts(s, Modifier.fillMaxSize())
+                page != null && page.place == n.place -> PageView(s, page, back = if (s.pages.size > 1 || s.alone) ({ Pageview.back() }) else null)
             }
         }
     }
-    if (wide) {
+    if (!s.alone) {
         Row(Modifier.fillMaxSize()) {
-            partsList(Modifier.width(340.dp).fillMaxHeight())
+            Parts(s, Modifier.width(340.dp).fillMaxHeight())
             VerticalDivider()
-            page(Modifier.weight(1f).fillMaxHeight())
+            shown(Modifier.weight(1f).fillMaxHeight())
         }
     } else {
-        page(Modifier.fillMaxSize())
+        shown(Modifier.fillMaxSize())
     }
 }
 
 /** A tab's page as it is shown: how deep (the parts 1, a part 2, the pages
- *  opened over it on), the top one of those, the part. */
-private data class Shown(val depth: Int, val top: MenuPath?, val part: String?)
+ *  opened over it on), which, in which tab. */
+private data class Shown(val depth: Int, val place: String, val tab: String)
 
 /** Pages one over another: a deeper one slides in from the right over the one
  *  before, back slides it out to the right; another part, none (desk/model.Slide's). */
 @Composable
 private fun Slide(now: Shown, modifier: Modifier, content: @Composable (Shown) -> Unit) {
     AnimatedContent(now, modifier, transitionSpec = {
-        val d = targetState.depth.compareTo(initialState.depth)
+        val d = if (targetState.tab != initialState.tab) 0 else targetState.depth.compareTo(initialState.depth)
         when {
             d > 0 -> slideInHorizontally(tween(slideMs)) { it } togetherWith
                 slideOutHorizontally(tween(slideMs)) { -it / 3 }
@@ -514,7 +352,7 @@ private fun Slide(now: Shown, modifier: Modifier, content: @Composable (Shown) -
                 slideOutHorizontally(tween(slideMs)) { it }).apply { targetContentZIndex = -1f }
             else -> EnterTransition.None togetherWith ExitTransition.None
         }
-    }, contentKey = { Triple(it.depth, it.top?.keys, it.part) }, label = "page") { s ->
+    }, contentKey = { Triple(it.depth, it.place, it.tab) }, label = "page") { s ->
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content(s) }
     }
 }
@@ -524,32 +362,28 @@ private const val slideMs = 300
 
 /** A tab's parts: rows of a list, the one chosen (side by side) lit. */
 @Composable
-private fun Parts(item: MenuItem, parts: List<MenuItem>, plus: MenuItem?, at: String?, modifier: Modifier, choose: (MenuItem) -> Unit) {
+private fun Parts(s: MenuScreenData, modifier: Modifier) {
+    val title = s.tabs.firstOrNull { it.key == s.tab }?.title ?: ""
     Box(modifier) { SayTheme(dark = true) { // the list of parts dark, whatever the system's (its Surface fills what it is given: the width set out here)
         Box(Modifier.fillMaxSize()) {
             Backdrop() // our waves behind the parts
             Column(Modifier.fillMaxSize()) {
-                Bar(item.short ?: item.text ?: "", leading = {
-                    if (plus != null && SayMenu.path(item.key).isEmpty()) {
-                        IconButton({
-                            SayMenu.setPath(item.key, listOf(MenuPath(listOf(item.key, plus.key), plus.text ?: "")))
-                            SayMenu.opened[item.key] = true
-                        }) { Icon(Icons.Filled.Add, plus.text) }
-                    }
+                Bar(title, leading = {
+                    if (s.plus) IconButton({ Pageview.plus() }) { Icon(Icons.Filled.Add, null) }
                 })
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    parts.forEach { p -> PartButton(p, p.key == at) { choose(p) } }
+                    s.parts.forEach { p -> PartButton(p, p.key == s.part && !s.alone) { Pageview.part(p.key) } }
                 }
             }
         }
     } }
 }
 
-/** A part's row: the person's picture or the part's icon, its name, at the
+/** A part's row: the person's picture or the part's sign, its name, at the
  *  right whether they are there. */
 @Composable
-private fun PartButton(part: MenuItem, on: Boolean, click: () -> Unit) {
+private fun PartButton(part: MenuScreenData.Part, on: Boolean, click: () -> Unit) {
     Surface(onClick = click, shape = RoundedCornerShape(8.dp),
         color = if (on) MaterialTheme.colorScheme.primary else Color.Transparent, // a plate under the one chosen alone
         contentColor = if (on) Color.White else MaterialTheme.colorScheme.onSurface) {
@@ -559,40 +393,11 @@ private fun PartButton(part: MenuItem, on: Boolean, click: () -> Unit) {
             if (a != null) {
                 AvatarView(a, side = 40.dp, shape = RoundedCornerShape(8.dp))
             } else {
-                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Icon(partIcon(part.key), null) }
+                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Icon(sign(part.icon), null) }
             }
-            Text(part.name ?: part.text ?: part.field?.placeholder ?: part.key, Modifier.weight(1f), maxLines = 1,
-                overflow = TextOverflow.Ellipsis)
-            if (part.hasDot) Dot(part)
+            Text(part.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (part.item.hasDot) Dot(part.item)
         }
-    }
-}
-
-/** The icon of a part that is not a person, by its key. */
-private fun partIcon(key: String): ImageVector = when (key) {
-    "dial" -> Icons.Outlined.Phone
-    "invite" -> Icons.Outlined.Email
-    "me" -> Icons.Outlined.AccountCircle
-    "pending" -> Icons.Outlined.PersonAdd
-    "contacts" -> Icons.Outlined.People
-    "device" -> Icons.Outlined.Laptop
-    "interface" -> Icons.Outlined.Palette
-    "look" -> Icons.Outlined.Face
-    "voices" -> Icons.Outlined.Mic
-    "diag" -> Icons.Outlined.MonitorHeart
-    else -> Icons.Outlined.Folder
-}
-
-/** A part at the right: a field its Call tab, a section in place its blocks,
- *  one opening a column that column, else its row alone. */
-@Composable
-private fun PartPage(tab: String, it: MenuItem, back: (() -> Unit)?) {
-    val title = it.name ?: it.text ?: it.field?.placeholder ?: ""
-    when {
-        it.field != null -> Page(title, back) { DialTab(it.field) }
-        it.opens && it.inline != "section" -> ColumnPage(listOf(tab, it.key), title, back)
-        it.inline == "section" -> Page(title, back) { ColumnList { SectionBlocks(listOf(tab), it, titled = false) } }
-        else -> Page(title, back) { ColumnList { Block { MenuRow(listOf(tab, it.key), it) } } }
     }
 }
 
@@ -620,118 +425,80 @@ fun Bar(title: String, leading: @Composable () -> Unit = {}, actions: @Composabl
             navigationIconContentColor = MaterialTheme.colorScheme.primary, actionIconContentColor = MaterialTheme.colorScheme.primary))
 }
 
-// ----- A column -----
+// ----- A page -----
 
-/** A column of the menu as a page: its items in blocks; +, ✎, share, copy,
- *  🗑 and x the bar's (back is its arrow). */
+/** The signs of the bar's own buttons (a line of kind "bar" without words). */
+private fun barSign(act: String?): ImageVector? = when (act) {
+    "add" -> Icons.Filled.Add
+    "delete" -> Icons.Outlined.Delete
+    "share" -> Icons.Outlined.Share
+    "copy" -> Icons.Outlined.ContentCopy
+    "edit" -> Icons.Outlined.Edit
+    "done" -> Icons.Filled.Check
+    else -> null
+}
+
+/** A page of the model: the address to call, or its lines in blocks; the
+ *  bar's buttons (+, ✎, share, copy, 🗑) at the right. */
 @Composable
-fun ColumnPage(keys: List<String>, title: String, back: (() -> Unit)?) {
-    val menu = SayMenu
-    @Suppress("UNUSED_EXPRESSION") menu.version
-    val context = LocalContext.current
-    val all = menu.shown(keys)
-    val plus = all.firstOrNull { it.act == "add" }
-    val closes = (menu.path(keys[0]).size > 1) && all.any { it.close }
-    val trash = all.firstOrNull { it.act == "delete" }
-    val share = all.firstOrNull { it.act == "share" } // our card given away (rows that share stay rows)
-    val copy = all.firstOrNull { it.act == "copy" }
-    val card = all.any { it.field?.card == true }
-    var editing by remember(keys) { mutableStateOf(false) } // a person's card: its fields typed in
-    var deleting by remember { mutableStateOf(false) }
-    val items = all.filter {
-        !it.back && !it.close && it.key != plus?.key && it.key != trash?.key && it.key != copy?.key && it.key != share?.key &&
-            (!card || it.view != (if (editing) "read" else "edit"))
+private fun PageView(s: MenuScreenData, page: MenuScreenData.Page, back: (() -> Unit)?) {
+    if (page.dial) {
+        Page(page.title, back) { DialTab(page.placeholder, page.value) }
+        return
     }
-    Page(title, back, actions = {
-        if (plus != null) IconButton({ add(keys, plus) }) { Icon(Icons.Filled.Add, plus.text) }
-        if (card) IconButton({ editing = !editing }) { Icon(if (editing) Icons.Filled.Check else Icons.Outlined.Edit, null) }
-        if (share != null) IconButton({
-            val path = try { Menus.menuShare(SayMenu.json(keys + share.key)) } catch (_: Exception) { "" }
-            if (path.isNotEmpty()) shareFile(context, path)
-        }) { Icon(Icons.Outlined.Share, share.text) }
-        if (copy != null) IconButton({ menu.perform(keys + copy.key, copy) }) {
-            Icon(if (menu.flashes[copy.key] == null) Icons.Outlined.ContentCopy else Icons.Filled.Check, copy.text)
+    val bar = page.lines.filter { it.kind == "bar" && it.item.text.isNullOrEmpty() && barSign(it.item.act) != null }
+    val rows = page.lines.filter { it !in bar }
+    var deleting by remember(page.place) { mutableStateOf<MenuScreenData.Line?>(null) }
+    Page(page.title, back, actions = {
+        bar.forEach { l ->
+            val copied = l.item.act == "copy" && l.item.flash != null && l.text == l.item.flash
+            IconButton({ if (l.item.danger) deleting = l else Pageview.press(page.place, l.at.toLong()) }) {
+                Icon(if (copied) Icons.Filled.Check else barSign(l.item.act)!!, null,
+                    tint = if (l.item.danger) MaterialTheme.colorScheme.error else LocalContentColor.current)
+            }
         }
-        if (trash != null) IconButton({ deleting = true }) { Icon(Icons.Outlined.Delete, trash.text, tint = MaterialTheme.colorScheme.error) }
-        if (closes) IconButton({ menu.setPath(keys[0], emptyList()) }) { Icon(Icons.Filled.Close, null) }
     }) {
-        CompositionLocalProvider(LocalCardEdited provides editing) {
-            ColumnList {
-                if (wants(keys) { it.camera }) Bare { OwnVideo(whole = wants(keys) { it.whole }) }
-                for (block in ordered(blocks(items.filter { !it.bottom }))) BlockOf(keys, block)
-                val bottom = items.filter { it.bottom }
-                if (bottom.isNotEmpty()) Block { bottom.forEach { MenuRow(keys + it.key, it) } }
-            }
+        ColumnList {
+            if (s.camera) Bare { OwnVideo(whole = s.whole) }
+            for (block in blocks(rows)) BlockOf(page.place, block)
         }
     }
-    if (deleting && trash != null) Confirm(trash.confirm ?: trash.text ?: "", { deleting = false }) { menu.perform(keys + trash.key, trash) }
+    deleting?.let { l -> Confirm(l.item.confirm ?: l.text, { deleting = null }) { Pageview.confirm(page.place, l.at.toLong()) } }
 }
 
-/** A block of a column, as the phone shows it. */
-@Composable
-private fun BlockOf(keys: List<String>, block: List<MenuItem>) {
-    val calls = block.filter { it.icon == "phone" || it.icon == "video" }
-    when {
-        calls.isNotEmpty() -> { // a call's ways: round buttons in a row; ghost mode's switch beside them
-            val switches = block.filter { it.icon == null && it.state != null }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                calls.forEach { c -> RoundCall(c.icon ?: "phone", c.off, c.text ?: "") { SayMenu.perform(keys + c.key, c) } }
-                switches.forEach { s -> RoundGhost(s.state == "on", s.off, s.text ?: "") { SayMenu.perform(keys + s.key, s) } }
-            }
-            val rest = block.filter { it !in calls && it !in switches }
-            if (rest.isNotEmpty()) Block { rest.forEach { MenuRow(keys + it.key, it) } }
-        }
-        ChooseOpen.fits(block) -> Block { Behind { ChooseOpen(keys, parentName(keys) ?: "", block) } }
-        block.size == 1 && block[0].inline == "section" -> SectionBlocks(keys, block[0])
-        block.size == 1 && block[0].picture -> Bare { MenuRow(keys + block[0].key, block[0]) }
-        else -> Block { block.forEach { MenuRow(keys + it.key, it) } }
-    }
-}
-
-/** The items cut into blocks where one begins apart. */
-private fun blocks(items: List<MenuItem>): List<List<MenuItem>> {
-    val out = mutableListOf<MutableList<MenuItem>>()
-    for (it in items) {
+/** The lines cut into blocks: where one begins apart or under a heading;
+ *  a picture alone; the ways to call one row of round buttons. */
+private fun blocks(lines: List<MenuScreenData.Line>): List<List<MenuScreenData.Line>> {
+    val out = mutableListOf<MutableList<MenuScreenData.Line>>()
+    for (l in lines) {
         val last = out.lastOrNull()?.lastOrNull()
-        if (out.isEmpty() || it.apart || it.picture || last?.picture == true || it.inline == "section" || last?.inline == "section") {
-            out += mutableListOf(it)
-        } else {
-            out.last() += it
-        }
+        val alone = l.kind == "picture" || last?.kind == "picture" || (l.kind == "round") != (last?.kind == "round")
+        if (out.isEmpty() || l.apart || l.head != null || alone) out += mutableListOf(l) else out.last() += l
     }
     return out
 }
 
-/** A card's call buttons right under the person's picture, before the names. */
-private fun ordered(bs: List<List<MenuItem>>): List<List<MenuItem>> {
-    if (bs.firstOrNull()?.firstOrNull()?.picture != true) return bs
-    val i = bs.indexOfFirst { b -> b.any { it.icon == "phone" || it.icon == "video" } }
-    if (i <= 1) return bs
-    return bs.toMutableList().apply { add(1, removeAt(i)) }
+/** A block of a page. */
+@Composable
+private fun BlockOf(place: String, block: List<MenuScreenData.Line>) {
+    val first = block.first()
+    when {
+        first.kind == "round" -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            block.forEach { l ->
+                val press = { Pageview.press(place, l.at.toLong()) }
+                if (l.item.state != null) RoundGhost(l.item.state == "on", l.item.off, l.text, press)
+                else RoundCall(l.item.icon ?: "phone", l.item.off, l.text, press)
+            }
+        }
+        first.kind == "picture" -> Bare { LineRow(place, first) }
+        first.head != null -> HeadedBlock(first.head) { block.forEach { LineRow(place, it) } }
+        else -> Block { block.forEach { LineRow(place, it) } }
+    }
 }
-
-/** + : its column opened (a new one's form), or done. */
-private fun add(keys: List<String>, item: MenuItem) {
-    if (item.opens && !item.leaf) SayMenu.push(keys[0], MenuPath(keys + item.key, ""))
-    else SayMenu.perform(keys + item.key, item)
-}
-
-/** The name of the item a column opened from (Голос). */
-private fun parentName(keys: List<String>): String? {
-    val last = keys.lastOrNull() ?: return null
-    val it = SayMenu.column(keys.dropLast(1)).firstOrNull { it.key == last }
-    return it?.name ?: it?.text
-}
-
-/** A column on the way was opened from such an item (camera, whole). */
-private fun wants(keys: List<String>, such: (MenuItem) -> Boolean): Boolean =
-    keys.indices.any { i -> SayMenu.column(keys.subList(0, i)).firstOrNull { it.key == keys[i] }?.let(such) == true }
-
-private val LocalCardEdited = compositionLocalOf { false }
 
 // ----- Blocks -----
 
-/** A column's blocks, scrolled, no wider than a column reads well. */
+/** A page's blocks, scrolled, no wider than a column reads well. */
 @Composable
 fun ColumnList(rows: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
@@ -740,7 +507,7 @@ fun ColumnList(rows: @Composable ColumnScope.() -> Unit) {
     }
 }
 
-/** Rows of a column together, a card behind them, a line between them. */
+/** Rows of a page together, a card behind them, a line between them. */
 @Composable
 fun Block(rows: @Composable ColumnScope.() -> Unit) {
     Surface(shape = RoundedCornerShape(10.dp), color = Greys.row) {
@@ -780,70 +547,71 @@ private fun Behind(blinks: Boolean = false, content: @Composable RowScope.() -> 
 
 // ----- Rows -----
 
-/** An item of a column. */
+/** A line of a page, the control its kind is (desk/model.Rows). */
 @Composable
-fun MenuRow(keys: List<String>, item: MenuItem) {
-    val menu = SayMenu
-    val context = LocalContext.current
+private fun LineRow(place: String, l: MenuScreenData.Line) {
+    val item = l.item
+    val at = l.at.toLong()
     var asking by remember { mutableStateOf(false) }
-    val enabled = !item.off
-    val f = item.field
-    val open = { menu.push(keys[0], MenuPath(keys, item.text ?: "")) }
-    val alpha = if (enabled) 1f else 0.38f
+    val press = { if (item.danger) asking = true else Pageview.press(place, at) }
+    val alpha = if (item.off) 0.38f else 1f
     Box(Modifier.fillMaxWidth()) {
-        CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides LocalContentColor.current.copy(alpha = alpha)) {
-            when {
-                item.picture && item.avatar != null -> Box(Modifier.fillMaxWidth().clickable(onClick = open), contentAlignment = Alignment.Center) {
+        CompositionLocalProvider(LocalContentColor provides LocalContentColor.current.copy(alpha = alpha)) {
+            when (l.kind) {
+                "picture" -> Box(Modifier.fillMaxWidth().clickable(onClick = press), contentAlignment = Alignment.Center) {
                     PictureView(item.avatar)
                 }
-                f?.choose != null -> ChooseRow(keys, f)
-                f != null && f.max > 0 -> SlideRow(keys, f)
-                f != null -> MenuField(keys, f, button = !f.submit && f.value.isNotEmpty())
-                item.inline == "choice" -> Behind { ChoiceRow(keys, item) }
-                item.inline == "scale" -> ScaleRow(keys, item)
-                item.inline == "menu" -> Behind(menu.blinking == item.key) { Label(item); ActsButton(keys, item) }
-                item.state != null && item.icon == null -> Behind(menu.blinking == item.key) {
-                    Text(menu.flashes[item.key] ?: item.text ?: "", Modifier.weight(1f))
-                    Switch(item.state == "on", { menu.perform(keys, item) }, enabled = enabled)
+                "check" -> Behind(l.blink) {
+                    Text(l.text, Modifier.weight(1f))
+                    Switch(item.state == "on", { press() }, enabled = !item.off)
                 }
-                item.icon == "copy" && item.does -> Behind { // its text, and the button sharing it (the core gives it), else copying it
-                    Text(item.text ?: "", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (item.share) RowIcon(Icons.Outlined.Share) {
-                        val link = try { Menus.menuShare(SayMenu.json(keys)) } catch (_: Exception) { "" }
-                        if (link.isNotEmpty()) shareFile(context, link)
-                    } else RowIcon(if (menu.flashes[item.key] == null) Icons.Outlined.ContentCopy else Icons.Filled.Check) { menu.perform(keys, item) }
+                "field" -> FieldRow(place, l)
+                "value" -> Behind(l.blink) {
+                    Text(l.text, Modifier.weight(1f),
+                        color = if (item.field?.value.isNullOrEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else LocalContentColor.current)
                 }
-                item.opens && !item.leaf && item.avatar == null -> Behind(menu.blinking == item.key) {
-                    // a setting opening its column (a voice): its name (ticked: the one chosen; a tap does it), the button opening it
-                    Row(Modifier.weight(1f).clickable(enabled = item.does && enabled) { menu.perform(keys, item) },
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (item.hasDot) Dot(item)
-                        Text(menu.flashes[item.key] ?: item.text ?: "", Modifier.weight(1f))
-                        if (item.tick) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary)
+                "slider" -> if (l.choices.isNotEmpty()) ScaleRow(place, l) else SlideRow(place, l)
+                "choice" -> Behind(l.blink) {
+                    Choices(place, l)
+                    if (l.edit) RowIcon(Icons.Outlined.Edit) { Pageview.editChoice(place, at) }
+                    l.more.forEachIndexed { k, m -> // what its column does besides (Записать)
+                        FilledTonalButton({ Pageview.more(place, at, k.toLong()) }) { Text(m.text ?: "") }
                     }
-                    RowIcon(Icons.Filled.MoreHoriz, open)
                 }
-                item.opens && !item.leaf -> Box(Modifier.clickable(enabled = enabled, onClick = open)) { Behind(menu.blinking == item.key) { Label(item) } }
-                item.opens -> Box(Modifier.clickable(enabled = enabled) { menu.enter(keys) }) { Behind(menu.blinking == item.key) { Label(item) } }
-                item.does -> Box(Modifier.clickable(enabled = enabled) {
-                    if (item.danger) asking = true else menu.perform(keys, item)
-                    if (item.hovers) menu.hover(keys) // no pointer here: the tap is the hover (a sample heard)
-                }) { Behind(menu.blinking == item.key) { Label(item) } }
-                else -> Behind(menu.blinking == item.key) { Label(item) }
+                "act" -> Behind(l.blink) { // its words, the button doing it: sharing, choosing a file, copying
+                    Text(l.text, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val copied = item.flash != null && l.text == item.flash
+                    RowIcon(when {
+                        item.share -> Icons.Outlined.Share
+                        item.field?.choose == "folder" -> Icons.Outlined.Folder
+                        item.field?.choose != null -> Icons.Outlined.Image
+                        copied -> Icons.Filled.Check
+                        else -> Icons.Outlined.ContentCopy
+                    }) { Pageview.press(place, at) }
+                }
+                "menu" -> Behind(l.blink) { Label(l); ActsButton(place, l) }
+                "link", "bar" -> if (l.further) Behind(l.blink) {
+                    // a setting opening its column (a voice): its name (ticked: the one chosen; a tap does it), the button opening it
+                    Row(Modifier.weight(1f).clickable(enabled = item.does && !item.off) { press() },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Label(l)
+                    }
+                    RowIcon(Icons.Filled.MoreHoriz) { Pageview.further(place, at) }
+                } else Box(Modifier.clickable(enabled = !item.off, onClick = press)) { Behind(l.blink) { Label(l) } }
+                else -> Behind(l.blink) { Label(l) }
             }
         }
     }
-    if (asking) Confirm(item.confirm ?: item.text ?: "", { asking = false }) { menu.perform(keys, item) }
+    if (asking) Confirm(item.confirm ?: l.text, { asking = false }) { Pageview.confirm(place, at) }
 }
 
 /** A row's words: the dot, the text (red: it deletes), the picture, ✓. */
 @Composable
-private fun RowScope.Label(item: MenuItem) {
+private fun RowScope.Label(l: MenuScreenData.Line) {
+    val item = l.item
     if (item.hasDot) Dot(item)
-    Text(SayMenu.flashes[item.key] ?: item.text ?: "", Modifier.weight(1f),
-        color = if (item.danger) MaterialTheme.colorScheme.error else LocalContentColor.current)
+    Text(l.text, Modifier.weight(1f), color = if (item.danger) MaterialTheme.colorScheme.error else LocalContentColor.current)
     item.avatar?.let { AvatarView(it, side = 40.dp, shape = null) }
-    if (item.icon == "copy") Icon(Icons.Outlined.ContentCopy, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     if (item.tick || item.state == "on" || item.act == "save") Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary)
 }
 
@@ -858,7 +626,7 @@ private fun Dot(item: MenuItem) {
     Box(Modifier.size(9.dp).clip(CircleShape).background(c))
 }
 
-/** A row's button at its right (edit, copy, open its column). */
+/** A row's button at its right (edit, copy, share, open its column). */
 @Composable
 private fun RowIcon(icon: ImageVector, click: () -> Unit) {
     FilledTonalIconButton(click, Modifier.size(40.dp)) { Icon(icon, null, Modifier.size(20.dp)) }
@@ -872,87 +640,61 @@ private fun Confirm(text: String, dismiss: () -> Unit, yes: () -> Unit) {
     }, dismissButton = { TextButton(dismiss) { Text(android.R.string.cancel.let { LocalContext.current.getString(it) }) } })
 }
 
-/** What an item does (Item.inline "menu"), in a menu at its row's …. */
+/** What a line does (its kind "menu"), in a menu at its row's …. */
 @Composable
-private fun ActsButton(keys: List<String>, item: MenuItem) {
+private fun ActsButton(place: String, l: MenuScreenData.Line) {
     var open by remember { mutableStateOf(false) }
-    var asking by remember { mutableStateOf<MenuItem?>(null) }
+    var asking by remember { mutableStateOf<Int?>(null) }
     Box {
         RowIcon(Icons.Filled.MoreHoriz) { open = true }
         DropdownMenu(open, { open = false }) {
-            (item.items).forEach { a ->
+            l.more.forEachIndexed { k, a ->
                 DropdownMenuItem(text = { Text(a.text ?: "", color = if (a.danger) MaterialTheme.colorScheme.error else Color.Unspecified) },
                     enabled = !a.off, onClick = {
                         open = false
-                        if (a.danger) asking = a else SayMenu.perform(keys + a.key, a)
+                        if (a.danger) asking = k else Pageview.more(place, l.at.toLong(), k.toLong())
                     })
             }
         }
     }
-    asking?.let { a -> Confirm(a.confirm ?: a.text ?: "", { asking = null }) { SayMenu.perform(keys + a.key, a) } }
-}
-
-/** One of a column's choices, chosen in its item's place: a menu under its name. */
-@Composable
-private fun RowScope.ChoiceRow(keys: List<String>, item: MenuItem) {
-    Choices(keys, item.name ?: item.text ?: "", item.items)
-    item.more.forEach { m -> // what its column does besides (Записать)
-        FilledTonalButton({ SayMenu.perform(keys + m.key, m) }) { Text(SayMenu.flashes[m.key] ?: m.text ?: "") }
+    asking?.let { k ->
+        val a = l.more[k]
+        Confirm(a.confirm ?: a.text ?: "", { asking = null }) { Pageview.confirmMore(place, l.at.toLong(), k.toLong()) }
     }
 }
 
-/** Choices at keys: their name, the one ticked in a menu at the right. */
+/** A line's choices: their name, the one ticked in a menu at the right. */
 @Composable
-private fun RowScope.Choices(keys: List<String>, title: String, choices: List<MenuItem>) {
+private fun RowScope.Choices(place: String, l: MenuScreenData.Line) {
     var open by remember { mutableStateOf(false) }
-    Text(title, Modifier.weight(1f))
+    Text(l.item.name ?: l.text, Modifier.weight(1f))
     Box {
-        val chosen = choices.firstOrNull { it.tick }
+        val chosen = l.choices.getOrNull(l.ticked)
         TextButton({ open = true }) {
-            Text(chosen?.let { SayMenu.flashes[it.key] ?: it.text } ?: "")
+            Text(chosen?.text ?: "")
             Icon(Icons.Filled.ArrowDropDown, null)
         }
         DropdownMenu(open, { open = false }) {
-            choices.forEach { c ->
-                DropdownMenuItem(text = { Text(SayMenu.flashes[c.key] ?: c.text ?: "") }, enabled = !c.off,
+            l.choices.forEachIndexed { k, c ->
+                DropdownMenuItem(text = { Text(c.text ?: "") }, enabled = !c.off,
                     trailingIcon = { if (c.tick) Icon(Icons.Filled.Check, null) }, onClick = {
                         open = false
-                        if (!c.tick) {
-                            if (c.hovers) SayMenu.hover(keys + c.key)
-                            SayMenu.perform(keys + c.key, c)
-                        }
+                        Pageview.choose(place, l.at.toLong(), k.toLong())
                     })
             }
         }
     }
 }
 
-/** Items each chosen and opened (the voices): the menu of them under the
- *  title, the button opening the one chosen. */
+/** Values in order (a knob's): its name, the value, a slider over them. */
 @Composable
-private fun RowScope.ChooseOpen(keys: List<String>, title: String, items: List<MenuItem>) {
-    Choices(keys, title, items)
-    items.firstOrNull { it.tick }?.let { c ->
-        RowIcon(Icons.Outlined.Edit) { SayMenu.push(keys[0], MenuPath(keys + c.key, c.text ?: "")) }
-    }
-}
-
-private object ChooseOpen {
-    /** Such a block: every item chosen and opened, nothing else, one chosen. */
-    fun fits(block: List<MenuItem>) = block.size > 1 && block.count { it.tick } == 1 && block.all {
-        it.opens && it.does && !it.leaf && it.field == null && it.avatar == null && !it.hasDot
-    }
-}
-
-/** A knob's values in order (Item.inline "scale"): its name, the value, a slider. */
-@Composable
-private fun ScaleRow(keys: List<String>, item: MenuItem) {
-    val values = item.items
-    var at by remember(item.key) { mutableFloatStateOf(values.indexOfFirst { it.tick }.coerceAtLeast(0).toFloat()) }
-    var sent by remember(item.key) { mutableIntStateOf(at.toInt()) }
+private fun ScaleRow(place: String, l: MenuScreenData.Line) {
+    val values = l.choices
+    var at by remember(l.item.key) { mutableFloatStateOf(l.ticked.toFloat()) }
+    var sent by remember(l.item.key) { mutableIntStateOf(l.ticked) }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row {
-            Text(item.name ?: item.text ?: "", Modifier.weight(1f))
+            Text(l.item.name ?: l.text, Modifier.weight(1f))
             Text(values.getOrNull(at.toInt())?.text ?: "", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Slider(at, { v ->
@@ -960,18 +702,18 @@ private fun ScaleRow(keys: List<String>, item: MenuItem) {
             val i = v.toInt()
             if (i != sent && i in values.indices) {
                 sent = i
-                SayMenu.hover(keys + values[i].key) // heard as it is
-                SayMenu.perform(keys + values[i].key, values[i])
+                Pageview.choose(place, l.at.toLong(), i.toLong()) // heard as it is (a voice's sample)
             }
         }, valueRange = 0f..(values.size - 1).coerceAtLeast(1).toFloat(), steps = (values.size - 2).coerceAtLeast(0))
     }
 }
 
-/** A slider: its name, the number, a slider; each step given to the core. */
+/** A number on a slider (a field's): its name, the number, a slider; each step given. */
 @Composable
-private fun SlideRow(keys: List<String>, f: MenuItem.Field) {
-    var value by remember(keys) { mutableFloatStateOf(f.value.toFloatOrNull() ?: 0f) }
-    var sent by remember(keys) { mutableStateOf(f.value) }
+private fun SlideRow(place: String, l: MenuScreenData.Line) {
+    val f = l.item.field ?: return
+    var value by remember(l.item.key) { mutableFloatStateOf(f.value.toFloatOrNull() ?: 0f) }
+    var sent by remember(l.item.key) { mutableStateOf(f.value) }
     val step = f.step.coerceAtLeast(1)
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row {
@@ -983,114 +725,47 @@ private fun SlideRow(keys: List<String>, f: MenuItem.Field) {
             val t = value.toInt().toString()
             if (t != sent) {
                 sent = t
-                SayMenu.set(keys, t)
+                Pageview.set(place, l.at.toLong(), t, true)
             }
         }, valueRange = 0f..f.max.toFloat())
     }
 }
 
-/** A switch's own block of a section in place, and its choices. */
-private class InSection(val id: String, val title: String, val name: String, val parts: List<Part>) {
-    class Part(val id: String, val keys: List<String>, val item: MenuItem?, val choices: List<MenuItem>)
-}
-
-/** The sections an item in place makes (Item.inline "section"), as Menu.swift's sections. */
-private fun sections(item: MenuItem, under: List<String>): List<InSection> {
-    val here = under + item.key
-    val name = item.name ?: item.text ?: ""
-    val own = mutableListOf<InSection>()
-    var parts = mutableListOf<InSection.Part>()
-    val after = mutableListOf<InSection>()
-    var run = mutableListOf<MenuItem>()
-    fun flush() {
-        if (run.size > 1 && run.count { it.tick } == 1) parts += InSection.Part("c:" + run[0].key, here, null, run)
-        else parts += run.map { InSection.Part(it.key, here, it, emptyList()) }
-        run = mutableListOf()
-    }
-    fun block() {
-        flush()
-        if (parts.isEmpty()) return
-        val switches = parts.all { it.item?.state != null }
-        own += InSection(if (own.isEmpty()) item.key else item.key + ":" + (parts[0].item?.key ?: parts[0].id),
-            if (own.isEmpty() && !switches) name else "", name, parts)
-        parts = mutableListOf()
-    }
-    for (it in item.items) {
-        if (it.apart) block()
-        when (it.inline) {
-            "choice" -> { flush(); parts += InSection.Part(it.key, here, it, emptyList()) }
-            "section" -> { flush(); after += sections(it, here) }
-            else -> if (it.does && !it.opens && it.field == null && it.state == null && it.act == null && !it.danger) run += it
-            else { flush(); parts += InSection.Part(it.key, here, it, emptyList()) }
+/** A field: typed in; given on Done, as it is left, or as it is typed
+ *  (Live); one that does something with its value (submit) emptied after.
+ *  A value set and not to be submitted shows as words with an edit button. */
+@Composable
+private fun FieldRow(place: String, l: MenuScreenData.Line) {
+    val f = l.item.field ?: return
+    var editing by remember(l.item.key) { mutableStateOf(false) }
+    if (!f.submit && f.value.isNotEmpty() && !editing) {
+        Behind(l.blink) {
+            Text(f.value, Modifier.weight(1f))
+            RowIcon(Icons.Outlined.Edit) { editing = true }
         }
+        return
     }
-    block()
-    return own + after
-}
-
-/** The blocks an item in place makes, each under its heading; titled
- *  false: the first without it (the page names it). */
-@Composable
-private fun SectionBlocks(keys: List<String>, item: MenuItem, titled: Boolean = true) {
-    for (s in sections(item, keys)) {
-        HeadedBlock(if (titled || s.id != item.key) s.title else "") {
-            s.parts.forEach { p ->
-                if (p.item != null) MenuRow(p.keys + p.item.key, p.item)
-                else Behind { Choices(p.keys, s.name, p.choices) }
-            }
-        }
-        if (s.id == item.key && item.enters) LaunchedEffect(Unit) { SayMenu.enter(keys + item.key) } // checked as it is shown
-    }
-}
-
-/** A field: its value edited; Done gives it to the core. */
-@Composable
-private fun MenuField(keys: List<String>, f: MenuItem.Field, button: Boolean) {
-    val cardEdited = LocalCardEdited.current
-    var editing by remember(keys) { mutableStateOf(false) }
-    when {
-        f.card -> if (cardEdited) Input(keys, f) { editing = false } else Line(f)
-        button && !editing -> Behind { LineText(f, Modifier.weight(1f)); RowIcon(Icons.Outlined.Edit) { editing = true } }
-        else -> Input(keys, f, focus = button) { editing = false }
-    }
-}
-
-/** A field's words (its placeholder while empty), a row of its own. */
-@Composable
-private fun Line(f: MenuItem.Field) {
-    Behind { LineText(f, Modifier.weight(1f)) }
-}
-
-@Composable
-private fun LineText(f: MenuItem.Field, modifier: Modifier) {
-    Text(f.value.ifEmpty { f.placeholder ?: "" }, modifier,
-        color = if (f.value.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else LocalContentColor.current)
-}
-
-@Composable
-private fun Input(keys: List<String>, f: MenuItem.Field, focus: Boolean = false, done: () -> Unit) {
-    var text by remember(keys) { mutableStateOf(f.value) }
+    val at = l.at.toLong()
+    var text by remember(place, l.item.key) { mutableStateOf(f.value) }
     var focused by remember { mutableStateOf(false) }
     val request = remember { FocusRequester() }
-    fun keep() { if (!f.submit && text != f.value) SayMenu.set(keys, text) }
-    Behind {
+    fun keep() { if (!f.submit && text != f.value) Pageview.set(place, at, text, true) }
+    Behind(l.blink) {
         PlainInput(text, { t ->
             text = t
-            if (!f.submit && t != f.value) {
-                if (f.live && t.isNotEmpty()) SayMenu.set(keys, t) else SayMenu.typing(keys, t)
-            }
+            if (!f.submit && f.live && t.isNotEmpty()) Pageview.set(place, at, t, false)
         }, f.placeholder ?: "", Modifier.weight(1f).focusRequester(request).onFocusChanged {
-            if (focused && !it.isFocused) { keep(); done() }
+            if (focused && !it.isFocused) { keep(); editing = false }
             focused = it.isFocused
         }, KeyboardOptions(autoCorrectEnabled = false, imeAction = if (f.submit) ImeAction.Go else ImeAction.Done),
             KeyboardActions(onAny = {
-                SayMenu.set(keys, text)
+                Pageview.set(place, at, text, true)
                 if (f.submit) text = ""
-                done()
+                editing = false
             }))
     }
-    if (focus) LaunchedEffect(Unit) { request.requestFocus() }
-    DisposableEffect(keys) { onDispose { if (!f.submit && text != f.value) SayMenu.set(keys, text) } }
+    if (editing) LaunchedEffect(Unit) { request.requestFocus() }
+    DisposableEffect(place, l.item.key) { onDispose { if (!f.submit && text != f.value) Pageview.set(place, at, text, true) } }
 }
 
 /** The system's plain text field in a row, as a line of words: the row's
@@ -1110,34 +785,14 @@ private fun PlainInput(text: String, change: (String) -> Unit, placeholder: Stri
         })
 }
 
-/** A file chosen for an item (a person's picture): a tap asks for a
- *  picture, which goes to the core as a JPEG of its own. */
+/** The page of an address to call: the field (a say: link's address in
+ *  it, the core's), under it a voice call, a video call and ghost mode's
+ *  switch; not an address, the field blinks. */
 @Composable
-private fun ChooseRow(keys: List<String>, f: MenuItem.Field) {
-    val context = LocalContext.current
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) Attachment.jpeg(context, uri)?.let { SayMenu.set(keys, it) }
-    }
-    if (f.choose == "folder") { // a folder's path: the system's folders are not paths here
-        Behind {
-            Icon(Icons.Outlined.Folder, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(f.placeholder ?: "", Modifier.weight(1f), maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        return
-    }
-    Box(Modifier.clickable { pick.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-        Behind { Text(f.placeholder ?: "", Modifier.weight(1f)) }
-    }
-}
-
-/** The tab of an address to call: the field, under it a voice call, a video
- *  call and ghost mode's switch; not an address, the field blinks. */
-@Composable
-fun DialTab(f: MenuItem.Field) {
-    var text by remember { mutableStateOf(SayMenu.dialed.ifEmpty { f.value }) }
+fun DialTab(placeholder: String, value: String) {
+    var text by remember(value) { mutableStateOf(value) }
     var bad by remember { mutableStateOf(false) }
     var ghost by remember { mutableStateOf(false) }
-    LaunchedEffect(SayMenu.dialed) { if (SayMenu.dialed.isNotEmpty()) { text = SayMenu.dialed; SayMenu.dialed = "" } }
     LaunchedEffect(bad) { if (bad) { kotlinx.coroutines.delay(600); bad = false } }
     fun call(way: Long) {
         try { Api.callAddress(text.trim(), way, ghost) } catch (_: Exception) { bad = true }
@@ -1146,7 +801,7 @@ fun DialTab(f: MenuItem.Field) {
         Block {
             Box(Modifier.background(if (bad) MaterialTheme.colorScheme.error.copy(alpha = 0.3f) else Color.Transparent)) {
                 Behind {
-                    PlainInput(text, { text = it }, f.placeholder ?: "", Modifier.weight(1f),
+                    PlainInput(text, { text = it }, placeholder, Modifier.weight(1f),
                         KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                         KeyboardActions(onGo = { call(Api.WayVideo) }))
                 }
@@ -1218,4 +873,3 @@ object Attachment {
         null
     }
 }
-

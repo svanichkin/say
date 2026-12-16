@@ -9,6 +9,7 @@ import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import ru.at.say.core.pageview.Pageview
 import ru.at.say.core.menuview.Events
 import ru.at.say.core.menuview.Menuview
 
@@ -37,8 +38,8 @@ object Look : Events {
     }
 
     /** The column the native lists show (its path), for Say's window to go on from. */
-    override fun at(): String = SayMenu.at()
+    override fun at(): String = Pageview.at()
 
     /** The native lists at the page path, where Say's window left the menu. */
-    override fun navigate(path: String) = SayMenu.navigate(path)
+    override fun navigate(path: String) = Pageview.goTo(path)
 }
