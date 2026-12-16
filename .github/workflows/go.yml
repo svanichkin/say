@@ -126,6 +126,39 @@ jobs:
             say-terminal-linux-${{ matrix.name }}.tar.gz
             say-gui-linux-${{ matrix.name }}.tar.gz
 
+  linux_gui:
+    name: Linux window, one archive
+    # The window's builds for x86-64 (any: v1) and 64-bit ARM in one archive:
+    # Say is a script that starts the one for this processor (packaging/
+    # linux/Say.sh); the archives of each are not released.
+    runs-on: ubuntu-latest
+    needs: build_linux
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: say-linux-*
+          path: ./artifacts
+
+      - name: Pack
+        run: |
+          mkdir gui-pack
+          for arch in amd64 arm64; do
+            tar xzf artifacts/say-linux-$arch/say-gui-linux-$arch.tar.gz -C gui-pack Say
+            mv gui-pack/Say gui-pack/Say-$arch
+          done
+          install -m 755 packaging/linux/Say.sh gui-pack/Say
+          cp packaging/linux/io.github.svanichkin.say.desktop gui-pack/
+          cp gui/icon/icon-256.png gui-pack/say.png
+          tar czvf say-gui-linux.tar.gz -C gui-pack Say Say-amd64 Say-arm64 io.github.svanichkin.say.desktop say.png
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: say-linux-gui
+          path: say-gui-linux.tar.gz
+
   build_windows:
     name: Build Windows
     runs-on: windows-latest
@@ -176,8 +209,8 @@ jobs:
 
   build_darwin:
     name: Build macOS
-    # Both architectures here: the terminal utility (say) and the window's
-    # Say.app of each, signed with the Developer ID and notarized when the
+    # Both architectures in one: the terminal utility (say) and the window's
+    # Say.app, universal (lipo: Apple silicon and Intel), signed with the Developer ID and notarized when the
     # secrets are there (as LVNC's):
     #   DEVELOPER_ID_P12           base64 of the "Developer ID Application" certificate and key (.p12)
     #   DEVELOPER_ID_P12_PASSWORD  its password
@@ -204,22 +237,21 @@ jobs:
           SAY_RELAY: ${{ secrets.SAY_RELAY }}
         run: go run ./cmd/sealpart
 
-      - name: Build darwin/amd64 and darwin/arm64
+      - name: Build darwin/amd64 and darwin/arm64, universal
         run: |
           for arch in amd64 arm64; do
-            mkdir -p bin-$arch
-            GOOS=darwin GOARCH=$arch CGO_ENABLED=1 go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o bin-$arch/say ./cmd/say
-            tar czvf say-terminal-macos-$arch.tar.gz -C bin-$arch say
-            mkdir -p app-$arch
-            GOOS=darwin GOARCH=$arch CGO_ENABLED=1 go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o app-$arch/Say ./cmd/sayapp
+            GOOS=darwin GOARCH=$arch CGO_ENABLED=1 go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o say-$arch ./cmd/say
+            GOOS=darwin GOARCH=$arch CGO_ENABLED=1 go build -v -trimpath -ldflags "-s -w -X github.com/svanichkin/say/app.version=$GITHUB_REF_NAME" -o Say-$arch ./cmd/sayapp
           done
+          mkdir -p bin app
+          lipo -create say-amd64 say-arm64 -output bin/say
+          lipo -create Say-amd64 Say-arm64 -output app/Say
+          tar czvf say-terminal-macos.tar.gz -C bin say
 
-      - name: Make Say.app for each
+      - name: Make Say.app
         run: |
           go run ./cmd/sayicon -out assets/icon -gui "$RUNNER_TEMP/gui-icon"
-          for arch in amd64 arm64; do
-            sh scripts/macos-app.sh app-$arch/Say "$GITHUB_REF_NAME" dist-$arch
-          done
+          sh scripts/macos-app.sh app/Say "$GITHUB_REF_NAME" dist
 
       - name: Import the signing certificate
         if: env.HAS_CERT == 'true'
@@ -257,27 +289,21 @@ jobs:
           else
             export SAY_SIGN_ONLY=1
           fi
-          for arch in amd64 arm64; do
-            bash scripts/notarize.sh dist-$arch/Say.app
-          done
+          bash scripts/notarize.sh dist/Say.app
           rm -f "$RUNNER_TEMP/notary.p8"
 
       - name: Pack Say.app
         run: |
-          for arch in amd64 arm64; do
-            [ -f dist-$arch/Say-macos.zip ] || ditto -c -k --keepParent dist-$arch/Say.app dist-$arch/Say-macos.zip
-            mv dist-$arch/Say-macos.zip say-gui-macos-$arch.zip
-          done
+          [ -f dist/Say-macos.zip ] || ditto -c -k --keepParent dist/Say.app dist/Say-macos.zip
+          mv dist/Say-macos.zip say-gui-macos.zip
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
           name: say-darwin
           path: |
-            say-terminal-macos-amd64.tar.gz
-            say-terminal-macos-arm64.tar.gz
-            say-gui-macos-amd64.zip
-            say-gui-macos-arm64.zip
+            say-terminal-macos.tar.gz
+            say-gui-macos.zip
 
   build_bsd:
     name: Build ${{ matrix.os }}
@@ -502,6 +528,7 @@ jobs:
     needs:
       - build_bsd
       - build_linux
+      - linux_gui
       - build_windows
       - build_darwin
       - build_plan9
@@ -517,6 +544,9 @@ jobs:
       - name: Generate checksums
         run: |
           cd artifacts
+          # The window on Linux is one archive (say-gui-linux.tar.gz), not
+          # one for each processor.
+          rm -f say-linux-*/say-gui-linux-*.tar.gz
           find . \( -name '*.tar.gz' -o -name '*.zip' -o -name '*.apk' -o -name '*.ipa' \) | while read file; do
             echo "Checksum for $file"
             openssl dgst -sha256 -r "$file" | awk '{print $1}' > "${file}.sha256"
@@ -542,11 +572,9 @@ jobs:
 
             | System | Window (GUI) | Terminal |
             | --- | --- | --- |
-            | macOS, Apple silicon | `say-gui-macos-arm64.zip` | `say-terminal-macos-arm64.tar.gz` |
-            | macOS, Intel | `say-gui-macos-amd64.zip` | `say-terminal-macos-amd64.tar.gz` |
-            | Windows | `say-gui-windows-amd64.zip` | `say-terminal-windows-amd64.zip` |
-            | Linux, Intel/AMD | `say-gui-linux-amd64.tar.gz` | `say-terminal-linux-amd64.tar.gz` |
-            | Linux, ARM 64-bit | `say-gui-linux-arm64.tar.gz` | `say-terminal-linux-arm64.tar.gz` |
+            | macOS (Apple silicon and Intel) | `say-gui-macos.zip` | `say-terminal-macos.tar.gz` |
+            | Windows (on ARM too) | `say-gui-windows-amd64.zip` | `say-terminal-windows-amd64.zip` |
+            | Linux (Intel/AMD and ARM 64-bit) | `say-gui-linux.tar.gz` | `say-terminal-linux-amd64.tar.gz`, `say-terminal-linux-arm64.tar.gz` |
             | Linux, ARM 32-bit | — | `say-terminal-linux-armv7.tar.gz` |
             | FreeBSD | `say-gui-freebsd-amd64.tar.gz` | `say-terminal-freebsd-amd64.tar.gz` |
             | OpenBSD, NetBSD | — | `say-terminal-<system>-amd64.tar.gz` |

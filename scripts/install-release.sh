@@ -85,7 +85,7 @@ main() {
 	local archive_ext archive_name binary_name download_url
 
 	# The terminal utility's archives are named like:
-	#   say-terminal-macos-arm64.tar.gz
+	#   say-terminal-macos.tar.gz (both processors)
 	#   say-terminal-linux-amd64.tar.gz
 	# up to v3.0.0: say-darwin-arm64.tar.gz, say-linux-amd64.tar.gz
 	archive_ext="tar.gz"
@@ -101,8 +101,11 @@ main() {
 		arch="amd64-v3"
 	fi
 	local releases="https://github.com/${REPO}/releases/download/${tag}"
+	# A Mac's is one for both processors (universal); up to v3.0.5 one each.
 	archive_name="say-terminal-${os/darwin/macos}-${arch}.${archive_ext}"
-	if ! curl -fsIL -o /dev/null "${releases}/${archive_name}"; then
+	if [ "$os" = "darwin" ] && curl -fsIL -o /dev/null "${releases}/say-terminal-macos.${archive_ext}"; then
+		archive_name="say-terminal-macos.${archive_ext}"
+	elif ! curl -fsIL -o /dev/null "${releases}/${archive_name}"; then
 		archive_name="say-${os}-${arch}.${archive_ext}"
 	fi
 	download_url="${releases}/${archive_name}"

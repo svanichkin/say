@@ -29,7 +29,6 @@
     padding: 13px 16px; border-radius: 11px; color: #000; background: var(--text); }
   .btn.call { background: var(--green); }
   .btn:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
-  .other { display: block; margin-top: 10px; text-align: center; color: var(--grey); font-size: 14px; }
   .addr { font: 13px/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--grey); word-break: break-all; margin: -6px 0 14px; }
   [hidden] { display: none !important; }
 </style>
@@ -37,19 +36,17 @@
 <body>
 <main>
   <div class="mark">SAY</div>
-  <h1 id="title">You are invited to Say</h1>
-
-  <section class="step">
-    <p id="install">1. Install Say</p>
-    <p class="note" id="sideload" hidden></p>
-    <a class="btn" id="download" href="https://github.com/svanichkin/say/releases/latest">Download</a>
-    <a class="other" id="other" href="https://github.com/svanichkin/say/releases/latest" hidden></a>
-  </section>
+  <h1 id="title">You are invited to talk</h1>
 
   <section class="step" id="callStep" hidden>
-    <p id="call">2. Call the one who invited you</p>
     <p class="addr" id="addr"></p>
     <a class="btn call" id="callBtn" href="#">Call</a>
+  </section>
+
+  <section class="step">
+    <p id="install">Download the app</p>
+    <p class="note" id="sideload" hidden></p>
+    <a class="btn" id="download" href="https://github.com/svanichkin/say/releases/latest">Download</a>
   </section>
 </main>
 <script>
@@ -77,30 +74,32 @@
   }
   var link = a ? "say://" + a : "";
 
-  // The device it is opened on.
+  // The device it is opened on: its system, not its processor (a Mac's
+  // browser does not tell it): one build for each system, the Mac's and
+  // Linux's window both processors' in one.
   var ua = navigator.userAgent, plat = navigator.platform || "";
   var ipad = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
   var dev = null;
   if (/iPhone|iPod/.test(ua)) dev = { name: "iPhone", file: "say-ios.ipa", ios: true };
   else if (/iPad/.test(ua) || ipad) dev = { name: "iPad", file: "say-ios.ipa", ios: true };
   else if (/Android/.test(ua)) dev = { name: "Android", file: "say-android.apk" };
-  else if (/Mac/.test(plat) || /Macintosh/.test(ua)) dev = { name: "Mac", file: "say-gui-macos-arm64.zip", intel: "say-gui-macos-amd64.zip" };
+  else if (/Mac/.test(plat) || /Macintosh/.test(ua)) dev = { name: "Mac", file: "say-gui-macos.zip" };
   else if (/Win/.test(plat) || /Windows/.test(ua)) dev = { name: "Windows", file: "say-gui-windows-amd64.zip" };
-  else if (/Linux|X11/.test(plat + ua)) dev = { name: "Linux", file: /aarch64|arm64/i.test(plat + ua) ? "say-gui-linux-arm64.tar.gz" : "say-gui-linux-amd64.tar.gz" };
+  else if (/Linux|X11/.test(plat + ua)) dev = { name: "Linux", file: "say-gui-linux.tar.gz" };
 
   var $ = function (id) { return document.getElementById(id); };
   var fill = function (s, v) { return s.replace("%s", v); };
 
   function show(t) {
     var T = function (k, en) { return (t && t[k]) || en; };
-    $("title").textContent = name ? fill(T("InviteTitle", "%s invites you to Say"), name) : T("InviteAnyone", "You are invited to Say");
-    $("install").textContent = dev ? fill(T("InviteInstall", "1. Install Say on %s"), dev.name) : T("InviteInstallAny", "1. Install Say");
+    $("title").textContent = name ? fill(T("InviteTitle", "%s wants to talk with you"), name) : T("InviteAnyone", "You are invited to talk");
+    // The call first (the app may be there already), the download under it.
+    var install = dev ? fill(T("InviteInstall", "Download for %s"), dev.name) : T("InviteInstallAny", "Download the app");
+    $("install").textContent = link ? T("InviteNoApp", "Not installed yet?") + " " + install : install;
     $("download").textContent = T("InviteDownload", "Download");
     $("download").href = dev ? asset(dev.file) : latest;
     if (dev && dev.ios) { $("sideload").textContent = T("InviteSideload", "Not in the App Store yet: install it with AltStore or Sideloadly"); $("sideload").hidden = false; }
-    if (dev && dev.intel) { $("other").textContent = "Intel Mac"; $("other").href = asset(dev.intel); $("other").hidden = false; }
     if (link) {
-      $("call").textContent = name ? fill(T("InviteCall", "2. Call %s"), name) : T("InviteCallAny", "2. Call the one who invited you");
       $("addr").textContent = a;
       $("callBtn").textContent = T("InviteCallButton", "Call");
       $("callBtn").href = link;

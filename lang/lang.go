@@ -126,8 +126,7 @@ const (
 	InviteInstallAny Key = "InviteInstallAny"
 	InviteSideload   Key = "InviteSideload"
 	InviteDownload   Key = "InviteDownload"
-	InviteCall       Key = "InviteCall"
-	InviteCallAny    Key = "InviteCallAny"
+	InviteNoApp      Key = "InviteNoApp"
 	InviteCallButton Key = "InviteCallButton"
 )
 

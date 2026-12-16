@@ -21,10 +21,15 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/en.lproj" "$app/Contents/Resources/ru.lproj"
 cp "$bin" "$app/Contents/MacOS/Say"
 cp "$(dirname "$0")/../assets/icon/Say.icns" "$app/Contents/Resources/Say.icns"
-# Both views use the same native window.
+# Both views use the same native window: its library for each of the
+# binary's architectures, one file (a universal Say has both).
+libs=$(mktemp -d)
 for arch in $(lipo -archs "$bin"); do
-	sh "$(dirname "$0")/apple.sh" "$arch" "$app/Contents/Frameworks"
+	sh "$(dirname "$0")/apple.sh" "$arch" "$libs/$arch"
 done
+mkdir -p "$app/Contents/Frameworks"
+lipo -create "$libs"/*/libSaySystem.dylib -output "$app/Contents/Frameworks/libSaySystem.dylib"
+rm -rf "$libs"
 
 # v1.3.0-dirty -> 1.3.0 (what CFBundleShortVersionString takes)
 short=$(printf '%s' "$version" | sed -E 's/^v//; s/[^0-9.].*$//')

@@ -46,20 +46,19 @@ The same call in a terminal, the video drawn in text cells:
 
 ## Install
 
-On macOS with Homebrew, the window `Say.app`, the terminal utility `say`, or
-both:
+Package managers install the terminal utility `say`; the window (Say.app,
+Say.exe, Say) is on the [Releases](https://github.com/svanichkin/say/releases)
+page (see below).
+
+On macOS with Homebrew:
 
 ```sh
-brew tap svanichkin/tap
-brew trust svanichkin/tap               # newer Homebrew loads casks only from trusted taps
-brew install --cask svanichkin/tap/say  # Say.app, into /Applications
-brew install svanichkin/tap/say         # say, the terminal utility
+brew install svanichkin/tap/say
 ```
 
 `say` goes into Homebrew's bin (`/opt/homebrew/bin` or `/usr/local/bin`),
 which comes before the system's text-to-speech `/usr/bin/say`. `brew
-upgrade` brings new releases; `brew uninstall --cask say` and `brew
-uninstall say` remove them.
+upgrade` brings new releases; `brew uninstall say` removes it.
 
 On Windows with winget (built into Windows 10 and 11):
 
@@ -92,9 +91,9 @@ Download your system's build from
 
 | System | Window (GUI) | Terminal |
 | --- | --- | --- |
-| macOS | `say-gui-macos-arm64.zip` (Apple silicon), `say-gui-macos-amd64.zip` (Intel): `Say.app`, signed and notarized; move it to Applications | `say-terminal-macos-<arch>.tar.gz`: `say` |
-| Windows | `say-gui-windows-amd64.zip`: `Say.exe` | `say-terminal-windows-amd64.zip` (or `.tar.gz`): `say.exe` |
-| Linux (amd64, arm64) | `say-gui-linux-<arch>.tar.gz`: `Say`, for GTK 4.14 and libadwaita 1.5 or later (Ubuntu 24.04, Debian 13, Fedora 40) | `say-terminal-linux-<arch>.tar.gz`: `say` |
+| macOS (Apple silicon and Intel) | `say-gui-macos.zip`: `Say.app`, one for both processors, signed and notarized; move it to Applications | `say-terminal-macos.tar.gz`: `say` |
+| Windows (on ARM too, as x64) | `say-gui-windows-amd64.zip`: `Say.exe` | `say-terminal-windows-amd64.zip` (or `.tar.gz`): `say.exe` |
+| Linux (amd64, arm64) | `say-gui-linux.tar.gz`: `Say` (it starts the build for this processor, `Say-amd64` or `Say-arm64`), for GTK 4.14 and libadwaita 1.5 or later (Ubuntu 24.04, Debian 13, Fedora 40) | `say-terminal-linux-<arch>.tar.gz`: `say` |
 | FreeBSD (amd64) | `say-gui-freebsd-amd64.tar.gz`: `Say`, with the packages `gtk4` and `libadwaita` | `say-terminal-freebsd-amd64.tar.gz`: `say` |
 | Linux (armv7), OpenBSD, NetBSD (amd64) | — (not yet) | `say-terminal-<system>-<arch>.tar.gz`: `say` |
 | Plan 9 (amd64, 386, arm) | `say-gui-plan9-<arch>.tar.gz`: `Say`, in a rio window of its own | `say-terminal-plan9-<arch>.tar.gz`: `say`, in `vt` |
