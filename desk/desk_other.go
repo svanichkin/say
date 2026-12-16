@@ -32,6 +32,9 @@ var ChooseFile func(kind string, done func(path string))
 
 func trayOf(string, *Desk) skin.Tray { return none{} }
 
+// trayMenu: the tray shows no menu of the model's here.
+const trayMenu = false
+
 func shareOf(string) func(file string) { return nil }
 
 type none struct{}

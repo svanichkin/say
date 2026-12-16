@@ -57,6 +57,9 @@ func (icon) Changed() { gtk.Changed() }
 func (icon) Close()   {}
 
 // shareOf: no sharing of files from the menu here.
+// trayMenu: the tray shows no menu of the model's here.
+const trayMenu = false
+
 func shareOf(string) func(file string) { return nil }
 
 // OnOpen gives f the say: links another Say started with hands over (the

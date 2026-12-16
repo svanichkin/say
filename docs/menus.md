@@ -187,9 +187,9 @@ address being typed into **Call an address**:
   in a menu — moving, opening, back, closing, a choice, a switch, copied,
   something not possible, `+`, `−`, a field set, a key typed. Also in the
   tray's **Settings**.
-- **Interface** (macOS, Windows, Linux): what the tray's icon shows, **Classic** (Say's
-  window, its menu in Say's own look) or **System** (the menu under the
-  icon, or the window, in the system's own look). See [Window, tray and terminal](window.md).
+- **Interface** (macOS, Windows, Linux): the look of Say's window, **Classic** (its menu
+  in Say's own look) or **System** (the system's own look). On macOS the
+  tray's icon shows the menu under it in either. See [Window, tray and terminal](window.md).
 - **Diagnostics**: how Say is connected, asked again each time it is
   opened: **Network** (this device on the Yggdrasil network), **Relay** (the
   server that wakes phones answers; up to 25 seconds; not shown in a build of

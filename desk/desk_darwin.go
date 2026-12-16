@@ -4,7 +4,6 @@ package desk
 
 import (
 	"github.com/svanichkin/say/desk/apple"
-	"github.com/svanichkin/say/desk/classic"
 	"github.com/svanichkin/say/desk/mac"
 	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/say/desk/skin"
@@ -48,21 +47,17 @@ func iconOn(on bool, icon []byte) {
 // Say's window's too).
 var ChooseFile = mac.ChooseFile
 
-func trayOf(name string, d *Desk) skin.Tray {
-	if name == skin.System {
-		return system.NewTray(d.menu)
-	}
-	return classic.NewTray(d.o.Window)
-}
+// trayOf: the menu under the icon, the system's panel, in either look
+// (Open Say in it shows the window in the look chosen).
+func trayOf(_ string, d *Desk) skin.Tray { return system.NewTray(d.menu) }
 
-// shareOf is a skin's sharing of a file (model.Menu's SetShare): the
-// system's in its look, none in Say's.
-func shareOf(name string) func(file string) {
-	if name == skin.System {
-		return mac.Share
-	}
-	return nil
-}
+// trayMenu: the tray shows the menu in either look: the model hears it in
+// the classic one too.
+const trayMenu = true
+
+// shareOf is the tray's sharing of a file (model.Menu's SetShare): the
+// system's, its panel being the system's in either look.
+func shareOf(string) func(file string) { return mac.Share }
 
 // OnOpen gives f the say: links and the cards' files (file: a path) the
 // system opens in Say.

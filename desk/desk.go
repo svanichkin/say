@@ -2,7 +2,7 @@
 // window its own engine, a client of the core through api alone (as a
 // phone's app); its windows' state and what the user does in them in
 // desk/model, drawn by a skin over it (desk/system: the system's own
-// elements; desk/classic: Say's look, which is Say's window itself), the
+// elements; the classic look is Say's window itself), the
 // skin changed as it runs, the models kept. For now its one window is the
 // tray: Say's menu under its icon in the menu bar.
 package desk
@@ -19,7 +19,7 @@ import (
 // Quit); the skin; the menu's sounds (by name); Dialling: a call dialled
 // from the tray is to be shown (the window opened with its status, before
 // the call goes on); Window: Say's window shown, its menu the one in use
-// (the classic skin's tray: the menu in Say's look is the window's); Away:
+// (in Say's look); Away:
 // Say's window taken off the screen, the system look showing its own (Beside:
 // that one is there, or no more); At: the navigation state Say's
 // window shows (nil: it is not on the screen), Go: its menu restored
@@ -239,10 +239,11 @@ func (d *Desk) finishSwitch() {
 	}
 }
 
-// listen: the model hears the menu in a skin that shows it (the system's);
-// in the classic one Say's window shows the menu, the model hears none.
+// listen: the model hears the menu in a skin that shows it (the system's,
+// and a Mac's classic one, whose tray shows it); else in the classic one
+// Say's window shows the menu, the model hears none.
 func (d *Desk) listen(name string) {
-	if name == skin.Classic {
+	if name == skin.Classic && !trayMenu {
 		d.menu.Stop()
 	} else {
 		d.menu.Listen()

@@ -14,7 +14,7 @@ func TestTerminalImports(t *testing.T) {
 		t.Fatalf("go list: %v\n%s", err, data)
 	}
 	const root = "github.com/svanichkin/say/"
-	forbidden := []string{"github.com/hajimehoshi/ebiten", root + "gui", root + "cmd/sayapp", root + "desk/apple", root + "desk/gtk", root + "desk/win", root + "desk/mac", root + "desk/classic", root + "desk/system"}
+	forbidden := []string{"github.com/hajimehoshi/ebiten", root + "gui", root + "cmd/sayapp", root + "desk/apple", root + "desk/gtk", root + "desk/win", root + "desk/mac", root + "desk/system"}
 	found := false
 	for _, dep := range strings.Fields(string(data)) {
 		if dep == root+"cmd/say" {

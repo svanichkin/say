@@ -51,10 +51,12 @@ while the window is open (hidden, Say leaves the Dock). On Windows Say's
 icon is in the notification area: a click opens Say, its right-click menu
 has **Open Say** and **Quit**.
 
-**Settings → Interface** is what a click on the tray's icon shows:
+**Settings → Interface** is the look of Say's window (on macOS the menu under the tray's icon is the same panel in either look):
 
 - **Classic**: Say's window itself, its menu in Say's own look (the window
-  is that look; nothing else draws it).
+  is that look; nothing else draws it). On macOS a click on the tray's icon
+  shows Say's menu under it, as in **System**; **Open Say** in it opens
+  Say's window.
 - **System**: Say's menu under the icon, the same as the window's, in
   macOS's own look: a panel of native rows, the contacts (a green or red dot
   before each), the settings, then **Open Say** and **Quit**; `<`, `+`, `−`
