@@ -8,8 +8,8 @@ import (
 )
 
 // A page is a column as the system's look shows it: what may be chosen or
-// turned without going deeper stands on it (Item.InPlace), as the Mac's and
-// the phone's lists have it (desk/apple: MenuColumn, SectionBlocks).
+// turned without going deeper stands on it (Item.InPlace), as every system
+// look shows it (Windows', Linux'; desk/pageview: the Mac's, the phones').
 
 // PageLine is a page's line: an item, or a choice among several.
 type PageLine struct {
@@ -179,8 +179,8 @@ func (m *Menu) ShownAt(keys []string, it menus.Item) (text string, gone bool) {
 }
 
 // waysFirst is a page's lines with the ways to call the person (a block of
-// its own: model's menus.wayItems) right under their picture, as the Mac's
-// (MenuColumn.ordered).
+// its own: model's menus.wayItems) right under their picture, as a
+// phone's contacts have them.
 func waysFirst(ls []PageLine) []PageLine {
 	if len(ls) == 0 || !ls[0].Item.Picture {
 		return ls

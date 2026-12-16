@@ -199,7 +199,7 @@ struct Tabs<Shown: View>: View {
                 if menu.tabsBelow {
                     BottomTabs(items: items, chosen: $chosen)
                         // dark over the parts (dark whatever the system's), else the system's
-                        .environment(\.colorScheme, menu.opened[chosen] == true ? scheme : .dark)
+                        .environment(\.colorScheme, menu.screen.list == true ? .dark : scheme)
                 }
             }
             .toolbar {

@@ -67,6 +67,7 @@ import org.json.JSONObject
 import ru.at.say.core.api.Api
 import ru.at.say.core.menus.Clipboard
 import ru.at.say.core.menus.Menus
+import ru.at.say.core.menuview.Menuview
 import ru.at.say.core.pageview.Pageview
 import java.io.File
 import ru.at.say.core.pageview.Events as PageEvents
@@ -150,6 +151,10 @@ class MenuScreenData(o: JSONObject) {
         val further = o.optBoolean("further") // its … opens what it opens
         val blink = o.optBoolean("blink")
         val edit = o.optBoolean("edit")       // a choice whose one chosen opens a column of its own
+        private val keys = o.optJSONArray("keys") ?: JSONArray()
+
+        /** Its item's path (its column's keys and its own), as JSON. */
+        val path: String get() = JSONArray(keys.toString()).put(item.key).toString()
     }
 
     class Page(o: JSONObject) {
@@ -212,6 +217,7 @@ object SayMenu : PageEvents, Clipboard {
     }
     override fun chooseFile(kind: String?) = main.post { choosing = kind ?: "image" }.let {}
     override fun ask(q: String?) = main.post { question = q ?: "" }.let {}
+    override fun sound(name: String?) = Menuview.sound(name ?: "")
 
     // The clipboard.
 
@@ -725,7 +731,7 @@ private fun SlideRow(place: String, l: MenuScreenData.Line) {
             val t = value.toInt().toString()
             if (t != sent) {
                 sent = t
-                Pageview.set(place, l.at.toLong(), t, true)
+                Pageview.setField(l.path, t, true)
             }
         }, valueRange = 0f..f.max.toFloat())
     }
@@ -745,27 +751,27 @@ private fun FieldRow(place: String, l: MenuScreenData.Line) {
         }
         return
     }
-    val at = l.at.toLong()
     var text by remember(place, l.item.key) { mutableStateOf(f.value) }
     var focused by remember { mutableStateOf(false) }
     val request = remember { FocusRequester() }
-    fun keep() { if (!f.submit && text != f.value) Pageview.set(place, at, text, true) }
+    fun keep() { if (!f.submit && text != f.value) Pageview.setField(l.path, text, true) }
     Behind(l.blink) {
         PlainInput(text, { t ->
             text = t
-            if (!f.submit && f.live && t.isNotEmpty()) Pageview.set(place, at, t, false)
+            if (!f.submit && f.live && t.isNotEmpty()) Pageview.setField(l.path, t, false)
+            else if (!f.submit) Pageview.typing(l.path, t) // given before its page is left: a form not filled asked about
         }, f.placeholder ?: "", Modifier.weight(1f).focusRequester(request).onFocusChanged {
             if (focused && !it.isFocused) { keep(); editing = false }
             focused = it.isFocused
         }, KeyboardOptions(autoCorrectEnabled = false, imeAction = if (f.submit) ImeAction.Go else ImeAction.Done),
             KeyboardActions(onAny = {
-                Pageview.set(place, at, text, true)
+                Pageview.setField(l.path, text, true)
                 if (f.submit) text = ""
                 editing = false
             }))
     }
     if (editing) LaunchedEffect(Unit) { request.requestFocus() }
-    DisposableEffect(place, l.item.key) { onDispose { if (!f.submit && text != f.value) Pageview.set(place, at, text, true) } }
+    DisposableEffect(place, l.item.key) { onDispose { if (!f.submit && text != f.value) Pageview.setField(l.path, text, true) } }
 }
 
 /** The system's plain text field in a row, as a line of words: the row's

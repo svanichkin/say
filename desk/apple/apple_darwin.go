@@ -30,6 +30,7 @@ import (
 
 	"github.com/svanichkin/say/desk/callview"
 	"github.com/svanichkin/say/desk/model"
+	"github.com/svanichkin/say/desk/pageview"
 	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/saycore/api"
 )
@@ -49,15 +50,13 @@ type Options struct {
 var (
 	mu       sync.Mutex
 	opts     Options
-	menu     *menus.MenuListener
 	watching = map[int]*api.Watching{} // our video on the screens (nil: the window is not seen, the camera let go)
 	opened   bool
 	inCall   bool
-	rings    *ring // the call ringing (nil: none)
-	edit     model.Navigation
-	at       []string // the menu's column the window shows (menu.shown)
-	shown    bool     // the window is on the screen
-	away     bool     // it is minimized
+	rings    *ring            // the call ringing (nil: none)
+	edit     model.Navigation // the field typed in on the window's page (menu.edit)
+	shown    bool             // the window is on the screen
+	away     bool             // it is minimized
 )
 
 // Library is the file of the screens, in the app's bundle ("": not there).
@@ -109,44 +108,28 @@ func Window(on bool) {
 	C.appleWindow(n)
 }
 
-// At is the keys of the menu's column the window shows (nil: the window is
-// not on the screen): the other look goes on from there.
-func At() []string {
-	mu.Lock()
-	defer mu.Unlock()
-	if !shown {
-		return nil
-	}
-	return append([]string{}, at...)
-}
-
-// Navigation reads the window's editor, independently of the menu bar.
+// Navigation is where the window is (its model's way: desk/pageview), the
+// field typed in with what is typed in it, independently of the menu bar.
 func Navigation() model.Navigation {
 	mu.Lock()
-	defer mu.Unlock()
-	if shown && edit.Editing && slices.Equal(at, edit.Path) {
-		nav := edit
+	on, nav := shown, edit
+	mu.Unlock()
+	if on && nav.Editing {
 		nav.Path = slices.Clone(nav.Path)
 		return nav
 	}
-	return model.Navigation{Path: slices.Clone(at)}
+	return pageview.Navigation()
 }
 
-// Restore delivers the edit after navigation, once the native column exists:
-// the page the lists show for it (model.PageAt).
+// Restore shows where the other look left the menu, and the field typed in
+// there with what was typed, once the window's page has it.
 func Restore(nav model.Navigation) {
-	Go(model.PageAt(nav))
+	pageview.Restore(nav)
+	tell("page.changed", nil)
 	if nav.Editing {
 		keys := append(slices.Clone(nav.Path), nav.Selected)
 		tell("menu.resume", nil, keys, nav.Text, nav.Cursor)
 	}
-}
-
-// Go shows the menu's column at keys in the window (where the other look
-// was left).
-func Go(keys []string) {
-	b, _ := json.Marshal(append([]string{}, keys...))
-	events{}.Navigate(string(b))
 }
 
 // Dialling: a call dialled elsewhere (the tray's menu) is shown in the window,
@@ -154,7 +137,7 @@ func Go(keys []string) {
 func Dialling() {
 	Window(true)
 	use()
-	events{}.Show(false)
+	tell("page.show", nil, false)
 }
 
 // Call: a call began, or is over.
@@ -237,15 +220,22 @@ func tell(name string, bytes []byte, args ...any) {
 	C.appleEvent(cn, ca, p, C.long(len(bytes)))
 }
 
-// events is the core's menu telling the screens.
-type events struct{}
+// pageEvents is the window's menu (desk/pageview) telling the screens;
+// its sounds the program's.
+type pageEvents struct{}
 
-func (events) Changed()               { tell("menu.changed", nil) }
-func (events) Navigate(path string)   { tell("menu.navigate", nil, path) }
-func (events) Flash(key, text string) { tell("menu.flash", nil, key, text) }
-func (events) Blink(key string)       { tell("menu.blink", nil, key) }
-func (events) Dialled()               { tell("menu.dialled", nil) }
-func (events) Show(on bool)           { tell("menu.show", nil, on) }
+func (pageEvents) Changed()          { tell("page.changed", nil) }
+func (pageEvents) Show(on bool)      { tell("page.show", nil, on) }
+func (pageEvents) Share(what string) { tell("page.share", nil, what) }
+func (pageEvents) ChooseFile(kind string) {
+	tell("page.choose", nil, kind)
+}
+func (pageEvents) Ask(question string) { tell("page.ask", nil, question) }
+func (pageEvents) Sound(name string) {
+	if f := options().Sound; f != nil {
+		f(name)
+	}
+}
 
 type callEvents struct{}
 
@@ -296,14 +286,7 @@ func options() Options {
 }
 
 // use: the user acts in the window: the menu's answers come to it.
-func use() {
-	mu.Lock()
-	l := menu
-	mu.Unlock()
-	if l != nil {
-		l.Use()
-	}
-}
+func use() { pageview.Use() }
 
 // arguments are a question's, in order.
 type arguments []json.RawMessage
@@ -351,15 +334,8 @@ func init() {
 		"api.CallSound":   func(arguments) answer { return value(api.CallSound) },
 		"api.CallVideo":   func(arguments) answer { return value(api.CallVideo) },
 
-		"menus.Menu":      func(a arguments) answer { return text(menus.Menu(a.text(0))) },
-		"menus.MenuEnter": func(a arguments) answer { return acts(func() error { return menus.MenuEnter(a.text(0)) }) },
-		"menus.MenuDo":    func(a arguments) answer { return acts(func() error { return menus.MenuDo(a.text(0)) }) },
-		"menus.MenuSet":   func(a arguments) answer { return acts(func() error { return menus.MenuSet(a.text(0), a.text(1)) }) },
-		"menus.MenuHover": func(a arguments) answer { return acts(func() error { return menus.MenuHover(a.text(0)) }) },
-		"menus.MenuLeave": func(a arguments) answer { return acts(func() error { return menus.MenuLeave(a.text(0)) }) },
-		"menus.MenuShare": func(a arguments) answer { use(); return text(menus.MenuShare(a.text(0))) },
-		"menus.OpenURL":   func(a arguments) answer { use(); return text(menus.OpenURL(a.text(0))) },
-		"menus.OpenCard":  func(a arguments) answer { return acts(func() error { return menus.OpenCard(a.text(0)) }) },
+		"menus.OpenURL":  func(a arguments) answer { use(); return text(menus.OpenURL(a.text(0))) },
+		"menus.OpenCard": func(a arguments) answer { return acts(func() error { return menus.OpenCard(a.text(0)) }) },
 		"api.CallAddress": func(a arguments) answer {
 			return acts(func() error { return actions.Current().DialAddress(a.text(0), a.int(1), a.on(2)) })
 		},
@@ -368,27 +344,6 @@ func init() {
 		"menus.Photo":     func(a arguments) answer { return answer{bytes: menus.Photo(a.text(0), a.text(1))} },
 		"api.Noise":       func(a arguments) answer { return answer{bytes: api.Noise(a.int(0), a.int(1))} },
 
-		"menu.listen": func(arguments) answer {
-			l := menus.ListenMenu(events{})
-			mu.Lock()
-			old := menu
-			menu = l
-			mu.Unlock()
-			if old != nil {
-				old.Stop()
-			}
-			return answer{}
-		},
-		"menu.stop": func(arguments) answer {
-			mu.Lock()
-			l := menu
-			menu = nil
-			mu.Unlock()
-			if l != nil {
-				l.Stop()
-			}
-			return answer{}
-		},
 		"menu.edit": func(a arguments) answer {
 			var keys []string
 			a.get(0, &keys)
@@ -406,18 +361,6 @@ func init() {
 				edit = model.Navigation{Path: path, Selected: key, Editing: true, Text: a.text(2), Cursor: a.int(3), Dirty: a.on(4)}
 			}
 			return answer{}
-		},
-		"menu.shown": func(a arguments) answer {
-			var keys []string
-			_ = json.Unmarshal([]byte(a.text(0)), &keys)
-			mu.Lock()
-			l := menu
-			at = keys
-			mu.Unlock()
-			if l == nil {
-				return answer{}
-			}
-			return fails(l.Shown(a.text(0)))
 		},
 		"watch.own": func(a arguments) answer {
 			mu.Lock()
@@ -506,21 +449,42 @@ func init() {
 		"callview.Layout": func(a arguments) answer {
 			return value(callview.Layout(a.int(0), a.int(1), a.int(2), a.int(3), a.on(4)))
 		},
-		"callview.Snap":            func(a arguments) answer { return value(callview.Snap(a.int(0), a.int(1))) },
-		"callview.Turn":            func(a arguments) answer { callview.Turn(a.text(0)); return answer{} },
-		"callview.On":              func(a arguments) answer { return value(callview.On(a.text(0))) },
-		"callview.Caption":         func(a arguments) answer { return value(callview.Caption(a.on(0))) },
-		"callview.Ping":            func(arguments) answer { return value(callview.Ping()) },
-		"callview.Who":             func(arguments) answer { return value(callview.Who()) },
-		"callview.Dialing":         func(arguments) answer { return value(callview.Dialing()) },
-		"callview.Joining":         func(arguments) answer { return value(callview.Joining()) },
-		"callview.JoinSkip":        func(arguments) answer { return does(callview.JoinSkip) },
-		"callview.Messages":        func(arguments) answer { return value(callview.Messages()) },
-		"callview.FileAct":         func(a arguments) answer { return value(callview.FileAct(a.on(0), a.text(1))) },
-		"callview.Input":           func(arguments) answer { return value(callview.Input()) },
-		"callview.CanSend":         func(arguments) answer { return value(callview.CanSend()) },
-		"callview.Placeholder":     func(arguments) answer { return value(callview.Placeholder()) },
-		"callview.SetInput":        func(a arguments) answer { callview.SetInput(a.text(0)); return answer{} },
+		"callview.Snap":        func(a arguments) answer { return value(callview.Snap(a.int(0), a.int(1))) },
+		"callview.Turn":        func(a arguments) answer { callview.Turn(a.text(0)); return answer{} },
+		"callview.On":          func(a arguments) answer { return value(callview.On(a.text(0))) },
+		"callview.Caption":     func(a arguments) answer { return value(callview.Caption(a.on(0))) },
+		"callview.Ping":        func(arguments) answer { return value(callview.Ping()) },
+		"callview.Who":         func(arguments) answer { return value(callview.Who()) },
+		"callview.Dialing":     func(arguments) answer { return value(callview.Dialing()) },
+		"callview.Joining":     func(arguments) answer { return value(callview.Joining()) },
+		"callview.JoinSkip":    func(arguments) answer { return does(callview.JoinSkip) },
+		"callview.Messages":    func(arguments) answer { return value(callview.Messages()) },
+		"callview.FileAct":     func(a arguments) answer { return value(callview.FileAct(a.on(0), a.text(1))) },
+		"callview.Input":       func(arguments) answer { return value(callview.Input()) },
+		"callview.CanSend":     func(arguments) answer { return value(callview.CanSend()) },
+		"callview.Placeholder": func(arguments) answer { return value(callview.Placeholder()) },
+		"callview.SetInput":    func(a arguments) answer { callview.SetInput(a.text(0)); return answer{} },
+		"pageview.Start":       func(arguments) answer { pageview.Start(pageEvents{}); return answer{} },
+		"pageview.Stop":        func(arguments) answer { return does(pageview.Stop) },
+		"pageview.Screen":      func(a arguments) answer { return value(pageview.Screen(a.int(0))) },
+		"pageview.Tab":         func(a arguments) answer { pageview.Tab(a.text(0)); return answer{} },
+		"pageview.Part":        func(a arguments) answer { pageview.Part(a.text(0)); return answer{} },
+		"pageview.Back":        func(arguments) answer { return does(pageview.Back) },
+		"pageview.Plus":        func(arguments) answer { return does(pageview.Plus) },
+		"pageview.Press":       func(a arguments) answer { pageview.Press(a.text(0), a.int(1)); return answer{} },
+		"pageview.Further":     func(a arguments) answer { pageview.Further(a.text(0), a.int(1)); return answer{} },
+		"pageview.Choose":      func(a arguments) answer { pageview.Choose(a.text(0), a.int(1), a.int(2)); return answer{} },
+		"pageview.EditChoice":  func(a arguments) answer { pageview.EditChoice(a.text(0), a.int(1)); return answer{} },
+		"pageview.Confirm":     func(a arguments) answer { pageview.Confirm(a.text(0), a.int(1)); return answer{} },
+		"pageview.ConfirmMore": func(a arguments) answer { pageview.ConfirmMore(a.text(0), a.int(1), a.int(2)); return answer{} },
+		"pageview.More":        func(a arguments) answer { pageview.More(a.text(0), a.int(1), a.int(2)); return answer{} },
+		"pageview.SetField":    func(a arguments) answer { pageview.SetField(a.text(0), a.text(1), a.on(2)); return answer{} },
+		"pageview.Typing":      func(a arguments) answer { pageview.Typing(a.text(0), a.text(1)); return answer{} },
+		"pageview.Chosen":      func(a arguments) answer { pageview.Chosen(a.text(0)); return answer{} },
+		"pageview.Answer":      func(a arguments) answer { pageview.Answer(a.on(0)); return answer{} },
+		"pageview.At":          func(arguments) answer { return value(pageview.At()) },
+		"pageview.GoTo":        func(a arguments) answer { pageview.GoTo(a.text(0)); return answer{} },
+
 		"callview.Send":            func(arguments) answer { return does(callview.Send) },
 		"callview.SendFile":        func(a arguments) answer { return value(callview.SendFile(a.text(0))) },
 		"callview.FaceRatio":       func(a arguments) answer { return value(callview.FaceRatio(a.num(0))) },

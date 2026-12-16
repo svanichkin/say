@@ -62,13 +62,6 @@ let ApiCallHangUp = Go.ask("api.CallHangUp").string
 let ApiCallSound = Go.ask("api.CallSound").string
 let ApiCallVideo = Go.ask("api.CallVideo").string
 
-func MenusMenu(_ path: String?, _ e: NSErrorPointer) -> String { let a = Go.ask("menus.Menu", path ?? ""); return a.done(e) ? a.string : "" }
-func MenusMenuEnter(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("menus.MenuEnter", path ?? "").done(e) }
-func MenusMenuDo(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("menus.MenuDo", path ?? "").done(e) }
-func MenusMenuSet(_ path: String?, _ value: String?, _ e: NSErrorPointer) -> Bool { Go.ask("menus.MenuSet", path ?? "", value ?? "").done(e) }
-func MenusMenuHover(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("menus.MenuHover", path ?? "").done(e) }
-func MenusMenuLeave(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("menus.MenuLeave", path ?? "").done(e) }
-func MenusMenuShare(_ path: String?, _ e: NSErrorPointer) -> String { let a = Go.ask("menus.MenuShare", path ?? ""); return a.done(e) ? a.string : "" }
 func MenusOpenURL(_ link: String?, _ e: NSErrorPointer) -> String { let a = Go.ask("menus.OpenURL", link ?? ""); return a.done(e) ? a.string : "" }
 func MenusOpenCard(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("menus.OpenCard", path ?? "").done(e) }
 func ApiCallAddress(_ addr: String?, _ way: Int, _ inGhost: Bool, _ e: NSErrorPointer) -> Bool { Go.ask("api.CallAddress", addr ?? "", way, inGhost).done(e) }
@@ -77,14 +70,6 @@ func ApiHangUp() { Go.ask("api.HangUp") }
 func MenusPhoto(_ uid: String?, _ tag: String?) -> Data? { Go.ask("menus.Photo", uid ?? "", tag ?? "").data }
 func ApiNoise(_ w: Int, _ h: Int) -> Data? { Go.ask("api.Noise", w, h).data }
 
-protocol MenusMenuEventsProtocol: AnyObject {
-    func changed()
-    func navigate(_ path: String?)
-    func flash(_ key: String?, text: String?)
-    func blink(_ key: String?)
-    func show(_ on: Bool)
-    func dialled()
-}
 protocol MenusClipboardProtocol: AnyObject {
     func copy(_ text: String?)
     func copyFile(_ path: String?)
@@ -95,22 +80,6 @@ protocol ApiVideoProtocol: ApiFramesProtocol {
     func gone(_ peer: Bool)
 }
 
-/// The menu heard by the screens.
-final class MenusMenuListener {
-    func shown(_ path: String?) throws {
-        var e: NSError?
-        if !Go.ask("menu.shown", path ?? "").done(&e), let e { throw e }
-    }
-    func stop() {
-        Heard.set { $0.menu = nil }
-        Go.ask("menu.stop")
-    }
-}
-func MenusListenMenu(_ ev: MenusMenuEventsProtocol?) -> MenusMenuListener? {
-    Heard.set { $0.menu = ev }
-    Go.ask("menu.listen")
-    return MenusMenuListener()
-}
 
 /// Our video watched.
 final class ApiWatching {
@@ -130,6 +99,43 @@ func ApiWatchOwn(_ f: ApiFramesProtocol?) -> ApiWatching? {
     Go.ask("watch.own", id)
     return ApiWatching(id)
 }
+
+// ---- pageview: the menu as the model shows it (desk/pageview)
+
+protocol PageviewEventsProtocol: AnyObject {
+    func changed()
+    func sound(_ name: String?)
+    func show(_ on: Bool)
+    func share(_ what: String?)
+    func chooseFile(_ kind: String?)
+    func ask(_ question: String?)
+}
+func PageviewStart(_ ev: PageviewEventsProtocol?) {
+    Heard.set { $0.page = ev }
+    Go.ask("pageview.Start")
+}
+func PageviewStop() {
+    Heard.set { $0.page = nil }
+    Go.ask("pageview.Stop")
+}
+func PageviewScreen(_ width: Int) -> String { Go.ask("pageview.Screen", width).string }
+func PageviewTab(_ key: String?) { Go.ask("pageview.Tab", key ?? "") }
+func PageviewPart(_ key: String?) { Go.ask("pageview.Part", key ?? "") }
+func PageviewBack() { Go.ask("pageview.Back") }
+func PageviewPlus() { Go.ask("pageview.Plus") }
+func PageviewPress(_ place: String?, _ i: Int) { Go.ask("pageview.Press", place ?? "", i) }
+func PageviewFurther(_ place: String?, _ i: Int) { Go.ask("pageview.Further", place ?? "", i) }
+func PageviewChoose(_ place: String?, _ i: Int, _ k: Int) { Go.ask("pageview.Choose", place ?? "", i, k) }
+func PageviewEditChoice(_ place: String?, _ i: Int) { Go.ask("pageview.EditChoice", place ?? "", i) }
+func PageviewConfirm(_ place: String?, _ i: Int) { Go.ask("pageview.Confirm", place ?? "", i) }
+func PageviewConfirmMore(_ place: String?, _ i: Int, _ k: Int) { Go.ask("pageview.ConfirmMore", place ?? "", i, k) }
+func PageviewMore(_ place: String?, _ i: Int, _ k: Int) { Go.ask("pageview.More", place ?? "", i, k) }
+func PageviewSetField(_ path: String?, _ value: String?, _ done: Bool) { Go.ask("pageview.SetField", path ?? "", value ?? "", done) }
+func PageviewTyping(_ path: String?, _ text: String?) { Go.ask("pageview.Typing", path ?? "", text ?? "") }
+func PageviewChosen(_ path: String?) { Go.ask("pageview.Chosen", path ?? "") }
+func PageviewAnswer(_ yes: Bool) { Go.ask("pageview.Answer", yes) }
+func PageviewAt() -> String { Go.ask("pageview.At").string }
+func PageviewGoTo(_ path: String?) { Go.ask("pageview.GoTo", path ?? "") }
 
 // ---- menuview, callview
 
@@ -182,7 +188,7 @@ func CallviewFormKeep() -> String { Go.ask("callview.FormKeep").string }
 
 /// Who hears what Go tells (any thread).
 struct Heard {
-    weak var menu: MenusMenuEventsProtocol?
+    weak var page: PageviewEventsProtocol?
     weak var call: CallviewEventsProtocol?
     var frames: [Int: ApiFramesProtocol] = [:]
     var last = 0
@@ -219,16 +225,15 @@ public func sayEvent(_ name: UnsafePointer<CChar>, _ args: UnsafePointer<CChar>,
             default: ClassicSurface.current(id)?.paint(data, width: width, height: height, dirty: rects)
             }
         }
-    case "menu.changed": h.menu?.changed()
+    case "page.changed": h.page?.changed()
+    case "page.show": h.page?.show(on(0))
+    case "page.share": h.page?.share(text(0))
+    case "page.choose": h.page?.chooseFile(text(0))
+    case "page.ask": h.page?.ask(text(0))
     case "menu.resume":
         guard let keys = a.first as? [String], let value = text(1) else { return }
         let edit = MenuEdit(keys: keys, text: value, cursor: int(2))
         DispatchQueue.main.async { SayMenu.shared.restoreEdit(edit) }
-    case "menu.navigate": h.menu?.navigate(text(0))
-    case "menu.flash": h.menu?.flash(text(0), text: text(1))
-    case "menu.blink": h.menu?.blink(text(0))
-    case "menu.show": h.menu?.show(on(0))
-    case "menu.dialled": h.menu?.dialled()
     case "call.changed": h.call?.changed()
     case "call.on": Core.shared.call(on(0))
     case "ring.on", "ring.off": DispatchQueue.main.async { Ringing.shared.changed() }

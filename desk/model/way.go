@@ -7,8 +7,8 @@ import (
 	"github.com/svanichkin/say/menus"
 )
 
-// Way is a window's way through the menu, laid out and acting as the Mac's
-// (SidebarTab), whatever controls show it: the first column's pages as tabs;
+// Way is a window's way through the menu, laid out and acting alike in
+// every system look, whatever controls show it: the first column's pages as tabs;
 // beside them the tab's parts as a list, and + (another); the part chosen as
 // a page at the right. A tab always has a part open there: the one chosen
 // there last, else its Start, else its first. Used on the window's thread
@@ -57,8 +57,7 @@ func (w *Way) leave(do func()) {
 
 // OneColumn is the width, in points, under which a window shows one column:
 // the tab's parts, or the page chosen over them, back going to the parts
-// (as a phone's). Wider: side by side. Every system look's (the Mac's own
-// in desk/apple/Menu.swift).
+// (as a phone's). Wider: side by side. Every system look's.
 const OneColumn = 600
 
 // Narrowest is the width, in points, a system look's window can be made: a
@@ -191,7 +190,10 @@ func (w *Way) Now(open bool) Shown {
 	s.Title = ItemName(s.From)
 	s.Place = strings.Join(top.Keys, "\x00") + "\x00" + s.From.Key
 	s.Tab, s.Depth = w.Tab, max(1, min(2, len(cs)), len(cs)-1) // the tab's page 1, a part's 2, on
-	if w.place = s.Place; w.edits != s.Place {                 // another page: read again
+	if open && s.Place != w.place && top.Keys != nil {         // another page: its sections in place entered, as a column opened is
+		enterSections(top.Items, top.Keys)
+	}
+	if w.place = s.Place; w.edits != s.Place { // another page: read again
 		w.edits = ""
 	}
 	s.Lines = card(s.Lines, w.edits != "")
@@ -204,6 +206,22 @@ func (w *Way) Now(open bool) Shown {
 		}
 	}
 	return s
+}
+
+// enterSections enters the sections shown in their place among items, in
+// the column at keys, and those in them (MenuEnter: the diagnostics checked
+// again as they are shown).
+func enterSections(items []menus.Item, keys []string) {
+	for _, it := range items {
+		if it.InPlace != "section" {
+			continue
+		}
+		under := append(append([]string(nil), keys...), it.Key)
+		if it.Enters {
+			menus.MenuEnter(pathOf(under))
+		}
+		enterSections(it.Items, under)
+	}
 }
 
 // deeper: the page shown stands over the part (opened from it, or its +).

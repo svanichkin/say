@@ -41,7 +41,7 @@ func TestAsk(t *testing.T) {
 	if js, _ := ask("callview.FaceRatio", "[1.5]"); js != `{"v":1.5}` {
 		t.Errorf("a value: %s", js)
 	}
-	if js, _ := ask("menus.MenuDo", `["[]"]`); js == "{}" {
+	if js, _ := ask("menus.OpenCard", `["/nothing/card.vcf"]`); js == "{}" {
 		t.Error("no item, no error")
 	}
 	if js, _ := ask("nothing", "[]"); js != `{"e":"say: nothing([])"}` {

@@ -12,13 +12,14 @@ import (
 	"github.com/svanichkin/saycore/core"
 )
 
-type events struct{ changed atomic.Int32 }
+type events struct{ changed, asked atomic.Int32 }
 
 func (e *events) Changed()          { e.changed.Add(1) }
+func (e *events) Sound(string)      {}
 func (e *events) Show(bool)         {}
 func (e *events) Share(string)      {}
 func (e *events) ChooseFile(string) {}
-func (e *events) Ask(string)        {}
+func (e *events) Ask(string)        { e.asked.Add(1) }
 
 // start makes the menu in a system look, the bridge over it.
 func start(t *testing.T) *events {
@@ -102,6 +103,36 @@ func TestStack(t *testing.T) {
 	Back()
 	if s = shown(t, 800); len(s.Pages) != 1 {
 		t.Fatalf("back: %d pages", len(s.Pages))
+	}
+}
+
+// A form with something typed in it, not given yet (Typing): back asks
+// first and stays; yes leaves it. Typed in no more (SetField), back asks
+// nothing.
+func TestTypingAsks(t *testing.T) {
+	e := start(t)
+	shown(t, 800)
+	Plus()
+	s := shown(t, 800)
+	var path string
+	for _, l := range s.Pages[1].Lines {
+		if l.Kind == "field" && l.Item.Field != nil && l.Item.Field.Need != "" {
+			b, _ := json.Marshal(append(append([]string{}, l.Keys...), l.Item.Key))
+			path = string(b)
+			break
+		}
+	}
+	if path == "" {
+		t.Fatal("the form has no field to fill")
+	}
+	Typing(path, "Ann")
+	Back()
+	if e.asked.Load() != 1 || len(shown(t, 800).Pages) != 2 {
+		t.Fatalf("back with a name typed: asked %d", e.asked.Load())
+	}
+	Answer(true)
+	if s = shown(t, 800); len(s.Pages) != 1 {
+		t.Fatalf("given up: %d pages", len(s.Pages))
 	}
 }
 

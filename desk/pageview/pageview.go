@@ -23,9 +23,10 @@ import (
 // system's sharing of a file (a path, "/…") or a link (text); ChooseFile,
 // the system's chooser of a kind ("image": pictures), its answer Chosen;
 // Ask, a question with yes and no (a form not filled left), its answer
-// Answer.
+// Answer; Sound, a menu's sound by name (tones.Menu).
 type Events interface {
 	Changed()
+	Sound(name string)
 	Show(on bool)
 	Share(what string)
 	ChooseFile(kind string)
@@ -41,6 +42,7 @@ var (
 	ev     Events
 	chosen func(path string) // ChooseFile's answer (nil: none asked)
 	asked  func()            // Ask's yes (nil: none asked)
+	draft  *typed            // what is being typed in a field, not given yet (Typing)
 
 	wayMu sync.Mutex
 	menu  *model.Menu
@@ -62,6 +64,7 @@ func Start(events Events) {
 		way = model.NewWay(menu)
 		menu.Changed = func() { tell(func(e Events) { e.Changed() }) }
 		menu.Show = func(on bool) { tell(func(e Events) { e.Show(on) }) }
+		menu.Sound = func(name string) { tell(func(e Events) { e.Sound(name) }) }
 		menu.SetShare(func(what string) { tell(func(e Events) { e.Share(what) }) })
 		menu.ChooseFile = func(kind string, done func(string)) {
 			mu.Lock()
@@ -74,6 +77,15 @@ func Start(events Events) {
 			asked = yes
 			mu.Unlock()
 			tell(func(e Events) { e.Ask(lang.T(lang.FormLeave)) })
+		}
+		way.Flush = func() { // the field typed in is given before its page is left
+			mu.Lock()
+			d := draft
+			draft = nil
+			mu.Unlock()
+			if d != nil {
+				menu.SetField(d.keys, d.text, false)
+			}
 		}
 		menu.Listen()
 	}
@@ -98,6 +110,12 @@ func Stop() {
 	if m != nil {
 		m.Stop()
 	}
+}
+
+// typed is a field's path and what is typed in it.
+type typed struct {
+	keys []string
+	text string
 }
 
 // with does do with the way, if there is one, under the lock; what it
@@ -434,6 +452,35 @@ func Set(place string, i int, value string, done bool) {
 	})
 }
 
+// SetField: the field at path (JSON: its column's keys and its own) set
+// to value (done: Enter, or left; else as it is typed, a field Live's).
+// By its path, not its place: a field left gives its value as the page
+// changes under it.
+func SetField(path, value string, done bool) {
+	var keys []string
+	if json.Unmarshal([]byte(path), &keys) != nil || len(keys) == 0 {
+		return
+	}
+	mu.Lock()
+	if draft != nil && slices.Equal(draft.keys, keys) {
+		draft = nil
+	}
+	mu.Unlock()
+	with(func(_ *model.Way, m *model.Menu) { m.SetField(keys, value, done) })
+}
+
+// Typing: text is being typed in the field at path (JSON), not given yet:
+// given before its page is left, a form not filled asked about.
+func Typing(path, text string) {
+	var keys []string
+	if json.Unmarshal([]byte(path), &keys) != nil || len(keys) == 0 {
+		return
+	}
+	mu.Lock()
+	draft = &typed{keys, text}
+	mu.Unlock()
+}
+
 // Chosen is the file chosen in the system's chooser (ChooseFile; "":
 // none).
 func Chosen(path string) {
@@ -477,6 +524,21 @@ func GoTo(path string) {
 		return
 	}
 	with(func(w *model.Way, _ *model.Menu) { w.Restore(model.Navigation{Path: keys}) })
+}
+
+// Navigation is where the look is, for the other look to go on from (Go
+// alone: gomobile leaves it out).
+func Navigation() model.Navigation {
+	var nav model.Navigation
+	with(func(w *model.Way, _ *model.Menu) { nav = w.Navigation() })
+	return nav
+}
+
+// Restore shows where the other look left the menu (Go alone): false, not
+// there.
+func Restore(nav model.Navigation) (ok bool) {
+	with(func(w *model.Way, _ *model.Menu) { ok = w.Restore(nav) })
+	return ok
 }
 
 // Use: the user acts in this look: the menu's answers come to it.

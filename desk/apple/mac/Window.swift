@@ -53,10 +53,7 @@ struct Root: View {
         if let r = ringing.now { return r.who.displayName }
         if joining.now != nil, !core.inCall, !menu.dialing { return "Say" }
         if core.inCall || menu.dialing { return model.who?.displayName ?? "Say" }
-        let tabs = menu.column([])
-        let it = tabs.first { $0.key == menu.tab } ?? tabs.first { $0.start == true } ?? tabs.first
-        let open = menu.paths[it?.key ?? ""]?.last?.title ?? ""
-        return open.isEmpty ? it?.short ?? it?.text ?? "Say" : open
+        return menu.title
     }
 }
 
