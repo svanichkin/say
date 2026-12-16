@@ -14,6 +14,7 @@ import (
 
 	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/say/desk/paint"
+	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/menus"
 )
 
@@ -64,6 +65,19 @@ func iconFor(key string) string {
 
 func makeMenu() widget {
 	nav.way = model.NewWay(win.m)
+	nav.way.Flush = func() { // a tab's button takes no focus: the field typed in is given first
+		at := C.gtk_root_get_focus((*C.GtkRoot)(ptr(win.main)))
+		for _, r := range page.rows {
+			if r.give != nil && at != nil && (at == r.w || C.gtk_widget_is_ancestor(at, r.w) != 0) {
+				r.give(false)
+			}
+		}
+	}
+	nav.way.Ask = func(yes func()) { // a form not filled: leave it, losing what is typed?
+		lastID++
+		asks[lastID] = yes
+		C.say_ask(win.main, str(lang.T(lang.FormLeave)), str(lang.T(lang.FormDiscard)), str(lang.T(lang.FormKeep)), C.uintptr_t(lastID))
+	}
 	nav.tabs = (*C.AdwViewStack)(unsafe.Pointer(keep(C.adw_view_stack_new())))
 	nav.switcher = keep(C.adw_view_switcher_new())
 	C.adw_view_switcher_set_stack((*C.AdwViewSwitcher)(ptr(nav.switcher)), nav.tabs)

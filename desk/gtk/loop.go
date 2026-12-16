@@ -160,6 +160,18 @@ func sayChosen(id C.uintptr_t, path *C.char) {
 
 var choosers = map[uintptr]func(string){}
 
+//export sayAnswered
+func sayAnswered(id C.uintptr_t, yes C.gboolean) {
+	f := asks[uintptr(id)]
+	delete(asks, uintptr(id))
+	if yes != 0 && f != nil {
+		f()
+		Changed()
+	}
+}
+
+var asks = map[uintptr]func(){} // the questions asked (say_ask), what a yes does
+
 // handler is f's id for a signal.
 func handler(f func(a, b *C.GValue) bool) C.uintptr_t {
 	lastID++

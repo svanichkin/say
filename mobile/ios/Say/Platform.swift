@@ -94,7 +94,19 @@ extension View {
     func iconMenu(size: CGFloat) -> some View { self }
     func smallTitle() -> some View { navigationBarTitleDisplayMode(.inline) }
     func rowButton() -> some View { buttonStyle(.plain) } // the whole row, its own colours, as a Mac's
-    func backButton(_ on: Bool, _ back: @escaping () -> Void) -> some View { self } // the navigation bar's own
+    /// The navigation bar's own back; own (a form's, which asks before what
+    /// is typed is lost): ours in its place, the swipe back with it gone.
+    @ViewBuilder func backButton(_ on: Bool, own: Bool = false, _ back: @escaping () -> Void) -> some View {
+        if on && own {
+            navigationBarBackButtonHidden(true).toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(action: back) { Image(systemName: "chevron.backward") }
+                }
+            }
+        } else {
+            self
+        }
+    }
 }
 
 /// A tab: its key, its words, its icon.

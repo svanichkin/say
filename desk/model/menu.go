@@ -849,6 +849,7 @@ func (m *Menu) SetField(keys []string, v string, done bool) {
 		}
 		menus.MenuSet(pathOf(keys), v)
 		m.sound("set")
+		m.refresh() // the menu as it is with it now (a form asked whether it is filled)
 	}
 }
 
@@ -1152,6 +1153,22 @@ func (m *Menu) ownLocked(key string) func() {
 // it is a form with a group of fields none filled (Need) and this is the
 // first try, which makes them blink instead.
 func (m *Menu) mayLeaveLocked() bool {
+	need, form := m.unfilledLocked()
+	if len(need) == 0 || m.needFor == form {
+		m.needFor = ""
+		return true
+	}
+	m.needFor = form
+	for _, k := range need {
+		m.blinkLocked(m.pathLocked(k))
+	}
+	return false
+}
+
+// unfilledLocked is the column on top's fields of the groups to fill that
+// are empty (their keys; none: it may be left), the column a form by its
+// path.
+func (m *Menu) unfilledLocked() (need []string, form string) {
 	top := m.cols[len(m.cols)-1]
 	cur, _ := m.currentLocked()
 	filled := map[string]bool{}
@@ -1170,28 +1187,60 @@ func (m *Menu) mayLeaveLocked() bool {
 			filled[g] = filled[g] || it.Filled
 			continue
 		}
-		v := it.Field.Value
-		if m.editing && it.Key == cur.Key {
-			v = strings.TrimSpace(m.edit)
-		}
-		filled[g] = filled[g] || v != ""
+		filled[g] = filled[g] || m.valueLocked(it, cur.Key) != ""
 	}
-	var need []string
 	for _, it := range top.Items {
 		if g := group(it); g != "" && !filled[g] {
 			need = append(need, it.Key)
 		}
 	}
-	form := strings.Join(top.Keys, "/")
+	return need, strings.Join(top.Keys, "/")
+}
+
+// valueLocked is field it's value as it is now (what is being typed in the
+// one chosen, cur).
+func (m *Menu) valueLocked(it menus.Item, cur string) string {
+	if m.editing && it.Key == cur {
+		return strings.TrimSpace(m.edit)
+	}
+	return it.Field.Value
+}
+
+// Unfinished reports whether the column on top is a form not filled as it
+// must be (a group to fill empty) with something typed in it: left, what is
+// typed is lost (a system look asks first, then Discard). A person's card
+// is none: its lines are written as they are left.
+func (m *Menu) Unfinished() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.cols) < 2 {
+		return false
+	}
+	need, form := m.unfilledLocked()
 	if len(need) == 0 || m.needFor == form {
-		m.needFor = ""
-		return true
+		return false
 	}
-	m.needFor = form
-	for _, k := range need {
-		m.blinkLocked(m.pathLocked(k))
+	cur, _ := m.currentLocked()
+	typed := false
+	for _, it := range m.cols[len(m.cols)-1].Items {
+		if it.Field != nil && it.Field.Card {
+			return false
+		}
+		if it.Field != nil && it.Field.Max == 0 && m.valueLocked(it, cur.Key) != "" {
+			typed = true
+		}
 	}
-	return false
+	return typed
+}
+
+// Discard: the form on top (Unfinished) is left at the next try, what is
+// typed in it lost.
+func (m *Menu) Discard() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.cols) > 1 {
+		_, m.needFor = m.unfilledLocked()
+	}
 }
 
 // blinkLocked makes the item at path blink (and the window drawn while it

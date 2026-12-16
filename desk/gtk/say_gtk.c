@@ -244,3 +244,19 @@ void say_move(GtkWindow *w, int x, int y) {
 		(x + screen.x - (int)sx) * k, (y + screen.y - (int)sy) * k);
 }
 G_GNUC_END_IGNORE_DEPRECATIONS
+
+static void answered(GObject *d, GAsyncResult *r, gpointer id) {
+	const char *got = adw_alert_dialog_choose_finish(ADW_ALERT_DIALOG(d), r);
+	sayAnswered((uintptr_t)id, g_strcmp0(got, "yes") == 0);
+}
+
+// say_ask asks heading over w: yes (destructive) or no (the default, Esc);
+// sayAnswered(id) tells which.
+void say_ask(GtkWidget *w, const char *heading, const char *yes, const char *no, uintptr_t id) {
+	AdwAlertDialog *d = ADW_ALERT_DIALOG(adw_alert_dialog_new(heading, NULL));
+	adw_alert_dialog_add_responses(d, "no", no, "yes", yes, NULL);
+	adw_alert_dialog_set_response_appearance(d, "yes", ADW_RESPONSE_DESTRUCTIVE);
+	adw_alert_dialog_set_default_response(d, "no");
+	adw_alert_dialog_set_close_response(d, "no");
+	adw_alert_dialog_choose(d, w, NULL, answered, (gpointer)id);
+}

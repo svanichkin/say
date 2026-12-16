@@ -253,6 +253,12 @@ func FaceGlow(edge string, w, h, margin, round, hue, power int, at float64) []by
 func AttachPhoto() string { return lang.T(lang.ChatAttachPhoto) }
 func AttachFile() string  { return lang.T(lang.ChatAttachFile) }
 
+// FormLeave, FormDiscard and FormKeep ask before a form not filled is left
+// with what is typed in it (the question, its yes losing it, its no).
+func FormLeave() string   { return lang.T(lang.FormLeave) }
+func FormDiscard() string { return lang.T(lang.FormDiscard) }
+func FormKeep() string    { return lang.T(lang.FormKeep) }
+
 // Joining is Say's first screen while it is shown: its node coming into
 // the network (JSON: model.Join; "": over, the menu).
 func Joining() string {

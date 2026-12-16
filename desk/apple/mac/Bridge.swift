@@ -173,6 +173,9 @@ func CallviewFaceGlow(_ edge: String?, _ w: Int, _ h: Int, _ margin: Int, _ roun
 }
 func CallviewAttachPhoto() -> String { Go.ask("callview.AttachPhoto").string }
 func CallviewAttachFile() -> String { Go.ask("callview.AttachFile").string }
+func CallviewFormLeave() -> String { Go.ask("callview.FormLeave").string }
+func CallviewFormDiscard() -> String { Go.ask("callview.FormDiscard").string }
+func CallviewFormKeep() -> String { Go.ask("callview.FormKeep").string }
 
 // ---- what Go tells
 

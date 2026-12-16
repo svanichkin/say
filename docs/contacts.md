@@ -120,16 +120,18 @@ system's address book, Plan 9, OpenBSD), Say keeps it beside its settings.
   pair under it for another device; erasing an address takes its pair away.
   Nothing is written while the form is open. Leaving it makes the card, if it
   has a name and an address; otherwise the empty fields blink the first time.
+  In the system look (a Mac, a phone, Windows, Linux) ✓ waits for them, and
+  leaving with something typed asks **Leave without saving?**
 - A person opens to their card: the names and the nickname are fields, each
   saved as you leave it; each device opens to its label and address, fields
-  too. `−` under the person deletes
-  them, `−` under a device removes it.
-- A device is also removed by erasing its address. `−` asks twice: the first
-  press turns it into **Delete forever**.
+  too. `+` under the person adds a device: its label and address, put on the
+  card as you leave, if it has an address. `🗑` under the person deletes
+  them, `🗑` under a device removes it.
+- Erasing a device's address changes nothing: `🗑` removes it. `🗑` asks
+  twice: the first press turns it into **Delete forever**.
 - Deleting a person deletes a card Say made. A card made elsewhere (the
   system's book, a folder shared with other programs) loses only its Say
-  addresses. Your own card can be deleted too: Say makes a new one at its
-  next start.
+  addresses. Your own card has no `🗑`.
 
 ## Calling a person
 
@@ -175,7 +177,7 @@ a card of your own, a card of this device alone is sent.
   the card has already gets the first free number: **Laptop 2**, **Laptop 3**.
   A call from a device in your contacts shows its label as your card has it.
 - A card from an unknown address waits under **Unconfirmed N** in
-  **Contacts**: **Confirm** (a new contact), **Add to <name>** (a contact of
+  **Contacts**: **Confirm** (a new contact, opened at once), **Add to <name>** (a contact of
   the same name), or **Delete**. Pending cards are kept apart from your
   contacts, in `config-contacts-pending/`.
 

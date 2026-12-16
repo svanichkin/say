@@ -12,6 +12,7 @@ import (
 	"unsafe"
 
 	"github.com/svanichkin/say/desk/model"
+	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/say/menus"
 )
@@ -52,6 +53,19 @@ const (
 
 func makeNav() {
 	nav.way = model.NewWay(wnd.m)
+	nav.way.Flush = func() { // a toolbar's button takes no focus: the field typed in is given first
+		at := call(pGetFocus)
+		for i, r := range wnd.rows {
+			if r.kind == model.RowField && r.edit == at {
+				set(i, false)
+			}
+		}
+	}
+	nav.way.Ask = func(yes func()) { // a form not filled: leave it, losing what is typed?
+		if ask(lang.T(lang.FormLeave)) {
+			yes()
+		}
+	}
 	wnd.bar = create(wsExControlParent, "SayPane", "", wsChild|wsVisible|wsClipChildren, 0, 0, 0, 0, wnd.main)
 	handlers[wnd.bar] = barProc
 	nav.plus = control(wnd.bar, "BUTTON", glyphs[menus.ActAdd], bsOwnerDraw|wsTabStop, idPlus)

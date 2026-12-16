@@ -34,6 +34,7 @@ struct MenuItem: Decodable, Identifiable {
         var live: Bool?   // set as typed (an emptied one as it is left)
         var choose: String? // the value a file's path of a kind ("image", "folder"), chosen, not typed
         var card: Bool? // a line of a person's card: words until its edit button is pressed
+        var need: String? // a group of fields of a form one of which must be filled for it to make something
         var max: Int?  // a slider: a number from 0 to it,
         var step: Int? // a step at a time; the placeholder its name
     }
@@ -218,9 +219,37 @@ final class SayMenu: NSObject, ObservableObject, MenusMenuEventsProtocol, MenusC
     /// What is typed in fields and not yet given to the core (by their
     /// paths): given before their column is left, so that the core has it
     /// when the column's Leave runs (the view's own goes too late).
-    private var typed: [[String]: String] = [:]
+    @Published private var typed: [[String]: String] = [:] // heard: a form's ✓ follows what is typed
 
     func typing(_ keys: [String], _ text: String) { typed[keys] = text }
+
+    /// A form not filled about to be left: what leaving does, asked first
+    /// (MenuScreen's question); nil: none asked.
+    @Published var leaving: (() -> Void)?
+
+    /// The column at keys is a form (fields of groups to fill, not a
+    /// person's card: its lines are written as they are left); filled: each
+    /// group has one; begun: something is typed in it.
+    func form(_ keys: [String]) -> (form: Bool, filled: Bool, begun: Bool) {
+        let items = column(keys)
+        guard items.contains(where: { $0.field?.need != nil }), !items.contains(where: { $0.field?.card == true }) else { return (false, true, false) }
+        var groups: [String: Bool] = [:]
+        var begun = false
+        for it in items {
+            guard let f = it.field else { continue }
+            let v = (typed[keys + [it.key]] ?? f.value).trimmingCharacters(in: .whitespaces)
+            if let g = f.need { groups[g] = (groups[g] ?? false) || !v.isEmpty }
+            if (f.max ?? 0) == 0 && !v.isEmpty { begun = true }
+        }
+        return (true, !groups.values.contains(false), begun)
+    }
+
+    /// Leaves the column at keys by go: a form not filled with something
+    /// typed in it asked about first, left only if given up.
+    func leave(_ keys: [String], _ go: @escaping () -> Void) {
+        let f = form(keys)
+        if f.form && !f.filled && f.begun { leaving = go } else { go() }
+    }
 
     /// Gives the core what was typed in the column at keys and below.
     private func flush(_ keys: [String]) {
@@ -437,6 +466,7 @@ struct MenuColumn: View {
         let trash = all.first { $0.act == "delete" }
         let share = all.first { $0.share == true }
         let copy = all.first { $0.act == "copy" }
+        let form = menu.form(keys)
         // A card's lines shown only while it is read, or only while edited.
         let card = all.contains { $0.field?.card == true }
         let items = all.filter { $0.back != true && $0.close != true && $0.key != plus?.key && $0.key != trash?.key && $0.key != copy?.key && $0.share != true && (!card || $0.view != (editing ? "read" : "edit")) }
@@ -511,12 +541,16 @@ struct MenuColumn: View {
         .onAppear { Platform.columnShown() }
         .modifier(Sharing(file: $shared))
         // A sidebar selection is the root. The add form is pushed even at depth two.
-        .backButton(Platform.sidebar ? menu.paths[keys[0]]?.last?.keys == keys : keys.count > 1) {
-            _ = menu.path(keys[0]).wrappedValue.popLast()
+        .backButton(Platform.sidebar ? menu.paths[keys[0]]?.last?.keys == keys : keys.count > 1, own: form.form) { // a form's: asked before what is typed is lost
+            menu.leave(keys) { _ = menu.path(keys[0]).wrappedValue.popLast() }
         }
         .toolbar {
             // + and x in the navigation bar (< is its own back button).
             ToolbarItemGroup(placement: .columnActions) {
+                if form.form { // a form: ✓ makes it, once filled as it must be
+                    Button { _ = menu.path(keys[0]).wrappedValue.popLast() } label: { Image(systemName: "checkmark") }
+                        .disabled(!form.filled)
+                }
                 if let plus {
                     Button { add(plus) } label: { Image(systemName: "plus") }
                 }
@@ -542,7 +576,7 @@ struct MenuColumn: View {
                         }
                 }
                 if closes {
-                    Button { menu.path(keys[0]).wrappedValue = [] } label: { Image(systemName: "xmark") }
+                    Button { menu.leave(keys) { menu.path(keys[0]).wrappedValue = [] } } label: { Image(systemName: "xmark") }
                 }
             }
         }
@@ -1525,9 +1559,11 @@ struct SidebarTab: View {
                     ForEach(parts) { p in
                         let on = p.key == at && !oneColumn // one column: the list alone, none chosen in it
                         Button {
-                            menu.path(tab).wrappedValue = [] // another part: what was opened in the one before closes
-                            if p.field == nil { menu.part(tab, p.key) }
-                            menu.opened[tab] = true // a phone: the part over the parts
+                            menu.leave(menu.paths[tab]?.last?.keys ?? [tab]) { // a form open over the part asked about first
+                                menu.path(tab).wrappedValue = [] // another part: what was opened in the one before closes
+                                if p.field == nil { menu.part(tab, p.key) }
+                                menu.opened[tab] = true // a phone: the part over the parts
+                            }
                         } label: {
                             PartButton(part: p, on: on)
                         }
@@ -1728,8 +1764,18 @@ struct PartButton: View {
 
 /// The menu at rest: its columns (a call being dialled: CallScreen).
 struct MenuScreen: View {
+    @ObservedObject var menu = SayMenu.shared
+
     var body: some View {
         MenuTabs() // the first column's items as tabs at the bottom
+            .confirmationDialog(CallviewFormLeave(), isPresented: Binding(get: { menu.leaving != nil }, set: { if !$0 { menu.leaving = nil } }), titleVisibility: .visible) {
+                Button(CallviewFormDiscard(), role: .destructive) { // a form not filled left, what is typed lost
+                    let go = menu.leaving
+                    menu.leaving = nil
+                    go?()
+                }
+                Button(CallviewFormKeep(), role: .cancel) { menu.leaving = nil }
+            }
     }
 }
 

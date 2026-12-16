@@ -538,6 +538,9 @@ func init() {
 		},
 		"callview.AttachPhoto": func(arguments) answer { return value(callview.AttachPhoto()) },
 		"callview.AttachFile":  func(arguments) answer { return value(callview.AttachFile()) },
+		"callview.FormLeave":   func(arguments) answer { return value(callview.FormLeave()) },
+		"callview.FormDiscard": func(arguments) answer { return value(callview.FormDiscard()) },
+		"callview.FormKeep":    func(arguments) answer { return value(callview.FormKeep()) },
 	}
 }
 

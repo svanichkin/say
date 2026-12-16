@@ -29,4 +29,5 @@ GtkGLArea *say_gl_overlay(GtkWidget *stack, int id);
 GtkWidget *say_grid_new(int id);
 cairo_surface_t *say_grid_buffer(GtkWidget *area, int w, int h);
 void say_grid_beat(GtkWidget *area, int id);
+void say_ask(GtkWidget *w, const char *heading, const char *yes, const char *no, uintptr_t id);
 #endif

@@ -215,8 +215,8 @@ func TestPersonAndDeviceMenus(t *testing.T) {
 		"item1.URL:say:[201::1]\nitem1.X-ABLabel:home\nitem2.URL:say:[201::2]:7001\nitem2.X-ABLabel:phone\nEND:VCARD\n")
 	a := newHome(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
 	m := a.personMenu("BOB")
-	if got := keysOf(m); got != "photo given family middle nick plain video ghost dev:0 dev:1 del < x" || m[5].Icon != "phone" || m[6].Icon != "video" || m[7].Icon != "" || m[7].State != menu.Off || !m[6].Start || m[5].Start ||
-		!m[5].Apart || m[6].Apart || m[8].Text != "home" || !m[8].Apart || m[9].Apart || !m[10].Danger {
+	if got := keysOf(m); got != "photo given family middle nick plain video ghost dev:0 dev:1 + del < x" || m[5].Icon != "phone" || m[6].Icon != "video" || m[7].Icon != "" || m[7].State != menu.Off || !m[6].Start || m[5].Start ||
+		!m[5].Apart || m[6].Apart || m[8].Text != "home" || !m[8].Apart || m[9].Apart || m[10].Act != menu.ActAdd || !m[11].Danger {
 		t.Fatalf("Bob's column: %s", got)
 	}
 	called := make(chan []contacts.Device, 1)
@@ -271,7 +271,11 @@ func TestPersonAndDeviceMenus(t *testing.T) {
 	if p.Given != "Robert" || p.Devices[1].Label != "mobile" {
 		t.Fatalf("after editing: %q %+v", p.Given, p.Devices)
 	}
-	a.deviceMenu("BOB", "dev:0")[1].Field.Set("") // the home's address erased: it goes
+	a.deviceMenu("BOB", "dev:0")[1].Field.Set("") // the home's address erased: it stays
+	if p := a.Store().Snapshot().ByUID("BOB"); len(p.Devices) != 2 {
+		t.Fatalf("after erasing: %+v", p.Devices)
+	}
+	a.deviceMenu("BOB", "dev:0")[7].Do() // 🗑: the home off the card
 	if p := a.Store().Snapshot().ByUID("BOB"); len(p.Devices) != 1 || p.Devices[0].Label != "mobile" {
 		t.Fatalf("after erasing: %+v", p.Devices)
 	}
@@ -281,8 +285,8 @@ func TestPersonAndDeviceMenus(t *testing.T) {
 	}
 	a.createMeMenu()[1].Field.Set("mr.Geek")
 	if me := a.Store().Snapshot().Me; me != nil {
-		if got := keysOf(a.personMenu(me.UID)); !strings.HasSuffix(got, "del < x") {
-			t.Fatalf("our own card: %s (no −)", got)
+		if got := keysOf(a.personMenu(me.UID)); !strings.HasSuffix(got, "share + < x") {
+			t.Fatalf("our own card: %s (+, no 🗑)", got)
 		}
 	}
 }
@@ -494,11 +498,51 @@ func TestSelectionAfterRefresh(t *testing.T) {
 	if got := phone.Open()[1].Field.Value; got != "[201::3]:7001" {
 		t.Fatalf("address edit: %s", got)
 	}
-	phone.Open()[1].Field.Set("")
+	phone.Open()[1].Field.Set("") // erased: the device stays (🗑 takes it off)
+	if got := phone.Open()[1].Field.Value; got != "[201::3]:7001" {
+		t.Fatalf("erased address: %s", got)
+	}
+	for _, it := range phone.Open() {
+		if it.Key == "del" {
+			it.Do()
+		}
+	}
 	if got := keysOf(phone.Open()); got != "< x" {
 		t.Fatalf("removed device redirected: %s", got)
 	}
 	if got := renamed.Open()[8].Key; got != card[8].Key {
 		t.Fatalf("survivor changed key: %q", got)
+	}
+}
+
+// + on a card adds a device: its label and address, put on the card as the
+// form is left; without an address (or with one already there) nothing is.
+func TestAddDevice(t *testing.T) {
+	dir := t.TempDir()
+	writeCard(t, filepath.Join(dir, "bob.vcf"), "BEGIN:VCARD\nVERSION:3.0\nUID:BOB\nFN:Bob\nitem1.URL:say:[201::1]\nEND:VCARD\n")
+	a := newHome(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
+	add := a.addDeviceItem("BOB")
+	add.Enter()
+	m := add.Open()
+	if got := keysOf(m); got != "label addr < x" || m[1].Field.Need != "addr" {
+		t.Fatalf("the form: %s", got)
+	}
+	m[0].Field.Set("laptop")
+	m[1].Field.Set("[201::5]:7001")
+	add.Leave()
+	if p := a.Store().Snapshot().ByUID("BOB"); len(p.Devices) != 2 || p.Devices[1].Label != "laptop" || p.Devices[1].Port != 7001 {
+		t.Fatalf("added: %+v", p.Devices)
+	}
+	for _, addr := range []string{"", "nonsense", "[201::1]"} {
+		add.Enter()
+		m = add.Open()
+		if m[1].Field.Value != "" {
+			t.Fatalf("a new form keeps %q", m[1].Field.Value)
+		}
+		m[1].Field.Set(addr)
+		add.Leave()
+		if p := a.Store().Snapshot().ByUID("BOB"); len(p.Devices) != 2 {
+			t.Fatalf("%q added: %+v", addr, p.Devices)
+		}
 	}
 }

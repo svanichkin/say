@@ -61,7 +61,8 @@ type row struct {
 	dot   widget
 	mark  widget // ✓
 	face  widget
-	names string // a choice's, as given
+	names string          // a choice's, as given
+	give  func(done bool) // a field's: what is typed given to the menu
 	card  *image.RGBA
 	round int
 	shape paint.Shape // the face's shape it was drawn in
@@ -238,6 +239,7 @@ func makeRow(i int, kind model.RowKind, l model.PageLine) *row {
 				setText(r.w, "")
 			}
 		}
+		r.give = give
 		connect(ptr(r.w), "entry-activated", func() { give(true) })
 		C.say_focus_leave(r.w, handler(plain(func() { give(false) })))
 	case model.RowSlider:

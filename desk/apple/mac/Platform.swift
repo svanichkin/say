@@ -113,8 +113,8 @@ extension View {
     }
     func smallTitle() -> some View { self }
     func rowButton() -> some View { buttonStyle(.plain) }
-    /// Back a column, at the title's left.
-    func backButton(_ on: Bool, _ back: @escaping () -> Void) -> some View {
+    /// Back a column, at the title's left (always our own here: own, a form's, too).
+    func backButton(_ on: Bool, own: Bool = false, _ back: @escaping () -> Void) -> some View {
         navigationBarBackButtonHidden(true).toolbar {
             if on {
                 ToolbarItem(placement: .navigation) {

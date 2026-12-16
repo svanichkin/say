@@ -25,6 +25,34 @@ type Way struct {
 	narrow bool              // one column: the parts, or the page over them
 	sized  bool              // the width told once: its next change is the window's
 	paged  map[string]bool   // by tab: its page shown over its parts (one column: a part chosen; narrowed: the tab shown)
+	// Ask is the window's question before a form not filled is left with
+	// what is typed in it (Menu.Unfinished): yes, given up, it leaves
+	// (nil: the form's fields blink, as Say's own menus).
+	Ask func(yes func())
+	// Flush gives the menu what is being typed in the window's field
+	// (SetField) before a page is left (nil: the window gives it itself).
+	Flush func()
+}
+
+// leave does do, which leaves the page shown: a form not filled with
+// something typed in it is asked about first (Ask), left only if given up.
+func (w *Way) leave(do func()) {
+	if w.Flush != nil {
+		w.Flush()
+	}
+	if w.Ask == nil {
+		do()
+		return
+	}
+	if !w.m.Unfinished() { // nothing to lose: left at once, unblinking
+		w.m.Discard()
+		do()
+		return
+	}
+	w.Ask(func() {
+		w.m.Discard()
+		do()
+	})
 }
 
 // OneColumn is the width, in points, under which a window shows one column:
@@ -182,7 +210,9 @@ func deeper(cs []Column, from menus.Item) bool {
 
 // Back is the page's back pressed: the page it was opened from; in one
 // column, the part's own page leaves for the parts.
-func (w *Way) Back() {
+func (w *Way) Back() { w.leave(w.back) }
+
+func (w *Way) back() {
 	if s := w.Now(true); deeper(s.Columns, s.From) || !w.narrow {
 		w.m.Back()
 		return
@@ -253,8 +283,10 @@ func (w *Way) opened(open bool) []Column {
 // ChooseTab: a tab clicked: its part chosen last opened with it.
 func (w *Way) ChooseTab(key string) {
 	if key != w.Tab {
-		w.stuck = ""
-		w.m.Open([]string{key}, true)
+		w.leave(func() {
+			w.stuck = ""
+			w.m.Open([]string{key}, true)
+		})
 	}
 }
 
@@ -264,6 +296,10 @@ func (w *Way) ChoosePart(key string) {
 	if key == w.Tab { // the address to call
 		return
 	}
+	w.leave(func() { w.choosePart(key) })
+}
+
+func (w *Way) choosePart(key string) {
 	w.stuck = ""
 	w.paged[w.Tab] = true // one column: the part over the parts
 	if w.m.Open([]string{w.Tab, key}, true) || len(w.m.Columns()) == 2 {
@@ -274,8 +310,10 @@ func (w *Way) ChoosePart(key string) {
 
 // Another is the tab's + pressed.
 func (w *Way) Another() {
-	w.paged[w.Tab] = true
-	w.m.Open([]string{w.Tab, w.Add}, true)
+	w.leave(func() {
+		w.paged[w.Tab] = true
+		w.m.Open([]string{w.Tab, w.Add}, true)
+	})
 }
 
 // Press does line l of the page shown, pressed: an item of the column on top
@@ -306,8 +344,8 @@ func (w *Way) Press(l PageLine) {
 		}
 		return
 	}
-	if l.Item.Opens {
-		w.m.Open(append(slices.Clone(l.Keys), l.Item.Key), true)
+	if l.Item.Opens { // another page's: the one shown left
+		w.leave(func() { w.m.Open(append(slices.Clone(l.Keys), l.Item.Key), true) })
 	} else if l.Item.Does && !l.Item.Off {
 		w.m.Do(l.Keys, l.Item)
 	}
@@ -315,7 +353,12 @@ func (w *Way) Press(l PageLine) {
 
 // Open is line l's … pressed: the column it opens (OpensFurther).
 func (w *Way) Open(l PageLine) {
-	w.m.Open(append(slices.Clone(l.Keys), l.Item.Key), true)
+	open := func() { w.m.Open(append(slices.Clone(l.Keys), l.Item.Key), true) }
+	if cs := w.m.Columns(); slices.Equal(cs[len(cs)-1].Keys, l.Keys) { // from the page shown: over it
+		open()
+		return
+	}
+	w.leave(open)
 }
 
 // Tabs are the first column's pages (not Open Say and Quit, the icon's; nor x).

@@ -3,6 +3,7 @@ package model
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/svanichkin/saycore/core"
 )
@@ -139,5 +140,49 @@ func TestWayWentIn(t *testing.T) {
 	events{m}.Navigate(`["settings","device"]`)
 	if s := w.Now(true); s.List || w.Part != "device" {
 		t.Fatalf("gone to a part: list %v, part %q", s.List, w.Part)
+	}
+}
+
+// A new contact's form with a name typed and no address: back asks (Ask);
+// kept, it stays; given up, it is left; nothing typed, left unasked.
+func TestWayAsksBeforeLosing(t *testing.T) {
+	core.LoadPrefs("", false, false)
+	startMenu(t, t.TempDir())
+	m := NewMenu(nil)
+	w := NewWay(m)
+	asked, give := 0, false
+	w.Ask = func(yes func()) {
+		asked++
+		if give {
+			yes()
+		}
+	}
+	w.ChooseTab("contacts")
+	w.Now(true)
+	w.Another()
+	depth := len(m.Columns())
+	if m.Unfinished() {
+		t.Fatal("nothing typed: unfinished")
+	}
+	m.SetField(append(m.Columns()[depth-1].Keys, "given"), "Ann", false)
+	for end := time.Now().Add(time.Second); !m.Unfinished() && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		m.refresh() // the name heard
+	}
+	if !m.Unfinished() {
+		t.Fatal("a name, no address: not unfinished")
+	}
+	w.Back()
+	if asked != 1 || len(m.Columns()) != depth {
+		t.Fatalf("kept: asked %d, columns %d (was %d)", asked, len(m.Columns()), depth)
+	}
+	give = true
+	w.Back()
+	if asked != 2 || len(m.Columns()) >= depth {
+		t.Fatalf("given up: asked %d, columns %d (was %d)", asked, len(m.Columns()), depth)
+	}
+	w.Another()
+	w.Back()
+	if asked != 2 || len(m.Columns()) >= depth {
+		t.Fatalf("nothing typed: asked %d, columns %d", asked, len(m.Columns()))
 	}
 }
