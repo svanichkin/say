@@ -222,3 +222,7 @@ func IsWay(ls []PageLine, i int) bool {
 	}
 	return false
 }
+
+// ColumnAt is the column at keys as the menu has it now, opened or not (a
+// page under the one shown, a part's beside a form over it).
+func (m *Menu) ColumnAt(keys []string) Column { return m.columnAt(keys, "") }

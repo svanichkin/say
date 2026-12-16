@@ -1,6 +1,6 @@
 # Say for iOS and Android: the Go core (github.com/svanichkin/saycore/api), Say's
 # menus and words (say/menus, say/lang), the choice of the look (menuview), the call's screen for the native look
-# (say/desk/callview) and Say's own look (window: Say's window, as on a Mac, the menu and the calls in
+# (say/desk/callview), the menu's screen for it (say/desk/pageview: tabs, parts, pages, decided in Go) and Say's own look (window: Say's window, as on a Mac, the menu and the calls in
 # Ebitengine's view) bound with ebitenmobile (gomobile with Ebitengine's
 # view controller), the apps around it native.
 #
@@ -12,7 +12,7 @@
 PATH := $(PATH):$(HOME)/go/bin:/opt/homebrew/bin
 # ebitenmobile at the version go.mod has (tools.go).
 EBITENMOBILE := go run github.com/hajimehoshi/ebiten/v2/cmd/ebitenmobile
-CORE := github.com/svanichkin/saycore/api github.com/svanichkin/say/menus github.com/svanichkin/say/lang github.com/svanichkin/say/mobile/menuview github.com/svanichkin/say/desk/callview github.com/svanichkin/say/mobile/window
+CORE := github.com/svanichkin/saycore/api github.com/svanichkin/say/menus github.com/svanichkin/say/lang github.com/svanichkin/say/mobile/menuview github.com/svanichkin/say/desk/callview github.com/svanichkin/say/desk/pageview github.com/svanichkin/say/mobile/window
 
 # The address of the relay that wakes phones, sealed into the build (say's
 # cmd/sealpart); without the file the phone has no relay.

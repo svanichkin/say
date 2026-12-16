@@ -1,0 +1,439 @@
+// Package pageview is the menu as a system look shows it, for one drawn by
+// the system's own elements in another language (desk/apple: a Mac's, an
+// iPhone's, an iPad's; mobile: Android's): the tabs, the parts of the tab
+// chosen at the left, the pages at the right, each line the control it is,
+// all decided here (desk/model: Way, Page, Rows), as Windows' and Linux'
+// looks have them. The look draws what Screen gives and tells what is done
+// to it; it decides nothing of where things go. Bound with gomobile for a
+// phone; on a Mac desk/apple calls it by name.
+package pageview
+
+import (
+	"encoding/json"
+	"slices"
+	"sync"
+
+	"github.com/svanichkin/say/desk/model"
+	"github.com/svanichkin/say/lang"
+	"github.com/svanichkin/say/menus"
+)
+
+// Events is what the menu asks of the look: Changed, show Screen again;
+// Show, the menu (true) or a call being dialled (false); Share, the
+// system's sharing of a file (a path, "/…") or a link (text); ChooseFile,
+// the system's chooser of a kind ("image": pictures), its answer Chosen;
+// Ask, a question with yes and no (a form not filled left), its answer
+// Answer.
+type Events interface {
+	Changed()
+	Show(on bool)
+	Share(what string)
+	ChooseFile(kind string)
+	Ask(question string)
+}
+
+// Two locks: mu, the look's events and the answers it owes; wayMu, the
+// way (a window's thread's alone: one call at a time), what the menu
+// tells while it is held (Changed) going to the look under it: the look
+// draws again later, on its own thread, never at once.
+var (
+	mu     sync.Mutex
+	ev     Events
+	chosen func(path string) // ChooseFile's answer (nil: none asked)
+	asked  func()            // Ask's yes (nil: none asked)
+
+	wayMu sync.Mutex
+	menu  *model.Menu
+	way   *model.Way
+	pages map[string][]model.PageLine // the lines of the pages last given (Screen), by their place
+)
+
+// Start makes the menu's way for the look (once; later calls change
+// events), hearing the menu (after menus.StartMenu).
+func Start(events Events) {
+	mu.Lock()
+	ev = events
+	mu.Unlock()
+	wayMu.Lock()
+	defer wayMu.Unlock()
+	if menu == nil {
+		menu = model.NewMenu(nil)
+		menu.NoClose() // no x on the first column: the system's window has its own
+		way = model.NewWay(menu)
+		menu.Changed = func() { tell(func(e Events) { e.Changed() }) }
+		menu.Show = func(on bool) { tell(func(e Events) { e.Show(on) }) }
+		menu.SetShare(func(what string) { tell(func(e Events) { e.Share(what) }) })
+		menu.ChooseFile = func(kind string, done func(string)) {
+			mu.Lock()
+			chosen = done
+			mu.Unlock()
+			tell(func(e Events) { e.ChooseFile(kind) })
+		}
+		way.Ask = func(yes func()) {
+			mu.Lock()
+			asked = yes
+			mu.Unlock()
+			tell(func(e Events) { e.Ask(lang.T(lang.FormLeave)) })
+		}
+		menu.Listen()
+	}
+}
+
+// tell gives the look an event, outside the lock.
+func tell(do func(Events)) {
+	mu.Lock()
+	e := ev
+	mu.Unlock()
+	if e != nil {
+		do(e)
+	}
+}
+
+// Stop: the look shows the menu no more (another look chosen).
+func Stop() {
+	wayMu.Lock()
+	m := menu
+	menu, way, pages = nil, nil, nil
+	wayMu.Unlock()
+	if m != nil {
+		m.Stop()
+	}
+}
+
+// with does do with the way, if there is one, under the lock; what it
+// does to the menu is told after (Changed).
+func with(do func(w *model.Way, m *model.Menu)) {
+	wayMu.Lock()
+	defer wayMu.Unlock()
+	if way != nil {
+		do(way, menu)
+	}
+}
+
+// lineAt is line i of the page at place, as last given.
+func lineAt(place string, i int) (model.PageLine, bool) {
+	ls := pages[place]
+	if i < 0 || i >= len(ls) {
+		return model.PageLine{}, false
+	}
+	return ls[i], true
+}
+
+// ---- what is shown ----
+
+// Screen is what the look shows, at width points wide (under
+// model.OneColumn one column: the parts or the page), as JSON:
+//
+//	{"tabs": [{"key", "title", "icon"}], "tab": the one chosen,
+//	 "alone": one column, "list": in it the parts shown, not the page,
+//	 "parts": [{"key", "name", "icon", "avatar", "dot": "on"|"off"|"asking"|"here"|""}],
+//	 "part": the one chosen, "plus": the tab's + shown,
+//	 "pages": [the part's page, those opened over it, the one shown last]}
+//
+// a page: {"place": its name (lines are told by it and their place),
+// "title", "dial": the address to call (its "field": placeholder, value),
+// "lines": [line]}; a line: {"kind": link|check|field|slider|choice|label|
+// picture|bar|round|value|act|menu, "text": as it reads now (a flash, a
+// delete pressed once), "item": the menu's item (menus.Item), "keys": the
+// column it is in, "choices", "ticked", "more", "head", "apart", "read",
+// "further": its … opens what it opens}.
+func Screen(w int) string {
+	var out screen
+	with(func(way *model.Way, m *model.Menu) {
+		way.Narrow(w)
+		s := way.Now(true)
+		out = screenOf(way, m, s)
+	})
+	b, err := json.Marshal(out)
+	if err != nil {
+		return "{}"
+	}
+	return string(b)
+}
+
+type screen struct {
+	Tabs  []tab  `json:"tabs"`
+	Tab   string `json:"tab"`
+	Alone bool   `json:"alone,omitempty"`
+	List  bool   `json:"list,omitempty"`
+	Parts []part `json:"parts"`
+	Part  string `json:"part,omitempty"`
+	Plus  bool   `json:"plus,omitempty"`
+	Pages []page `json:"pages"`
+}
+
+type tab struct {
+	Key   string `json:"key"`
+	Title string `json:"title"`
+	Icon  string `json:"icon"`
+}
+
+type part struct {
+	Key    string     `json:"key"`
+	Name   string     `json:"name"`
+	Icon   string     `json:"icon,omitempty"`
+	Avatar any        `json:"avatar,omitempty"`
+	Dot    string     `json:"dot,omitempty"`
+	Item   menus.Item `json:"item"`
+}
+
+type dialField struct {
+	Placeholder string `json:"placeholder"`
+	Value       string `json:"value,omitempty"`
+}
+
+type page struct {
+	Place string     `json:"place"`
+	Title string     `json:"title"`
+	Dial  bool       `json:"dial,omitempty"`
+	Field *dialField `json:"field,omitempty"`
+	Lines []line     `json:"lines"`
+}
+
+type line struct {
+	Kind    string       `json:"kind"`
+	Text    string       `json:"text"`
+	Item    menus.Item   `json:"item"`
+	Keys    []string     `json:"keys"`
+	Choices []menus.Item `json:"choices,omitempty"`
+	Ticked  int          `json:"ticked,omitempty"`
+	More    []menus.Item `json:"more,omitempty"`
+	Head    string       `json:"head,omitempty"`
+	Apart   bool         `json:"apart,omitempty"`
+	Read    bool         `json:"read,omitempty"`
+	Further bool         `json:"further,omitempty"`
+}
+
+var kinds = map[model.RowKind]string{
+	model.RowLink: "link", model.RowCheck: "check", model.RowField: "field", model.RowSlider: "slider",
+	model.RowChoice: "choice", model.RowLabel: "label", model.RowPicture: "picture", model.RowBar: "bar",
+	model.RowRound: "round", model.RowValue: "value", model.RowAct: "act", model.RowMenu: "menu",
+}
+
+func screenOf(w *model.Way, m *model.Menu, s model.Shown) screen {
+	out := screen{Tab: w.Tab, Alone: w.Alone(), List: s.List, Part: w.Part, Plus: w.Plus()}
+	for _, it := range model.Tabs(s.Columns[0]) {
+		title := it.Short
+		if title == "" {
+			title = model.ItemName(it)
+		}
+		out.Tabs = append(out.Tabs, tab{Key: it.Key, Title: title, Icon: model.Icon(it.Key)})
+	}
+	for _, it := range model.Parts(s.Columns) {
+		p := part{Key: it.Key, Name: model.ItemName(it), Item: it, Dot: dotOf(it)}
+		if it.Avatar != nil {
+			p.Avatar = it.Avatar
+		} else {
+			p.Icon = model.Icon(it.Key)
+		}
+		out.Parts = append(out.Parts, p)
+	}
+	pages = map[string][]model.PageLine{}
+	for _, pg := range stackOf(w, m, s) {
+		out.Pages = append(out.Pages, pageOf(m, pg))
+	}
+	return out
+}
+
+func dotOf(it menus.Item) string {
+	switch {
+	case it.Online:
+		return "on"
+	case it.Offline:
+		return "off"
+	case it.Asking:
+		return "asking"
+	case it.Here:
+		return "here"
+	}
+	return ""
+}
+
+// shownPage is a page of the stack: what it is of, its lines.
+type shownPage struct {
+	place, title string
+	from         menus.Item
+	dial         bool
+	lines        []model.PageLine
+}
+
+// stackOf is the pages of the tab shown, the part's first, the one on top
+// last (s's): those under it kept by a look that pushes pages (a Mac's,
+// an iPhone's stack).
+func stackOf(w *model.Way, m *model.Menu, s model.Shown) []shownPage {
+	top := shownPage{place: s.Place, title: s.Title, from: s.From, dial: s.Dial, lines: s.Lines}
+	cs := s.Columns
+	if len(cs) < 3 { // the part's page is the one shown
+		return []shownPage{top}
+	}
+	var under []shownPage
+	if keys := cs[2].Keys; len(keys) > 1 && keys[1] != w.Part { // a form over the part (its +): the part's page under it
+		if pg, ok := partPage(w, m, cs); ok {
+			under = append(under, pg)
+		}
+	}
+	for i := 2; i < len(cs)-1; i++ {
+		from := opener(cs[i-1], cs[i].Keys)
+		under = append(under, shownPage{
+			place: placeOf(cs[i].Keys, from.Key),
+			title: model.ItemName(from),
+			from:  from,
+			lines: model.Page(cs[i], from),
+		})
+	}
+	return append(under, top)
+}
+
+// partPage is the page of the part chosen, not open (a form over it).
+func partPage(w *model.Way, m *model.Menu, cs []model.Column) (shownPage, bool) {
+	var from menus.Item
+	ok := false
+	for _, it := range model.Parts(cs[:2]) {
+		if it.Key == w.Part {
+			from, ok = it, true
+		}
+	}
+	if !ok {
+		return shownPage{}, false
+	}
+	pg := shownPage{place: placeOf([]string{w.Tab, w.Part}, from.Key), title: model.ItemName(from), from: from}
+	switch {
+	case from.Field != nil:
+		pg.dial = true
+	case from.Opens:
+		pg.lines = model.Page(m.ColumnAt([]string{w.Tab, w.Part}), from)
+	default:
+		pg.lines = model.Page(model.Column{Keys: []string{w.Tab}, Items: []menus.Item{from}}, menus.Item{})
+	}
+	return pg, true
+}
+
+// opener is the item of column c that opened the column at keys.
+func opener(c model.Column, keys []string) menus.Item {
+	last := keys[len(keys)-1]
+	for _, it := range c.Items {
+		if it.Key == last {
+			return it
+		}
+	}
+	return menus.Item{Key: last}
+}
+
+func placeOf(keys []string, key string) string {
+	b, _ := json.Marshal(append(slices.Clone(keys), key))
+	return string(b)
+}
+
+func pageOf(m *model.Menu, pg shownPage) page {
+	out := page{Place: pg.place, Title: pg.title, Dial: pg.dial, Lines: []line{}}
+	if pg.dial && pg.from.Field != nil {
+		out.Field = &dialField{Placeholder: pg.from.Field.Placeholder, Value: pg.from.Field.Value}
+	}
+	pages[pg.place] = pg.lines
+	ks, _ := model.Rows(pg.lines)
+	for i, l := range pg.lines {
+		text, _ := m.ShownAt(l.Keys, l.Item)
+		out.Lines = append(out.Lines, line{
+			Kind: kinds[ks[i]], Text: text, Item: l.Item, Keys: l.Keys,
+			Choices: l.Choices, Ticked: model.Ticked(l.Choices), More: l.More,
+			Head: l.Head, Apart: l.Apart, Read: l.Read, Further: model.OpensFurther(l.Item),
+		})
+	}
+	return out
+}
+
+// ---- what is done ----
+
+// Tab: a tab chosen.
+func Tab(key string) { with(func(w *model.Way, _ *model.Menu) { w.ChooseTab(key) }) }
+
+// Part: a part chosen at the left.
+func Part(key string) { with(func(w *model.Way, _ *model.Menu) { w.ChoosePart(key) }) }
+
+// Back: the page's back (the system's, or a swipe): the page under it.
+func Back() { with(func(w *model.Way, _ *model.Menu) { w.Back() }) }
+
+// Plus: the tab's + pressed.
+func Plus() { with(func(w *model.Way, _ *model.Menu) { w.Another() }) }
+
+// Press: line i of the page at place pressed (a link, a switch, a bar's
+// button, a round one, an act's button).
+func Press(place string, i int) {
+	with(func(w *model.Way, _ *model.Menu) {
+		if l, ok := lineAt(place, i); ok {
+			w.Press(l)
+		}
+	})
+}
+
+// Further: line i's … pressed: the column it opens.
+func Further(place string, i int) {
+	with(func(w *model.Way, _ *model.Menu) {
+		if l, ok := lineAt(place, i); ok {
+			w.Open(l)
+		}
+	})
+}
+
+// Choose: choice k of line i chosen (a picker's, a slider's value).
+func Choose(place string, i, k int) {
+	with(func(_ *model.Way, m *model.Menu) {
+		if l, ok := lineAt(place, i); ok && k >= 0 && k < len(l.Choices) && !l.Choices[k].Tick {
+			m.Do(l.Keys, l.Choices[k])
+		}
+	})
+}
+
+// EditChoice: line i's choice chosen opened (a voice's own column).
+func EditChoice(place string, i int) {
+	with(func(_ *model.Way, m *model.Menu) {
+		if l, ok := lineAt(place, i); ok && len(l.Choices) > 0 {
+			m.Open(append(slices.Clone(l.Keys), l.Choices[model.Ticked(l.Choices)].Key), true)
+		}
+	})
+}
+
+// More: what line i does besides, its k-th (a menu's at its …).
+func More(place string, i, k int) {
+	with(func(_ *model.Way, m *model.Menu) {
+		if l, ok := lineAt(place, i); ok && k >= 0 && k < len(l.More) {
+			m.Do(l.Keys, l.More[k])
+		}
+	})
+}
+
+// Set: line i's field typed (done: Enter, or left; else as it is typed,
+// a field Live's).
+func Set(place string, i int, value string, done bool) {
+	with(func(_ *model.Way, m *model.Menu) {
+		if l, ok := lineAt(place, i); ok && l.Item.Field != nil {
+			m.SetField(append(slices.Clone(l.Keys), l.Item.Key), value, done)
+		}
+	})
+}
+
+// Chosen is the file chosen in the system's chooser (ChooseFile; "":
+// none).
+func Chosen(path string) {
+	mu.Lock()
+	done := chosen
+	chosen = nil
+	mu.Unlock()
+	if done != nil && path != "" {
+		done(path)
+	}
+}
+
+// Answer is the question's answer (Ask): yes, the form given up and left.
+func Answer(yes bool) {
+	mu.Lock()
+	do := asked
+	asked = nil
+	mu.Unlock()
+	if do != nil && yes {
+		with(func(*model.Way, *model.Menu) { do() })
+	}
+}
+
+// Use: the user acts in this look: the menu's answers come to it.
+func Use() { with(func(_ *model.Way, m *model.Menu) { m.Use() }) }
