@@ -216,5 +216,10 @@
   "FileDeclined": "Keelduti: %s",
   "FilePeerDeclined": "Vestluskaaslane keeldus failist %s",
   "FileStopped": "Tühistatud: %s",
-  "FilePeerStopped": "Vestluskaaslane tühistas faili %s"
+  "FilePeerStopped": "Vestluskaaslane tühistas faili %s",
+  "HomeHistory": "Kõneajalugu",
+  "HomeHistoryShort": "Ajalugu",
+  "HomeHistoryNone": "Kõnesid veel pole",
+  "HomeNotAnswered": "vastamata",
+  "HomeHistoryFolder": "Ajaloo kaust"
 }

@@ -216,5 +216,10 @@
   "FileDeclined": "Odmietnuté: %s",
   "FilePeerDeclined": "Protistrana odmietla %s",
   "FileStopped": "Zrušené: %s",
-  "FilePeerStopped": "Protistrana zrušila %s"
+  "FilePeerStopped": "Protistrana zrušila %s",
+  "HomeHistory": "História hovorov",
+  "HomeHistoryShort": "História",
+  "HomeHistoryNone": "Zatiaľ žiadne hovory",
+  "HomeNotAnswered": "neprijatý",
+  "HomeHistoryFolder": "Priečinok histórie"
 }

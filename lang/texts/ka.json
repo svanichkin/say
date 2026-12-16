@@ -216,5 +216,10 @@
   "FileDeclined": "უარყოფილია: %s",
   "FilePeerDeclined": "თანამოსაუბრემ უარყო %s",
   "FileStopped": "გაუქმებულია: %s",
-  "FilePeerStopped": "თანამოსაუბრემ გააუქმა %s"
+  "FilePeerStopped": "თანამოსაუბრემ გააუქმა %s",
+  "HomeHistory": "ზარების ისტორია",
+  "HomeHistoryShort": "ისტორია",
+  "HomeHistoryNone": "ზარები ჯერ არ ყოფილა",
+  "HomeNotAnswered": "უპასუხო",
+  "HomeHistoryFolder": "ისტორიის საქაღალდე"
 }

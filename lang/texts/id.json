@@ -216,5 +216,10 @@
   "FileDeclined": "Ditolak: %s",
   "FilePeerDeclined": "Lawan bicara menolak %s",
   "FileStopped": "Dibatalkan: %s",
-  "FilePeerStopped": "Lawan bicara membatalkan %s"
+  "FilePeerStopped": "Lawan bicara membatalkan %s",
+  "HomeHistory": "Riwayat panggilan",
+  "HomeHistoryShort": "Riwayat",
+  "HomeHistoryNone": "Belum ada panggilan",
+  "HomeNotAnswered": "tak dijawab",
+  "HomeHistoryFolder": "Folder riwayat"
 }

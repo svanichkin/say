@@ -216,5 +216,10 @@
   "FileDeclined": "Бас тартылды: %s",
   "FilePeerDeclined": "Әңгімелесуші %s файлынан бас тартты",
   "FileStopped": "Болдырылмады: %s",
-  "FilePeerStopped": "Әңгімелесуші %s файлын болдырмады"
+  "FilePeerStopped": "Әңгімелесуші %s файлын болдырмады",
+  "HomeHistory": "Қоңыраулар тарихы",
+  "HomeHistoryShort": "Тарих",
+  "HomeHistoryNone": "Әзірге қоңырау жоқ",
+  "HomeNotAnswered": "жауапсыз",
+  "HomeHistoryFolder": "Тарих қалтасы"
 }

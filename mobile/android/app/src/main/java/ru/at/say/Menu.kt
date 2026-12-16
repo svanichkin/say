@@ -104,6 +104,7 @@ class MenuItem(o: JSONObject) {
     val act = o.str("act")              // "add", "delete", "share", "copy", "edit", "done"; or "save"
     val opens = o.optBoolean("opens")
     val does = o.optBoolean("does")
+    val about = o.optBoolean("about") // what it does is what it is for; what it opens tells about it: its button reads i
     val flash = o.str("flash")
     val share = o.optBoolean("share")
     val danger = o.optBoolean("danger")
@@ -289,6 +290,7 @@ private fun sign(name: String): ImageVector = when (name) {
     "mic" -> Icons.Outlined.Mic
     "pulse" -> Icons.Outlined.MonitorHeart
     "mail" -> Icons.Outlined.Email
+    "clock" -> Icons.Outlined.History
     else -> Icons.Outlined.Folder
 }
 
@@ -379,7 +381,12 @@ private fun Parts(s: MenuScreenData, modifier: Modifier) {
                 })
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    s.parts.forEach { p -> PartButton(p, p.key == s.part && !s.alone) { Pageview.part(p.key) } }
+                    s.parts.forEach { p ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { PartButton(p, p.key == s.part && !s.alone) { Pageview.part(p.key) } }
+                            if (p.item.about) RowIcon(Icons.Outlined.Info) { Pageview.partAbout(p.key) } // a call in the history: its contact
+                        }
+                    }
                 }
             }
         }
@@ -602,7 +609,7 @@ private fun LineRow(place: String, l: MenuScreenData.Line) {
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Label(l)
                     }
-                    RowIcon(Icons.Filled.MoreHoriz) { Pageview.further(place, at) }
+                    RowIcon(if (item.about) Icons.Outlined.Info else Icons.Filled.MoreHoriz) { Pageview.further(place, at) }
                 } else Box(Modifier.clickable(enabled = !item.off, onClick = press)) { Behind(l.blink) { Label(l) } }
                 else -> Behind(l.blink) { Label(l) }
             }

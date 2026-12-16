@@ -216,5 +216,10 @@
   "FileDeclined": "Đã từ chối: %s",
   "FilePeerDeclined": "Bên kia đã từ chối %s",
   "FileStopped": "Đã hủy: %s",
-  "FilePeerStopped": "Bên kia đã hủy %s"
+  "FilePeerStopped": "Bên kia đã hủy %s",
+  "HomeHistory": "Lịch sử cuộc gọi",
+  "HomeHistoryShort": "Lịch sử",
+  "HomeHistoryNone": "Chưa có cuộc gọi nào",
+  "HomeNotAnswered": "không trả lời",
+  "HomeHistoryFolder": "Thư mục lịch sử"
 }

@@ -216,5 +216,10 @@
   "FileDeclined": "Abgelehnt: %s",
   "FilePeerDeclined": "Die Gegenstelle hat %s abgelehnt",
   "FileStopped": "Abgebrochen: %s",
-  "FilePeerStopped": "Die Gegenstelle hat %s abgebrochen"
+  "FilePeerStopped": "Die Gegenstelle hat %s abgebrochen",
+  "HomeHistory": "Anrufliste",
+  "HomeHistoryShort": "Verlauf",
+  "HomeHistoryNone": "Noch keine Anrufe",
+  "HomeNotAnswered": "nicht angenommen",
+  "HomeHistoryFolder": "Verlaufsordner"
 }

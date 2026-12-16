@@ -216,5 +216,10 @@
   "FileDeclined": "Refuzat: %s",
   "FilePeerDeclined": "Celălalt a refuzat %s",
   "FileStopped": "Anulat: %s",
-  "FilePeerStopped": "Celălalt a anulat %s"
+  "FilePeerStopped": "Celălalt a anulat %s",
+  "HomeHistory": "Istoricul apelurilor",
+  "HomeHistoryShort": "Istoric",
+  "HomeHistoryNone": "Încă nu există apeluri",
+  "HomeNotAnswered": "fără răspuns",
+  "HomeHistoryFolder": "Dosarul istoricului"
 }

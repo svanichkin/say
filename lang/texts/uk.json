@@ -216,5 +216,10 @@
   "FileDeclined": "Відхилено: %s",
   "FilePeerDeclined": "Співрозмовник відхилив %s",
   "FileStopped": "Скасовано: %s",
-  "FilePeerStopped": "Співрозмовник скасував %s"
+  "FilePeerStopped": "Співрозмовник скасував %s",
+  "HomeHistory": "Історія дзвінків",
+  "HomeHistoryShort": "Історія",
+  "HomeHistoryNone": "Дзвінків ще не було",
+  "HomeNotAnswered": "без відповіді",
+  "HomeHistoryFolder": "Папка з історією"
 }

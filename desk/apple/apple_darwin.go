@@ -469,6 +469,7 @@ func init() {
 		"pageview.Screen":      func(a arguments) answer { return value(pageview.Screen(a.int(0))) },
 		"pageview.Tab":         func(a arguments) answer { pageview.Tab(a.text(0)); return answer{} },
 		"pageview.Part":        func(a arguments) answer { pageview.Part(a.text(0)); return answer{} },
+		"pageview.PartAbout":   func(a arguments) answer { pageview.PartAbout(a.text(0)); return answer{} },
 		"pageview.Back":        func(arguments) answer { return does(pageview.Back) },
 		"pageview.Plus":        func(arguments) answer { return does(pageview.Plus) },
 		"pageview.Press":       func(a arguments) answer { pageview.Press(a.text(0), a.int(1)); return answer{} },

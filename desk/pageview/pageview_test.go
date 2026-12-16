@@ -61,7 +61,7 @@ func keysOf[T any](xs []T, key func(T) string) string {
 func TestCallTab(t *testing.T) {
 	e := start(t)
 	s := shown(t, 800)
-	if got := keysOf(s.Tabs, func(t tab) string { return t.Key + ":" + t.Icon }); got != "contacts:people call:phone settings:settings" {
+	if got := keysOf(s.Tabs, func(t tab) string { return t.Key + ":" + t.Icon }); got != "history:clock contacts:people call:phone settings:settings" {
 		t.Fatalf("tabs %s", got)
 	}
 	Tab("call")

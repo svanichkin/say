@@ -216,5 +216,10 @@
   "FileDeclined": "Адхілена: %s",
   "FilePeerDeclined": "Суразмоўца адхіліў %s",
   "FileStopped": "Скасавана: %s",
-  "FilePeerStopped": "Суразмоўца скасаваў %s"
+  "FilePeerStopped": "Суразмоўца скасаваў %s",
+  "HomeHistory": "Гісторыя званкоў",
+  "HomeHistoryShort": "Гісторыя",
+  "HomeHistoryNone": "Званкоў яшчэ не было",
+  "HomeNotAnswered": "без адказу",
+  "HomeHistoryFolder": "Папка з гісторыяй"
 }

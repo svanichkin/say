@@ -45,7 +45,11 @@ type Item struct {
 	Leave   func() // done as the column it opened is closed (under the menu's lock: no menu calls)
 	// Leaf: a column with nothing but < and x is not opened, only Enter
 	// done (a folder without folders).
-	Leaf  bool
+	Leaf bool
+	// About: Do is what it is for and Open tells about it (a call in the
+	// history: Do calls, Open is the contact): Enter does it, → opens; a
+	// system look's button at its row's end, which opens, reads i, not ….
+	About bool
 	Do    func() // what Enter does
 	Flash string // shown in place of Text for a moment after Do
 	Field *Field // an editable value

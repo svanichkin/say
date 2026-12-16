@@ -216,5 +216,10 @@
   "FileDeclined": "Declined: %s",
   "FilePeerDeclined": "The other side declined %s",
   "FileStopped": "Cancelled: %s",
-  "FilePeerStopped": "The other side cancelled %s"
+  "FilePeerStopped": "The other side cancelled %s",
+  "HomeHistory": "Call history",
+  "HomeHistoryShort": "History",
+  "HomeHistoryNone": "No calls yet",
+  "HomeNotAnswered": "not answered",
+  "HomeHistoryFolder": "History folder"
 }

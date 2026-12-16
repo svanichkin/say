@@ -216,5 +216,10 @@
   "FileDeclined": "Απορρίφθηκε: %s",
   "FilePeerDeclined": "Ο συνομιλητής απέρριψε το %s",
   "FileStopped": "Ακυρώθηκε: %s",
-  "FilePeerStopped": "Ο συνομιλητής ακύρωσε το %s"
+  "FilePeerStopped": "Ο συνομιλητής ακύρωσε το %s",
+  "HomeHistory": "Ιστορικό κλήσεων",
+  "HomeHistoryShort": "Ιστορικό",
+  "HomeHistoryNone": "Δεν υπάρχουν κλήσεις ακόμα",
+  "HomeNotAnswered": "χωρίς απάντηση",
+  "HomeHistoryFolder": "Φάκελος ιστορικού"
 }

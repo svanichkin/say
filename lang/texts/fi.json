@@ -216,5 +216,10 @@
   "FileDeclined": "Hylätty: %s",
   "FilePeerDeclined": "Toinen osapuoli hylkäsi tiedoston %s",
   "FileStopped": "Peruttu: %s",
-  "FilePeerStopped": "Toinen osapuoli perui tiedoston %s"
+  "FilePeerStopped": "Toinen osapuoli perui tiedoston %s",
+  "HomeHistory": "Puheluhistoria",
+  "HomeHistoryShort": "Historia",
+  "HomeHistoryNone": "Ei vielä puheluita",
+  "HomeNotAnswered": "ei vastattu",
+  "HomeHistoryFolder": "Historian kansio"
 }

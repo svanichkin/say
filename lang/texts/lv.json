@@ -216,5 +216,10 @@
   "FileDeclined": "Noraidīts: %s",
   "FilePeerDeclined": "Sarunbiedrs noraidīja %s",
   "FileStopped": "Atcelts: %s",
-  "FilePeerStopped": "Sarunbiedrs atcēla %s"
+  "FilePeerStopped": "Sarunbiedrs atcēla %s",
+  "HomeHistory": "Zvanu vēsture",
+  "HomeHistoryShort": "Vēsture",
+  "HomeHistoryNone": "Zvanu vēl nav",
+  "HomeNotAnswered": "neatbildēts",
+  "HomeHistoryFolder": "Vēstures mape"
 }

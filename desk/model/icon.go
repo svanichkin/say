@@ -1,13 +1,20 @@
 package model
 
+import "strings"
+
 // Icon is a tab's or a part's sign by what it is (its item's key), a name
 // each look draws with its own picture: "people", "phone", "settings",
 // "person", "person-add", "laptop", "palette", "face", "mic", "pulse",
-// "mail"; "folder" any other part ("" for a person: their picture).
+// "mail", "clock"; "folder" any other part ("" for a person: their picture).
 func Icon(key string) string {
+	if strings.HasPrefix(key, "call:") { // a call in the history
+		return "phone"
+	}
 	switch key {
 	case "contacts":
 		return "people"
+	case "history":
+		return "clock"
 	case "call", "dial":
 		return "phone"
 	case "settings":

@@ -216,5 +216,10 @@
   "FileDeclined": "Geweigerd: %s",
   "FilePeerDeclined": "De andere kant weigerde %s",
   "FileStopped": "Geannuleerd: %s",
-  "FilePeerStopped": "De andere kant annuleerde %s"
+  "FilePeerStopped": "De andere kant annuleerde %s",
+  "HomeHistory": "Belgeschiedenis",
+  "HomeHistoryShort": "Geschiedenis",
+  "HomeHistoryNone": "Nog geen gesprekken",
+  "HomeNotAnswered": "niet beantwoord",
+  "HomeHistoryFolder": "Map voor geschiedenis"
 }

@@ -650,6 +650,10 @@ func (m *Menu) Enter() {
 		act = m.ownLocked(it.Key)
 	case it.Off: // not to be chosen (this device): not opened either
 		m.blinkLocked(path)
+	case it.About: // what it is for; → opens what tells about it (Further)
+		m.armed = ""
+		m.soundLocked(it.Sound)
+		act = func() { menus.MenuDo(path) }
 	case it.Opens:
 		keys := append(append([]string(nil), top.Keys...), it.Key)
 		col := m.columnAt(keys, "")
@@ -680,6 +684,24 @@ func (m *Menu) Enter() {
 	m.playSound()
 	if act != nil {
 		act()
+	}
+	m.refresh()
+}
+
+// Further opens the chosen item's column (→ on one About: Enter does it).
+func (m *Menu) Further() {
+	m.Use()
+	m.mu.Lock()
+	it, ok := m.currentLocked()
+	m.mu.Unlock()
+	if !ok || !it.Opens || it.Off {
+		return
+	}
+	if _, opened := m.openNext(it.Key); opened {
+		m.mu.Lock()
+		m.soundLocked("open")
+		m.mu.Unlock()
+		m.playSound()
 	}
 	m.refresh()
 }

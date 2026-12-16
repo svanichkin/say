@@ -184,6 +184,7 @@ func (a *homeApp) Paste(s string) {
 // the contacts are opened.
 func (a *homeApp) Root() []menu.Item {
 	items := []menu.Item{
+		a.historyItem(),
 		{Key: "contacts", Text: lang.T(lang.HomeContacts), Start: true, Open: a.contactsMenu, Enter: func() {
 			if a.Store().Snapshot().NeedAccess {
 				go a.Store().AskAccess()
@@ -903,6 +904,9 @@ func (a *homeApp) contactsSettingsMenu() []menu.Item {
 			menu.Get().Descend(pathKeys(filepath.Dir(dir)))
 		}})
 	}
+	if it, ok := a.historyFolderItem(); ok {
+		items = append(items, it)
+	}
 	if !sn.SystemMe { // the system knows ours (macOS's My Card): nothing to choose
 		items = append(items, a.myCardItem())
 	}
@@ -1188,7 +1192,12 @@ func homeDir() string {
 // browse is a folder's folders (the one in use ticked): going into one
 // chooses it (one without folders is only chosen); < goes back up.
 func (a *homeApp) browse(dir string) []menu.Item {
-	current := a.Store().Snapshot().Dir
+	return a.browseTo(dir, a.Store().Snapshot().Dir, a.useFolder, "dir")
+}
+
+// browseTo is browse for a folder in use current, use making one chosen
+// the one, x back to the item closeTo (the history's folder too).
+func (a *homeApp) browseTo(dir, current string, use func(string), closeTo string) []menu.Item {
 	var items []menu.Item
 	for _, name := range a.folders(dir) {
 		sub := filepath.Join(dir, name)
@@ -1196,8 +1205,8 @@ func (a *homeApp) browse(dir string) []menu.Item {
 		if strings.HasPrefix(name, ".") && sub != current && !strings.HasPrefix(current, sub+string(filepath.Separator)) {
 			continue
 		}
-		it := menu.Item{Key: "dir:" + name, Text: name, Leaf: true, Open: func() []menu.Item { return a.browse(sub) }, Enter: func() {
-			a.useFolder(sub)
+		it := menu.Item{Key: "dir:" + name, Text: name, Leaf: true, Open: func() []menu.Item { return a.browseTo(sub, current, use, closeTo) }, Enter: func() {
+			use(sub)
 		}}
 		switch {
 		case sub == current: // the folder in use: ticked, the list at it
@@ -1208,7 +1217,7 @@ func (a *homeApp) browse(dir string) []menu.Item {
 		items = append(items, it)
 	}
 	// x: back to the folder's menu, where the way down began.
-	return append(items, menu.BackItem(), menu.Item{Key: "x", Close: true, CloseTo: "dir"})
+	return append(items, menu.BackItem(), menu.Item{Key: "x", Close: true, CloseTo: closeTo})
 }
 
 // NetItems are the settings' switches (core's) as menu items: ✓ on, x off;

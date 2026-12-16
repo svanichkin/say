@@ -202,7 +202,11 @@ func makeRow(i int, kind model.RowKind, l model.PageLine) *row {
 			r.open = class(iconButton(actIcon(it), "", r.press), "flat")
 			r.suffix(r.open)
 		} else if kind == model.RowLink && model.OpensFurther(it) { // its … opens it; the row does what it does, if anything (a voice chosen), as the Mac's
-			r.open = class(iconButton("view-more-horizontal-symbolic", "", func() { nav.way.Open(r.line); Changed() }), "flat")
+			sign := "view-more-horizontal-symbolic"
+			if it.About { // its column tells about what it does (a call in the history: its contact)
+				sign = "dialog-information-symbolic"
+			}
+			r.open = class(iconButton(sign, "", func() { nav.way.Open(r.line); Changed() }), "flat")
 			r.suffix(r.open)
 			if it.Does {
 				C.gtk_list_box_row_set_activatable((*C.GtkListBoxRow)(ptr(r.w)), 1)

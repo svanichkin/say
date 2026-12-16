@@ -216,5 +216,10 @@
   "FileDeclined": "断りました：%s",
   "FilePeerDeclined": "相手が %s を断りました",
   "FileStopped": "キャンセルしました：%s",
-  "FilePeerStopped": "相手が %s をキャンセルしました"
+  "FilePeerStopped": "相手が %s をキャンセルしました",
+  "HomeHistory": "通話履歴",
+  "HomeHistoryShort": "履歴",
+  "HomeHistoryNone": "まだ通話はありません",
+  "HomeNotAnswered": "不在",
+  "HomeHistoryFolder": "履歴フォルダ"
 }

@@ -216,5 +216,10 @@
   "FileDeclined": "Atmesta: %s",
   "FilePeerDeclined": "Pašnekovas atmetė %s",
   "FileStopped": "Atšaukta: %s",
-  "FilePeerStopped": "Pašnekovas atšaukė %s"
+  "FilePeerStopped": "Pašnekovas atšaukė %s",
+  "HomeHistory": "Skambučių istorija",
+  "HomeHistoryShort": "Istorija",
+  "HomeHistoryNone": "Skambučių dar nebuvo",
+  "HomeNotAnswered": "neatsiliepta",
+  "HomeHistoryFolder": "Istorijos aplankas"
 }

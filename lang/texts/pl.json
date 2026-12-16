@@ -216,5 +216,10 @@
   "FileDeclined": "Odrzucono: %s",
   "FilePeerDeclined": "Rozmówca odrzucił %s",
   "FileStopped": "Anulowano: %s",
-  "FilePeerStopped": "Rozmówca anulował %s"
+  "FilePeerStopped": "Rozmówca anulował %s",
+  "HomeHistory": "Historia połączeń",
+  "HomeHistoryShort": "Historia",
+  "HomeHistoryNone": "Brak połączeń",
+  "HomeNotAnswered": "bez odpowiedzi",
+  "HomeHistoryFolder": "Folder historii"
 }

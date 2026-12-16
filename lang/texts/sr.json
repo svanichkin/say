@@ -216,5 +216,10 @@
   "FileDeclined": "Одбијено: %s",
   "FilePeerDeclined": "Саговорник је одбио %s",
   "FileStopped": "Отказано: %s",
-  "FilePeerStopped": "Саговорник је отказао %s"
+  "FilePeerStopped": "Саговорник је отказао %s",
+  "HomeHistory": "Историја позива",
+  "HomeHistoryShort": "Историја",
+  "HomeHistoryNone": "Још нема позива",
+  "HomeNotAnswered": "без одговора",
+  "HomeHistoryFolder": "Фасцикла историје"
 }

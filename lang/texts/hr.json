@@ -216,5 +216,10 @@
   "FileDeclined": "Odbijeno: %s",
   "FilePeerDeclined": "Sugovornik je odbio %s",
   "FileStopped": "Otkazano: %s",
-  "FilePeerStopped": "Sugovornik je otkazao %s"
+  "FilePeerStopped": "Sugovornik je otkazao %s",
+  "HomeHistory": "Povijest poziva",
+  "HomeHistoryShort": "Povijest",
+  "HomeHistoryNone": "Još nema poziva",
+  "HomeNotAnswered": "bez odgovora",
+  "HomeHistoryFolder": "Mapa povijesti"
 }

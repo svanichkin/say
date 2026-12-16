@@ -4,6 +4,7 @@ package win
 
 import (
 	"github.com/svanichkin/say/desk/paint"
+	"github.com/svanichkin/say/menus"
 	"image"
 	"image/color"
 	"unsafe"
@@ -233,4 +234,14 @@ func untip(w hwnd) {
 	t.size = uint32(unsafe.Sizeof(t))
 	send(tipWindow, wmUser+51, 0, ptr(&t)) // TTM_DELTOOL
 	delete(tips, w)
+}
+
+// furtherSign is the sign of the button at a row's end opening its column:
+// i where the column tells about what the row does (a call in the history:
+// its contact), else ….
+func furtherSign(it menus.Item) string {
+	if it.About {
+		return signInfo
+	}
+	return signMore
 }

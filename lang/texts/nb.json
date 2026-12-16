@@ -216,5 +216,10 @@
   "FileDeclined": "Avslått: %s",
   "FilePeerDeclined": "Motparten avslo %s",
   "FileStopped": "Avbrutt: %s",
-  "FilePeerStopped": "Motparten avbrøt %s"
+  "FilePeerStopped": "Motparten avbrøt %s",
+  "HomeHistory": "Anropslogg",
+  "HomeHistoryShort": "Logg",
+  "HomeHistoryNone": "Ingen anrop ennå",
+  "HomeNotAnswered": "ikke besvart",
+  "HomeHistoryFolder": "Mappe for logg"
 }

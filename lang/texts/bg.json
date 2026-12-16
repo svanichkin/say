@@ -216,5 +216,10 @@
   "FileDeclined": "Отказано: %s",
   "FilePeerDeclined": "Събеседникът отказа %s",
   "FileStopped": "Отменено: %s",
-  "FilePeerStopped": "Събеседникът отмени %s"
+  "FilePeerStopped": "Събеседникът отмени %s",
+  "HomeHistory": "История на обажданията",
+  "HomeHistoryShort": "История",
+  "HomeHistoryNone": "Още няма обаждания",
+  "HomeNotAnswered": "без отговор",
+  "HomeHistoryFolder": "Папка с историята"
 }

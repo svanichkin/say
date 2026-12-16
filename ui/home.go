@@ -259,7 +259,11 @@ func homeKey(r rune) {
 			return
 		}
 		if it, ok := homeCurrent(m); ok && it.Field == nil {
-			m.Enter()
+			if it.About {
+				m.Further() // Enter does it, → tells about it
+			} else {
+				m.Enter()
+			}
 		}
 	default:
 		if r < 0x20 || unicode.IsControl(r) || keys.Special(r) {

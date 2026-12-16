@@ -51,6 +51,7 @@ struct MenuItem: Decodable, Identifiable {
     var opens: Bool?
     var leaf: Bool?
     var does: Bool?
+    var about: Bool? // what it does is what it is for; what it opens tells about it: its button reads i
     var flash: String?
     var sound: String? // heard as it is done (MenuviewSound)
     var share: Bool?   // a file or a link for the system's sharing (MenusMenuShare): our card, an invitation
@@ -88,6 +89,7 @@ struct MenuScreenData: Decodable {
         var icon: String?
         var avatar: MenuItem.Avatar?
         var dot: String? // "on", "off", "asking", "here": whether they are there
+        var about: Bool? // pressed it does what it is for (a call back); its i opens what tells about it
         var id: String { key }
     }
 
@@ -365,6 +367,7 @@ enum Signs {
         case "mic": return "mic"
         case "pulse": return "waveform.path.ecg"
         case "mail": return "envelope"
+        case "clock": return "clock"
         default: return "folder"
         }
     }
@@ -511,10 +514,15 @@ struct TabScreen: View {
         ScrollView {
             VStack(spacing: 4) {
                 ForEach(s.parts ?? []) { p in
-                    Button { menu.act { PageviewPart(p.key) } } label: {
-                        PartButton(part: p, on: p.key == s.part && s.alone != true)
+                    HStack(spacing: 6) {
+                        Button { menu.act { PageviewPart(p.key) } } label: {
+                            PartButton(part: p, on: p.key == s.part && s.alone != true)
+                        }
+                        .buttonStyle(.plain)
+                        if p.about == true { // a call in the history: its contact
+                            RowIconButton(icon: "info.circle") { menu.act { PageviewPartAbout(p.key) } }
+                        }
                     }
-                    .buttonStyle(.plain)
                 }
             }
             .padding(12)
@@ -792,7 +800,7 @@ struct LineRow: View {
                 if line.further == true { // a setting opening its column (a voice): its name (a tap does it), the button opening it
                     HStack(spacing: 8) {
                         label.onTapGesture { if item.does == true { press() } }
-                        RowIconButton(icon: "ellipsis") { menu.act { PageviewFurther(place, at) } }
+                        RowIconButton(icon: item.about == true ? "info.circle" : "ellipsis") { menu.act { PageviewFurther(place, at) } }
                     }
                 } else {
                     Button { if item.danger == true { asking = true } else { press() } } label: { label }.rowButton()

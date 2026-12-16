@@ -216,5 +216,10 @@
   "FileDeclined": "거절함: %s",
   "FilePeerDeclined": "상대방이 %s 파일을 거절했습니다",
   "FileStopped": "취소됨: %s",
-  "FilePeerStopped": "상대방이 %s 파일을 취소했습니다"
+  "FilePeerStopped": "상대방이 %s 파일을 취소했습니다",
+  "HomeHistory": "통화 기록",
+  "HomeHistoryShort": "기록",
+  "HomeHistoryNone": "아직 통화가 없습니다",
+  "HomeNotAnswered": "응답 없음",
+  "HomeHistoryFolder": "기록 폴더"
 }

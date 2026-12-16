@@ -216,5 +216,10 @@
   "FileDeclined": "已拒绝：%s",
   "FilePeerDeclined": "对方拒绝了 %s",
   "FileStopped": "已取消：%s",
-  "FilePeerStopped": "对方取消了 %s"
+  "FilePeerStopped": "对方取消了 %s",
+  "HomeHistory": "通话记录",
+  "HomeHistoryShort": "记录",
+  "HomeHistoryNone": "还没有通话",
+  "HomeNotAnswered": "未接听",
+  "HomeHistoryFolder": "记录文件夹"
 }

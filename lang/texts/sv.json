@@ -216,5 +216,10 @@
   "FileDeclined": "Avvisad: %s",
   "FilePeerDeclined": "Motparten avvisade %s",
   "FileStopped": "Avbruten: %s",
-  "FilePeerStopped": "Motparten avbröt %s"
+  "FilePeerStopped": "Motparten avbröt %s",
+  "HomeHistory": "Samtalshistorik",
+  "HomeHistoryShort": "Historik",
+  "HomeHistoryNone": "Inga samtal än",
+  "HomeNotAnswered": "obesvarat",
+  "HomeHistoryFolder": "Mapp för historik"
 }

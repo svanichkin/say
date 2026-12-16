@@ -216,5 +216,10 @@
   "FileDeclined": "Rad etildi: %s",
   "FilePeerDeclined": "Suhbatdosh %s faylini rad etdi",
   "FileStopped": "Bekor qilindi: %s",
-  "FilePeerStopped": "Suhbatdosh %s faylini bekor qildi"
+  "FilePeerStopped": "Suhbatdosh %s faylini bekor qildi",
+  "HomeHistory": "Qo'ng'iroqlar tarixi",
+  "HomeHistoryShort": "Tarix",
+  "HomeHistoryNone": "Hali qo'ng'iroqlar yo'q",
+  "HomeNotAnswered": "javobsiz",
+  "HomeHistoryFolder": "Tarix jildi"
 }

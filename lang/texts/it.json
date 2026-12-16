@@ -216,5 +216,10 @@
   "FileDeclined": "Rifiutato: %s",
   "FilePeerDeclined": "L'altro lato ha rifiutato %s",
   "FileStopped": "Annullato: %s",
-  "FilePeerStopped": "L'altro lato ha annullato %s"
+  "FilePeerStopped": "L'altro lato ha annullato %s",
+  "HomeHistory": "Cronologia chiamate",
+  "HomeHistoryShort": "Cronologia",
+  "HomeHistoryNone": "Ancora nessuna chiamata",
+  "HomeNotAnswered": "senza risposta",
+  "HomeHistoryFolder": "Cartella della cronologia"
 }

@@ -119,7 +119,7 @@ func makeRow(i int, kind model.RowKind, l model.PageLine) row {
 	case model.RowLink, model.RowCheck:
 		r.ctl = control(wnd.pane, "BUTTON", "", bsOwnerDraw|wsTabStop, id)
 		if r.kind == model.RowLink && model.OpensFurther(it) { // its … opens it; the row does what it does, if anything, as the Mac's
-			r.open = control(wnd.pane, "BUTTON", signMore, bsOwnerDraw|wsTabStop, id+partOpen)
+			r.open = control(wnd.pane, "BUTTON", furtherSign(it), bsOwnerDraw|wsTabStop, id+partOpen)
 		}
 	case model.RowField:
 		r.ctl = name()
@@ -615,7 +615,7 @@ func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 				actionOn(d, w.text, normal, theme.cCard)
 				return 1, true
 			} else if w.kind == model.RowLink && d.Ctl == w.open {
-				actionOn(d, signMore, normal, theme.cCard)
+				actionOn(d, furtherSign(w.it), normal, theme.cCard)
 				return 1, true
 			} else if w.kind == model.RowChoice && d.Ctl == w.edit {
 				drawChoice(d)

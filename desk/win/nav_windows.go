@@ -33,17 +33,19 @@ type navPart struct {
 	key, name, look string // look: what it is drawn from besides its name
 	person          bool   // whether they are there is known, or asked
 	there           uint32 // the dot's colour that tells it
+	about           bool   // a call in the history: the row calls back, its i at the right is the contact
 }
 
 var nav struct {
-	way    *model.Way // what is chosen
-	bar    hwnd       // the tabs' toolbar
-	tabs   []navTab
-	parts  []navPart
-	plus   hwnd    // the tab's +
-	images uintptr // the parts' pictures (an image list)
-	of     string  // the tab the list was given
-	giving bool    // the list is being given its items: what it tells is not the user's
+	way        *model.Way // what is chosen
+	bar        hwnd       // the tabs' toolbar
+	tabs       []navTab
+	parts      []navPart
+	plus       hwnd    // the tab's +
+	images     uintptr // the parts' pictures (an image list)
+	of         string  // the tab the list was given
+	giving     bool    // the list is being given its items: what it tells is not the user's
+	justChosen bool    // the click under way chose its row (a call's: called already)
 }
 
 const (
@@ -314,7 +316,7 @@ func drawParts(cs []model.Column) {
 	call(pShowWindow, nav.plus, uintptr(b2i(nav.way.Plus(), swShow, swHide)))
 	now := make([]navPart, len(items))
 	for i, it := range items {
-		now[i] = navPart{key: it.Key, name: model.ItemName(it), look: fmt.Sprint(it.Online, it.Offline, it.Asking, it.Here)}
+		now[i] = navPart{key: it.Key, name: model.ItemName(it), look: fmt.Sprint(it.Online, it.Offline, it.Asking, it.Here, it.About), about: it.About}
 		now[i].person, now[i].there = it.Online || it.Offline || it.Asking || it.Here, side.cGrey
 		if it.Online {
 			now[i].there = colorOf(look.Green)
@@ -413,18 +415,25 @@ func navNotify(lp uintptr) uintptr {
 	chose := func(i int32) {
 		if !nav.giving && i >= 0 && int(i) < len(nav.parts) {
 			key := nav.parts[i].key
+			if nav.parts[i].about && onInfo(int(i)) { // its i: the contact, not a call
+				do(func() { nav.way.AboutPart(key); redraw() })
+				return
+			}
 			do(func() { nav.way.ChoosePart(key); redraw() }) // after the list is done with it
 		}
 	}
 	switch n.Hdr.Code {
 	case lvnItemChanged:
 		if n.NewState&lvisSelected != 0 && n.OldState&lvisSelected == 0 {
+			nav.justChosen = true
 			chose(n.Item)
 		}
 	case nmClick: // the one chosen again: back from what was opened from it; none: it stays chosen
+		just := nav.justChosen
+		nav.justChosen = false
 		if n.Item >= 0 {
-			if int(n.Item) < len(nav.parts) && nav.parts[n.Item].key == nav.way.Part {
-				chose(n.Item)
+			if int(n.Item) < len(nav.parts) && nav.parts[n.Item].key == nav.way.Part && !(nav.parts[n.Item].about && just) {
+				chose(n.Item) // a call's row chosen by this click is done already
 			}
 		} else {
 			do(redraw)
@@ -470,6 +479,11 @@ func drawPart(dc uintptr, i int) {
 	x := plate.Left + int32(px(6, wnd.dpi))
 	call(pImageListDraw, nav.images, uintptr(i), dc, uintptr(x), uintptr((rc.Top+rc.Bottom-high)/2), ildTransparent)
 	right := plate.Right - in
+	if nav.parts[i].about { // its i, at the right edge
+		w := int32(infoWide())
+		label(dc, rect{right - w, rc.Top, right, rc.Bottom}, fonts.icon, ink, signInfo, dtCenter)
+		right -= w + int32(px(4, wnd.dpi))
+	}
 	if p := nav.parts[i]; p.person { // whether they are there, at the right edge
 		dot := px(10, wnd.dpi)
 		right -= int32(dot)
@@ -484,6 +498,20 @@ func drawPart(dc uintptr, i int) {
 	if on && call(pGetFocus) == wnd.nav && send(wnd.nav, wmQueryUIState, 0, 0)&uisfHideFocus == 0 {
 		call(pDrawFocusRect, dc, ptr(&plate)) // reached by the keys
 	}
+}
+
+// infoWide is the width of a call's i at its row's right.
+func infoWide() int { return px(28, wnd.dpi) }
+
+// onInfo reports whether the cursor is on part i's i (a click on it).
+func onInfo(i int) bool {
+	var p point
+	call(pGetCursorPos, ptr(&p))
+	call(pScreenToClient, wnd.nav, ptr(&p))
+	var rc rect
+	send(wnd.nav, lvmGetItemRect, uintptr(i), ptr(&rc))
+	in := int32(px(8, wnd.dpi))
+	return p.Y >= rc.Top && p.Y < rc.Bottom && p.X >= rc.Right-2*in-int32(infoWide())
 }
 
 // listTop is how far the list is scrolled down.

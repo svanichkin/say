@@ -291,7 +291,10 @@ func (w *Way) opened(open bool) []Column {
 	if len(parts) > 0 && !slices.ContainsFunc(parts, func(it menus.Item) bool { return it.Key == w.Part }) {
 		w.Part = parts[0].Key
 	}
-	if at := w.Tab + "\x00" + w.Part; open && len(cs) == 2 && w.Part != "" && at != w.stuck {
+	about := slices.ContainsFunc(parts, func(it menus.Item) bool { return it.Key == w.Part && it.About })
+	// A part About (a call in the history) is not opened with its tab: its
+	// row alone is its page, pressed it does what it is for (ChoosePart).
+	if at := w.Tab + "\x00" + w.Part; open && len(cs) == 2 && w.Part != "" && at != w.stuck && !about {
 		w.stuck = ""
 		if !w.m.Open([]string{w.Tab, w.Part}, false) {
 			w.stuck = at
@@ -317,8 +320,21 @@ func (w *Way) ChoosePart(key string) {
 	if key == w.Tab { // the address to call
 		return
 	}
+	if cs := w.m.Columns(); len(cs) > 1 {
+		for _, it := range cs[1].Items {
+			if it.Key == key && it.About && !it.Off { // a call in the history: called back, its row kept chosen
+				w.kept[w.Tab] = key
+				w.m.Do([]string{w.Tab}, it)
+				return
+			}
+		}
+	}
 	w.leave(func() { w.choosePart(key) })
 }
+
+// AboutPart: a part's i pressed (one About: a call in the history): the
+// column it opens (the contact), over the parts.
+func (w *Way) AboutPart(key string) { w.leave(func() { w.choosePart(key) }) }
 
 func (w *Way) choosePart(key string) {
 	w.stuck = ""

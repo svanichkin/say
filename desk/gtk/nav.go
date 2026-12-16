@@ -256,6 +256,10 @@ func drawParts(cs []model.Column) {
 		if there(it) { // whether they are there, at the right edge
 			C.gtk_box_append(box(in), dot(it))
 		}
+		if it.About { // a call in the history: the row calls back, its i is the contact
+			key := it.Key
+			C.gtk_box_append(box(in), class(iconButton("dialog-information-symbolic", "", func() { nav.way.AboutPart(key); Changed() }), "flat"))
+		}
 		if same {
 			C.gtk_list_box_row_set_child(C.gtk_list_box_get_row_at_index(nav.list, C.int(i)), in)
 		} else {

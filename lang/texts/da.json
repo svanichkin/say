@@ -216,5 +216,10 @@
   "FileDeclined": "Afvist: %s",
   "FilePeerDeclined": "Modparten afviste %s",
   "FileStopped": "Annulleret: %s",
-  "FilePeerStopped": "Modparten annullerede %s"
+  "FilePeerStopped": "Modparten annullerede %s",
+  "HomeHistory": "Opkaldshistorik",
+  "HomeHistoryShort": "Historik",
+  "HomeHistoryNone": "Ingen opkald endnu",
+  "HomeNotAnswered": "ikke besvaret",
+  "HomeHistoryFolder": "Mappe til historik"
 }

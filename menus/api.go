@@ -108,6 +108,7 @@ type Item struct {
 	Opens    bool        `json:"opens,omitempty"`  // Menu(its path) is its column
 	Leaf     bool        `json:"leaf,omitempty"`   // opened: only entered (MenuEnter), nothing to show
 	Does     bool        `json:"does,omitempty"`   // MenuDo does something
+	About    bool        `json:"about,omitempty"`  // Does is what it is for, its column tells about it (menu.Item.About)
 	Camera   bool        `json:"camera,omitempty"` // its column shows our camera (ghost mode's look)
 	Whole    bool        `json:"whole,omitempty"`  // and its whole frame (a picture is taken from it)
 	Hovers   bool        `json:"hovers,omitempty"` // MenuHover: heard as it is chosen (a voice)
@@ -495,7 +496,7 @@ func find(col []menu.Item, key string) (menu.Item, bool) {
 func itemOf(it menu.Item) Item {
 	out := Item{Key: it.ID(), FrameKey: it.FrameKey, Text: it.Text, Start: it.Start, Bottom: it.Bottom, Tick: it.Tick,
 		Online: it.Online, Offline: it.Offline, Asking: it.Asking, Here: it.Here, State: it.State, Act: it.Act, Opens: it.Open != nil, Leaf: it.Leaf,
-		Does: it.Do != nil, Camera: it.Camera, Whole: it.Whole, Hovers: it.Hover != nil, Flash: it.Flash,
+		Does: it.Do != nil, About: it.About && it.Do != nil && it.Open != nil, Camera: it.Camera, Whole: it.Whole, Hovers: it.Hover != nil, Flash: it.Flash,
 		Danger: it.Danger, Confirm: it.Confirm, Off: it.Off, Back: it.Back, Close: it.Close, CloseTo: it.CloseTo,
 		Need: it.Need, Filled: it.Filled, Apart: it.Apart, View: it.View, Icon: it.Icon, Short: it.Short, Picture: it.Picture, Share: it.Share != nil || it.Link != nil,
 		Name: it.Name, Enters: it.Enter != nil}

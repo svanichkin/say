@@ -216,5 +216,10 @@
   "FileDeclined": "Elutasítva: %s",
   "FilePeerDeclined": "A másik fél elutasította: %s",
   "FileStopped": "Megszakítva: %s",
-  "FilePeerStopped": "A másik fél megszakította: %s"
+  "FilePeerStopped": "A másik fél megszakította: %s",
+  "HomeHistory": "Hívásnapló",
+  "HomeHistoryShort": "Napló",
+  "HomeHistoryNone": "Még nincs hívás",
+  "HomeNotAnswered": "nem fogadott",
+  "HomeHistoryFolder": "Napló mappája"
 }

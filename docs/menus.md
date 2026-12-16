@@ -24,8 +24,19 @@ the line you took. To its right is a preview of what the chosen line opens.
 | --- | --- |
 | ![](images/gui-home.png) | ![](images/term-home.png) |
 
-The first column has four lines:
+The first column has five lines:
 
+- **Call history**: the calls, newest first: ↙ incoming or ↗ outgoing, the
+  name (or the address), when, and how long, or **not answered**. Enter or a
+  click calls back; → (the system look: «i») opens the person's card, or the
+  card they sent in the call, waiting to be confirmed, or else a new contact
+  with the address already on it. In the system look this is the
+  **History** tab.
+
+  Each call is a plain file, so the folder can be synced:
+  `history/<address>/<date time>.txt` (the address's colons are `꞉`), holding
+  the length and whether it was answered, with the attributes `user.from` and
+  `user.to`. A call nobody took is written once for each device called.
 - **Contacts**: your card, then the people, then `+` to add one. See
   [Contacts](contacts.md).
 - **Call an address**: a field. Type or paste an address and press Enter: it
@@ -137,6 +148,8 @@ address being typed into **Call an address**:
     here;
   - the folder's path (to choose another folder; not on the phone, where the
     folder is the app's own);
+  - **History folder**: where the call history is kept (at first `history`
+    in the contacts folder; not on the phone);
   - **My card**: which card is yours; while none is, `+` makes one;
   - **Show contacts as**: nickname, first and last name, last and first
     name, or initials and last name.

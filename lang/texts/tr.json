@@ -216,5 +216,10 @@
   "FileDeclined": "Reddedildi: %s",
   "FilePeerDeclined": "Karşı taraf %s dosyasını reddetti",
   "FileStopped": "İptal edildi: %s",
-  "FilePeerStopped": "Karşı taraf %s dosyasını iptal etti"
+  "FilePeerStopped": "Karşı taraf %s dosyasını iptal etti",
+  "HomeHistory": "Arama geçmişi",
+  "HomeHistoryShort": "Geçmiş",
+  "HomeHistoryNone": "Henüz arama yok",
+  "HomeNotAnswered": "cevapsız",
+  "HomeHistoryFolder": "Geçmiş klasörü"
 }

@@ -121,6 +121,7 @@ func PageviewStop() {
 func PageviewScreen(_ width: Int) -> String { Go.ask("pageview.Screen", width).string }
 func PageviewTab(_ key: String?) { Go.ask("pageview.Tab", key ?? "") }
 func PageviewPart(_ key: String?) { Go.ask("pageview.Part", key ?? "") }
+func PageviewPartAbout(_ key: String?) { Go.ask("pageview.PartAbout", key ?? "") }
 func PageviewBack() { Go.ask("pageview.Back") }
 func PageviewPlus() { Go.ask("pageview.Plus") }
 func PageviewPress(_ place: String?, _ i: Int) { Go.ask("pageview.Press", place ?? "", i) }

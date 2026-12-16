@@ -216,5 +216,10 @@
   "FileDeclined": "Մերժվեց. %s",
   "FilePeerDeclined": "Զրուցակիցը մերժեց %s",
   "FileStopped": "Չեղարկվեց. %s",
-  "FilePeerStopped": "Զրուցակիցը չեղարկեց %s"
+  "FilePeerStopped": "Զրուցակիցը չեղարկեց %s",
+  "HomeHistory": "Զանգերի պատմություն",
+  "HomeHistoryShort": "Պատմություն",
+  "HomeHistoryNone": "Զանգեր դեռ չկան",
+  "HomeNotAnswered": "անպատասխան",
+  "HomeHistoryFolder": "Պատմության թղթապանակ"
 }

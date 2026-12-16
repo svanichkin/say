@@ -198,6 +198,7 @@ type part struct {
 	Icon   string     `json:"icon,omitempty"`
 	Avatar any        `json:"avatar,omitempty"`
 	Dot    string     `json:"dot,omitempty"`
+	About  bool       `json:"about,omitempty"` // pressed it does what it is for (a call back); its i opens what tells about it (PartAbout)
 	Item   menus.Item `json:"item"`
 }
 
@@ -246,7 +247,7 @@ func screenOf(w *model.Way, m *model.Menu, s model.Shown) screen {
 		out.Tabs = append(out.Tabs, tab{Key: it.Key, Title: title, Icon: model.Icon(it.Key)})
 	}
 	for _, it := range model.Parts(s.Columns) {
-		p := part{Key: it.Key, Name: model.ItemName(it), Item: it, Dot: dotOf(it)}
+		p := part{Key: it.Key, Name: model.ItemName(it), Item: it, Dot: dotOf(it), About: it.About}
 		if it.Avatar != nil {
 			p.Avatar = it.Avatar
 		} else {
@@ -375,6 +376,10 @@ func Tab(key string) { with(func(w *model.Way, _ *model.Menu) { w.ChooseTab(key)
 
 // Part: a part chosen at the left.
 func Part(key string) { with(func(w *model.Way, _ *model.Menu) { w.ChoosePart(key) }) }
+
+// PartAbout: a part's i pressed (one About: a call in the history): what
+// tells about it (the contact).
+func PartAbout(key string) { with(func(w *model.Way, _ *model.Menu) { w.AboutPart(key) }) }
 
 // Back: the page's back (the system's, or a swipe): the page under it.
 func Back() { with(func(w *model.Way, _ *model.Menu) { w.Back() }) }

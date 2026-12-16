@@ -216,5 +216,10 @@
   "FileDeclined": "Odmítnuto: %s",
   "FilePeerDeclined": "Protějšek odmítl %s",
   "FileStopped": "Zrušeno: %s",
-  "FilePeerStopped": "Protějšek zrušil %s"
+  "FilePeerStopped": "Protějšek zrušil %s",
+  "HomeHistory": "Historie hovorů",
+  "HomeHistoryShort": "Historie",
+  "HomeHistoryNone": "Zatím žádné hovory",
+  "HomeNotAnswered": "nepřijatý",
+  "HomeHistoryFolder": "Složka historie"
 }

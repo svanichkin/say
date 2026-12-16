@@ -216,5 +216,10 @@
   "FileDeclined": "İmtina edildi: %s",
   "FilePeerDeclined": "Həmsöhbət %s faylından imtina etdi",
   "FileStopped": "Ləğv edildi: %s",
-  "FilePeerStopped": "Həmsöhbət %s faylını ləğv etdi"
+  "FilePeerStopped": "Həmsöhbət %s faylını ləğv etdi",
+  "HomeHistory": "Zəng tarixçəsi",
+  "HomeHistoryShort": "Tarixçə",
+  "HomeHistoryNone": "Hələ zəng yoxdur",
+  "HomeNotAnswered": "cavabsız",
+  "HomeHistoryFolder": "Tarixçə qovluğu"
 }

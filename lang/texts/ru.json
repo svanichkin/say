@@ -216,5 +216,10 @@
   "FileDeclined": "Отклонено: %s",
   "FilePeerDeclined": "Собеседник отклонил %s",
   "FileStopped": "Отменено: %s",
-  "FilePeerStopped": "Собеседник отменил %s"
+  "FilePeerStopped": "Собеседник отменил %s",
+  "HomeHistory": "История звонков",
+  "HomeHistoryShort": "История",
+  "HomeHistoryNone": "Звонков ещё не было",
+  "HomeNotAnswered": "не отвечено",
+  "HomeHistoryFolder": "Папка с историей"
 }
