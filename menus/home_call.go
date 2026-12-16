@@ -42,13 +42,13 @@ func (a *homeApp) callModeMenu(d contacts.Device) []menu.Item {
 	return append(wayItems(a.LastWay(d.Host), a.Ghost(d.Host), true, false, call, ghostTo), menu.BackItem(), menu.CloseItem())
 }
 
-// chooseMode opens the way to call an address typed or pasted: it shows on
-// the first column under the field, opened at once.
+// chooseMode opens the way to call an address typed or pasted: it shows
+// under the field (the first column's, or the Call tab's), opened at once.
 func (a *homeApp) chooseMode(d contacts.Device) {
 	a.mu.Lock()
 	a.typed = &d
 	a.mu.Unlock()
-	menu.Get().OpenKey("typed")
+	menu.Get().GoTo(a.callPath("typed"))
 }
 
 // typedItem is the address typed or pasted, opening the way to call it

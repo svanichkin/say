@@ -24,13 +24,17 @@ the line you took. To its right is a preview of what the chosen line opens.
 | --- | --- |
 | ![](images/gui-home.png) | ![](images/term-home.png) |
 
-The first column has three lines:
+The first column has four lines:
 
 - **Contacts**: your card, then the people, then `+` to add one. See
   [Contacts](contacts.md).
 - **Call an address**: a field. Type or paste an address and press Enter: it
   shows under the field, opened to **Call** and **Call in ghost mode**. If it
   is not an address, the line blinks.
+- **Invite a friend**: opens **Share address**, which sends a link to a page
+  that offers Say for your friend's device and then calls you (where the
+  system has no sharing, the link is copied). In the system look these two
+  are the **Call** tab, its parts at the left.
 - **Settings**: the contacts (where they come from, your card, how names
   show), this device's label, the network, ghost mode, menu sounds and Say's
   icon (in the Dock or in the tray).

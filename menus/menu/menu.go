@@ -98,6 +98,10 @@ type Item struct {
 	// Messages, Mail): its name and contents (SharedFile writes it). A
 	// screen without one does the item's Do instead.
 	Share func() (name string, data []byte)
+	// Link: the item hands a link to the system's sharing, as text,
+	// instead of a file (an invitation, a device's say: link); a screen
+	// without one does its Do (the link copied).
+	Link func() string
 	// Off: it cannot be done now (a device not online, this one): Enter
 	// makes it blink instead.
 	Off   bool

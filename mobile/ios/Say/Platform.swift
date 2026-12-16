@@ -127,8 +127,8 @@ struct Tabs<Shown: View>: View {
 
 /// The system's share sheet with a file, while there is one.
 struct Sharing: ViewModifier {
-    @Binding var file: URL?
-    func body(content: Content) -> some View { content.sheet(item: $file) { ShareSheet(url: $0) } }
+    @Binding var file: Shared?
+    func body(content: Content) -> some View { content.sheet(item: $file) { ShareSheet(item: $0.item) } }
 }
 
 /// A tap anywhere but in a text field hides the keyboard (the native
@@ -159,11 +159,11 @@ final class KeyboardHider: NSObject, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 }
 
-/// The system's share sheet for a file (AirDrop, Messages, Mail).
+/// The system's share sheet for a file or a link as text (AirDrop, Messages, Mail).
 struct ShareSheet: UIViewControllerRepresentable {
-    let url: URL
+    let item: NSObject
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        UIActivityViewController(activityItems: [item], applicationActivities: nil)
     }
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

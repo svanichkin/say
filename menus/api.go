@@ -113,7 +113,7 @@ type Item struct {
 	Hovers   bool        `json:"hovers,omitempty"` // MenuHover: heard as it is chosen (a voice)
 	Flash    string      `json:"flash,omitempty"`  // shown for a moment after MenuDo
 	Sound    string      `json:"sound,omitempty"`  // what is done, for the sound the app plays: on, off, tick, set, copied, add, delete
-	Share    bool        `json:"share,omitempty"`  // MenuShare: a file for the system's sharing
+	Share    bool        `json:"share,omitempty"`  // MenuShare: a file, or a link (https://…), for the system's sharing
 	Danger   bool        `json:"danger,omitempty"`
 	Confirm  string      `json:"confirm,omitempty"`
 	Off      bool        `json:"off,omitempty"`
@@ -324,12 +324,19 @@ func MenuDo(path string) error {
 	return nil
 }
 
-// MenuShare is the file the item at path shares (its Share), written for
-// the system's sharing: its path (menu.SharedFile).
+// MenuShare is what the item at path gives the system's sharing: a link,
+// as text (its Link: https://…, say://…), else the file it shares (its
+// Share), written for it: its path (menu.SharedFile, from "/").
 func MenuShare(path string) (string, error) {
 	it, err := itemAt(path)
 	if err != nil {
 		return "", err
+	}
+	if it.Link != nil {
+		if l := it.Link(); l != "" {
+			return l, nil
+		}
+		return "", fmt.Errorf("say: %s has no link now", path)
 	}
 	return menu.SharedFile(it)
 }
@@ -490,7 +497,7 @@ func itemOf(it menu.Item) Item {
 		Online: it.Online, Offline: it.Offline, Asking: it.Asking, Here: it.Here, State: it.State, Act: it.Act, Opens: it.Open != nil, Leaf: it.Leaf,
 		Does: it.Do != nil, Camera: it.Camera, Whole: it.Whole, Hovers: it.Hover != nil, Flash: it.Flash,
 		Danger: it.Danger, Confirm: it.Confirm, Off: it.Off, Back: it.Back, Close: it.Close, CloseTo: it.CloseTo,
-		Need: it.Need, Filled: it.Filled, Apart: it.Apart, View: it.View, Icon: it.Icon, Short: it.Short, Picture: it.Picture, Share: it.Share != nil,
+		Need: it.Need, Filled: it.Filled, Apart: it.Apart, View: it.View, Icon: it.Icon, Short: it.Short, Picture: it.Picture, Share: it.Share != nil || it.Link != nil,
 		Name: it.Name, Enters: it.Enter != nil}
 	if kind, col, more := inlineOf(it); kind != "" {
 		out.InPlace, out.Items = kind, itemsOf(col)

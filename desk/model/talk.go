@@ -2,6 +2,7 @@ package model
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -70,23 +71,78 @@ func dialOf(d api.Dial) Dial {
 type Line struct {
 	Text  string `json:"text"`
 	Local bool   `json:"local,omitempty"`
+	// Acts: what can be done with a file's line now (Call.FileAct with
+	// its Key and the line's Local): take or decline one offered, stop one
+	// going either way.
+	Acts []Act `json:"acts,omitempty"`
 }
+
+// Act is a thing a file's line does: Key (FileAccept and the others), its
+// words.
+type Act struct {
+	Key  string `json:"key"`
+	Text string `json:"text"`
+}
+
+// Same reports whether two lines read and do the same (a screen draws one
+// anew only when it does not).
+func (l Line) Same(o Line) bool {
+	return l.Text == o.Text && l.Local == o.Local && slices.Equal(l.Acts, o.Acts)
+}
+
+// SameLines reports whether two conversations read and do the same.
+func SameLines(a, b []Line) bool { return slices.EqualFunc(a, b, Line.Same) }
+
+// A file's line's acts (Act.Key).
+const (
+	FileAccept  = "accept"  // the peer's file offered: take it
+	FileDecline = "decline" // the peer's file offered: no
+	FileCancel  = "cancel"  // a file going (ours offered or sent, theirs coming): stop it
+)
 
 func lineOf(m api.Message) Line {
 	l := Line{Text: m.Text, Local: m.Local}
 	switch {
 	case m.File != nil:
 		l.Text = fileText(*m.File, m.Local)
+		l.Acts = fileActs(*m.File, m.Local)
 	case m.Note != nil:
 		l.Text = noteText(*m.Note)
 	}
 	return l
 }
 
+// fileActs are what a file's line does now: an offer of the peer's taken
+// or declined, a file going stopped.
+func fileActs(f api.File, ours bool) []Act {
+	act := func(key string, k lang.Key) Act { return Act{Key: key, Text: lang.T(k)} }
+	switch {
+	case !ours && f.State == api.FileOffered:
+		return []Act{act(FileAccept, lang.FileTake), act(FileDecline, lang.FileDecline)}
+	case !ours && f.State == api.FileReceiving, ours && (f.State == api.FileAsking || f.State == api.FileSending):
+		return []Act{act(FileCancel, lang.FileStop)}
+	}
+	return nil
+}
+
 func fileText(f api.File, ours bool) string {
 	switch f.State {
 	case api.FileWaiting:
 		return lang.T(lang.WaitFile, f.Name)
+	case api.FileOffered:
+		return lang.T(lang.FileOffer, f.Name, formatBytes(f.Total))
+	case api.FileAsking:
+		return lang.T(lang.FileAsking, f.Name, formatBytes(f.Total))
+	case api.FileDeclined:
+		if f.AtPeer {
+			return lang.T(lang.FilePeerDeclined, f.Name)
+		}
+		return lang.T(lang.FileDeclined, f.Name)
+	case api.FileCancelled:
+		if f.AtPeer {
+			return lang.T(lang.FilePeerStopped, f.Name)
+		}
+		return lang.T(lang.FileStopped, f.Name)
 	case api.FileSending:
 		return progressText(lang.T(lang.Sending), f)
 	case api.FileReceiving:

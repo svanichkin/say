@@ -175,6 +175,9 @@ func (w *Way) Now(open bool) Shown {
 			}
 		}
 		s.Lines = Page(top, menus.Item{})
+		if s.From.Field != nil { // the Call tab's address to call: its own page
+			s.Dial, s.Lines = true, nil
+		}
 	default:
 		top = cs[at]
 		last := top.Keys[len(top.Keys)-1]

@@ -67,8 +67,13 @@ final class CallScreenModel: NSObject, ObservableObject, CallviewEventsProtocol 
         var detail: String?
     }
     struct Line: Decodable {
+        struct Act: Decodable {
+            var key: String  // accept, decline, cancel
+            var text: String
+        }
         var text: String
         var local: Bool?
+        var acts: [Act]? // a file's: take, decline or stop it now
     }
     struct Layout: Decodable {
         struct Rect: Decodable { var x, y, w, h: Int }
@@ -558,7 +563,7 @@ struct ChatCard: View {
                 ScrollView {
                     LazyVStack(spacing: 6) {
                         ForEach(Array(lines.enumerated()), id: \.offset) { i, m in
-                            Bubble(text: m.text, ours: m.local == true).id(i)
+                            Bubble(text: m.text, ours: m.local == true, acts: m.acts ?? []).id(i)
                         }
                     }
                     .padding(12)
@@ -688,15 +693,29 @@ enum Attachment {
 struct Bubble: View {
     let text: String
     let ours: Bool
+    var acts: [CallScreenModel.Line.Act] = []
 
     var body: some View {
         HStack {
             if ours { Spacer(minLength: 48) }
-            Text(text)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .foregroundStyle(ours ? Color.white : Color.primary)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(ours ? Color.blue : Color.grey5))
+            VStack(alignment: ours ? .trailing : .leading, spacing: 6) {
+                Text(text)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .foregroundStyle(ours ? Color.white : Color.primary)
+                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(ours ? Color.blue : Color.grey5))
+                if !acts.isEmpty { // a file's: the system's buttons, take it the one stressed
+                    HStack(spacing: 8) {
+                        ForEach(acts, id: \.key) { a in
+                            if a.key == "accept" {
+                                Button(a.text) { _ = CallviewFileAct(ours, a.key) }.buttonStyle(.borderedProminent)
+                            } else {
+                                Button(a.text, role: .destructive) { _ = CallviewFileAct(ours, a.key) }.buttonStyle(.bordered)
+                            }
+                        }
+                    }
+                }
+            }
             if !ours { Spacer(minLength: 48) }
         }
     }

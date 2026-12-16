@@ -176,8 +176,9 @@ func (a *homeApp) Paste(s string) {
 
 // ---- the menu ----
 
-// root is the first column: the contacts, an address to call, ours (to
-// copy), the settings, quit. The contacts
+// root is the first column: the contacts, an address to call (Say's own
+// look: its field, the address typed, the invitation; a system look: the
+// Call tab, callMenu), the settings, quit. The contacts
 // are where they were chosen, else the system's book or the usual folder
 // (contacts.DefaultFolder); the system asks for its book the first time
 // the contacts are opened.
@@ -188,16 +189,57 @@ func (a *homeApp) Root() []menu.Item {
 				go a.Store().AskAccess()
 			}
 		}},
-		// An address typed and Enter: how to call it (not an address: it blinks).
-		{Key: "dial", Short: lang.T(lang.HomeDialTab), Field: &menu.Field{Placeholder: lang.T(lang.HomeDial), Value: a.dialedNow(), Submit: a.dialTyped}},
 	}
-	if it, ok := a.typedItem(); ok {
-		items = append(items, it)
+	if a.classicLook() {
+		items = append(items, a.callItems()...)
+	} else {
+		items = append(items, menu.Item{Key: callTab, Text: lang.T(lang.HomeDialTab), Open: a.callMenu})
 	}
 	return append(items,
 		menu.Item{Key: "settings", Text: lang.T(lang.HomeSettings), Open: a.settingsMenu},
 		menu.CloseItem(),
 	)
+}
+
+// callTab is a system look's Call tab: the address to call, the invitation.
+const callTab = "call"
+
+// callItems: the address to call, a field (an address typed and Enter: how
+// to call it; not an address: it blinks), the address typed, the invitation.
+func (a *homeApp) callItems() []menu.Item {
+	items := []menu.Item{
+		{Key: "dial", Short: lang.T(lang.HomeDialTab), Field: &menu.Field{Placeholder: lang.T(lang.HomeDial), Value: a.dialedNow(), Submit: a.dialTyped}},
+	}
+	if it, ok := a.typedItem(); ok {
+		items = append(items, it)
+	}
+	return append(items, a.inviteItem())
+}
+
+// callMenu is a system look's Call tab: its parts at the left.
+func (a *homeApp) callMenu() []menu.Item {
+	return append(a.callItems(), menu.BackItem(), menu.CloseItem())
+}
+
+// classicLook: Say's own look draws the menu (no look offered: a
+// terminal's), not a system one.
+func (a *homeApp) classicLook() bool {
+	a.mu.Lock()
+	look := a.hooks.Look
+	a.mu.Unlock()
+	if look == nil {
+		return true
+	}
+	classic, _ := look()
+	return classic
+}
+
+// callPath is the path to the Call tab's key: in a system look in its tab.
+func (a *homeApp) callPath(key string) []string {
+	if a.classicLook() {
+		return []string{key}
+	}
+	return []string{callTab, key}
 }
 
 // dialedNow is the address a say: link put in the Call tab's field.
@@ -491,7 +533,8 @@ func (a *homeApp) deviceMenu(uid, key string) []menu.Item {
 }
 
 // linkItems are the device's address and port given away, its label not,
-// each line copying its link: say://[address]:port, and the same in Braille
+// each line giving its link to the system's sharing (Link), or copying it
+// where there is none: say://[address]:port, and the same in Braille
 // (contacts.Device.Link, BrailleLink); a block of their own, shown while a
 // card is read (a system look's: its fields edited, the address field
 // instead).
@@ -500,8 +543,8 @@ func linkItems(d contacts.Device) []menu.Item {
 	link, braille := d.Link(), d.BrailleLink()
 	return []menu.Item{
 		// shown as addresses are, the link's brackets only with a port
-		{Key: "link", Text: d.Shown(), Icon: "copy", View: "read", Apart: true, Flash: lang.T(lang.HomeCopied), Do: func() { menu.Copy(link) }},
-		{Key: "braille", Text: strings.TrimPrefix(braille, "say://"), Icon: "copy", View: "read", Flash: lang.T(lang.HomeCopied), Do: func() { menu.Copy(braille) }},
+		{Key: "link", Text: d.Shown(), Icon: "copy", View: "read", Apart: true, Flash: lang.T(lang.HomeCopied), Do: func() { menu.Copy(link) }, Link: func() string { return link }},
+		{Key: "braille", Text: strings.TrimPrefix(braille, "say://"), Icon: "copy", View: "read", Flash: lang.T(lang.HomeCopied), Do: func() { menu.Copy(braille) }, Link: func() string { return braille }},
 	}
 }
 

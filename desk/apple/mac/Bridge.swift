@@ -145,6 +145,7 @@ func CallviewStart(_ ev: CallviewEventsProtocol?) {
 func CallviewLayout(_ w: Int, _ h: Int, _ chatMin: Int, _ gap: Int, _ pair: Bool) -> String { Go.ask("callview.Layout", w, h, chatMin, gap, pair).string }
 func CallviewSnap(_ from: Int, _ to: Int) -> Int { Go.ask("callview.Snap", from, to).int }
 func CallviewTurn(_ key: String?) { Go.ask("callview.Turn", key ?? "") }
+func CallviewFileAct(_ local: Bool, _ act: String?) -> Bool { Go.ask("callview.FileAct", local, act ?? "").bool }
 func CallviewOn(_ key: String?) -> Bool { Go.ask("callview.On", key ?? "").bool }
 func CallviewCaption(_ peer: Bool) -> String { Go.ask("callview.Caption", peer).string }
 func CallviewPing() -> String { Go.ask("callview.Ping").string }

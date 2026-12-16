@@ -226,6 +226,10 @@ func handleMouseEvent(evt mouseEvent) {
 	if api.ChatConnected() && chatAttachClick(evt.col, evt.row) { // the paperclip: a file to send
 		return
 	}
+	if api.ChatConnected() && chatActClick(evt.col, evt.row) { // a file's ✓ or x: taken, declined, stopped
+		RequestRedraw()
+		return
+	}
 	if api.ChatConnected() && captionClick(evt.col, evt.row) { // the captions are on the call's screen
 		RequestRedraw()
 		return

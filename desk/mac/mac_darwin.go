@@ -135,8 +135,9 @@ func ChooseFile(kind string, done func(path string)) {
 	C.deskChooseFile(ck)
 }
 
-// Share offers the file at path to the system's sharing from the tray's
-// panel (AirDrop, Messages, Mail); the panel stays open meanwhile.
+// Share offers the file at path, or a link (https://…), to the system's
+// sharing from the tray's panel (AirDrop, Messages, Mail); the panel stays
+// open meanwhile.
 func Share(path string) {
 	cp := C.CString(path)
 	defer C.free(unsafe.Pointer(cp))

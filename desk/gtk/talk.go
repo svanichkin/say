@@ -269,11 +269,11 @@ func fillTalk() {
 
 // said shows the lines said, those before them left as they are.
 func said(ls []model.Line) {
-	if slices.Equal(ls, talk.said) {
+	if model.SameLines(ls, talk.said) {
 		return
 	}
 	same := 0
-	for same < len(ls) && same < len(talk.said) && ls[same] == talk.said[same] {
+	for same < len(ls) && same < len(talk.said) && ls[same].Same(talk.said[same]) {
 		same++
 	}
 	for k := len(talk.said); k > same; k-- {
@@ -290,6 +290,27 @@ func said(ls []model.Line) {
 			class(w, "say-theirs")
 			C.gtk_widget_set_halign(w, C.GTK_ALIGN_START)
 			C.gtk_widget_set_margin_end(w, 48)
+		}
+		if len(l.Acts) > 0 { // a file's: the system's buttons under it, take it the one suggested
+			var bs []widget
+			for _, a := range l.Acts {
+				local, key := l.Local, a.Key
+				b := C.gtk_button_new_with_label(str(a.Text))
+				if key == model.FileAccept {
+					class(b, "suggested-action")
+				} else {
+					class(b, "destructive-action")
+				}
+				connect(ptr(b), "clicked", func() { go talk.c.FileAct(local, key) })
+				bs = append(bs, b)
+			}
+			acts := boxOf(across, 8, bs...)
+			align := C.GTK_ALIGN_START
+			if l.Local {
+				align = C.GTK_ALIGN_END
+			}
+			C.gtk_widget_set_halign(acts, align)
+			w = boxOf(down, 6, w, acts)
 		}
 		C.gtk_box_append(box(talk.bubbles), w)
 	}

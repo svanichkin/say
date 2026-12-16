@@ -320,7 +320,9 @@ object SayMenu : MenuEvents, Clipboard {
         val addr = try { Menus.openURL(uri.toString()) } catch (_: Exception) { "" }
         if (addr.isEmpty() || Look.classic) return
         dialed = addr
-        tab = "dial"
+        tab = "call" // the Call tab, its address to call shown
+        part("call", "dial")
+        opened["call"] = true
     }
 
     // The core's events (any thread).
@@ -441,7 +443,7 @@ private fun tabTitle(it: MenuItem) = it.short ?: it.text ?: it.field?.placeholde
 /** A tab's icon by its item's key (the core's): one for any other. */
 private fun tabIcon(key: String): ImageVector = when (key) {
     "contacts" -> Icons.Outlined.People
-    "dial" -> Icons.Outlined.Phone
+    "call", "dial" -> Icons.Outlined.Phone
     "settings" -> Icons.Outlined.Settings
     else -> Icons.Outlined.MoreHoriz
 }
@@ -467,7 +469,7 @@ private fun TabScreen(item: MenuItem, wide: Boolean) {
     val partsList = @Composable { m: Modifier ->
         Parts(item, parts, plus, if (wide) at else null, m) { p ->
             menu.setPath(tab, emptyList()) // another part: what was opened in the one before closes
-            if (p.field == null) menu.part(tab, p.key)
+            if (item.field == null) menu.part(tab, p.key) // a tab that is a field alone: no part
             menu.opened[tab] = true
         }
     }
@@ -569,6 +571,7 @@ private fun PartButton(part: MenuItem, on: Boolean, click: () -> Unit) {
 /** The icon of a part that is not a person, by its key. */
 private fun partIcon(key: String): ImageVector = when (key) {
     "dial" -> Icons.Outlined.Phone
+    "invite" -> Icons.Outlined.Email
     "me" -> Icons.Outlined.AccountCircle
     "pending" -> Icons.Outlined.PersonAdd
     "contacts" -> Icons.Outlined.People
@@ -630,13 +633,13 @@ fun ColumnPage(keys: List<String>, title: String, back: (() -> Unit)?) {
     val plus = all.firstOrNull { it.act == "add" }
     val closes = (menu.path(keys[0]).size > 1) && all.any { it.close }
     val trash = all.firstOrNull { it.act == "delete" }
-    val share = all.firstOrNull { it.share }
+    val share = all.firstOrNull { it.act == "share" } // our card given away (rows that share stay rows)
     val copy = all.firstOrNull { it.act == "copy" }
     val card = all.any { it.field?.card == true }
     var editing by remember(keys) { mutableStateOf(false) } // a person's card: its fields typed in
     var deleting by remember { mutableStateOf(false) }
     val items = all.filter {
-        !it.back && !it.close && it.key != plus?.key && it.key != trash?.key && it.key != copy?.key && !it.share &&
+        !it.back && !it.close && it.key != plus?.key && it.key != trash?.key && it.key != copy?.key && it.key != share?.key &&
             (!card || it.view != (if (editing) "read" else "edit"))
     }
     Page(title, back, actions = {
@@ -781,6 +784,7 @@ private fun Behind(blinks: Boolean = false, content: @Composable RowScope.() -> 
 @Composable
 fun MenuRow(keys: List<String>, item: MenuItem) {
     val menu = SayMenu
+    val context = LocalContext.current
     var asking by remember { mutableStateOf(false) }
     val enabled = !item.off
     val f = item.field
@@ -802,9 +806,12 @@ fun MenuRow(keys: List<String>, item: MenuItem) {
                     Text(menu.flashes[item.key] ?: item.text ?: "", Modifier.weight(1f))
                     Switch(item.state == "on", { menu.perform(keys, item) }, enabled = enabled)
                 }
-                item.icon == "copy" && item.does -> Behind {
+                item.icon == "copy" && item.does -> Behind { // its text, and the button sharing it (the core gives it), else copying it
                     Text(item.text ?: "", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    RowIcon(if (menu.flashes[item.key] == null) Icons.Outlined.ContentCopy else Icons.Filled.Check) { menu.perform(keys, item) }
+                    if (item.share) RowIcon(Icons.Outlined.Share) {
+                        val link = try { Menus.menuShare(SayMenu.json(keys)) } catch (_: Exception) { "" }
+                        if (link.isNotEmpty()) shareFile(context, link)
+                    } else RowIcon(if (menu.flashes[item.key] == null) Icons.Outlined.ContentCopy else Icons.Filled.Check) { menu.perform(keys, item) }
                 }
                 item.opens && !item.leaf && item.avatar == null -> Behind(menu.blinking == item.key) {
                     // a setting opening its column (a voice): its name (ticked: the one chosen; a tap does it), the button opening it
@@ -1169,8 +1176,14 @@ fun RoundGhost(on: Boolean, off: Boolean, label: String, click: () -> Unit) {
 
 // ----- The system's parts -----
 
-/** A file given away by the system's share sheet (our card). */
+/** A file given away by the system's share sheet (our card), or a link
+ *  as text (an invitation, a say: link). */
 fun shareFile(context: Context, path: String) {
+    if (!path.startsWith("/")) { // a link (an invitation, a say: link): as text
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, path)
+        context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return
+    }
     val uri = FileProvider.getUriForFile(context, "ru.at.say.files", File(path))
     val send = Intent(Intent.ACTION_SEND).setType(context.contentResolver.getType(uri) ?: "text/vcard")
         .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

@@ -43,7 +43,7 @@ func (a *homeApp) OpenLink(link string) (contacts.Device, bool, error) {
 	a.mu.Lock()
 	a.dialed = d.Shown() // the address, Braille read
 	a.mu.Unlock()
-	menu.Get().GoTo([]string{"dial"}) // the Call tab, the field chosen (its own column's item: no column)
+	menu.Get().GoTo(a.callPath("dial")) // the Call tab, the field chosen (its own column's item: no column)
 	return d, false, nil
 }
 

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/saycore/core"
 )
 
@@ -87,6 +88,36 @@ func TestWayDialTab(t *testing.T) {
 	s := w.Now(true)
 	if w.Tab != "dial" || !s.Dial || s.From.Key != "dial" || s.From.Field == nil || len(s.Columns) != 1 {
 		t.Fatalf("the Call tab: %+v (tab %q)", s, w.Tab)
+	}
+}
+
+// A system look's Call tab: its parts the address to call and the
+// invitation; the address's part is the call's page, the invitation's
+// opens «Поделиться адресом».
+func TestWayCallTab(t *testing.T) {
+	core.LoadPrefs("", false, false)
+	menus.SetLook(func() (bool, bool) { return false, true }, func(bool) {})
+	t.Cleanup(func() { menus.SetLook(nil, nil) })
+	startMenu(t, t.TempDir())
+	m := NewMenu(nil)
+	defer m.Stop()
+	w := NewWay(m)
+	events{m}.Navigate(`["call","dial"]`)
+	s := w.Now(true)
+	if w.Tab != "call" || w.Part != "dial" || !s.Dial || s.From.Key != "dial" || len(s.Lines) != 0 {
+		t.Fatalf("the Call tab's address: %+v (tab %q, part %q)", s, w.Tab, w.Part)
+	}
+	var keys []string
+	for _, it := range Parts(s.Columns) {
+		keys = append(keys, it.Key)
+	}
+	if strings.Join(keys, " ") != "dial invite" {
+		t.Fatalf("the Call tab's parts: %v", keys)
+	}
+	w.ChoosePart("invite")
+	s = w.Now(true)
+	if s.Dial || len(s.Lines) == 0 || s.Lines[0].Item.Key != "share" || !s.Lines[0].Item.Share {
+		t.Fatalf("the invitation's page: %+v", s.Lines)
 	}
 }
 

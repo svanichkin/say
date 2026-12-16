@@ -159,6 +159,10 @@ func Dialing() string {
 // Messages is the conversation (JSON: an array of model.Line).
 func Messages() string { return marshal(the().Messages()) }
 
+// FileAct does act (model.FileAccept, FileDecline, FileCancel) to the
+// file of a line: ours (local) or the peer's; false: nothing to do it to.
+func FileAct(local bool, act string) bool { return the().FileAct(local, act) }
+
 // Input is the line being typed; CanSend, whether there is a peer to send
 // it to.
 func Input() string {

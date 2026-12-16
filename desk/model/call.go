@@ -238,6 +238,20 @@ func (c *Call) conversation() *session.Calls {
 	return &c.local
 }
 
+// FileAct does act (FileAccept, FileDecline, FileCancel) to the file of a
+// line: ours (local) or the peer's; false: nothing to do it to now.
+func (c *Call) FileAct(local bool, act string) bool {
+	switch act {
+	case FileAccept:
+		return !local && api.ChatAcceptFile()
+	case FileDecline:
+		return !local && api.ChatDeclineFile()
+	case FileCancel:
+		return api.ChatCancelFile(local)
+	}
+	return false
+}
+
 // Input is the line being typed; CanSend: there is a peer to send it to.
 func (c *Call) Input() (text string, canSend bool) {
 	return c.conversation().Draft().Text, api.ChatConnected()

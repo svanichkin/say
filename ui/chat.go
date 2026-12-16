@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/say/keys"
+	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/saycore/api"
 	"strings"
 	"sync"
@@ -119,6 +121,71 @@ func chatPaste(s string) {
 	callView().Paste(s)
 }
 
+// chatActAt is where an act of a file's line is in the chat (its row,
+// first column and width in cells), the line's side and the act's key
+// (model.FileAccept and the others).
+type chatActAt struct {
+	row, col, cols int
+	local          bool
+	key            string
+}
+
+// chatActs are the file lines' acts as last drawn.
+var chatActs struct {
+	sync.Mutex
+	at []chatActAt
+}
+
+func setChatActs(at []chatActAt) {
+	chatActs.Lock()
+	chatActs.at = at
+	chatActs.Unlock()
+}
+
+// chatActGap is the cells between two acts on a line.
+const chatActGap = 3
+
+// chatActMark is an act's mark and its colour: ✓ green takes the file,
+// x red (an x with words) declines or stops it (CLAUDE.md, Интерфейс 7).
+func chatActMark(key string) (string, [3]int) {
+	if key == model.FileAccept {
+		return "✓", look.Green
+	}
+	return "x", look.Red
+}
+
+// chatActsText is the acts as their line reads.
+func chatActsText(acts []model.Act) string {
+	parts := make([]string, len(acts))
+	for i, a := range acts {
+		mark, _ := chatActMark(a.Key)
+		parts[i] = mark + " " + a.Text
+	}
+	return strings.Join(parts, strings.Repeat(" ", chatActGap))
+}
+
+// chatActAtCell is the act at the cell col, row (1-based); false: none.
+func chatActAtCell(col, row int) (chatActAt, bool) {
+	chatActs.Lock()
+	defer chatActs.Unlock()
+	for _, a := range chatActs.at {
+		if row == a.row && col >= a.col && col < a.col+a.cols {
+			return a, true
+		}
+	}
+	return chatActAt{}, false
+}
+
+// chatActClick does the act of a file's line clicked; false: not on one.
+func chatActClick(col, row int) bool {
+	a, ok := chatActAtCell(col, row)
+	if !ok {
+		return false
+	}
+	callView().FileAct(a.local, a.key)
+	return true
+}
+
 // chatAttachAt is where the window's paperclip is (its row, first column
 // and width in cells; 0 wide: none), as last drawn.
 var chatAttachAt struct {
@@ -163,7 +230,8 @@ func TypedAt(col, row int) bool {
 	chatAttachAt.Lock()
 	clip := chatAttachAt.cols > 0 && row == chatAttachAt.row && col >= chatAttachAt.col && col < chatAttachAt.col+chatAttachAt.cols
 	chatAttachAt.Unlock()
-	return api.ChatConnected() && !menuOpen() && !clip && cols > 0 &&
+	_, act := chatActAtCell(col, row)
+	return api.ChatConnected() && !menuOpen() && !clip && !act && cols > 0 &&
 		row >= top && row < top+rows && col >= left && col < left+cols
 }
 

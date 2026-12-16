@@ -1045,9 +1045,10 @@ void deskChooseFile(const char *kind) {
 	});
 }
 
-// deskShare offers the file at path to the system's sharing (AirDrop,
-// Messages, Mail) from the tray's panel, at the pointer; the panel stays
-// while it is open (deskSharing).
+// deskShare offers the file at path, or a link as text (an invitation, a
+// say: link), to the system's sharing (AirDrop, Messages, Mail) from the
+// tray's panel, at the pointer; the panel stays while it is open
+// (deskSharing).
 static NSSharingServicePicker *deskPicker;
 int deskSharing;
 
@@ -1062,7 +1063,9 @@ int deskSharing;
 static DeskShareDelegate *deskShareDelegate;
 
 void deskShare(const char *path) {
-	NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
+	NSString *s = [NSString stringWithUTF8String:path];
+	// A link as text: an NSURL would escape its Braille.
+	id url = [s hasPrefix:@"/"] ? (id)[NSURL fileURLWithPath:s] : (id)s;
 	dispatch_async(dispatch_get_main_queue(), ^{
 		NSView *v = deskPanel.contentView;
 		if (v == nil) return;

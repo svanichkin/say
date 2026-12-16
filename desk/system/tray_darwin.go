@@ -138,8 +138,10 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 		if it.Act == menus.ActCopy && text == model.Sign(it) { // the system's too ("Copied" for a moment after)
 			r.Text, r.Icon = "", "copy"
 		}
-		if it.Share { // our card given away: the system's share icon
+		if it.Share && it.Act == menus.ActShare { // our card given away: the system's share icon
 			r.Text, r.Icon = "", "share"
+		} else if it.Share { // an invitation, a say: link: its words, the share's sign (shared here, not copied)
+			r.Icon = "share"
 		}
 		if a := it.Avatar; a != nil {
 			w, h := float64(avatarPt), float64(avatarPt)

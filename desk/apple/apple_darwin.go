@@ -516,6 +516,7 @@ func init() {
 		"callview.Joining":         func(arguments) answer { return value(callview.Joining()) },
 		"callview.JoinSkip":        func(arguments) answer { return does(callview.JoinSkip) },
 		"callview.Messages":        func(arguments) answer { return value(callview.Messages()) },
+		"callview.FileAct":         func(a arguments) answer { return value(callview.FileAct(a.on(0), a.text(1))) },
 		"callview.Input":           func(arguments) answer { return value(callview.Input()) },
 		"callview.CanSend":         func(arguments) answer { return value(callview.CanSend()) },
 		"callview.Placeholder":     func(arguments) answer { return value(callview.Placeholder()) },

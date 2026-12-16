@@ -280,14 +280,14 @@ private struct TabSegments: NSViewRepresentable {
 
 /// The system's sharing of a file, while there is one.
 struct Sharing: ViewModifier {
-    @Binding var file: URL?
+    @Binding var file: Shared?
     func body(content: Content) -> some View {
         content.background(SharePicker(file: $file))
     }
 }
 
 private struct SharePicker: NSViewRepresentable {
-    @Binding var file: URL?
+    @Binding var file: Shared?
     func makeNSView(context: Context) -> NSView { NSView() }
     func updateNSView(_ v: NSView, context: Context) {
         guard let f = file else { return }
@@ -295,7 +295,7 @@ private struct SharePicker: NSViewRepresentable {
             file = nil
             guard let w = v.window, let c = w.contentView else { return }
             let at = c.convert(w.mouseLocationOutsideOfEventStream, from: nil)
-            NSSharingServicePicker(items: [f]).show(relativeTo: NSRect(x: at.x, y: at.y, width: 1, height: 1), of: c, preferredEdge: .minY)
+            NSSharingServicePicker(items: [f.item]).show(relativeTo: NSRect(x: at.x, y: at.y, width: 1, height: 1), of: c, preferredEdge: .minY)
         }
     }
 }

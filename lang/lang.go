@@ -108,6 +108,35 @@ const (
 	HomeShowFamilyGiven Key = "HomeShowFamilyGiven"
 	HomeShowShort       Key = "HomeShowShort"
 	HomeNoAccess        Key = "HomeNoAccess"
+	HomeInvite          Key = "HomeInvite"
+	HomeShareAddress    Key = "HomeShareAddress"
+)
+
+// The invitation's page (docs/invite, on GitHub Pages): it reads them from
+// texts/<code>.json in the repository; Say itself does not.
+const (
+	InviteTitle      Key = "InviteTitle"
+	InviteAnyone     Key = "InviteAnyone"
+	InviteInstall    Key = "InviteInstall"
+	InviteInstallAny Key = "InviteInstallAny"
+	InviteSideload   Key = "InviteSideload"
+	InviteDownload   Key = "InviteDownload"
+	InviteCall       Key = "InviteCall"
+	InviteCallAny    Key = "InviteCallAny"
+	InviteCallButton Key = "InviteCallButton"
+)
+
+// A file in the call's chat asked about and stopped (desk/model talk.go).
+const (
+	FileOffer        Key = "FileOffer"
+	FileAsking       Key = "FileAsking"
+	FileTake         Key = "FileTake"
+	FileDecline      Key = "FileDecline"
+	FileStop         Key = "FileStop"
+	FileDeclined     Key = "FileDeclined"
+	FilePeerDeclined Key = "FilePeerDeclined"
+	FileStopped      Key = "FileStopped"
+	FilePeerStopped  Key = "FilePeerStopped"
 )
 
 // The texts' keys: their names in texts/<code>.json, one a language,

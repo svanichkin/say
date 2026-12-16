@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/clip"
+	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/say/hud"
 	"github.com/svanichkin/say/internal/uiprobe"
 	"github.com/svanichkin/say/lang"
@@ -923,20 +924,27 @@ func renderChatScreen(cv *canvas, cols, rows int) bool {
 
 	messages := callView().Messages()
 	input, _ := callView().Input()
-	// Our messages sit on the left, the peer's on the right; long messages wrap.
+	// Our messages sit on the left, the peer's on the right; long messages
+	// wrap. A file's line that does something now (take, decline, stop:
+	// its Acts) has them on a line of their own under it, on its side.
 	type chatLine struct {
 		text  string
 		local bool
+		acts  []model.Act
 	}
 	var talk []chatLine
 	for i := len(messages) - 1; i >= 0 && len(talk) < chatRows; i-- {
 		wrapped := hud.TextWrap(sanitizeLine(messages[i].Text), chatCols)
-		block := make([]chatLine, 0, len(wrapped))
+		block := make([]chatLine, 0, len(wrapped)+1)
 		for _, l := range wrapped {
 			block = append(block, chatLine{text: l, local: messages[i].Local})
 		}
+		if acts := messages[i].Acts; len(acts) > 0 {
+			block = append(block, chatLine{text: chatActsText(acts), local: messages[i].Local, acts: acts})
+		}
 		talk = append(block, talk...)
 	}
+	var actsAt []chatActAt
 	if len(talk) > chatRows {
 		talk = talk[len(talk)-chatRows:]
 	}
@@ -954,18 +962,36 @@ func renderChatScreen(cv *canvas, cols, rows int) bool {
 			col += max(0, chatCols-hud.TextWidth(l.text))
 		}
 		cv.at(row, col)
-		if framed() { // the window colours the speakers
-			self, peer := look.Self(), look.Peer()
-			if l.local {
-				cv.ink(fgInk(self))
-			} else {
-				cv.ink(fgInk(peer))
+		speaker := look.Peer()
+		if l.local {
+			speaker = look.Self()
+		}
+		if len(l.acts) > 0 { // each act: its mark in its colour, its words the speaker's
+			for k, a := range l.acts {
+				mark, colour := chatActMark(a.Key)
+				if k > 0 {
+					cv.text(strings.Repeat(" ", chatActGap))
+					col += chatActGap
+				}
+				w := hud.TextWidth(mark + " " + a.Text)
+				actsAt = append(actsAt, chatActAt{row: row, col: col, cols: w, local: l.local, key: a.Key})
+				if framed() {
+					cv.ink(fgInk(colour)).text(mark).ink(fgInk(speaker)).text(" " + a.Text).ink(resetInk)
+				} else {
+					cv.text(mark + " " + a.Text)
+				}
+				col += w
 			}
+			continue
+		}
+		if framed() { // the window colours the speakers
+			cv.ink(fgInk(speaker))
 			cv.text(l.text).ink(resetInk)
 		} else {
 			cv.text(l.text)
 		}
 	}
+	setChatActs(actsAt)
 
 	cursor := " "
 	if !menuOpen() { // not while a menu takes the keys

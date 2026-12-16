@@ -130,8 +130,11 @@ pastes a `file://` address) and press Enter; in the window, drop the file on
 it, or click the paperclip (📎) before the line to choose one. On a phone the
 paperclip offers a photo or video, or a file. Both sides see its progress in
 the chat (how much of how much, the percentage, the speed), then the result
-with the size, the average speed and the time. You can keep chatting; a
-second file waits for the first. The receiver saves it to `~/Downloads` and
+with the size, the average speed and the time. The receiver is asked first:
+the file's line shows **Accept** and **Decline**; the sender sees it waiting.
+Without an answer it waits until the call ends. While it goes, either side can
+**Cancel** it from its line (the part received is deleted). You can keep
+chatting; a second file waits for the first. The receiver saves it to `~/Downloads` and
 confirms; the sender sees **Sent** only after that, or the receiver's error.
 Files go as fast as the path allows while keeping voice and video smooth.
 

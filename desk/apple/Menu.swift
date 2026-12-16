@@ -63,7 +63,7 @@ struct MenuItem: Decodable, Identifiable {
     var does: Bool?
     var flash: String?
     var sound: String? // heard as it is done (MenuviewSound)
-    var share: Bool?   // a file for the system's sharing (MenusMenuShare): our card
+    var share: Bool?   // a file or a link for the system's sharing (MenusMenuShare): our card, an invitation
     var danger: Bool?
     var confirm: String?
     var off: Bool?
@@ -192,6 +192,16 @@ final class SayMenu: NSObject, ObservableObject, MenusMenuEventsProtocol, MenusC
     }
 
     func enter(_ keys: [String]) { var e: NSError?; _ = MenusMenuEnter(Self.json(keys), &e) }
+
+    /// What the item at keys gives the system's sharing: a link (an
+    /// invitation, a say: link: as text, not a URL, which would escape its
+    /// Braille) or the core's file (a path); nil: nothing now.
+    static func shared(_ keys: [String]) -> Shared? {
+        var e: NSError?
+        let s = MenusMenuShare(json(keys), &e)
+        if e != nil || s.isEmpty { return nil }
+        return Shared(item: s.hasPrefix("/") ? URL(fileURLWithPath: s) as NSURL : s as NSString)
+    }
 
     func perform(_ keys: [String], _ item: MenuItem) {
         var e: NSError?
@@ -377,7 +387,9 @@ final class SayMenu: NSObject, ObservableObject, MenusMenuEventsProtocol, MenusC
         let addr = MenusOpenURL(url.absoluteString, &e) // an address not in the book: the Call tab's field
         guard e == nil, !addr.isEmpty, !Platform.classic else { return }
         dialed = addr
-        tab = "dial"
+        tab = "call" // the Call tab, its address to call shown
+        part("call", "dial")
+        opened["call"] = true
     }
 
     func navigate(_ path: String?) {
@@ -455,7 +467,7 @@ struct MenuColumn: View {
     @ObservedObject var menu = SayMenu.shared
     @State private var deleting = false
     @State private var editing = false // a person's card: its fields typed in
-    @State private var shared: URL? // the file being shared (the share sheet open)
+    @State private var shared: Shared? // the file or link being shared (the share sheet open)
 
     var body: some View {
         let _ = menu.version // asked again when the core's menu changed
@@ -464,12 +476,12 @@ struct MenuColumn: View {
         // On a Mac x is there only where it goes further than <: past two columns or more.
         let closes = (Platform.sidebar ? (menu.paths[keys[0]]?.count ?? 0) > 1 : keys.count > 1) && all.contains { $0.close == true }
         let trash = all.first { $0.act == "delete" }
-        let share = all.first { $0.share == true }
+        let share = all.first { $0.act == "share" } // our card given away (rows that share stay rows)
         let copy = all.first { $0.act == "copy" }
         let form = menu.form(keys)
         // A card's lines shown only while it is read, or only while edited.
         let card = all.contains { $0.field?.card == true }
-        let items = all.filter { $0.back != true && $0.close != true && $0.key != plus?.key && $0.key != trash?.key && $0.key != copy?.key && $0.share != true && (!card || $0.view != (editing ? "read" : "edit")) }
+        let items = all.filter { $0.back != true && $0.close != true && $0.key != plus?.key && $0.key != trash?.key && $0.key != copy?.key && $0.key != share?.key && (!card || $0.view != (editing ? "read" : "edit")) }
         ColumnList {
             if wants({ $0.camera == true }) { // our video over the column, as the window's and the tray's
                 Bare { OwnVideo(whole: wants { $0.whole == true }) }
@@ -558,11 +570,7 @@ struct MenuColumn: View {
                     Button { editing.toggle() } label: { Image(systemName: editing ? "checkmark" : "pencil") }
                 }
                 if let share { // our card given away: the system's share sheet with the core's file
-                    Button {
-                        var e: NSError?
-                        let path = MenusMenuShare(SayMenu.json(keys + [share.key]), &e)
-                        if e == nil, !path.isEmpty { shared = URL(fileURLWithPath: path) }
-                    } label: { Image(systemName: "square.and.arrow.up") }
+                    Button { shared = SayMenu.shared(keys + [share.key]) } label: { Image(systemName: "square.and.arrow.up") }
                 }
                 if let copy { // the device's address copied: a tick for a moment
                     Button { menu.perform(keys + [copy.key], copy) } label: {
@@ -698,6 +706,7 @@ struct MenuRow: View {
     let item: MenuItem
     @ObservedObject var menu = SayMenu.shared
     @State private var asking = false
+    @State private var shared: Shared? // its link being shared (the share sheet open)
 
     var body: some View {
         Group {
@@ -720,12 +729,17 @@ struct MenuRow: View {
                 ActsRow(keys: keys, item: item, label: label)
             } else if item.state != nil && item.icon == nil {
                 SwitchRow(keys: keys, item: item)
-            } else if item.icon == "copy" && item.does == true { // its text, and the button copying it
+            } else if item.icon == "copy" && item.does == true { // its text, and the button sharing it (the core gives it), else copying it
                 HStack(spacing: 8) {
                     Text(item.text ?? "").lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     Spacer(minLength: 8)
-                    RowIconButton(icon: menu.flashes[item.key] == nil ? "doc.on.doc" : "checkmark") { menu.perform(keys, item) }
+                    if item.share == true {
+                        RowIconButton(icon: "square.and.arrow.up") { shared = SayMenu.shared(keys) }
+                    } else {
+                        RowIconButton(icon: menu.flashes[item.key] == nil ? "doc.on.doc" : "checkmark") { menu.perform(keys, item) }
+                    }
                 }
+                .modifier(Sharing(file: $shared))
             } else if item.opens == true && item.leaf != true && item.avatar == nil {
                 // a setting opening its column (a voice, Внешность): its name (ticked: the one chosen;
                 // a tap on it does it, choosing it), the button opening it
@@ -1485,7 +1499,7 @@ struct MenuTabs: View {
     private func icon(_ key: String) -> String {
         switch key {
         case "contacts": return "person.2"
-        case "dial": return "phone"
+        case "call", "dial": return "phone"
         case "settings": return "gearshape"
         default: return "ellipsis.circle"
         }
@@ -1561,7 +1575,7 @@ struct SidebarTab: View {
                         Button {
                             menu.leave(menu.paths[tab]?.last?.keys ?? [tab]) { // a form open over the part asked about first
                                 menu.path(tab).wrappedValue = [] // another part: what was opened in the one before closes
-                                if p.field == nil { menu.part(tab, p.key) }
+                                if item.field == nil { menu.part(tab, p.key) } // a tab that is a field alone: no part
                                 menu.opened[tab] = true // a phone: the part over the parts
                             }
                         } label: {
@@ -1725,6 +1739,7 @@ struct PartButton: View {
     private var icon: String {
         switch part.key {
         case "dial": return "phone"
+        case "invite": return "envelope"
         case "me": return "person.crop.circle"
         case "pending": return "person.badge.plus"
         case "contacts": return "person.2"
@@ -2203,4 +2218,10 @@ private struct BackdropWaves: View {
 }
 
 extension URL: Identifiable { public var id: String { absoluteString } }
+
+/// What is given to the system's sharing: a file's URL, or a link as text.
+struct Shared: Identifiable {
+    let id = UUID()
+    let item: NSObject
+}
 

@@ -130,10 +130,19 @@ object CallModel : Events {
     val dial: JSONObject? get() = json(Callview.dialing())
     fun caption(peer: Boolean) = json(Callview.caption(peer))
     val ping: JSONObject? get() = json(Callview.ping())
-    val messages: List<Pair<String, Boolean>>
+    /** A line of the chat: its words, ours or not, a file's acts now (take, decline, stop: key and words). */
+    data class Line(val text: String, val ours: Boolean, val acts: List<Pair<String, String>>)
+
+    val messages: List<Line>
         get() = try {
             val a = JSONArray(Callview.messages())
-            (0 until a.length()).map { a.getJSONObject(it).let { m -> Pair(m.optString("text"), m.optBoolean("local")) } }
+            (0 until a.length()).map {
+                a.getJSONObject(it).let { m ->
+                    val acts = m.optJSONArray("acts")
+                    Line(m.optString("text"), m.optBoolean("local"),
+                        (0 until (acts?.length() ?: 0)).map { k -> acts!!.getJSONObject(k).let { x -> Pair(x.optString("key"), x.optString("text")) } })
+                }
+            }
         } catch (_: Exception) {
             emptyList()
         }
@@ -497,7 +506,7 @@ fun ChatCard(editing: (Boolean) -> Unit) {
     Column(Modifier.fillMaxSize().background(Greys.card)) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            itemsIndexed(lines) { _, m -> Bubble(m.first, m.second) }
+            itemsIndexed(lines) { _, m -> Bubble(m.text, m.ours, m.acts) }
         }
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Box {
@@ -527,13 +536,20 @@ fun ChatCard(editing: (Boolean) -> Unit) {
 /** A message as a bubble: ours at the right in the theme's colour, the
  *  peer's at the left. */
 @Composable
-private fun Bubble(text: String, ours: Boolean) {
+private fun Bubble(text: String, ours: Boolean, acts: List<Pair<String, String>> = emptyList()) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (ours) Arrangement.End else Arrangement.Start) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (ours) Alignment.End else Alignment.Start) {
         Text(text, Modifier
             .padding(start = if (ours) 48.dp else 0.dp, end = if (ours) 0.dp else 48.dp)
             .background(if (ours) colors.primary else Greys.grey5, RoundedCornerShape(18.dp))
             .padding(horizontal = 12.dp, vertical = 8.dp),
             color = if (ours) Color.White else colors.onSurface)
+        if (acts.isNotEmpty()) Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // a file's: the system's buttons, take it the one stressed
+            acts.forEach { (key, words) ->
+                if (key == "accept") Button({ thread { Callview.fileAct(ours, key) } }) { Text(words) }
+                else OutlinedButton({ thread { Callview.fileAct(ours, key) } }) { Text(words, color = colors.error) }
+            }
+        }
     }
 }

@@ -3,7 +3,6 @@
 package win
 
 import (
-	"slices"
 	"unsafe"
 
 	"github.com/svanichkin/say/desk/model"
@@ -16,11 +15,19 @@ import (
 var chat struct {
 	top, tall int // scrolled down by; as high as it is
 	sheet     canvas
+	acts      []chatAct // a file's line's acts as last laid out (y from the top of all)
+}
+
+// chatAct is an act of a file's line: where it is, its line's side, its key.
+type chatAct struct {
+	r     rect
+	local bool
+	key   string
 }
 
 // chatSaid shows the lines said, the last at the bottom as one comes.
 func chatSaid(ls []model.Line) {
-	if slices.Equal(ls, talk.said) {
+	if model.SameLines(ls, talk.said) {
 		return
 	}
 	talk.said = ls
@@ -49,6 +56,7 @@ func drawBubbles(s *canvas, w, top int) int {
 	dc := call(pCreateCompatibleDC, 0)
 	old := call(pSelectObject, dc, fonts.nav)
 	y := 0
+	chat.acts = chat.acts[:0]
 	for _, l := range talk.said {
 		t := utf16(l.Text)
 		r := rect{Right: int32(max(1, w-free-2*in))}
@@ -68,6 +76,41 @@ func drawBubbles(s *canvas, w, top int) int {
 			call(pDrawText, s.dc, uintptr(unsafe.Pointer(t)), ^uintptr(0), ptr(&box), dtWordBreak|dtNoPrefix|dtEditControl)
 		}
 		y += bh + gap
+		if len(l.Acts) > 0 { // a file's: a pill each under it, on its side (take it the accent's, the rest red)
+			ah := px(30, wnd.dpi)
+			widths, all := make([]int, len(l.Acts)), 0
+			for k, a := range l.Acts {
+				at := utf16(a.Text)
+				r := rect{Right: 1 << 20}
+				call(pDrawText, dc, uintptr(unsafe.Pointer(at)), ^uintptr(0), ptr(&r), dtCalcRect|dtSingleLine|dtNoPrefix)
+				widths[k] = int(r.Right) + 2*in
+				all += widths[k] + gap
+			}
+			x := 0
+			if l.Local {
+				x = w - (all - gap)
+			}
+			for k, a := range l.Acts {
+				box := rect{int32(x), int32(y), int32(x + widths[k]), int32(y + ah)}
+				chat.acts = append(chat.acts, chatAct{r: box, local: l.Local, key: a.Key})
+				if s != nil && y+ah > top && y < top+s.h {
+					fill, ink := theme.cSelected, theme.cDanger
+					if a.Key == model.FileAccept {
+						fill = accent()
+						ink = contrasting(fill)
+					}
+					s.pill(x, y-top, widths[k], ah, ah/2, fill, 1)
+					tb := rect{int32(x), int32(y - top), int32(x + widths[k]), int32(y - top + ah)}
+					call(pSelectObject, s.dc, fonts.nav)
+					call(pSetBkMode, s.dc, transparent)
+					call(pSetTextColor, s.dc, uintptr(ink))
+					at := utf16(a.Text)
+					call(pDrawText, s.dc, uintptr(unsafe.Pointer(at)), ^uintptr(0), ptr(&tb), dtCenter|dtVCenter|dtSingleLine|dtNoPrefix)
+				}
+				x += widths[k] + gap
+			}
+			y += ah + gap
+		}
 	}
 	call(pSelectObject, dc, old)
 	call(pDeleteDC, dc)
@@ -111,6 +154,15 @@ func chatProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 	case wmMouseWheel:
 		chatTo(wheelTo(wp, chat.top))
 		return 0, true
+	case wmLButtonUp: // a file's act: taken, declined, stopped
+		x, y := int32(int16(loword(lp))), int32(int16(hiword(lp)))+int32(chat.top)
+		for _, a := range chat.acts {
+			if x >= a.r.Left && x < a.r.Right && y >= a.r.Top && y < a.r.Bottom {
+				local, key := a.local, a.key
+				go talk.c.FileAct(local, key)
+				return 0, true
+			}
+		}
 	}
 	return 0, false
 }
