@@ -305,7 +305,7 @@ func said(ls []model.Line) {
 				bs = append(bs, b)
 			}
 			acts := boxOf(across, 8, bs...)
-			align := C.GTK_ALIGN_START
+			align := C.GtkAlign(C.GTK_ALIGN_START) // cgo's enum constants are untyped
 			if l.Local {
 				align = C.GTK_ALIGN_END
 			}
