@@ -111,7 +111,7 @@ func TestWayCallTab(t *testing.T) {
 	for _, it := range Parts(s.Columns) {
 		keys = append(keys, it.Key)
 	}
-	if strings.Join(keys, " ") != "dial invite" {
+	if strings.Join(keys, " ") != "dial history invite" {
 		t.Fatalf("the Call tab's parts: %v", keys)
 	}
 	w.ChoosePart("invite")

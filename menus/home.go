@@ -177,14 +177,13 @@ func (a *homeApp) Paste(s string) {
 // ---- the menu ----
 
 // root is the first column: the contacts, an address to call (Say's own
-// look: its field, the address typed, the invitation; a system look: the
-// Call tab, callMenu), the settings, quit. The contacts
+// look: its field, the address typed, the history, the invitation; a system
+// look: the Call tab, callMenu, those at its left), the settings, quit. The contacts
 // are where they were chosen, else the system's book or the usual folder
 // (contacts.DefaultFolder); the system asks for its book the first time
 // the contacts are opened.
 func (a *homeApp) Root() []menu.Item {
 	items := []menu.Item{
-		a.historyItem(),
 		{Key: "contacts", Text: lang.T(lang.HomeContacts), Start: true, Open: a.contactsMenu, Enter: func() {
 			if a.Store().Snapshot().NeedAccess {
 				go a.Store().AskAccess()
@@ -202,11 +201,13 @@ func (a *homeApp) Root() []menu.Item {
 	)
 }
 
-// callTab is a system look's Call tab: the address to call, the invitation.
+// callTab is a system look's Call tab: the address to call, the history,
+// the invitation.
 const callTab = "call"
 
 // callItems: the address to call, a field (an address typed and Enter: how
-// to call it; not an address: it blinks), the address typed, the invitation.
+// to call it; not an address: it blinks), the address typed, the history of
+// calls, the invitation.
 func (a *homeApp) callItems() []menu.Item {
 	items := []menu.Item{
 		{Key: "dial", Short: lang.T(lang.HomeDialTab), Field: &menu.Field{Placeholder: lang.T(lang.HomeDial), Value: a.dialedNow(), Submit: a.dialTyped}},
@@ -214,7 +215,7 @@ func (a *homeApp) callItems() []menu.Item {
 	if it, ok := a.typedItem(); ok {
 		items = append(items, it)
 	}
-	return append(items, a.inviteItem())
+	return append(items, a.historyItem(), a.inviteItem())
 }
 
 // callMenu is a system look's Call tab: its parts at the left.

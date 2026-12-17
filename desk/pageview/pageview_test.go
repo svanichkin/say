@@ -56,17 +56,17 @@ func keysOf[T any](xs []T, key func(T) string) string {
 }
 
 // The tabs, each its sign by what it is; the Call tab's parts: the address
-// to call (its page the call's, the field's words with it) and the
-// invitation, whose one line shares the link.
+// to call (its page the call's, the field's words with it), the history
+// and the invitation, whose one line shares the link.
 func TestCallTab(t *testing.T) {
 	e := start(t)
 	s := shown(t, 800)
-	if got := keysOf(s.Tabs, func(t tab) string { return t.Key + ":" + t.Icon }); got != "history:clock contacts:people call:phone settings:settings" {
+	if got := keysOf(s.Tabs, func(t tab) string { return t.Key + ":" + t.Icon }); got != "contacts:people call:phone settings:settings" {
 		t.Fatalf("tabs %s", got)
 	}
 	Tab("call")
 	s = shown(t, 800)
-	if got := keysOf(s.Parts, func(p part) string { return p.Key + ":" + p.Icon }); got != "dial:phone invite:mail" {
+	if got := keysOf(s.Parts, func(p part) string { return p.Key + ":" + p.Icon }); got != "dial:phone history:clock invite:mail" {
 		t.Fatalf("the Call tab's parts %s", got)
 	}
 	if len(s.Pages) != 1 || !s.Pages[0].Dial || s.Pages[0].Field == nil || s.Pages[0].Field.Placeholder == "" {

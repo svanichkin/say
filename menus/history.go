@@ -23,7 +23,8 @@ import (
 // historyShown is how many calls the column shows, the newest.
 const historyShown = 200
 
-// historyItem is the history's item in the first column.
+// historyItem is the history's item in the Call section (callItems): in
+// Say's own look in the first column, in a system look at the Call tab's left.
 func (a *homeApp) historyItem() menu.Item {
 	return menu.Item{Key: "history", Text: lang.T(lang.HomeHistory), Short: lang.T(lang.HomeHistoryShort), Open: a.historyMenu}
 }

@@ -8,7 +8,7 @@ require (
 	github.com/jeandeaual/go-locale v0.0.0-20250612000132-0ef82f21eade
 	github.com/klauspost/compress v1.20.5
 	github.com/rivo/uniseg v0.4.7
-	github.com/svanichkin/saycore v0.5.23
+	github.com/svanichkin/saycore v0.5.24
 	golang.org/x/image v0.45.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
@@ -40,6 +40,7 @@ require (
 	github.com/svanichkin/babe v0.5.3 // indirect
 	github.com/svanichkin/gocam v0.6.3 // indirect
 	github.com/svanichkin/keyvault v0.2.0 // indirect
+	github.com/svanichkin/sayproto v0.1.0 // indirect
 	github.com/svanichkin/ygg v0.7.3 // indirect
 	github.com/thesyncim/gopus v0.2.2 // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect

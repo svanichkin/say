@@ -116,7 +116,7 @@ func TestHomeMenu(t *testing.T) {
 		t.Fatalf("the contacts' column, the first to its left: %q", screen[mid])
 	}
 	homeKey(keys.Esc)
-	for range 4 {
+	for range 5 { // Contacts, the address, History, Invite, Settings, x
 		homeKey(keys.Down)
 	}
 	homeKey('\r')

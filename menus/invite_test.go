@@ -53,25 +53,25 @@ func TestInviteLink(t *testing.T) {
 }
 
 // The Call tab: Say's own look keeps the address to call in the first
-// column, «Пригласить друга» under it; a system look makes them a tab of
+// column, the history and «Пригласить друга» under it; a system look makes them a tab of
 // parts. Either way the invitation opens «Поделиться адресом», its link
 // shared.
 func TestCallTab(t *testing.T) {
 	a := newHome(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7000)
-	if got := keysOf(a.Root()); !strings.Contains(got, "dial invite") || strings.Contains(got, callTab) {
+	if got := keysOf(a.Root()); !strings.Contains(got, "dial history invite") || strings.Contains(got, callTab) || strings.HasPrefix(got, "history") {
 		t.Fatalf("no look (a terminal's): %s", got)
 	}
 	classic := true
 	a.SetHooks(screenHooks{Look: func() (bool, bool) { return classic, true }})
-	if got := keysOf(a.Root()); !strings.Contains(got, "dial invite") {
+	if got := keysOf(a.Root()); !strings.Contains(got, "dial history invite") {
 		t.Fatalf("Say's own look: %s", got)
 	}
 	classic = false
 	root := a.Root()
-	if got := keysOf(root); strings.Contains(got, "dial") || !strings.Contains(got, callTab) {
+	if got := keysOf(root); strings.Contains(got, "dial") || strings.Contains(got, "history") || !strings.Contains(got, callTab) {
 		t.Fatalf("a system look: %s", got)
 	}
-	if got := keysOf(a.callMenu()); !strings.HasPrefix(got, "dial invite") {
+	if got := keysOf(a.callMenu()); !strings.HasPrefix(got, "dial history invite") {
 		t.Fatalf("the Call tab's parts: %s", got)
 	}
 	share := a.inviteMenu()[0]

@@ -7,13 +7,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/saycore/contacts"
 	"github.com/svanichkin/saycore/core"
 )
 
 // A call in the history from someone in the book: Enter calls back (its
-// column not opened), → opens it (the contact); a system look's part
-// pressed calls back, its i opens the contact.
+// column not opened), → opens it (the contact); in a system look, the line
+// of the Call tab's history pressed calls back, its i opens the contact.
 func TestHistoryAbout(t *testing.T) {
 	core.LoadPrefs("", false, false)
 	dir := t.TempDir()
@@ -45,19 +46,35 @@ func TestHistoryAbout(t *testing.T) {
 		t.Fatalf("→: not the contact: %d columns", len(cs))
 	}
 
+	// A system look: the history is a part of the Call tab, its calls the
+	// lines of its page; a line pressed calls back, its i opens the contact.
+	menus.SetLook(func() (bool, bool) { return false, true }, func(bool) {})
+	t.Cleanup(func() { menus.SetLook(nil, nil) })
 	w := NewWay(m)
 	w.ChooseTab("contacts")
-	w.ChooseTab("history")
 	w.Now(true)
-	if len(m.Columns()) != 2 {
-		t.Fatalf("the history's tab opened its call: %d columns", len(m.Columns()))
+	w.ChooseTab("call")
+	w.Now(true)
+	w.ChoosePart("history")
+	s := w.Now(true)
+	if w.Tab != "call" || w.Part != "history" {
+		t.Fatalf("the history: tab %q, part %q", w.Tab, w.Part)
 	}
-	w.ChoosePart(call)
-	if w.Now(true); len(m.Columns()) != 2 || w.Part != call {
-		t.Fatalf("a call pressed: %d columns, part %s", len(m.Columns()), w.Part)
+	var line PageLine
+	for _, l := range s.Lines {
+		if l.Item.Key == call {
+			line = l
+		}
 	}
-	w.AboutPart(call)
+	if !line.Item.About || !OpensFurther(line.Item) {
+		t.Fatalf("the call's line: %+v", line.Item)
+	}
+	w.Press(line)
 	if w.Now(true); len(m.Columns()) != 3 {
-		t.Fatalf("its i: %d columns", len(m.Columns()))
+		t.Fatalf("a call pressed: %d columns, it calls back", len(m.Columns()))
+	}
+	w.Open(line)
+	if cs := m.Columns(); len(cs) != 4 || cs[3].Keys[len(cs[3].Keys)-1] != call {
+		t.Fatalf("its i: %d columns", len(cs))
 	}
 }
