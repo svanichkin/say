@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/hajimehoshi/ebiten/v2 v2.10.5
 	github.com/svanichkin/say v3.0.0+incompatible
-	github.com/svanichkin/saycore v0.5.22
+	github.com/svanichkin/saycore v0.5.23
 	golang.org/x/mobile v0.0.0-20261202152028-1141fba19917
 )
 
@@ -38,7 +38,7 @@ require (
 	github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef // indirect
 	github.com/svanichkin/babe v0.5.3 // indirect
 	github.com/svanichkin/gocam v0.6.3 // indirect
-	github.com/svanichkin/keyvault v0.1.0 // indirect
+	github.com/svanichkin/keyvault v0.2.0 // indirect
 	github.com/svanichkin/ygg v0.7.3 // indirect
 	github.com/thesyncim/gopus v0.2.2 // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
