@@ -203,7 +203,6 @@
   "InviteAnyone": "通話に招待されています",
   "InviteInstall": "%s版をダウンロード",
   "InviteInstallAny": "アプリをダウンロード",
-  "InviteSideload": "App Storeではまだ配信されていません。AltStoreまたはSideloadlyでインストールしてください",
   "InviteDownload": "ダウンロード",
   "InviteNoApp": "まだインストールしていませんか？",
   "InviteCallButton": "発信",

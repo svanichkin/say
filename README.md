@@ -98,7 +98,7 @@ Download your system's build from
 | Linux (armv7), OpenBSD, NetBSD (amd64) | — (not yet) | `say-terminal-<system>-<arch>.tar.gz`: `say` |
 | Plan 9 (amd64, 386, arm) | `say-gui-plan9-<arch>.tar.gz`: `Say`, in a rio window of its own | `say-terminal-plan9-<arch>.tar.gz`: `say`, in `vt` |
 | Android | `say-android.apk` | — |
-| iPhone, iPad | `say-ios.ipa`, not signed: install it with AltStore or Sideloadly, which sign it with your Apple ID | — |
+| iPhone, iPad | [the App Store](https://apps.apple.com/app/id6844020626) (`say-ios.ipa` in the release is not signed: AltStore or Sideloadly sign it with your Apple ID) | — |
 
 On Linux, `amd64` runs on any x86-64 CPU and `amd64-v3` is faster on one
 with AVX2 (the install script picks).
