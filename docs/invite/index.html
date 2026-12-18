@@ -73,7 +73,9 @@
     }
     try { name = new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(bytes)).trim().slice(0, 120); } catch (e) {}
   }
-  var link = a ? "say://" + a : "";
+  // say: and the address, no //: Chrome blocks say:// with the Braille
+  // (its host percent-encoded) and leaves about:blank#blocked.
+  var link = a ? "say:" + a : "";
 
   // The device it is opened on: its system, not its processor (a Mac's
   // browser does not tell it): Apple's from the App Store, the others one
@@ -87,14 +89,6 @@
   else if (/Mac/.test(plat) || /Macintosh/.test(ua)) dev = { name: "Mac", href: store };
   else if (/Win/.test(plat) || /Windows/.test(ua)) dev = { name: "Windows", href: asset("say-gui-windows-amd64.zip") };
   else if (/Linux|X11/.test(plat + ua)) dev = { name: "Linux", href: asset("say-gui-linux.tar.gz") };
-
-  // Android: an intent link. Chrome and the browsers inside apps (Telegram's)
-  // block a plain say:// (about:blank#blocked); this one they hand to Say,
-  // and where Say is not there they go to its download.
-  var callHref = link;
-  if (link && dev && dev.name === "Android")
-    callHref = "intent://" + encodeURIComponent(a) + "#Intent;scheme=say;package=ru.at.say;S.browser_fallback_url=" +
-      encodeURIComponent(dev.href) + ";end";
 
   var $ = function (id) { return document.getElementById(id); };
   var fill = function (s, v) { return s.replace("%s", v); };
@@ -110,7 +104,7 @@
     if (link) {
       $("addr").textContent = a;
       $("callBtn").textContent = T("InviteCallButton", "Call");
-      $("callBtn").href = callHref;
+      $("callBtn").href = link;
       $("callStep").hidden = false;
     }
   }
@@ -134,10 +128,9 @@
       .catch(function () {});
   }
 
-  // Say there: it opens at once, the address in its Call tab. Only on a
-  // computer: Safari on an iPhone or iPad would say the address is not
-  // valid without Say, and Android's browsers block a link not tapped.
-  if (link && !(dev && (dev.ios || dev.name === "Android"))) setTimeout(function () { location.href = link; }, 300);
+  // Say there: it opens at once, the address in its Call tab. Not on an
+  // iPhone or iPad: Safari would say the address is not valid without it.
+  if (link && !(dev && dev.ios)) setTimeout(function () { location.href = link; }, 300);
 })();
 </script>
 </body>
