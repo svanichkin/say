@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Istorija",
   "HomeHistoryNone": "Skambučių dar nebuvo",
   "HomeNotAnswered": "neatsiliepta",
-  "HomeHistoryFolder": "Istorijos aplankas"
+  "HomeHistoryFolder": "Istorijos aplankas",
+  "WelcomeName": "Say: privatūs vaizdo skambučiai ir pokalbiai",
+  "WelcomeLine": "Be numerio, be registracijos",
+  "WelcomeStart": "Pradėti",
+  "WelcomeFolder": "Say saugo jūsų kontaktus aplanke",
+  "WelcomeIsYou": "Ar tai jūs?",
+  "WelcomeYes": "Taip",
+  "WelcomeOther": "Pasirinkti kitą",
+  "WelcomeWho": "Kas jūs?",
+  "WelcomeFind": "Ieškoti pagal vardą",
+  "WelcomePhoto": "Rodyti mano nuotrauką",
+  "WelcomePhotoAll": "Visiems",
+  "WelcomePhotoContacts": "Tik kontaktams",
+  "WelcomeDone": "Atlikta",
+  "HomeProfile": "Profilis"
 }

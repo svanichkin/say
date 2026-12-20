@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Гісторыя",
   "HomeHistoryNone": "Званкоў яшчэ не было",
   "HomeNotAnswered": "без адказу",
-  "HomeHistoryFolder": "Папка з гісторыяй"
+  "HomeHistoryFolder": "Папка з гісторыяй",
+  "WelcomeName": "Say: Прыватныя відэазванкі і чат",
+  "WelcomeLine": "Без нумара, без рэгістрацыі",
+  "WelcomeStart": "Пачаць",
+  "WelcomeFolder": "Say захоўвае кантакты ў тэчцы",
+  "WelcomeIsYou": "Гэта вы?",
+  "WelcomeYes": "Так",
+  "WelcomeOther": "Выбраць іншую",
+  "WelcomeWho": "Хто вы?",
+  "WelcomeFind": "Пошук па імені",
+  "WelcomePhoto": "Паказваць маё фота",
+  "WelcomePhotoAll": "Усім",
+  "WelcomePhotoContacts": "Толькі кантактам",
+  "WelcomeDone": "Гатова",
+  "HomeProfile": "Профіль"
 }

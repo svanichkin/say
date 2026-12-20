@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Tarixçə",
   "HomeHistoryNone": "Hələ zəng yoxdur",
   "HomeNotAnswered": "cavabsız",
-  "HomeHistoryFolder": "Tarixçə qovluğu"
+  "HomeHistoryFolder": "Tarixçə qovluğu",
+  "WelcomeName": "Say: Şəxsi video zəng və çat",
+  "WelcomeLine": "Nömrəsiz, qeydiyyatsız",
+  "WelcomeStart": "Başla",
+  "WelcomeFolder": "Say kontaktlarınızı qovluqda saxlayır",
+  "WelcomeIsYou": "Bu sizsiniz?",
+  "WelcomeYes": "Bəli",
+  "WelcomeOther": "Başqasını seç",
+  "WelcomeWho": "Siz kimsiniz?",
+  "WelcomeFind": "Adla axtar",
+  "WelcomePhoto": "Şəklimi göstər",
+  "WelcomePhotoAll": "Hamıya",
+  "WelcomePhotoContacts": "Yalnız kontaktlarıma",
+  "WelcomeDone": "Hazırdır",
+  "HomeProfile": "Profil"
 }

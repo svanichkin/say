@@ -56,7 +56,7 @@ func TestChoice(t *testing.T) {
 // lists on Interface's page, Say's window at the look's choice; from
 // there, the lists at that page again.
 func TestSwitchPlaces(t *testing.T) {
-	if err := sayapi.Configure(&sayapi.Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "c.json"), Contacts: t.TempDir(), Port: 7777}); err != nil {
+	if err := sayapi.Configure(&sayapi.Settings{AudioCodec: "opus", Menu: welcomedConf(t), Contacts: t.TempDir(), Port: 7777}); err != nil {
 		t.Fatal(err)
 	}
 	if err := menus.StartMenu(); err != nil {
@@ -72,4 +72,15 @@ func TestSwitchPlaces(t *testing.T) {
 	if got := r.went[len(r.went)-1]; got != `["settings","interface"]` {
 		t.Fatalf("the lists sent to %s, not Interface's page", got)
 	}
+}
+
+// welcomedConf is a configuration's path whose contacts' settings have the
+// first start's steps done.
+func welcomedConf(t *testing.T) string {
+	t.Helper()
+	d := t.TempDir()
+	if err := os.WriteFile(filepath.Join(d, "c-contacts.json"), []byte(`{"welcomed":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(d, "c.json")
 }

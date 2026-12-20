@@ -54,6 +54,12 @@ type homeApp struct {
 	// The forms' drafts, by form: they live while the form is open (it is
 	// built again after every change), a new one each time it is entered.
 	drafts map[string]*draft
+	// wall is the first start's step reached (welcome.go); wallOther:
+	// another card than the one known asked for; wallFind: the name
+	// searched for among the cards.
+	wall      string
+	wallOther bool
+	wallFind  string
 }
 
 // draftFor is the form's draft (made the first time).
@@ -100,8 +106,15 @@ func (a *homeApp) SetHooks(h screenHooks) {
 }
 
 // newHome makes the menu over the address book at configPath (contactsDir its
-// folder, self our address), not on the network: for the tests.
+// folder, self our address), not on the network, the first start's steps
+// done (newWalled: not): for the tests.
 func newHome(configPath, contactsDir, self string, port int) *homeApp {
+	a := newWalled(configPath, contactsDir, self, port)
+	a.Store().Welcome()
+	return a
+}
+
+func newWalled(configPath, contactsDir, self string, port int) *homeApp {
 	return over(app.New(configPath, contactsDir, self, kindLabel(), port, menu.Refresh))
 }
 
@@ -183,6 +196,9 @@ func (a *homeApp) Paste(s string) {
 // (contacts.DefaultFolder); the system asks for its book the first time
 // the contacts are opened.
 func (a *homeApp) Root() []menu.Item {
+	if a.walled() { // the first start's steps: they alone
+		return a.wallItems()
+	}
 	items := []menu.Item{
 		{Key: "contacts", Text: lang.T(lang.HomeContacts), Start: true, Open: a.contactsMenu, Enter: func() {
 			if a.Store().Snapshot().NeedAccess {
@@ -796,6 +812,7 @@ func (a *homeApp) savePerson() {
 // mode, the menu's sounds, the screen's look (screenHooks.Look) and its own (screenHooks.Settings).
 func (a *homeApp) settingsMenu() []menu.Item {
 	items := []menu.Item{
+		{Key: "profile", Text: lang.T(lang.HomeProfile), Open: a.profileMenu},
 		{Key: "contacts", Text: lang.T(lang.HomeContacts), Inline: true, Open: a.contactsSettingsMenu},
 		{Key: "device", Text: lang.T(lang.HomeDevice), Inline: true, Open: a.thisDeviceMenu},
 		a.interfaceItem(),
@@ -911,10 +928,7 @@ func (a *homeApp) contactsSettingsMenu() []menu.Item {
 	if it, ok := a.historyFolderItem(); ok {
 		items = append(items, it)
 	}
-	if !sn.SystemMe { // the system knows ours (macOS's My Card): nothing to choose
-		items = append(items, a.myCardItem())
-	}
-	items = append(items, a.displayItem())
+	items = append(items, a.displayItem()) // which card is ours: Settings → Profile
 	return append(items, menu.BackItem(), menu.CloseItem())
 }
 

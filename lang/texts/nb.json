@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Logg",
   "HomeHistoryNone": "Ingen anrop ennå",
   "HomeNotAnswered": "ikke besvart",
-  "HomeHistoryFolder": "Mappe for logg"
+  "HomeHistoryFolder": "Mappe for logg",
+  "WelcomeName": "Say: private videosamtaler",
+  "WelcomeLine": "Uten nummer og registrering",
+  "WelcomeStart": "Start",
+  "WelcomeFolder": "Say lagrer kontaktene dine i en mappe",
+  "WelcomeIsYou": "Er dette deg?",
+  "WelcomeYes": "Ja",
+  "WelcomeOther": "Velg et annet",
+  "WelcomeWho": "Hvem er du?",
+  "WelcomeFind": "Søk etter navn",
+  "WelcomePhoto": "Vis bildet mitt",
+  "WelcomePhotoAll": "For alle",
+  "WelcomePhotoContacts": "For kontaktene mine",
+  "WelcomeDone": "Ferdig",
+  "HomeProfile": "Profil"
 }

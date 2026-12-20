@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Geschiedenis",
   "HomeHistoryNone": "Nog geen gesprekken",
   "HomeNotAnswered": "niet beantwoord",
-  "HomeHistoryFolder": "Map voor geschiedenis"
+  "HomeHistoryFolder": "Map voor geschiedenis",
+  "WelcomeName": "Say: privé videobellen",
+  "WelcomeLine": "Zonder nummer of registratie",
+  "WelcomeStart": "Beginnen",
+  "WelcomeFolder": "Say bewaart je contacten in een map",
+  "WelcomeIsYou": "Ben jij dit?",
+  "WelcomeYes": "Ja",
+  "WelcomeOther": "Kies een andere",
+  "WelcomeWho": "Wie ben jij?",
+  "WelcomeFind": "Zoeken op naam",
+  "WelcomePhoto": "Mijn foto tonen",
+  "WelcomePhotoAll": "Aan iedereen",
+  "WelcomePhotoContacts": "Aan mijn contacten",
+  "WelcomeDone": "Klaar",
+  "HomeProfile": "Profiel"
 }

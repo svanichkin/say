@@ -76,7 +76,7 @@ func startMenu(t *testing.T) (quit *bool) {
 	t.Helper()
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "bob.vcf"), []byte("BEGIN:VCARD\nVERSION:3.0\nUID:BOB\nN:Smith;Bob;;;\nFN:Bob Smith\nitem1.URL:say:[201::1]\nitem1.X-ABLabel:home\nEND:VCARD\n"), 0o644)
-	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "c.json"), Contacts: dir, Port: 7777}); err != nil {
+	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: welcomedConf(t), Contacts: dir, Port: 7777}); err != nil {
 		t.Fatal(err)
 	}
 	if err := menus.StartMenu(); err != nil {
@@ -225,4 +225,15 @@ func TestHomeFieldCursor(t *testing.T) {
 	if off := at(now.Add(-cursorBlinkPeriod)); strings.Contains(off, "▏") {
 		t.Fatalf("the cursor off: %q", off)
 	}
+}
+
+// welcomedConf is a configuration's path whose contacts' settings have the
+// first start's steps done.
+func welcomedConf(t *testing.T) string {
+	t.Helper()
+	d := t.TempDir()
+	if err := os.WriteFile(filepath.Join(d, "c-contacts.json"), []byte(`{"welcomed":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(d, "c.json")
 }

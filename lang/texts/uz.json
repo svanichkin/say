@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Tarix",
   "HomeHistoryNone": "Hali qo'ng'iroqlar yo'q",
   "HomeNotAnswered": "javobsiz",
-  "HomeHistoryFolder": "Tarix jildi"
+  "HomeHistoryFolder": "Tarix jildi",
+  "WelcomeName": "Say: shaxsiy video qo'ng'iroq va chat",
+  "WelcomeLine": "Raqamsiz, ro'yxatdan o'tishsiz",
+  "WelcomeStart": "Boshlash",
+  "WelcomeFolder": "Say kontaktlaringizni jildda saqlaydi",
+  "WelcomeIsYou": "Bu siz misiz?",
+  "WelcomeYes": "Ha",
+  "WelcomeOther": "Boshqasini tanlash",
+  "WelcomeWho": "Siz kimsiz?",
+  "WelcomeFind": "Ism bo‘yicha qidirish",
+  "WelcomePhoto": "Rasmimni ko'rsatish",
+  "WelcomePhotoAll": "Hammaga",
+  "WelcomePhotoContacts": "Faqat kontaktlarga",
+  "WelcomeDone": "Tayyor",
+  "HomeProfile": "Profil"
 }

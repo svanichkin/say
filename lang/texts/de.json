@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Verlauf",
   "HomeHistoryNone": "Noch keine Anrufe",
   "HomeNotAnswered": "nicht angenommen",
-  "HomeHistoryFolder": "Verlaufsordner"
+  "HomeHistoryFolder": "Verlaufsordner",
+  "WelcomeName": "Say: Private Videoanrufe",
+  "WelcomeLine": "Ohne Nummer, ohne Anmeldung",
+  "WelcomeStart": "Starten",
+  "WelcomeFolder": "Say speichert deine Kontakte in einem Ordner",
+  "WelcomeIsYou": "Bist du das?",
+  "WelcomeYes": "Ja",
+  "WelcomeOther": "Andere wählen",
+  "WelcomeWho": "Wer bist du?",
+  "WelcomeFind": "Nach Namen suchen",
+  "WelcomePhoto": "Mein Foto zeigen",
+  "WelcomePhotoAll": "Allen",
+  "WelcomePhotoContacts": "Nur Kontakten",
+  "WelcomeDone": "Fertig",
+  "HomeProfile": "Profil"
 }

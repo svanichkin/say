@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Vēsture",
   "HomeHistoryNone": "Zvanu vēl nav",
   "HomeNotAnswered": "neatbildēts",
-  "HomeHistoryFolder": "Vēstures mape"
+  "HomeHistoryFolder": "Vēstures mape",
+  "WelcomeName": "Say: privāti video zvani un tērzēšana",
+  "WelcomeLine": "Bez numura, bez reģistrācijas",
+  "WelcomeStart": "Sākt",
+  "WelcomeFolder": "Say glabā jūsu kontaktus mapē",
+  "WelcomeIsYou": "Vai tas esat jūs?",
+  "WelcomeYes": "Jā",
+  "WelcomeOther": "Izvēlēties citu",
+  "WelcomeWho": "Kas jūs esat?",
+  "WelcomeFind": "Meklēt pēc vārda",
+  "WelcomePhoto": "Rādīt manu foto",
+  "WelcomePhotoAll": "Visiem",
+  "WelcomePhotoContacts": "Tikai kontaktiem",
+  "WelcomeDone": "Gatavs",
+  "HomeProfile": "Profils"
 }

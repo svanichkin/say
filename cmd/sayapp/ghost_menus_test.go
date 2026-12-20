@@ -40,7 +40,7 @@ func TestGhostMenus(t *testing.T) {
 	})
 	count := func() (int, int) { ui.HomeHoversDone(); mu.Lock(); defer mu.Unlock(); return plays, stops }
 
-	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "c.json"), Contacts: t.TempDir(), Port: 7777}); err != nil {
+	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: welcomedConf(t), Contacts: t.TempDir(), Port: 7777}); err != nil {
 		t.Fatal(err)
 	}
 	if err := menus.StartMenu(); err != nil {
@@ -167,4 +167,15 @@ func rms(s []int16) float64 {
 		e += float64(v) * float64(v)
 	}
 	return math.Sqrt(e / float64(max(len(s), 1)))
+}
+
+// welcomedConf is a configuration's path whose contacts' settings have the
+// first start's steps done.
+func welcomedConf(t *testing.T) string {
+	t.Helper()
+	d := t.TempDir()
+	if err := os.WriteFile(filepath.Join(d, "c-contacts.json"), []byte(`{"welcomed":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(d, "c.json")
 }

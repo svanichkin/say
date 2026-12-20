@@ -655,3 +655,11 @@ func CallMenuDo(key string) error {
 	}
 	return nil
 }
+
+// Walled reports whether the first start's steps are not done: the menu's
+// first column is they alone (a system look shows them as pages of their
+// own, no tabs).
+func Walled() bool {
+	a, err := theMenu()
+	return err == nil && a.walled()
+}

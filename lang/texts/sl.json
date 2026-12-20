@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Zgodovina",
   "HomeHistoryNone": "Klicev še ni bilo",
   "HomeNotAnswered": "neodgovorjen",
-  "HomeHistoryFolder": "Mapa z zgodovino"
+  "HomeHistoryFolder": "Mapa z zgodovino",
+  "WelcomeName": "Say: zasebni videoklici",
+  "WelcomeLine": "Brez številke in registracije",
+  "WelcomeStart": "Začni",
+  "WelcomeFolder": "Say hrani vaše stike v mapi",
+  "WelcomeIsYou": "Ste to vi?",
+  "WelcomeYes": "Da",
+  "WelcomeOther": "Izberi drugo",
+  "WelcomeWho": "Kdo ste?",
+  "WelcomeFind": "Iskanje po imenu",
+  "WelcomePhoto": "Pokaži mojo fotografijo",
+  "WelcomePhotoAll": "Vsem",
+  "WelcomePhotoContacts": "Mojim stikom",
+  "WelcomeDone": "Končano",
+  "HomeProfile": "Profil"
 }

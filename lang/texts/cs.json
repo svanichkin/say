@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Historie",
   "HomeHistoryNone": "Zatím žádné hovory",
   "HomeNotAnswered": "nepřijatý",
-  "HomeHistoryFolder": "Složka historie"
+  "HomeHistoryFolder": "Složka historie",
+  "WelcomeName": "Say: soukromé videohovory",
+  "WelcomeLine": "Bez čísla a bez registrace",
+  "WelcomeStart": "Začít",
+  "WelcomeFolder": "Say ukládá vaše kontakty do složky",
+  "WelcomeIsYou": "Jste to vy?",
+  "WelcomeYes": "Ano",
+  "WelcomeOther": "Vybrat jinou",
+  "WelcomeWho": "Kdo jste?",
+  "WelcomeFind": "Hledat podle jména",
+  "WelcomePhoto": "Zobrazovat mou fotku",
+  "WelcomePhotoAll": "Všem",
+  "WelcomePhotoContacts": "Mým kontaktům",
+  "WelcomeDone": "Hotovo",
+  "HomeProfile": "Profil"
 }

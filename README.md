@@ -124,8 +124,15 @@ older versions cannot show its picture. Update both sides.
 
 ## First call
 
-1. Start Say. The home screen opens with **Contacts**, the field **Call an
-   address** and **Settings**.
+1. Start Say. The first time, a few steps come first: Say in one line and
+   **Start**; access to the address book (refused, or where there is none:
+   the folder Say keeps cards in, which you may change, or the system's
+   book); who you are (the card the system knows as yours, **Is this you?**,
+   or one chosen from your cards, searched by name, or a new one with a
+   photo and a name); who sees your photo, everyone or only your contacts.
+   Then the home screen opens with **Contacts**, the field **Call an
+   address** and **Settings**. **Settings → Profile** changes your card and
+   who sees your photo later.
 2. Open your card, first in **Contacts**: Enter on this device's address
    copies it, and **Share** (⧉) gives your card away as a `.vcf`. Send it to
    a friend; opening the card or a `say:` link in Say offers to call.

@@ -73,6 +73,8 @@ github.com/svanichkin/keyvault v0.2.0 h1:xxsn56rbFG0B3jpvLYdLSorQwJPW0frV+7CDfXP
 github.com/svanichkin/keyvault v0.2.0/go.mod h1:BfQEkGSupcTpAUcvndjPeaSzUE68MFQj+7V1/de63Dk=
 github.com/svanichkin/saycore v0.5.25 h1:u430q+egnJFImuR0vCkYpfOwQlLLvYTmfF4jUEjg3Do=
 github.com/svanichkin/saycore v0.5.25/go.mod h1:/amCk+K2P5P90RzzJRuhIRza2F/3dZrmYFpavtt++OI=
+github.com/svanichkin/saycore v0.5.26 h1:/IAt4CgSzHkrbZAEgBs+DqxqrpRmncAK21rNRnqIERY=
+github.com/svanichkin/saycore v0.5.26/go.mod h1:/amCk+K2P5P90RzzJRuhIRza2F/3dZrmYFpavtt++OI=
 github.com/svanichkin/sayproto v0.1.0 h1:eQLV3x+9337iOvq9GcZNTZwX2KFVk1lvtQJtkmZAg20=
 github.com/svanichkin/sayproto v0.1.0/go.mod h1:q8iEtD/LXGe0J8kguXMhCNW5RCpKcHj90Ntu5M0KRb0=
 github.com/svanichkin/ygg v0.7.3 h1:8GPbiA982l/nhOSEhOdBD4d5scpoJsUguAUYBNN70wU=

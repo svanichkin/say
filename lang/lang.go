@@ -117,6 +117,24 @@ const (
 	HomeShareAddress    Key = "HomeShareAddress"
 )
 
+// The first start's steps (menus/welcome.go) and Settings → Profile.
+const (
+	WelcomeName          Key = "WelcomeName"
+	WelcomeLine          Key = "WelcomeLine"
+	WelcomeStart         Key = "WelcomeStart"
+	WelcomeFolder        Key = "WelcomeFolder"
+	WelcomeIsYou         Key = "WelcomeIsYou"
+	WelcomeYes           Key = "WelcomeYes"
+	WelcomeOther         Key = "WelcomeOther"
+	WelcomeWho           Key = "WelcomeWho"
+	WelcomeFind          Key = "WelcomeFind"
+	WelcomePhoto         Key = "WelcomePhoto"
+	WelcomePhotoAll      Key = "WelcomePhotoAll"
+	WelcomePhotoContacts Key = "WelcomePhotoContacts"
+	WelcomeDone          Key = "WelcomeDone"
+	HomeProfile          Key = "HomeProfile"
+)
+
 // The invitation's page (docs/invite, on GitHub Pages): it reads them from
 // texts/<code>.json in the repository; Say itself does not.
 const (

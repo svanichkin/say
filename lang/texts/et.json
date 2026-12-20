@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Ajalugu",
   "HomeHistoryNone": "Kõnesid veel pole",
   "HomeNotAnswered": "vastamata",
-  "HomeHistoryFolder": "Ajaloo kaust"
+  "HomeHistoryFolder": "Ajaloo kaust",
+  "WelcomeName": "Say: privaatne videokõne ja vestlus",
+  "WelcomeLine": "Ilma numbrita, ilma registreerimiseta",
+  "WelcomeStart": "Alusta",
+  "WelcomeFolder": "Say hoiab sinu kontakte kaustas",
+  "WelcomeIsYou": "Kas see oled sina?",
+  "WelcomeYes": "Jah",
+  "WelcomeOther": "Vali teine",
+  "WelcomeWho": "Kes sa oled?",
+  "WelcomeFind": "Otsi nime järgi",
+  "WelcomePhoto": "Näita minu fotot",
+  "WelcomePhotoAll": "Kõigile",
+  "WelcomePhotoContacts": "Minu kontaktidele",
+  "WelcomeDone": "Valmis",
+  "HomeProfile": "Profiil"
 }

@@ -78,11 +78,11 @@ func TestMyCard(t *testing.T) {
 	if ticked != "Sergey" {
 		t.Fatalf("our card in the list: %q", ticked)
 	}
-	if got := keysOf(a.settingsMenu()); got != "contacts device interface look voices diag < x" {
+	if got := keysOf(a.settingsMenu()); got != "profile contacts device interface look voices diag < x" {
 		t.Fatalf("the settings: %s", got)
 	}
 	cs := a.contactsSettingsMenu()
-	if i := len(cs) - 6; cs[i].Text != tilde(dir) || cs[i+1].Key != "historydir" || cs[i+1].Field.Value != tilde(filepath.Join(dir, "history")) || cs[i+2].Key != "card" || cs[i+3].Key != "display" {
+	if i := len(cs) - 5; cs[i].Text != tilde(dir) || cs[i+1].Key != "historydir" || cs[i+1].Field.Value != tilde(filepath.Join(dir, "history")) || cs[i+2].Key != "display" {
 		t.Fatalf("the contacts' settings: %s", keysOf(cs))
 	}
 

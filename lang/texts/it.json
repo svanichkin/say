@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Cronologia",
   "HomeHistoryNone": "Ancora nessuna chiamata",
   "HomeNotAnswered": "senza risposta",
-  "HomeHistoryFolder": "Cartella della cronologia"
+  "HomeHistoryFolder": "Cartella della cronologia",
+  "WelcomeName": "Say: videochiamate private",
+  "WelcomeLine": "Senza numero né registrazione",
+  "WelcomeStart": "Inizia",
+  "WelcomeFolder": "Say conserva i tuoi contatti in una cartella",
+  "WelcomeIsYou": "Sei tu?",
+  "WelcomeYes": "Sì",
+  "WelcomeOther": "Scegli un’altra",
+  "WelcomeWho": "Chi sei?",
+  "WelcomeFind": "Cerca per nome",
+  "WelcomePhoto": "Mostra la mia foto",
+  "WelcomePhotoAll": "A tutti",
+  "WelcomePhotoContacts": "Ai miei contatti",
+  "WelcomeDone": "Fine",
+  "HomeProfile": "Profilo"
 }

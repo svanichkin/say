@@ -62,4 +62,7 @@ func startMenu(t *testing.T, dir string) {
 	if err := StartMenu(); err != nil {
 		t.Fatal(err)
 	}
+	if a, err := theMenu(); err == nil {
+		a.Store().Welcome() // the first start's steps done
+	}
 }

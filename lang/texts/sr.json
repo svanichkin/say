@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Историја",
   "HomeHistoryNone": "Још нема позива",
   "HomeNotAnswered": "без одговора",
-  "HomeHistoryFolder": "Фасцикла историје"
+  "HomeHistoryFolder": "Фасцикла историје",
+  "WelcomeName": "Say: Приватни видео позив и чет",
+  "WelcomeLine": "Без броја, без регистрације",
+  "WelcomeStart": "Почни",
+  "WelcomeFolder": "Say чува ваше контакте у фасцикли",
+  "WelcomeIsYou": "Да ли сте ово ви?",
+  "WelcomeYes": "Да",
+  "WelcomeOther": "Изабери другу",
+  "WelcomeWho": "Ко сте ви?",
+  "WelcomeFind": "Претрага по имену",
+  "WelcomePhoto": "Прикажи моју фотографију",
+  "WelcomePhotoAll": "Свима",
+  "WelcomePhotoContacts": "Само контактима",
+  "WelcomeDone": "Готово",
+  "HomeProfile": "Профил"
 }

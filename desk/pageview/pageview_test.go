@@ -2,6 +2,7 @@ package pageview
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -27,7 +28,7 @@ func start(t *testing.T) *events {
 	core.LoadPrefs("", false, false)
 	menus.SetLook(func() (bool, bool) { return false, true }, func(bool) {})
 	t.Cleanup(func() { menus.SetLook(nil, nil); Stop() })
-	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "c.json"), Contacts: t.TempDir(), Port: 7777}); err != nil {
+	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: welcomedConf(t), Contacts: t.TempDir(), Port: 7777}); err != nil {
 		t.Fatal(err)
 	}
 	if err := menus.StartMenu(); err != nil {
@@ -186,5 +187,52 @@ func TestAtGoTo(t *testing.T) {
 	GoTo(at)
 	if s := shown(t, 800); s.Tab != "call" || s.Part != "invite" {
 		t.Fatalf("back at %s: tab %q part %q", at, s.Tab, s.Part)
+	}
+}
+
+// welcomedConf is a configuration's path whose contacts' settings have the
+// first start's steps done.
+func welcomedConf(t *testing.T) string {
+	t.Helper()
+	d := t.TempDir()
+	if err := os.WriteFile(filepath.Join(d, "c-contacts.json"), []byte(`{"welcomed":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(d, "c.json")
+}
+
+// The first start's steps: pages of their own in place of the tabs; a
+// line pressed goes on to the next step; done, the tabs.
+func TestWall(t *testing.T) {
+	core.LoadPrefs("", false, false)
+	menus.SetLook(func() (bool, bool) { return false, true }, func(bool) {})
+	t.Cleanup(func() { menus.SetLook(nil, nil); Stop() })
+	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "c.json"), Contacts: t.TempDir(), Port: 7777}); err != nil {
+		t.Fatal(err)
+	}
+	if err := menus.StartMenu(); err != nil {
+		t.Fatal(err)
+	}
+	Start(&events{})
+	s := shown(t, 800)
+	if len(s.Wall) != 1 || len(s.Tabs) != 0 {
+		t.Fatalf("the steps: %d pages, tabs %v", len(s.Wall), s.Tabs)
+	}
+	at := -1
+	for i, l := range s.Wall[0].Lines {
+		if l.Item.Key == "w:start" {
+			at = i
+		}
+	}
+	if at < 0 || s.Wall[0].Lines[0].Text != "Say: Private Video Call & Chat" {
+		t.Fatalf("hello: %+v", s.Wall[0].Lines)
+	}
+	Press(s.Wall[0].Place, at)
+	if next := shown(t, 800); len(next.Wall) != 1 || next.Wall[0].Lines[0].Item.Key == "w:name" {
+		t.Fatalf("not gone on: %+v", next.Wall)
+	}
+	Back() // nothing to go back to: the step stays
+	if len(shown(t, 800).Wall) != 1 {
+		t.Fatal("the steps left")
 	}
 }

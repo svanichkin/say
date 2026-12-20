@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Sejarah",
   "HomeHistoryNone": "Belum ada panggilan",
   "HomeNotAnswered": "tidak dijawab",
-  "HomeHistoryFolder": "Folder sejarah"
+  "HomeHistoryFolder": "Folder sejarah",
+  "WelcomeName": "Say: Panggilan Video Peribadi",
+  "WelcomeLine": "Tanpa nombor, tanpa daftar",
+  "WelcomeStart": "Mula",
+  "WelcomeFolder": "Say menyimpan kenalan anda dalam satu folder",
+  "WelcomeIsYou": "Ini anda?",
+  "WelcomeYes": "Ya",
+  "WelcomeOther": "Pilih yang lain",
+  "WelcomeWho": "Siapa anda?",
+  "WelcomeFind": "Cari mengikut nama",
+  "WelcomePhoto": "Tunjukkan foto saya",
+  "WelcomePhotoAll": "Kepada semua orang",
+  "WelcomePhotoContacts": "Kepada kenalan saya",
+  "WelcomeDone": "Selesai",
+  "HomeProfile": "Profil"
 }

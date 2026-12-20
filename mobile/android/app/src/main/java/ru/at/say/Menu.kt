@@ -175,6 +175,8 @@ class MenuScreenData(o: JSONObject) {
     val part = o.optString("part")
     val plus = o.optBoolean("plus")
     val pages = o.optJSONArray("pages").let { a -> if (a == null) emptyList() else (0 until a.length()).map { Page(a.getJSONObject(it)) } }
+    /** The first start's steps: their pages in place of the tabs, until done. */
+    val wall = o.optJSONArray("wall").let { a -> if (a == null) emptyList() else (0 until a.length()).map { Page(a.getJSONObject(it)) } }
     val camera = o.optBoolean("camera")
     val whole = o.optBoolean("whole")
 }
@@ -237,6 +239,11 @@ fun MenuScreen() {
     @Suppress("UNUSED_EXPRESSION") SayMenu.version
     val width = LocalConfiguration.current.screenWidthDp
     val s = remember(SayMenu.version, width) { MenuScreenData(JSONObject(Pageview.screen(width.toLong()))) }
+    if (s.wall.isNotEmpty()) { // the first start's steps: nothing else until they are done
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) { WallScreen(s) }
+        Asked()
+        return
+    }
     val wide = !s.alone
     if (wide) {
         Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -312,6 +319,17 @@ private fun Asked() {
         AlertDialog(onDismissRequest = { done(false) }, text = { Text(q) },
             confirmButton = { TextButton({ done(true) }) { Text(context.getString(android.R.string.ok)) } },
             dismissButton = { TextButton({ done(false) }) { Text(context.getString(android.R.string.cancel)) } })
+    }
+}
+
+/** The first start's steps (menus.Walled): the page on top, those opened
+ *  from the step's sliding in; back: the model's. */
+@Composable
+private fun WallScreen(s: MenuScreenData) {
+    val page = s.wall.last()
+    BackHandler(enabled = s.wall.size > 1) { Pageview.back() }
+    Slide(Shown(s.wall.size, page.place, "wall"), Modifier.fillMaxSize()) { n ->
+        if (page.place == n.place) PageView(s, page, back = if (s.wall.size > 1) ({ Pageview.back() }) else null)
     }
 }
 

@@ -61,7 +61,12 @@ func Setup(t *testing.T) {
 	}
 	lang.SetLanguages("en")
 	look.Steady()
-	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "say.json"), Contacts: dir, Port: 7777}); err != nil {
+	conf := t.TempDir()
+	// The first start's steps done: the walk goes through Say's menu.
+	if err := os.WriteFile(filepath.Join(conf, "say-contacts.json"), []byte(`{"welcomed":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(conf, "say.json"), Contacts: dir, Port: 7777}); err != nil {
 		t.Fatal(err)
 	}
 	menus.SetAppearance(model.FaceItems)

@@ -26,6 +26,9 @@ func TestOwnSettings(t *testing.T) {
 	if err := StartMenu(); err != nil {
 		t.Fatal(err)
 	}
+	if a, err := theMenu(); err == nil {
+		a.Store().Welcome() // the first start's steps done
+	}
 	column := func(path string) (items []Item) {
 		t.Helper()
 		js, err := Menu(path)

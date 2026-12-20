@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Тарих",
   "HomeHistoryNone": "Әзірге қоңырау жоқ",
   "HomeNotAnswered": "жауапсыз",
-  "HomeHistoryFolder": "Тарих қалтасы"
+  "HomeHistoryFolder": "Тарих қалтасы",
+  "WelcomeName": "Say: жеке бейнеқоңырау және чат",
+  "WelcomeLine": "Нөмірсіз, тіркеусіз",
+  "WelcomeStart": "Бастау",
+  "WelcomeFolder": "Say контактілерді қалтада сақтайды",
+  "WelcomeIsYou": "Бұл сізсіз бе?",
+  "WelcomeYes": "Иә",
+  "WelcomeOther": "Басқасын таңдау",
+  "WelcomeWho": "Сіз кімсіз?",
+  "WelcomeFind": "Аты бойынша іздеу",
+  "WelcomePhoto": "Суретімді көрсету",
+  "WelcomePhotoAll": "Барлығына",
+  "WelcomePhotoContacts": "Тек контактілерге",
+  "WelcomeDone": "Дайын",
+  "HomeProfile": "Профиль"
 }

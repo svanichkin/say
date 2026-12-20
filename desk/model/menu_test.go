@@ -196,7 +196,7 @@ func TestPointKeepsStart(t *testing.T) {
 // startMenu makes the menu anew, its cards in dir.
 func startMenu(t *testing.T, dir string) {
 	t.Helper()
-	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "c.json"), Contacts: dir, Port: 7777}); err != nil {
+	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: welcomedConf(t), Contacts: dir, Port: 7777}); err != nil {
 		t.Fatal(err)
 	}
 	if err := menus.StartMenu(); err != nil {
@@ -380,7 +380,7 @@ func TestSlider(t *testing.T) {
 		return []menus.Own{{Key: "s", Text: "Round", Slide: &menus.Slide{Value: value, Max: 100, Step: 5, Suffix: "%", Set: func(v int) { value = v }}}}
 	})
 	defer menus.SetSettings(nil)
-	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "c.json"), Contacts: t.TempDir()}); err != nil {
+	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: welcomedConf(t), Contacts: t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}
 	if err := menus.StartMenu(); err != nil {
@@ -441,4 +441,15 @@ func TestCameraWithWindow(t *testing.T) {
 			t.Fatalf("step %d: shown %v, cameras on %d", i, shown, on)
 		}
 	}
+}
+
+// welcomedConf is a configuration's path whose contacts' settings have the
+// first start's steps done.
+func welcomedConf(t *testing.T) string {
+	t.Helper()
+	d := t.TempDir()
+	if err := os.WriteFile(filepath.Join(d, "c-contacts.json"), []byte(`{"welcomed":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(d, "c.json")
 }

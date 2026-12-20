@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Історія",
   "HomeHistoryNone": "Дзвінків ще не було",
   "HomeNotAnswered": "без відповіді",
-  "HomeHistoryFolder": "Папка з історією"
+  "HomeHistoryFolder": "Папка з історією",
+  "WelcomeName": "Say: приватні відеодзвінки",
+  "WelcomeLine": "Без номера та реєстрації",
+  "WelcomeStart": "Почати",
+  "WelcomeFolder": "Say зберігає контакти в теці",
+  "WelcomeIsYou": "Це ви?",
+  "WelcomeYes": "Так",
+  "WelcomeOther": "Вибрати іншу",
+  "WelcomeWho": "Хто ви?",
+  "WelcomeFind": "Пошук за ім’ям",
+  "WelcomePhoto": "Показувати моє фото",
+  "WelcomePhotoAll": "Усім",
+  "WelcomePhotoContacts": "Лише контактам",
+  "WelcomeDone": "Готово",
+  "HomeProfile": "Профіль"
 }

@@ -161,6 +161,10 @@ func Screen(w int) string {
 	var out screen
 	with(func(way *model.Way, m *model.Menu) {
 		way.Narrow(w)
+		if menus.Walled() {
+			out = wallOf(m)
+			return
+		}
 		s := way.Now(true)
 		out = screenOf(way, m, s)
 	})
@@ -184,6 +188,10 @@ type screen struct {
 	// look), Whole its whole frame (a picture is taken from it).
 	Camera bool `json:"camera,omitempty"`
 	Whole  bool `json:"whole,omitempty"`
+	// Wall: the first start's steps, the pages of the columns open (the
+	// step's, those opened from it): shown in place of the tabs, nothing
+	// else to go to until they are done (menus.Walled).
+	Wall []page `json:"wall,omitempty"`
 }
 
 type tab struct {
@@ -258,6 +266,27 @@ func screenOf(w *model.Way, m *model.Menu, s model.Shown) screen {
 	pages = map[string][]model.PageLine{}
 	for _, pg := range stackOf(w, m, s) {
 		out.Pages = append(out.Pages, pageOf(m, pg))
+	}
+	return out
+}
+
+// wallOf is the first start's steps: a page for each column open, the
+// step's first.
+func wallOf(m *model.Menu) screen {
+	out := screen{Tabs: []tab{}, Parts: []part{}, Pages: []page{}, Camera: m.Camera()}
+	pages = map[string][]model.PageLine{}
+	cs := m.Columns()
+	for i, c := range cs {
+		var from menus.Item
+		if i > 0 {
+			from = opener(cs[i-1], c.Keys)
+		}
+		out.Wall = append(out.Wall, pageOf(m, shownPage{
+			place: placeOf(append([]string{"wall"}, c.Keys...), from.Key),
+			title: model.ItemName(from),
+			from:  from,
+			lines: model.Page(c, from),
+		}))
 	}
 	return out
 }
@@ -382,7 +411,15 @@ func Part(key string) { with(func(w *model.Way, _ *model.Menu) { w.ChoosePart(ke
 func PartAbout(key string) { with(func(w *model.Way, _ *model.Menu) { w.AboutPart(key) }) }
 
 // Back: the page's back (the system's, or a swipe): the page under it.
-func Back() { with(func(w *model.Way, _ *model.Menu) { w.Back() }) }
+func Back() {
+	with(func(w *model.Way, m *model.Menu) {
+		if menus.Walled() { // the steps' pages: the menu's own back
+			m.Back()
+			return
+		}
+		w.Back()
+	})
+}
 
 // Plus: the tab's + pressed.
 func Plus() { with(func(w *model.Way, _ *model.Menu) { w.Another() }) }

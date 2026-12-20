@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Ιστορικό",
   "HomeHistoryNone": "Δεν υπάρχουν κλήσεις ακόμα",
   "HomeNotAnswered": "χωρίς απάντηση",
-  "HomeHistoryFolder": "Φάκελος ιστορικού"
+  "HomeHistoryFolder": "Φάκελος ιστορικού",
+  "WelcomeName": "Say: ιδιωτικές βιντεοκλήσεις",
+  "WelcomeLine": "Χωρίς αριθμό και εγγραφή",
+  "WelcomeStart": "Έναρξη",
+  "WelcomeFolder": "Το Say κρατά τις επαφές σας σε έναν φάκελο",
+  "WelcomeIsYou": "Είστε εσείς;",
+  "WelcomeYes": "Ναι",
+  "WelcomeOther": "Επιλογή άλλης",
+  "WelcomeWho": "Ποιος είστε;",
+  "WelcomeFind": "Αναζήτηση με όνομα",
+  "WelcomePhoto": "Εμφάνιση της φωτογραφίας μου",
+  "WelcomePhotoAll": "Σε όλους",
+  "WelcomePhotoContacts": "Στις επαφές μου",
+  "WelcomeDone": "Τέλος",
+  "HomeProfile": "Προφίλ"
 }

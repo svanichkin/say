@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Geçmiş",
   "HomeHistoryNone": "Henüz arama yok",
   "HomeNotAnswered": "cevapsız",
-  "HomeHistoryFolder": "Geçmiş klasörü"
+  "HomeHistoryFolder": "Geçmiş klasörü",
+  "WelcomeName": "Say: Özel Görüntülü Arama",
+  "WelcomeLine": "Numara yok, kayıt yok",
+  "WelcomeStart": "Başla",
+  "WelcomeFolder": "Say kişilerinizi bir klasörde tutar",
+  "WelcomeIsYou": "Bu siz misiniz?",
+  "WelcomeYes": "Evet",
+  "WelcomeOther": "Başkasını seç",
+  "WelcomeWho": "Siz kimsiniz?",
+  "WelcomeFind": "Ada göre ara",
+  "WelcomePhoto": "Fotoğrafımı göster",
+  "WelcomePhotoAll": "Herkese",
+  "WelcomePhotoContacts": "Kişilerime",
+  "WelcomeDone": "Bitti",
+  "HomeProfile": "Profil"
 }

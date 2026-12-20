@@ -77,9 +77,12 @@ takes it off any other.
   choose another in **My card**. Where the system has no card as yours (a
   phone), the first line reads **Choose my contact** until you pick one: it
   opens the cards at once, and `+` makes a new one in the address book.
-- **With a folder and no card of yours**, Say makes one when it first starts:
-  the computer's name as its nickname, this device on it. Rename it like any
-  card.
+- **With a folder and no card of yours**, the first start asks who you are:
+  a card of the folder, or a new one. Those who had Say with a card of
+  theirs before skip these steps.
+
+In a call Say sends your card; its photo goes to everyone, or with **Show my
+photo → To my contacts** only to those in your book (**Settings → Profile**).
 
 Your card's dot is green or red by your other devices; with this device
 alone on it, grey. A device's column (yours, a contact's, Settings →

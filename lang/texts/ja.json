@@ -219,5 +219,19 @@
   "HomeHistoryShort": "履歴",
   "HomeHistoryNone": "まだ通話はありません",
   "HomeNotAnswered": "不在",
-  "HomeHistoryFolder": "履歴フォルダ"
+  "HomeHistoryFolder": "履歴フォルダ",
+  "WelcomeName": "Say: プライベートなビデオ通話",
+  "WelcomeLine": "電話番号も登録も不要",
+  "WelcomeStart": "はじめる",
+  "WelcomeFolder": "Say は連絡先をフォルダに保存します",
+  "WelcomeIsYou": "あなたですか？",
+  "WelcomeYes": "はい",
+  "WelcomeOther": "別のカードを選ぶ",
+  "WelcomeWho": "あなたは誰ですか？",
+  "WelcomeFind": "名前で検索",
+  "WelcomePhoto": "自分の写真を表示",
+  "WelcomePhotoAll": "全員",
+  "WelcomePhotoContacts": "連絡先のみ",
+  "WelcomeDone": "完了",
+  "HomeProfile": "プロフィール"
 }

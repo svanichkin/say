@@ -219,5 +219,19 @@
   "HomeHistoryShort": "ისტორია",
   "HomeHistoryNone": "ზარები ჯერ არ ყოფილა",
   "HomeNotAnswered": "უპასუხო",
-  "HomeHistoryFolder": "ისტორიის საქაღალდე"
+  "HomeHistoryFolder": "ისტორიის საქაღალდე",
+  "WelcomeName": "Say: კერძო ვიდეოზარი და ჩატი",
+  "WelcomeLine": "ნომრის და რეგისტრაციის გარეშე",
+  "WelcomeStart": "დაწყება",
+  "WelcomeFolder": "Say კონტაქტებს საქაღალდეში ინახავს",
+  "WelcomeIsYou": "ეს თქვენ ხართ?",
+  "WelcomeYes": "დიახ",
+  "WelcomeOther": "სხვის არჩევა",
+  "WelcomeWho": "ვინ ხართ?",
+  "WelcomeFind": "ძებნა სახელით",
+  "WelcomePhoto": "ჩემი ფოტოს ჩვენება",
+  "WelcomePhotoAll": "ყველასთვის",
+  "WelcomePhotoContacts": "მხოლოდ კონტაქტებისთვის",
+  "WelcomeDone": "მზადაა",
+  "HomeProfile": "პროფილი"
 }

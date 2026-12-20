@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Historik",
   "HomeHistoryNone": "Inga samtal än",
   "HomeNotAnswered": "obesvarat",
-  "HomeHistoryFolder": "Mapp för historik"
+  "HomeHistoryFolder": "Mapp för historik",
+  "WelcomeName": "Say: privata videosamtal",
+  "WelcomeLine": "Utan nummer och registrering",
+  "WelcomeStart": "Börja",
+  "WelcomeFolder": "Say sparar dina kontakter i en mapp",
+  "WelcomeIsYou": "Är det du?",
+  "WelcomeYes": "Ja",
+  "WelcomeOther": "Välj ett annat",
+  "WelcomeWho": "Vem är du?",
+  "WelcomeFind": "Sök efter namn",
+  "WelcomePhoto": "Visa mitt foto",
+  "WelcomePhotoAll": "För alla",
+  "WelcomePhotoContacts": "För mina kontakter",
+  "WelcomeDone": "Klar",
+  "HomeProfile": "Profil"
 }

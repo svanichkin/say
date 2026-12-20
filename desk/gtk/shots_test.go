@@ -40,7 +40,7 @@ func TestShots(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "c.json"), Contacts: people, Port: 7777}); err != nil {
+	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: welcomedConf(t), Contacts: people, Port: 7777}); err != nil {
 		t.Fatal(err)
 	}
 	menus.SetAppearance(model.FaceItems)
@@ -139,4 +139,15 @@ func TestShots(t *testing.T) {
 	Call(false)
 	Window(false)
 	wait(func() {})
+}
+
+// welcomedConf is a configuration's path whose contacts' settings have the
+// first start's steps done.
+func welcomedConf(t *testing.T) string {
+	t.Helper()
+	d := t.TempDir()
+	if err := os.WriteFile(filepath.Join(d, "c-contacts.json"), []byte(`{"welcomed":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(d, "c.json")
 }

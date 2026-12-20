@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Պատմություն",
   "HomeHistoryNone": "Զանգեր դեռ չկան",
   "HomeNotAnswered": "անպատասխան",
-  "HomeHistoryFolder": "Պատմության թղթապանակ"
+  "HomeHistoryFolder": "Պատմության թղթապանակ",
+  "WelcomeName": "Say: Գաղտնի տեսազանգ և չատ",
+  "WelcomeLine": "Առանց համարի, առանց գրանցման",
+  "WelcomeStart": "Սկսել",
+  "WelcomeFolder": "Say-ը պահում է ձեր կոնտակտները թղթապանակում",
+  "WelcomeIsYou": "Սա դո՞ւք եք",
+  "WelcomeYes": "Այո",
+  "WelcomeOther": "Ընտրել մեկ այլը",
+  "WelcomeWho": "Ո՞վ եք դուք",
+  "WelcomeFind": "Որոնել անունով",
+  "WelcomePhoto": "Ցույց տալ իմ լուսանկարը",
+  "WelcomePhotoAll": "Բոլորին",
+  "WelcomePhotoContacts": "Միայն կոնտակտներին",
+  "WelcomeDone": "Պատրաստ է",
+  "HomeProfile": "Պրոֆիլ"
 }

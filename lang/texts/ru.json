@@ -219,5 +219,19 @@
   "HomeHistoryShort": "История",
   "HomeHistoryNone": "Звонков ещё не было",
   "HomeNotAnswered": "не отвечено",
-  "HomeHistoryFolder": "Папка с историей"
+  "HomeHistoryFolder": "Папка с историей",
+  "WelcomeName": "Say: приватные видеозвонки",
+  "WelcomeLine": "Без номера и регистрации",
+  "WelcomeStart": "Начать",
+  "WelcomeFolder": "Say хранит контакты в папке",
+  "WelcomeIsYou": "Это вы?",
+  "WelcomeYes": "Да",
+  "WelcomeOther": "Выбрать другую",
+  "WelcomeWho": "Кто вы?",
+  "WelcomeFind": "Поиск по имени",
+  "WelcomePhoto": "Показывать моё фото",
+  "WelcomePhotoAll": "Всем",
+  "WelcomePhotoContacts": "Только контактам",
+  "WelcomeDone": "Готово",
+  "HomeProfile": "Профиль"
 }

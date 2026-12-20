@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Histórico",
   "HomeHistoryNone": "Ainda não há chamadas",
   "HomeNotAnswered": "não atendida",
-  "HomeHistoryFolder": "Pasta do histórico"
+  "HomeHistoryFolder": "Pasta do histórico",
+  "WelcomeName": "Say: videochamadas privadas",
+  "WelcomeLine": "Sem número e sem cadastro",
+  "WelcomeStart": "Começar",
+  "WelcomeFolder": "O Say guarda seus contatos em uma pasta",
+  "WelcomeIsYou": "É você?",
+  "WelcomeYes": "Sim",
+  "WelcomeOther": "Escolher outro",
+  "WelcomeWho": "Quem é você?",
+  "WelcomeFind": "Pesquisar por nome",
+  "WelcomePhoto": "Mostrar minha foto",
+  "WelcomePhotoAll": "Para todos",
+  "WelcomePhotoContacts": "Para meus contatos",
+  "WelcomeDone": "Concluído",
+  "HomeProfile": "Perfil"
 }

@@ -219,5 +219,19 @@
   "HomeHistoryShort": "History",
   "HomeHistoryNone": "No calls yet",
   "HomeNotAnswered": "not answered",
-  "HomeHistoryFolder": "History folder"
+  "HomeHistoryFolder": "History folder",
+  "WelcomeName": "Say: Private Video Call & Chat",
+  "WelcomeLine": "No phone number, no sign-up",
+  "WelcomeStart": "Start",
+  "WelcomeFolder": "Say keeps your contacts in a folder",
+  "WelcomeIsYou": "Is this you?",
+  "WelcomeYes": "Yes",
+  "WelcomeOther": "Choose another",
+  "WelcomeWho": "Who are you?",
+  "WelcomeFind": "Search by name",
+  "WelcomePhoto": "Show my photo",
+  "WelcomePhotoAll": "To everyone",
+  "WelcomePhotoContacts": "To my contacts",
+  "WelcomeDone": "Done",
+  "HomeProfile": "Profile"
 }

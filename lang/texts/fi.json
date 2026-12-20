@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Historia",
   "HomeHistoryNone": "Ei vielä puheluita",
   "HomeNotAnswered": "ei vastattu",
-  "HomeHistoryFolder": "Historian kansio"
+  "HomeHistoryFolder": "Historian kansio",
+  "WelcomeName": "Say: yksityiset videopuhelut",
+  "WelcomeLine": "Ei numeroa, ei rekisteröintiä",
+  "WelcomeStart": "Aloita",
+  "WelcomeFolder": "Say säilyttää yhteystietosi kansiossa",
+  "WelcomeIsYou": "Oletko tämä?",
+  "WelcomeYes": "Kyllä",
+  "WelcomeOther": "Valitse toinen",
+  "WelcomeWho": "Kuka olet?",
+  "WelcomeFind": "Hae nimellä",
+  "WelcomePhoto": "Näytä kuvani",
+  "WelcomePhotoAll": "Kaikille",
+  "WelcomePhotoContacts": "Yhteystiedoilleni",
+  "WelcomeDone": "Valmis",
+  "HomeProfile": "Profiili"
 }

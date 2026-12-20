@@ -219,5 +219,19 @@
   "HomeHistoryShort": "기록",
   "HomeHistoryNone": "아직 통화가 없습니다",
   "HomeNotAnswered": "응답 없음",
-  "HomeHistoryFolder": "기록 폴더"
+  "HomeHistoryFolder": "기록 폴더",
+  "WelcomeName": "Say: 프라이빗 영상통화",
+  "WelcomeLine": "전화번호도 가입도 없이",
+  "WelcomeStart": "시작",
+  "WelcomeFolder": "Say는 연락처를 폴더에 보관합니다",
+  "WelcomeIsYou": "본인이신가요?",
+  "WelcomeYes": "예",
+  "WelcomeOther": "다른 카드 선택",
+  "WelcomeWho": "누구세요?",
+  "WelcomeFind": "이름으로 검색",
+  "WelcomePhoto": "내 사진 표시",
+  "WelcomePhotoAll": "모든 사람",
+  "WelcomePhotoContacts": "내 연락처만",
+  "WelcomeDone": "완료",
+  "HomeProfile": "프로필"
 }

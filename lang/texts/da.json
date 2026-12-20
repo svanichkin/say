@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Historik",
   "HomeHistoryNone": "Ingen opkald endnu",
   "HomeNotAnswered": "ikke besvaret",
-  "HomeHistoryFolder": "Mappe til historik"
+  "HomeHistoryFolder": "Mappe til historik",
+  "WelcomeName": "Say: private videoopkald",
+  "WelcomeLine": "Uden nummer og tilmelding",
+  "WelcomeStart": "Start",
+  "WelcomeFolder": "Say gemmer dine kontakter i en mappe",
+  "WelcomeIsYou": "Er det dig?",
+  "WelcomeYes": "Ja",
+  "WelcomeOther": "Vælg et andet",
+  "WelcomeWho": "Hvem er du?",
+  "WelcomeFind": "Søg efter navn",
+  "WelcomePhoto": "Vis mit foto",
+  "WelcomePhotoAll": "For alle",
+  "WelcomePhotoContacts": "For mine kontakter",
+  "WelcomeDone": "Færdig",
+  "HomeProfile": "Profil"
 }

@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Historia",
   "HomeHistoryNone": "Brak połączeń",
   "HomeNotAnswered": "bez odpowiedzi",
-  "HomeHistoryFolder": "Folder historii"
+  "HomeHistoryFolder": "Folder historii",
+  "WelcomeName": "Say: prywatne wideorozmowy",
+  "WelcomeLine": "Bez numeru i rejestracji",
+  "WelcomeStart": "Zaczynamy",
+  "WelcomeFolder": "Say trzyma kontakty w folderze",
+  "WelcomeIsYou": "Czy to Ty?",
+  "WelcomeYes": "Tak",
+  "WelcomeOther": "Wybierz inną",
+  "WelcomeWho": "Kim jesteś?",
+  "WelcomeFind": "Szukaj po imieniu",
+  "WelcomePhoto": "Pokazuj moje zdjęcie",
+  "WelcomePhotoAll": "Wszystkim",
+  "WelcomePhotoContacts": "Moim kontaktom",
+  "WelcomeDone": "Gotowe",
+  "HomeProfile": "Profil"
 }

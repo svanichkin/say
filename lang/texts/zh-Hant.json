@@ -219,5 +219,19 @@
   "HomeHistoryShort": "紀錄",
   "HomeHistoryNone": "還沒有通話",
   "HomeNotAnswered": "未接聽",
-  "HomeHistoryFolder": "紀錄資料夾"
+  "HomeHistoryFolder": "紀錄資料夾",
+  "WelcomeName": "Say：私密視訊通話",
+  "WelcomeLine": "免手機號碼，免註冊",
+  "WelcomeStart": "開始",
+  "WelcomeFolder": "Say 將聯絡人儲存在一個資料夾中",
+  "WelcomeIsYou": "這是你嗎？",
+  "WelcomeYes": "是",
+  "WelcomeOther": "選擇其他名片",
+  "WelcomeWho": "你是誰？",
+  "WelcomeFind": "按姓名搜尋",
+  "WelcomePhoto": "顯示我的照片",
+  "WelcomePhotoAll": "所有人",
+  "WelcomePhotoContacts": "僅聯絡人",
+  "WelcomeDone": "完成",
+  "HomeProfile": "個人資料"
 }

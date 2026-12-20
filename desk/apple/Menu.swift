@@ -133,6 +133,7 @@ struct MenuScreenData: Decodable {
     var part: String?
     var plus: Bool?
     var pages: [Page]? // the part's page, those opened over it, the one on top last
+    var wall: [Page]?  // the first start's steps: their pages in place of the tabs, until done
     var camera: Bool?
     var whole: Bool?
 }
@@ -267,7 +268,7 @@ final class SayMenu: NSObject, ObservableObject, PageviewEventsProtocol, MenusCl
 
     /// The page at place, as given now or last.
     func page(_ place: String) -> MenuScreenData.Page? {
-        screen.pages?.first { $0.place == place } ?? kept[place]
+        screen.pages?.first { $0.place == place } ?? screen.wall?.first { $0.place == place } ?? kept[place]
     }
 
     /// The window's title: the page shown, the tab's.
@@ -395,11 +396,17 @@ struct MenuScreen: View {
 
     var body: some View {
         let s = menu.screen
-        Tabs(items: (s.tabs ?? []).map { TabMark(id: $0.key, title: $0.title, icon: Signs.of($0.icon)) },
-             chosen: Binding(get: { s.tab ?? "" }, set: { k in
-                 if k != menu.screen.tab { menu.act { PageviewTab(k) } }
-             })) { key in
-            TabScreen(tab: key)
+        Group {
+            if let wall = s.wall, !wall.isEmpty {
+                WallScreen() // the first start's steps: nothing else until they are done
+            } else {
+                Tabs(items: (s.tabs ?? []).map { TabMark(id: $0.key, title: $0.title, icon: Signs.of($0.icon)) },
+                     chosen: Binding(get: { s.tab ?? "" }, set: { k in
+                         if k != menu.screen.tab { menu.act { PageviewTab(k) } }
+                     })) { key in
+                    TabScreen(tab: key)
+                }
+            }
         }
         .background(GeometryReader { g in
             Color.clear
@@ -573,6 +580,25 @@ struct TabScreen: View {
 /// A page on the system's stack, by its place.
 struct PagePlace: Hashable { let place: String }
 
+/// The first start's steps (menus.Walled): the step's page, those opened
+/// from it pushed on the system's stack, its back the model's; no tabs.
+struct WallScreen: View {
+    @ObservedObject var menu = SayMenu.shared
+
+    var body: some View {
+        let pages = menu.screen.wall ?? []
+        NavigationStack(path: Binding(get: { pages.dropFirst().map { PagePlace(place: $0.place) } }, set: { new in
+            let gone = (menu.screen.wall?.count ?? 1) - 1 - new.count
+            if gone > 0 { menu.act { for _ in 0..<gone { PageviewBack() } } }
+        })) {
+            Group {
+                if let root = pages.first { PageScreen(place: root.place, root: true) }
+            }
+            .navigationDestination(for: PagePlace.self) { p in PageScreen(place: p.place, root: false) }
+        }
+    }
+}
+
 /// A sidebar row: the person's picture, their name, at the right edge whether they are there.
 struct PartButton: View {
     let part: MenuScreenData.Part
@@ -624,7 +650,7 @@ struct PageScreen: View {
         let lines = Self.indexed(page?.lines ?? [])
         let bar = lines.filter { $0.line.kind == "bar" && ($0.line.item.text ?? "").isEmpty && Signs.bar($0.line.item.act) != nil }
         let rows = lines.filter { l in !bar.contains { $0.at == l.at } }
-        let top = s.pages?.last?.place == place
+        let top = (s.wall?.last ?? s.pages?.last)?.place == place
         Group {
             if let page, page.dial == true {
                 DialTab(placeholder: page.field?.placeholder ?? "", value: page.field?.value ?? "")

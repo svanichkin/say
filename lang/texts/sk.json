@@ -219,5 +219,19 @@
   "HomeHistoryShort": "História",
   "HomeHistoryNone": "Zatiaľ žiadne hovory",
   "HomeNotAnswered": "neprijatý",
-  "HomeHistoryFolder": "Priečinok histórie"
+  "HomeHistoryFolder": "Priečinok histórie",
+  "WelcomeName": "Say: súkromné videohovory",
+  "WelcomeLine": "Bez čísla a bez registrácie",
+  "WelcomeStart": "Začať",
+  "WelcomeFolder": "Say ukladá vaše kontakty do priečinka",
+  "WelcomeIsYou": "Ste to vy?",
+  "WelcomeYes": "Áno",
+  "WelcomeOther": "Vybrať inú",
+  "WelcomeWho": "Kto ste?",
+  "WelcomeFind": "Hľadať podľa mena",
+  "WelcomePhoto": "Zobrazovať moju fotku",
+  "WelcomePhotoAll": "Všetkým",
+  "WelcomePhotoContacts": "Mojim kontaktom",
+  "WelcomeDone": "Hotovo",
+  "HomeProfile": "Profil"
 }

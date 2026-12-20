@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Istoric",
   "HomeHistoryNone": "Încă nu există apeluri",
   "HomeNotAnswered": "fără răspuns",
-  "HomeHistoryFolder": "Dosarul istoricului"
+  "HomeHistoryFolder": "Dosarul istoricului",
+  "WelcomeName": "Say: apeluri video private",
+  "WelcomeLine": "Fără număr și înregistrare",
+  "WelcomeStart": "Începe",
+  "WelcomeFolder": "Say păstrează contactele într-un dosar",
+  "WelcomeIsYou": "Ești tu?",
+  "WelcomeYes": "Da",
+  "WelcomeOther": "Alege alta",
+  "WelcomeWho": "Cine ești?",
+  "WelcomeFind": "Caută după nume",
+  "WelcomePhoto": "Arată fotografia mea",
+  "WelcomePhotoAll": "Tuturor",
+  "WelcomePhotoContacts": "Contactelor mele",
+  "WelcomeDone": "Gata",
+  "HomeProfile": "Profil"
 }

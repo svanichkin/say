@@ -219,5 +219,19 @@
   "HomeHistoryShort": "История",
   "HomeHistoryNone": "Още няма обаждания",
   "HomeNotAnswered": "без отговор",
-  "HomeHistoryFolder": "Папка с историята"
+  "HomeHistoryFolder": "Папка с историята",
+  "WelcomeName": "Say: Личен видеоразговор и чат",
+  "WelcomeLine": "Без номер, без регистрация",
+  "WelcomeStart": "Старт",
+  "WelcomeFolder": "Say пази контактите ви в папка",
+  "WelcomeIsYou": "Това вие ли сте?",
+  "WelcomeYes": "Да",
+  "WelcomeOther": "Избери друга",
+  "WelcomeWho": "Кои сте вие?",
+  "WelcomeFind": "Търсене по име",
+  "WelcomePhoto": "Показвай снимката ми",
+  "WelcomePhotoAll": "На всички",
+  "WelcomePhotoContacts": "Само на контактите",
+  "WelcomeDone": "Готово",
+  "HomeProfile": "Профил"
 }

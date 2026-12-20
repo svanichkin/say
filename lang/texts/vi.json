@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Lịch sử",
   "HomeHistoryNone": "Chưa có cuộc gọi nào",
   "HomeNotAnswered": "không trả lời",
-  "HomeHistoryFolder": "Thư mục lịch sử"
+  "HomeHistoryFolder": "Thư mục lịch sử",
+  "WelcomeName": "Say: Gọi video riêng tư",
+  "WelcomeLine": "Không cần số, không đăng ký",
+  "WelcomeStart": "Bắt đầu",
+  "WelcomeFolder": "Say lưu danh bạ của bạn trong một thư mục",
+  "WelcomeIsYou": "Đây có phải bạn?",
+  "WelcomeYes": "Có",
+  "WelcomeOther": "Chọn thẻ khác",
+  "WelcomeWho": "Bạn là ai?",
+  "WelcomeFind": "Tìm theo tên",
+  "WelcomePhoto": "Hiện ảnh của tôi",
+  "WelcomePhotoAll": "Mọi người",
+  "WelcomePhotoContacts": "Chỉ danh bạ của tôi",
+  "WelcomeDone": "Xong",
+  "HomeProfile": "Hồ sơ"
 }

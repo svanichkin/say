@@ -219,5 +219,19 @@
   "HomeHistoryShort": "Napló",
   "HomeHistoryNone": "Még nincs hívás",
   "HomeNotAnswered": "nem fogadott",
-  "HomeHistoryFolder": "Napló mappája"
+  "HomeHistoryFolder": "Napló mappája",
+  "WelcomeName": "Say: privát videóhívások",
+  "WelcomeLine": "Telefonszám és fiók nélkül",
+  "WelcomeStart": "Kezdés",
+  "WelcomeFolder": "A Say egy mappában tárolja a névjegyeket",
+  "WelcomeIsYou": "Ez Ön?",
+  "WelcomeYes": "Igen",
+  "WelcomeOther": "Másik választása",
+  "WelcomeWho": "Ki Ön?",
+  "WelcomeFind": "Keresés név szerint",
+  "WelcomePhoto": "Fotóm megjelenítése",
+  "WelcomePhotoAll": "Mindenkinek",
+  "WelcomePhotoContacts": "Csak a névjegyeknek",
+  "WelcomeDone": "Kész",
+  "HomeProfile": "Profil"
 }
