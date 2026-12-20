@@ -303,8 +303,8 @@ func (a *homeApp) pendingMenu() []menu.Item {
 	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
-// pendingCardMenu: what to do with a received card: confirm it (a new
-// contact), add it to a contact of the same name, or delete it.
+// pendingCardMenu: what to do with a received card: add it to a contact
+// of the same name (first), confirm it (a new contact), or delete it.
 func (a *homeApp) pendingCardMenu(pd *contacts.Pending) []menu.Item {
 	sn := a.Store().Snapshot()
 	done := func(err error) { // the contact it went into opened
@@ -323,11 +323,14 @@ func (a *homeApp) pendingCardMenu(pd *contacts.Pending) []menu.Item {
 		}
 		menu.Get().BackTo("contacts")
 	}
-	items := []menu.Item{menu.Item{Key: "confirm", Text: lang.T(lang.HomeConfirm), Do: func() { done(a.Store().Confirm(pd, "")) }}}
+	// A contact of the same name first: adding to it is what is chosen at
+	// once, a second card of one person made only on purpose.
+	var items []menu.Item
 	for _, q := range sn.SameName(pd.Person) {
 		q := q
 		items = append(items, menu.Item{Key: "into:" + q.UID, Text: lang.T(lang.HomeAddTo, q.Display(sn.Display)), Do: func() { done(a.Store().Confirm(pd, q.UID)) }})
 	}
+	items = append(items, menu.Item{Key: "confirm", Text: lang.T(lang.HomeConfirm), Do: func() { done(a.Store().Confirm(pd, "")) }})
 	items = append(items, menu.Item{Key: "delete", Text: lang.T(lang.HomeDelete), Danger: true, Confirm: lang.T(lang.HomeDeleteForever), Do: func() {
 		a.Store().Reject(pd)
 		menu.Get().BackTo("contacts")

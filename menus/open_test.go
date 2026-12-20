@@ -92,3 +92,30 @@ func TestOpenCard(t *testing.T) {
 		t.Fatal("a card without a Say address taken")
 	}
 }
+
+// A card of a name in the book, though it holds the name otherwise (FN
+// alone): adding to that contact comes first, a new contact after it; the
+// first taken, one person has both addresses.
+func TestPendingSameNameFirst(t *testing.T) {
+	book := t.TempDir()
+	os.WriteFile(filepath.Join(book, "e.vcf"), []byte("BEGIN:VCARD\nVERSION:3.0\nUID:E1\nN:Денисюк;Евгений;;;\nFN:Евгений Денисюк\nitem1.URL:say:[204::1]\nEND:VCARD\n"), 0o644)
+	a := newHome(filepath.Join(t.TempDir(), "c.json"), book, "200::1", 7777)
+	file := filepath.Join(t.TempDir(), "card.vcf")
+	os.WriteFile(file, []byte("BEGIN:VCARD\nVERSION:3.0\nFN:Евгений Денисюк\nitem1.URL:say:[204::2]\nEND:VCARD\n"), 0o644)
+	if err := a.OpenCard(file); err != nil {
+		t.Fatal(err)
+	}
+	sn := a.Store().Snapshot()
+	if len(sn.Pending) != 1 {
+		t.Fatalf("pending: %+v", sn.Pending)
+	}
+	items := a.pendingCardMenu(sn.Pending[0])
+	if len(items) < 2 || items[0].Key != "into:E1" || items[1].Key != "confirm" {
+		t.Fatalf("items: %v", keysOf(items))
+	}
+	items[0].Do()
+	sn = a.Store().Snapshot()
+	if p := sn.ByUID("E1"); len(sn.People) != 1 || p == nil || !p.Has("204::2") || !p.Has("204::1") {
+		t.Fatalf("people: %+v", sn.People)
+	}
+}

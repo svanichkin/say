@@ -539,7 +539,11 @@ struct TabScreen: View {
             if s.plus == true {
                 ToolbarItem(placement: .navigation) {
                     Button { menu.act { PageviewPlus() } } label: {
+                        #if os(iOS)
                         Image(systemName: "plus").foregroundStyle(.white) // the parts' bar is dark: the system's would draw it black
+                        #else
+                        Image(systemName: "plus") // a Mac's: in the window's title bar, light or dark as the system's
+                        #endif
                     }
                 }
             }
