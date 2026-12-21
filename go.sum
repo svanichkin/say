@@ -73,6 +73,8 @@ github.com/svanichkin/saycore v0.5.25 h1:u430q+egnJFImuR0vCkYpfOwQlLLvYTmfF4jUEj
 github.com/svanichkin/saycore v0.5.25/go.mod h1:/amCk+K2P5P90RzzJRuhIRza2F/3dZrmYFpavtt++OI=
 github.com/svanichkin/saycore v0.5.26 h1:/IAt4CgSzHkrbZAEgBs+DqxqrpRmncAK21rNRnqIERY=
 github.com/svanichkin/saycore v0.5.26/go.mod h1:/amCk+K2P5P90RzzJRuhIRza2F/3dZrmYFpavtt++OI=
+github.com/svanichkin/saycore v0.5.27 h1:T7ulq4c8oMrACMjji4vPLsT/wf62gT3FJ5D8Nk9H+YY=
+github.com/svanichkin/saycore v0.5.27/go.mod h1:/amCk+K2P5P90RzzJRuhIRza2F/3dZrmYFpavtt++OI=
 github.com/svanichkin/sayproto v0.1.0 h1:eQLV3x+9337iOvq9GcZNTZwX2KFVk1lvtQJtkmZAg20=
 github.com/svanichkin/sayproto v0.1.0/go.mod h1:q8iEtD/LXGe0J8kguXMhCNW5RCpKcHj90Ntu5M0KRb0=
 github.com/svanichkin/ygg v0.7.3 h1:8GPbiA982l/nhOSEhOdBD4d5scpoJsUguAUYBNN70wU=

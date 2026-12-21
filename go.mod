@@ -8,7 +8,7 @@ require (
 	github.com/jeandeaual/go-locale v0.0.0-20250612000132-0ef82f21eade
 	github.com/klauspost/compress v1.20.5
 	github.com/rivo/uniseg v0.4.7
-	github.com/svanichkin/saycore v0.5.26
+	github.com/svanichkin/saycore v0.5.27
 	golang.org/x/image v0.45.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
