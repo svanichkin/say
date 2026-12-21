@@ -263,6 +263,13 @@ func FormLeave() string   { return lang.T(lang.FormLeave) }
 func FormDiscard() string { return lang.T(lang.FormDiscard) }
 func FormKeep() string    { return lang.T(lang.FormKeep) }
 
+// SettingsAsk is what the system's settings are opened for (the contacts'
+// access, once refused, can be given only there), SettingsOpen and
+// SettingsCancel its two buttons.
+func SettingsAsk() string    { return lang.T(lang.SettingsAsk) }
+func SettingsOpen() string   { return lang.T(lang.SettingsOpen) }
+func SettingsCancel() string { return lang.T(lang.SettingsCancel) }
+
 // Joining is Say's first screen while it is shown: its node coming into
 // the network (JSON: model.Join; "": over, the menu).
 func Joining() string {
@@ -276,7 +283,8 @@ func Joining() string {
 // JoinSkip ends it: the menu at once.
 func JoinSkip() { model.JoinOver() }
 
-// StartJoin shows it, as the node starts (a phone's app: before api.Start).
+// StartJoin shows it, as Say starts (a phone's app: after menus.StartMenu;
+// the first start's steps over it, its network after them).
 func StartJoin() { model.StartJoin(nil) }
 
 // Failure is the heading over why Say cannot go on (a phone's app: its core

@@ -10,6 +10,7 @@ import (
 
 	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/saycore/api"
+	"github.com/svanichkin/saycore/contacts"
 	"github.com/svanichkin/saycore/core"
 )
 
@@ -230,6 +231,33 @@ func TestWall(t *testing.T) {
 	Press(s.Wall[0].Place, at)
 	if next := shown(t, 800); len(next.Wall) != 1 || next.Wall[0].Lines[0].Item.Key == "w:name" {
 		t.Fatalf("not gone on: %+v", next.Wall)
+	}
+	// One page: the form, the contacts' storage (where there is a book: off,
+	// the folder) and the privacy's four modes under their names, each
+	// section's note under it; Done.
+	var keys []string
+	heads, feet := 0, 0
+	for _, l := range shown(t, 800).Wall[0].Lines {
+		keys = append(keys, l.Item.Key)
+		if l.Head != "" {
+			heads++
+		}
+		if l.Foot != "" {
+			feet++
+		}
+		if l.Item.Key == "w:storage" && (l.Kind != "choice" || len(l.Choices) != 3 || l.Ticked != 0) {
+			t.Fatalf("the contacts' storage: %+v", l)
+		}
+		if strings.HasPrefix(l.Item.Key, "priv:") && len(l.Choices) != 3 {
+			t.Fatalf("a privacy's mode: %+v", l)
+		}
+	}
+	book := 0
+	if contacts.OSBookAvailable() {
+		book = 1
+	}
+	if got := strings.Join(keys, " "); !strings.HasSuffix(got, "priv:photo priv:about priv:birthday priv:calls w:done") || heads != 1+book || feet != 1+book || book == 1 && !strings.Contains(got, "w:storage priv:") {
+		t.Fatalf("the page: %s (heads %d, notes %d)", got, heads, feet)
 	}
 	Back() // nothing to go back to: the step stays
 	if len(shown(t, 800).Wall) != 1 {

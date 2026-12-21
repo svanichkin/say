@@ -1,9 +1,11 @@
 package menus
 
 import (
+	"errors"
 	"log"
-	"path/filepath"
+	"os"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/svanichkin/say/lang"
@@ -11,43 +13,47 @@ import (
 	"github.com/svanichkin/saycore/contacts"
 )
 
-// The first start's steps, a wall: until our card is chosen (or made) and
-// who gets our picture is, Say's menu is they alone (Root). Say run
-// before with a card of ours skips them (contacts.Snapshot.Welcomed).
+// The first start's steps, a wall: until they are done, Say's menu is they
+// alone (Root), and Say is not in the network. Say run before with a card
+// of ours skips them (contacts.Snapshot.Welcomed).
 //
-//	hello: Say's name and line, as the App Store has them; Start asks
-//	       for the system's book where there is one;
-//	book:  the system's book given: skipped; else the folder the
-//	       contacts are kept in (changed here), and the system's book;
-//	me:    the card the system knows as ours: «Is this you?»; else the
-//	       cards to choose ours from, + a new one;
-//	photo: who gets our picture with our card in a call; Done.
+//	hello:   Say's name (the App Store's), how its calls go; Start;
+//	profile: one page: our card made (its picture, names, About, filled
+//	         in from the system's book where there is one); the contacts'
+//	         storage, where the system has a book (the folder, the book
+//	         connected when switched on: our card taken there, the
+//	         folder's others moved when asked); the privacy's four
+//	         modes (the people apart from them in Settings); Done, with a
+//	         name, ends the steps.
 const (
-	wallHello = ""
-	wallBook  = "book"
-	wallMe    = "me"
-	wallPhoto = "photo"
+	wallHello   = ""
+	wallProfile = "profile"
 )
+
+// wallForm is the form of our card on the wall (a draft's).
+const wallForm = "wall"
 
 // walled: the first start's steps are not done.
 func (a *homeApp) walled() bool { return !a.Store().Snapshot().Welcomed }
 
-// wallAt is the step shown: the one reached, the book's skipped once the
-// system's is given.
-func (a *homeApp) wallAt(sn *contacts.Snapshot) string {
-	a.mu.Lock()
-	step := a.wall
-	a.mu.Unlock()
-	if step == wallBook && sn.Source == "os" && !sn.NeedAccess {
-		return wallMe
+// noteWall closes wallOver once the steps are done (they are never undone).
+func (a *homeApp) noteWall() {
+	if !a.walled() {
+		a.wallOnce.Do(func() { close(a.wallOver) })
 	}
-	return step
+}
+
+// wallAt is the step shown.
+func (a *homeApp) wallAt(*contacts.Snapshot) string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.wall
 }
 
 // wallTo goes to a step.
 func (a *homeApp) wallTo(step string) {
 	a.mu.Lock()
-	a.wall, a.wallOther, a.wallFind = step, false, ""
+	a.wall, a.wallFind = step, ""
 	a.mu.Unlock()
 	menu.Refresh()
 }
@@ -61,164 +67,377 @@ func (a *homeApp) wallItems() []menu.Item {
 		items = []menu.Item{
 			{Key: "w:name", Text: lang.T(lang.WelcomeName)},
 			{Key: "w:line", Text: lang.T(lang.WelcomeLine)},
-			{Key: "w:start", Text: lang.T(lang.WelcomeStart), Start: true, Apart: true, Do: func() {
-				if sn.NeedAccess {
-					go a.Store().AskAccess() // the system asks; given, the next step is skipped
-				}
-				a.wallTo(wallBook)
-			}},
+			{Key: "w:start", Text: lang.T(lang.WelcomeStart), Start: true, Apart: true, Do: a.wallBegin},
 		}
-	case wallBook:
-		items = a.wallBookItems(sn)
-	case wallMe:
-		items = a.wallMeItems(sn)
 	default:
-		items = a.wallPhotoItems(sn)
+		items = a.wallProfileItems(sn)
 	}
 	return append(items, menu.CloseItem())
 }
 
-// wallBookItems: the folder the contacts are kept in, to change; Continue;
-// the system's book where there is one.
-func (a *homeApp) wallBookItems(sn *contacts.Snapshot) []menu.Item {
-	dir := sn.Dir
-	items := []menu.Item{{Key: "w:folder", Text: lang.T(lang.WelcomeFolder)}}
-	if contacts.FolderFixed() {
-		items = append(items, menu.Item{Key: "w:dir", Text: tilde(dir)})
-	} else {
-		items = append(items, menu.Item{Key: "dir", Text: tilde(dir), Field: &menu.Field{Placeholder: tilde(dir), Choose: "folder", Submit: func(path string) {
-			if path != "" && path != dir {
-				a.useFolder(path)
-			}
-		}}, Open: func() []menu.Item { return a.browse(fsRoot()) }, Enter: func() {
-			a.newBrowse()
-			menu.Get().Descend(pathKeys(filepath.Dir(dir)))
-		}})
+// wallBegin: the steps begin in the folder (the system's book only once
+// connected, step 3), our card's form filled with ours if there is one.
+func (a *homeApp) wallBegin() {
+	sn := a.Store().Snapshot()
+	if !sn.Chosen {
+		a.useFolder(sn.Dir)
 	}
-	items = append(items, menu.Item{Key: "w:go", Text: lang.T(lang.FormKeep), Start: true, Apart: true, Do: func() {
-		if sn.Source != "os" {
-			a.useFolder(dir) // chosen: not asked for the system's again
+	dr := a.draftFor(wallForm)
+	if me := a.Store().Snapshot().Me; me != nil {
+		a.mu.Lock()
+		if dr.uid == "" {
+			dr.uid, dr.given, dr.family, dr.about, dr.birthday = me.UID, me.Given, me.Family, me.About, me.Birthday
 		}
-		a.wallTo(wallMe)
-	}})
-	if contacts.OSBookAvailable() {
-		items = append(items, menu.Item{Key: "w:os", Text: lang.T(lang.HomeOSBook), Do: func() {
-			a.useOS()
-			a.wallTo(wallMe)
-		}})
+		a.mu.Unlock()
 	}
-	return items
+	a.wallTo(wallProfile)
 }
 
-// wallMeItems: the card known as ours, «Is this you?»; else (or another
-// asked for) every card to choose ours from, + a new one.
-func (a *homeApp) wallMeItems(sn *contacts.Snapshot) []menu.Item {
-	a.mu.Lock()
-	other := a.wallOther
-	a.mu.Unlock()
-	if sn.Me != nil && !other {
-		return []menu.Item{
-			{Key: "w:you", Text: lang.T(lang.WelcomeIsYou)},
-			{Key: "w:pic", Text: myName(sn), Picture: sn.Me.PhotoTag() != "", Avatar: avatar(sn.Me)},
-			{Key: "w:me", Text: myName(sn)},
-			{Key: "w:yes", Text: lang.T(lang.WelcomeYes), Start: true, Apart: true, Do: func() { a.wallTo(wallPhoto) }},
-			{Key: "w:other", Text: lang.T(lang.WelcomeOther), Do: func() {
-				a.mu.Lock()
-				a.wallOther = true
-				a.mu.Unlock()
-				menu.Refresh()
-			}},
-		}
+// wallProfileItems: the first start's page: our card's form (its
+// picture, names, About; a birthday only as a card filled in from has
+// it), filled in from the system's book where there is one; the contacts'
+// storage there; the privacy's modes; Done writes our card, once it has a
+// name, and ends the steps.
+func (a *homeApp) wallProfileItems(sn *contacts.Snapshot) []menu.Item {
+	dr := a.draftFor(wallForm)
+	given := a.draftField("name", "given", &dr.given, lang.HomeGiven, nil)
+	given.Start = true
+	items := []menu.Item{
+		{Key: "w:title", Text: lang.T(lang.WallProfile)},
+		a.photoItem(a.draftPortrait(wallForm, dr)),
+		given,
+		a.draftField("name", "family", &dr.family, lang.HomeFamily, nil),
+		a.draftField("", "about", &dr.about, lang.HomeAbout, nil),
 	}
+	if contacts.OSBookAvailable() {
+		items = append(items, a.fillItem(dr),
+			menu.Item{Key: "w:storage", Text: lang.T(lang.WallStorage), Name: lang.T(lang.HomeContacts), Note: lang.T(lang.WallStorageNote), Inline: true,
+				Open: func() []menu.Item { return a.storageItems(a.Store().Snapshot()) }})
+	}
+	items = append(items, menu.Item{Key: "w:privacy", Text: lang.T(lang.PrivTitle), Note: lang.T(lang.PrivNote), Inline: true,
+		Open: func() []menu.Item { return a.privacySections(false) }})
+	a.mu.Lock()
+	named := dr.named()
+	a.mu.Unlock()
+	return append(items, menu.Item{Key: "w:done", Text: lang.T(lang.WallDone), Apart: true, Off: !named, Do: func() {
+		if err := a.wallSaveMe(dr); err != nil {
+			log.Printf("[contacts] our card: %v", err)
+			return
+		}
+		if err := a.Store().Welcome(); err != nil {
+			log.Printf("[contacts] settings: %v", err)
+		}
+		a.newDraft(wallForm)()
+		a.wallTo(wallHello)
+		menu.Get().GoTo([]string{"contacts"})
+	}})
+}
+
+// wallSaveMe writes the form our card.
+func (a *homeApp) wallSaveMe(dr *draft) error {
+	a.mu.Lock()
+	c := *dr
+	a.mu.Unlock()
+	if !c.named() {
+		return errors.New("no name")
+	}
+	uid, err := a.Store().CreateMe(c.uid, c.card)
+	if uid != "" {
+		a.mu.Lock()
+		dr.uid = uid
+		dr.photo = nil // on the card now
+		a.mu.Unlock()
+	}
+	return err
+}
+
+// fillItem is «Fill in from the address book»: the system's window of
+// contacts where the screen has one (a card chosen there needs no access
+// to the book; it comes as a card's file), else the book's cards to
+// choose from (the system asks for the book first).
+func (a *homeApp) fillItem(dr *draft) menu.Item {
+	return menu.Item{Key: "w:fill", Apart: true, Field: &menu.Field{Placeholder: lang.T(lang.WallFill), Choose: "contact", Submit: func(path string) {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return
+		}
+		os.Remove(path) // the window's copy of the card
+		if p, err := contacts.ReadCard(data); err == nil {
+			a.fillFrom(dr, p, p.NewPhoto())
+		}
+	}}, Open: a.bookCardsMenu(dr)}
+}
+
+// fillFrom puts a card's on the form.
+func (a *homeApp) fillFrom(dr *draft, p *contacts.Person, photo []byte) {
+	a.mu.Lock()
+	dr.given, dr.family = p.Given, p.Family
+	if p.Given+p.Family == "" {
+		dr.given = p.Name()
+	}
+	if p.About != "" {
+		dr.about = p.About
+	}
+	if p.Birthday != "" {
+		dr.birthday = p.Birthday
+	}
+	if len(photo) > 0 {
+		dr.photo = contacts.SquarePhoto(photo)
+	}
+	a.mu.Unlock()
+	menu.Get().BackTo("w:fill")
+	menu.Refresh()
+}
+
+// bookCardsMenu is the system's book's cards to fill the form from, a name
+// searched for narrowing them (a screen without the system's window).
+func (a *homeApp) bookCardsMenu(dr *draft) func() []menu.Item {
+	return func() []menu.Item {
+		if contacts.OSBookStatus() != contacts.Granted && !contacts.OSBookAccess() {
+			return []menu.Item{{Key: "w:denied", Text: lang.T(lang.WallDenied)}, menu.BackItem(), menu.CloseItem()}
+		}
+		b, err := contacts.LoadOS()
+		if err != nil {
+			log.Printf("[contacts] the system's address book: %v", err)
+		}
+		items := []menu.Item{a.findField()}
+		a.mu.Lock()
+		find := a.wallFind
+		a.mu.Unlock()
+		for _, p := range b.All {
+			p := p
+			if !nameHas(p.Name(), find) {
+				continue
+			}
+			items = append(items, menu.Item{Key: "c:" + p.UID, Text: p.Name(), Do: func() {
+				a.fillFrom(dr, p, contacts.OSPhoto(p.UID))
+			}})
+		}
+		return append(items, menu.BackItem(), menu.CloseItem())
+	}
+}
+
+// findField is the name searched for: the lines under it narrowed as it
+// is typed.
+func (a *homeApp) findField() menu.Item {
 	a.mu.Lock()
 	find := a.wallFind
 	a.mu.Unlock()
-	// The name searched for: the cards narrowed as it is typed.
 	look := func(v string) {
 		a.mu.Lock()
 		a.wallFind = v
 		a.mu.Unlock()
-		go menu.Refresh() // the cards (the menu's lock may be held here)
+		go menu.Refresh() // the lines (the menu's lock may be held here)
 	}
-	items := []menu.Item{
-		{Key: "w:who", Text: lang.T(lang.WelcomeWho)},
-		{Key: "w:find", Field: &menu.Field{Value: find, Placeholder: lang.T(lang.WelcomeFind), Set: look, Preview: look}},
-	}
-	n := 0
-	for _, p := range sortedPeople(sn, sn.All) {
-		p := p
-		name := p.Display(sn.Display)
-		if !nameHas(name, find) {
-			continue
-		}
-		n++
-		items = append(items, menu.Item{Key: "p:" + p.UID, Text: name, Avatar: avatar(p), Start: n == 1, Apart: n == 1, Do: func() {
-			if err := a.Store().TakeAsMe(p.UID); err != nil {
-				log.Printf("[contacts] our card: %v", err)
-				return
-			}
-			a.wallTo(wallPhoto)
-		}})
-	}
-	// + a new card of ours: its form; left with one made, it is asked
-	// about («Is this you?»).
-	return append(items, menu.Item{Key: "+", Act: menu.ActAdd, Bottom: true, Open: a.createMeMenu, Enter: a.newDraft("me"), Leave: func() {
-		a.newDraft("me")()
-		a.mu.Lock()
-		a.wallOther = false
-		a.mu.Unlock()
-	}})
+	return menu.Item{Key: "find", Field: &menu.Field{Value: find, Placeholder: lang.T(lang.WelcomeFind), Set: look, Preview: look}}
 }
 
-// wallPhotoItems: who gets our picture; Done ends the steps.
-func (a *homeApp) wallPhotoItems(sn *contacts.Snapshot) []menu.Item {
-	return []menu.Item{
-		a.photoToItem(),
-		{Key: "w:done", Text: lang.T(lang.WelcomeDone), Start: true, Apart: true, Do: func() {
-			if err := a.Store().Welcome(); err != nil {
-				log.Printf("[contacts] settings: %v", err)
-			}
-			a.wallTo(wallHello)
-			menu.Get().GoTo([]string{"contacts"})
-		}},
-	}
-}
-
-// photoToItem is «Show my photo»: to anyone or to contacts, the one chosen
-// ticked (a system look shows them in its place).
-func (a *homeApp) photoToItem() menu.Item {
-	to := a.Store().Snapshot().PhotoTo
-	name := lang.WelcomePhotoAll
-	if to == contacts.PhotoContacts {
-		name = lang.WelcomePhotoContacts
-	}
-	return menu.Item{Key: "photo", Text: lang.T(lang.WelcomePhoto) + " " + lang.T(name), Name: lang.T(lang.WelcomePhoto), Inline: true, Open: a.photoToMenu}
-}
-
-func (a *homeApp) photoToMenu() []menu.Item {
-	to := a.Store().Snapshot().PhotoTo
-	var items []menu.Item
-	for _, c := range []struct {
-		to   string
-		name lang.Key
-	}{{contacts.PhotoAll, lang.WelcomePhotoAll}, {contacts.PhotoContacts, lang.WelcomePhotoContacts}} {
-		c := c
-		items = append(items, menu.Item{Key: "to:" + c.to, Text: lang.T(c.name), Tick: c.to == to, Start: c.to == to, Do: func() {
-			if err := a.Store().SetPhotoTo(c.to); err != nil {
-				log.Printf("[contacts] settings: %v", err)
-			}
-		}})
+// storageItems: the first start's page's «Contacts storage», as
+// Settings has it (the system's book or the folder) with «Not chosen»
+// first; then the folder's other cards to move there once the book is
+// in use.
+func (a *homeApp) storageItems(sn *contacts.Snapshot) []menu.Item {
+	items := a.storageChoices(sn, true)
+	if sn.Source == "os" {
+		items = append(items, a.moveItems()...)
 	}
 	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
-// profileMenu is Settings → Profile: our card (its names, picture,
-// devices), who gets our picture, which card is ours.
+// moveItems: the folder's cards to move into the system's book, just
+// connected (how many), or how many went.
+func (a *homeApp) moveItems() []menu.Item {
+	a.mu.Lock()
+	moving, moved := a.moveN, a.movedN
+	a.mu.Unlock()
+	switch {
+	case moving > 0:
+		return []menu.Item{{Key: "s:move", Text: lang.T(lang.WallMove, moving), Do: a.moveFolder}}
+	case moved > 0:
+		return []menu.Item{{Key: "s:moved", Text: lang.T(lang.WallMoved, moved)}}
+	}
+	return nil
+}
+
+// connectBook connects the system's book (the system asks for it): our
+// card goes there, done told; the folder's others with Say addresses are
+// offered.
+func (a *homeApp) connectBook(done func()) {
+	go func() {
+		n, err := a.Store().ConnectSystem()
+		a.mu.Lock()
+		a.bookDenied = errors.Is(err, contacts.ErrNoAccess)
+		a.mu.Unlock()
+		if err == nil {
+			done()
+		}
+		if err != nil {
+			log.Printf("[contacts] the system's address book: %v", err)
+		}
+		a.setMove(n, 0)
+	}()
+}
+
+// moveFolder moves the folder's cards into the system's book.
+func (a *homeApp) moveFolder() {
+	go func() {
+		n, err := a.Store().MoveFolder()
+		if err != nil {
+			log.Printf("[contacts] the folder's cards to the system's book: %v", err)
+		}
+		a.setMove(0, n)
+	}()
+}
+
+func (a *homeApp) setMove(moving, moved int) {
+	a.mu.Lock()
+	a.moveN, a.movedN = moving, moved
+	a.mu.Unlock()
+	menu.Refresh()
+}
+
+// The privacy's sections' names and the modes'.
+var privNames = map[string]lang.Key{
+	contacts.PrivPhoto: lang.PrivPhoto, contacts.PrivAbout: lang.PrivAbout,
+	contacts.PrivBirthday: lang.PrivBirthday, contacts.PrivCalls: lang.PrivCalls,
+}
+
+var modeNames = map[string]lang.Key{
+	contacts.ModeAll: lang.PrivAll, contacts.ModeContacts: lang.PrivContacts, contacts.ModeNobody: lang.PrivNobody,
+}
+
+// apartNames are the names of the people apart from a section (who may
+// call us: allowed and not; the others: shown and not).
+func apartNames(section string) (never, always lang.Key) {
+	if section == contacts.PrivCalls {
+		return lang.PrivNeverAllow, lang.PrivAlwaysAllow
+	}
+	return lang.PrivNeverShow, lang.PrivAlwaysShow
+}
+
+// privacySections are the four sections, each its mode after its name,
+// opening in its place: its modes alone (the first start's page), or with
+// the people apart from it (Settings → Privacy).
+func (a *homeApp) privacySections(apart bool) []menu.Item {
+	var items []menu.Item
+	for _, sec := range contacts.PrivSections {
+		sec := sec
+		r := a.Store().Privacy(sec)
+		items = append(items, menu.Item{Key: "priv:" + sec, Text: lang.T(privNames[sec]) + " " + lang.T(modeNames[r.Mode]),
+			Name: lang.T(privNames[sec]), Inline: true, Open: func() []menu.Item { return a.privacyMenu(sec, apart) }})
+	}
+	return append(items, menu.BackItem(), menu.CloseItem())
+}
+
+// privacyMenu is a section's: everyone, our contacts, no one (the one on
+// ticked), then (apart) the people apart from it, as the mode has them.
+func (a *homeApp) privacyMenu(sec string, apart bool) []menu.Item {
+	r := a.Store().Privacy(sec)
+	var items []menu.Item
+	for _, m := range []string{contacts.ModeAll, contacts.ModeContacts, contacts.ModeNobody} {
+		m := m
+		items = append(items, menu.Item{Key: "mode:" + m, Text: lang.T(modeNames[m]), Tick: r.Mode == m, Start: r.Mode == m, Do: func() {
+			r := a.Store().Privacy(sec)
+			r.Mode = m
+			a.setPrivacy(sec, r)
+		}})
+	}
+	if !apart {
+		return append(items, menu.BackItem(), menu.CloseItem())
+	}
+	never, always := apartNames(sec)
+	first := true
+	if r.HasNever() {
+		items = append(items, a.apartItem(sec, "never", never, len(r.Never), first))
+		first = false
+	}
+	if r.HasAlways() {
+		items = append(items, a.apartItem(sec, "always", always, len(r.Always), first))
+	}
+	return append(items, menu.BackItem(), menu.CloseItem())
+}
+
+func (a *homeApp) setPrivacy(sec string, r contacts.Rule) {
+	if err := a.Store().SetPrivacy(sec, r); err != nil {
+		log.Printf("[contacts] settings: %v", err)
+	}
+	menu.Refresh()
+}
+
+// apartItem is «Never …» or «Always …» and how many are there (Add while
+// none), opening them to choose.
+func (a *homeApp) apartItem(sec, list string, name lang.Key, n int, apart bool) menu.Item {
+	right := lang.T(lang.PrivAdd)
+	if n > 0 {
+		right = strconv.Itoa(n)
+	}
+	return menu.Item{Key: list, Text: lang.T(name) + " " + right, Name: lang.T(name), Apart: apart,
+		Open: func() []menu.Item { return a.apartMenu(sec, list) }, Leave: func() {
+			a.mu.Lock()
+			a.wallFind = ""
+			a.mu.Unlock()
+		}}
+}
+
+// apartMenu is the people to put apart: the book's, then those who called
+// and are not in it, a name searched for narrowing them; each ticked
+// while it is in the list, a press putting it in or taking it out (out of
+// the other list too: one person in one).
+func (a *homeApp) apartMenu(sec, list string) []menu.Item {
+	sn := a.Store().Snapshot()
+	r := a.Store().Privacy(sec)
+	in := r.Never
+	if list == "always" {
+		in = r.Always
+	}
+	a.mu.Lock()
+	find := a.wallFind
+	a.mu.Unlock()
+	toggle := func(who string) func() {
+		return func() {
+			r := a.Store().Privacy(sec)
+			r.Never = slices.DeleteFunc(r.Never, func(w string) bool { return w == who })
+			r.Always = slices.DeleteFunc(r.Always, func(w string) bool { return w == who })
+			if !slices.Contains(in, who) {
+				if list == "never" {
+					r.Never = append(r.Never, who)
+				} else {
+					r.Always = append(r.Always, who)
+				}
+			}
+			a.setPrivacy(sec, r)
+		}
+	}
+	items := []menu.Item{a.findField()}
+	for _, p := range sortedPeople(sn, sn.People) {
+		name := p.Display(sn.Display)
+		if !nameHas(name, find) {
+			continue
+		}
+		items = append(items, menu.Item{Key: "p:" + p.UID, Text: name, Avatar: avatar(p), Tick: slices.Contains(in, p.UID), Do: toggle(p.UID)})
+	}
+	seen := map[string]bool{}
+	for _, c := range a.History() {
+		host := strings.Trim(c.Peer, "[]")
+		if host == "" || seen[host] {
+			continue
+		}
+		seen[host] = true
+		if name, _, _ := a.Store().PersonOf(host); name != "" || !nameHas(host, find) {
+			continue // in the book: above
+		}
+		who := contacts.Addressed(host)
+		items = append(items, menu.Item{Key: "a:" + host, Text: host, Tick: slices.Contains(in, who), Do: toggle(who)})
+	}
+	return append(items, menu.BackItem(), menu.CloseItem())
+}
+
+// profileMenu is Settings → Profile: our card (its names, picture, About,
+// birthday, devices), which card is ours.
 func (a *homeApp) profileMenu() []menu.Item {
 	sn := a.Store().Snapshot()
 	items := []menu.Item{
 		{Key: "me", Text: myName(sn), Avatar: avatar(sn.Me), Open: a.myMenu},
-		a.photoToItem(),
 	}
 	if !sn.SystemMe { // the system knows ours (macOS's My Card): nothing to choose
 		items = append(items, a.myCardItem())

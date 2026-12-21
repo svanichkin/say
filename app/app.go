@@ -192,7 +192,6 @@ func openSession(opts *AppOptions, hidden func() bool, attachScreen bool) (s *Se
 	if hidden == nil { // a terminal: its screen is Say's alone from here
 		s.closes = append(s.closes, keepStderr())
 	}
-	ui.Join() // first its way into the network, then the home screen
 	if attachScreen && hidden != nil {
 		ui.EnsureRenderer(s.ctx)
 	}
@@ -212,6 +211,9 @@ func openSession(opts *AppOptions, hidden func() bool, attachScreen bool) (s *Se
 	if err := menus.StartMenu(); err != nil { // the menu through api, its calls made as a phone's
 		return nil, s.failed(err)
 	}
+	// First its way into the network, then the home screen; the first
+	// start's steps over both (Serve goes into the network after them).
+	ui.Join()
 	return s, nil
 }
 
@@ -264,6 +266,11 @@ func (s *Session) serve(node sessionNode) error {
 	opts := s.opts
 	if opts.Mode != ModeClient {
 		ui.ShowHome(true)
+	}
+	// The first start's steps before anything of the network: no node, no
+	// peers, no relay until they are done (the home screen is they alone).
+	if err := menus.WaitWelcomed(s.ctx); err != nil {
+		return nil // Say quit on them
 	}
 	// The node, the menu on it: our card to whoever we talk to, the relay,
 	// who is online (api).

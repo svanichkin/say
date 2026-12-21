@@ -47,8 +47,8 @@ struct Root: View {
             ClassicWindow() // Say's own look: the menu and the calls (ClassicWindow.swift)
         } else if core.inCall || menu.dialing {
             CallScreen()
-        } else if let j = joining.now {
-            JoinView(now: j) // Say's first screen: into the network (Join.swift)
+        } else if let j = joining.now, !MenusWalled() {
+            JoinView(now: j) // Say's first screen: into the network (Join.swift), the first start's steps over it
         } else {
             MenuScreen() // Say's menu (Menu.swift)
         }
@@ -114,7 +114,11 @@ final class Core: ObservableObject {
             SayMenu.shared.listen() // the native lists hear it (Say's own look: Look unlistens them)
             Look.shared.start(dir: dir.path) // Say's own look or the native lists (ClassicWindow.swift)
             err = nil
-            CallviewStartJoin() // Say's first screen, in either look: into the network
+            CallviewStartJoin() // Say's first screen, in either look: into the network (the first start's steps over it)
+            // The first start's steps before anything of the network: no
+            // node, no peers, no relay until they are done (the push token
+            // waits on this queue meanwhile).
+            MenusWaitWall()
             if !ApiStart(&err) {
                 self.fail("core: \(err?.localizedDescription ?? "?")")
                 return

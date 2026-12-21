@@ -63,6 +63,7 @@ func Start(events Events) {
 		menu.NoClose() // no x on the first column: the system's window has its own
 		way = model.NewWay(menu)
 		menu.Changed = func() { tell(func(e Events) { e.Changed() }) }
+		menus.SetSettingsOpener(func() { tell(func(e Events) { e.ChooseFile("settings") }) }) // the system's own way to its settings
 		menu.Show = func(on bool) { tell(func(e Events) { e.Show(on) }) }
 		menu.Sound = func(name string) { tell(func(e Events) { e.Sound(name) }) }
 		menu.SetShare(func(what string) { tell(func(e Events) { e.Share(what) }) })
@@ -107,6 +108,7 @@ func Stop() {
 	m := menu
 	menu, way, pages = nil, nil, nil
 	wayMu.Unlock()
+	menus.SetSettingsOpener(nil)
 	if m != nil {
 		m.Stop()
 	}
@@ -232,6 +234,7 @@ type line struct {
 	Ticked  int          `json:"ticked,omitempty"`
 	More    []menus.Item `json:"more,omitempty"`
 	Head    string       `json:"head,omitempty"`
+	Foot    string       `json:"foot,omitempty"` // under the section it ends: what it is for
 	Apart   bool         `json:"apart,omitempty"`
 	Read    bool         `json:"read,omitempty"`
 	Further bool         `json:"further,omitempty"`
@@ -392,7 +395,7 @@ func pageOf(m *model.Menu, pg shownPage) page {
 		out.Lines = append(out.Lines, line{
 			Kind: kinds[ks[i]], Text: text, Item: l.Item, Keys: l.Keys,
 			Choices: l.Choices, Ticked: model.Ticked(l.Choices), More: l.More,
-			Head: l.Head, Apart: l.Apart, Read: l.Read, Further: model.OpensFurther(l.Item), Blink: blink, Edit: l.Edit,
+			Head: l.Head, Foot: l.Foot, Apart: l.Apart, Read: l.Read, Further: model.OpensFurther(l.Item), Blink: blink, Edit: l.Edit,
 		})
 	}
 	return out

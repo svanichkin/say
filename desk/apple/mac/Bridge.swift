@@ -66,6 +66,7 @@ func MenusOpenURL(_ link: String?, _ e: NSErrorPointer) -> String { let a = Go.a
 func MenusOpenCard(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("menus.OpenCard", path ?? "").done(e) }
 func ApiCallAddress(_ addr: String?, _ way: Int, _ inGhost: Bool, _ e: NSErrorPointer) -> Bool { Go.ask("api.CallAddress", addr ?? "", way, inGhost).done(e) }
 func MenusGhostMode() -> String { Go.ask("menus.GhostMode").string }
+func MenusWalled() -> Bool { Go.ask("menus.Walled").bool }
 func ApiHangUp() { Go.ask("api.HangUp") }
 func MenusPhoto(_ uid: String?, _ tag: String?) -> Data? { Go.ask("menus.Photo", uid ?? "", tag ?? "").data }
 func ApiNoise(_ w: Int, _ h: Int) -> Data? { Go.ask("api.Noise", w, h).data }
@@ -184,6 +185,9 @@ func CallviewAttachFile() -> String { Go.ask("callview.AttachFile").string }
 func CallviewFormLeave() -> String { Go.ask("callview.FormLeave").string }
 func CallviewFormDiscard() -> String { Go.ask("callview.FormDiscard").string }
 func CallviewFormKeep() -> String { Go.ask("callview.FormKeep").string }
+func CallviewSettingsAsk() -> String { Go.ask("callview.SettingsAsk").string }
+func CallviewSettingsOpen() -> String { Go.ask("callview.SettingsOpen").string }
+func CallviewSettingsCancel() -> String { Go.ask("callview.SettingsCancel").string }
 
 // ---- what Go tells
 

@@ -24,14 +24,20 @@ struct Block<Rows: View>: View {
     }
 }
 
-/// A block under its name (a column's switches in their item's place).
+/// A block under its name (a column's switches in their item's place),
+/// what it is for under it, small and grey (a section's note).
 struct HeadedBlock<Rows: View>: View {
     let title: String
+    var foot: String? = nil
     @ViewBuilder let rows: () -> Rows
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if !title.isEmpty { Text(title).font(.headline).padding(.leading, 4) }
             Block { rows() } // as any block's: each row its own padding and line
+            if let foot, !foot.isEmpty {
+                Text(foot).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
 }

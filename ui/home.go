@@ -86,6 +86,7 @@ func StartHome(quit func()) {
 	m.Sound = playMenuSound
 	if pixelMode {
 		m.ChooseFile = chooser()
+		m.Chooses = func(kind string) bool { return kind == "image" || kind == "folder" } // a window's files: no contacts, no settings
 	}
 	if quit != nil {
 		m.Close = quit

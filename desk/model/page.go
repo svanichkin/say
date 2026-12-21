@@ -24,6 +24,7 @@ type PageLine struct {
 	Edit    bool
 	More    []menus.Item
 	Head    string // the section's name, over its first line
+	Foot    string // what the section is for, under its last line (menus.Item.Note)
 	Apart   bool   // a block of its own begins with it
 	Read    bool   // a card's field not being edited: its words alone
 }
@@ -68,7 +69,11 @@ func inPlace(it menus.Item, keys []string) []PageLine {
 	under := append(append([]string(nil), keys...), it.Key)
 	switch it.InPlace {
 	case "choice", "scale":
-		return []PageLine{{Keys: under, Item: it, Choices: it.Items, Scale: it.InPlace == "scale", More: it.More, Apart: it.Apart}}
+		l := PageLine{Keys: under, Item: it, Choices: it.Items, Scale: it.InPlace == "scale", More: it.More, Apart: it.Apart}
+		if it.Note != "" { // a choice of a section of its own: its name over it, the note under it
+			l.Head, l.Foot, l.Apart = it.Text, it.Note, true
+		}
+		return []PageLine{l}
 	case "section":
 		return section(it, under)
 	case "menu": // what it does in a menu at its …
@@ -117,15 +122,18 @@ func section(it menus.Item, keys []string) []PageLine {
 	if len(own) > 0 {
 		own[0].Apart = true
 		// Switches name themselves, and so does a choice of the section's name.
-		if slices.ContainsFunc(own, func(l PageLine) bool { return l.Item.State == "" && !l.Item.Bottom }) && own[0].Choices == nil {
+		if it.Note != "" || slices.ContainsFunc(own, func(l PageLine) bool { return l.Item.State == "" && !l.Item.Bottom }) && own[0].Choices == nil {
 			own[0].Head = it.Text
-			if it.Name != "" {
+			if it.Name != "" && it.Note == "" { // a noted section: its name over it, the shorter one its choice's
 				own[0].Head = it.Name
 			}
 		}
 	}
 	if len(after) > 0 {
 		after[0].Apart = true
+	}
+	if len(own) > 0 {
+		own[len(own)-1].Foot = it.Note
 	}
 	return append(own, after...)
 }

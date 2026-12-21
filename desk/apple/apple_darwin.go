@@ -340,6 +340,7 @@ func init() {
 			return acts(func() error { return actions.Current().DialAddress(a.text(0), a.int(1), a.on(2)) })
 		},
 		"menus.GhostMode": func(arguments) answer { return value(menus.GhostMode()) },
+		"menus.Walled":    func(arguments) answer { return value(menus.Walled()) },
 		"api.HangUp":      func(arguments) answer { return does(actions.Current().HangUp) },
 		"menus.Photo":     func(a arguments) answer { return answer{bytes: menus.Photo(a.text(0), a.text(1))} },
 		"api.Noise":       func(a arguments) answer { return answer{bytes: api.Noise(a.int(0), a.int(1))} },
@@ -502,11 +503,14 @@ func init() {
 		"callview.FaceGlow": func(a arguments) answer {
 			return answer{bytes: callview.FaceGlow(a.text(0), a.int(1), a.int(2), a.int(3), a.int(4), a.int(5), a.int(6), a.num(7))}
 		},
-		"callview.AttachPhoto": func(arguments) answer { return value(callview.AttachPhoto()) },
-		"callview.AttachFile":  func(arguments) answer { return value(callview.AttachFile()) },
-		"callview.FormLeave":   func(arguments) answer { return value(callview.FormLeave()) },
-		"callview.FormDiscard": func(arguments) answer { return value(callview.FormDiscard()) },
-		"callview.FormKeep":    func(arguments) answer { return value(callview.FormKeep()) },
+		"callview.AttachPhoto":    func(arguments) answer { return value(callview.AttachPhoto()) },
+		"callview.AttachFile":     func(arguments) answer { return value(callview.AttachFile()) },
+		"callview.FormLeave":      func(arguments) answer { return value(callview.FormLeave()) },
+		"callview.FormDiscard":    func(arguments) answer { return value(callview.FormDiscard()) },
+		"callview.FormKeep":       func(arguments) answer { return value(callview.FormKeep()) },
+		"callview.SettingsAsk":    func(arguments) answer { return value(callview.SettingsAsk()) },
+		"callview.SettingsOpen":   func(arguments) answer { return value(callview.SettingsOpen()) },
+		"callview.SettingsCancel": func(arguments) answer { return value(callview.SettingsCancel()) },
 	}
 }
 

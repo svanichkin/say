@@ -26,3 +26,17 @@ func TestJoining(t *testing.T) {
 		t.Errorf("no relay: %q", got)
 	}
 }
+
+// StartJoin shows it, JoinOver ends it (its network watched once the
+// first start's steps are done: none here, no menu).
+func TestJoinStartOver(t *testing.T) {
+	JoinOver()
+	StartJoin(nil)
+	if _, on := JoinNow(); !on {
+		t.Fatal("StartJoin: not shown")
+	}
+	JoinOver()
+	if _, on := JoinNow(); on {
+		t.Fatal("JoinOver: still shown")
+	}
+}

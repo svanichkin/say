@@ -19,9 +19,10 @@ func Join() { model.StartJoin(RequestRedraw) }
 // from the command line, why Say cannot go on).
 func JoinOver() { model.JoinOver() }
 
-// joinShown is the text while the joining is what the screen shows.
+// joinShown is the text while the joining is what the screen shows (the
+// first start's steps over it: model.JoinShown).
 func joinShown() (text string, ok bool) {
-	j, on := model.JoinNow()
+	j, on := model.JoinShown()
 	if !on || api.ChatConnected() || ringingOn() || dialing() {
 		return "", false
 	}

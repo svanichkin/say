@@ -41,9 +41,9 @@ func startJoining() {
 }
 
 func askJoining() {
-	j, on := model.JoinNow()
-	if on {
-		joining.seen = true
+	j, on := model.JoinShown()
+	if _, there := model.JoinNow(); there {
+		joining.seen = true // under the first start's steps, or shown
 	} else if joining.seen || time.Since(joining.begun) > 30*time.Second {
 		call(pKillTimer, wnd.main, joinTimer)
 	}

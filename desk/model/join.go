@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/svanichkin/say/lang"
+	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/saycore/api"
 )
 
@@ -60,8 +61,10 @@ func JoinText(j Join) string {
 }
 
 // Say's first screen, in every look: its node coming into the network, from
-// StartJoin (as the node starts) until it has found it, JoinWait has gone,
-// or JoinOver (the user went on, a call came).
+// StartJoin (as Say starts) until it has found it, JoinWait has gone, or
+// JoinOver (the user went on, a call came). The first start's steps are
+// over it (the screens show them first): its wait and the network's begin
+// once they are done.
 var join struct {
 	sync.Mutex
 	on      bool
@@ -69,8 +72,8 @@ var join struct {
 	changed func()
 }
 
-// StartJoin shows it (again, when it is over), as the node starts; changed
-// is told as it changes (any goroutine; nil: nothing told). Started already,
+// StartJoin shows it (again, when it is over), as Say starts; changed is
+// told as it changes (any goroutine; nil: nothing told). Started already,
 // it goes on, told to changed (another look shows it now).
 func StartJoin(changed func()) {
 	join.Lock()
@@ -92,6 +95,13 @@ func JoinNow() (Join, bool) {
 	join.Lock()
 	defer join.Unlock()
 	return join.now, join.on
+}
+
+// JoinShown is the screen while it is what is seen: the first start's
+// steps are over it (the menu shows them), the rule of every look.
+func JoinShown() (Join, bool) {
+	j, on := JoinNow()
+	return j, on && !menus.Walled()
 }
 
 // JoinOver ends it: the menu, or what is to be seen instead.
@@ -125,9 +135,11 @@ func tellJoin() {
 	}
 }
 
-// watchJoin follows how Say is connected until the network's peers are there
+// watchJoin, once the first start's steps are done, follows how Say is
+// connected until the network's peers are there
 // and the relay, if there is one, has answered (or not), or JoinWait.
 func watchJoin() {
+	menus.WaitWall() // the first start's steps first: no network before them
 	end := time.Now().Add(JoinWait)
 	for time.Now().Before(end) {
 		peers, relay := 0, 0

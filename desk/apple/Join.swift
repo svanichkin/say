@@ -28,7 +28,8 @@ final class Joining: ObservableObject {
     private let begun = Date()
 
     /// Asked from the screen's start (a phone's: before its core may have
-    /// begun the screen) until it has come and gone, or never came.
+    /// begun the screen) until it has come and gone, or never came (and is
+    /// not to come after the first start's steps).
     private init() {
         timer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in self?.ask() }
         ask()

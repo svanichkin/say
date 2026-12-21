@@ -107,6 +107,7 @@ struct MenuScreenData: Decodable {
         var ticked: Int?
         var more: [MenuItem]?
         var head: String?
+        var foot: String? // under the section it ends: what it is for
         var apart: Bool?
         var read: Bool?
         var further: Bool? // its … opens what it opens
@@ -206,6 +207,9 @@ final class SayMenu: NSObject, ObservableObject, PageviewEventsProtocol, MenusCl
     #endif
 
     @Published private(set) var screen = MenuScreenData()
+    /// The first start's steps not done yet, as last asked: changed, the
+    /// screens are drawn again (Root asks MenusWalled itself, drawn or not).
+    @Published private(set) var walled = MenusWalled()
     @Published private(set) var version = 0 // the screen given again
     @Published var dialing = false          // a call being dialled from the menu
     @Published var sharing: Shared?         // the system's sharing asked for: a file or a link
@@ -238,6 +242,8 @@ final class SayMenu: NSObject, ObservableObject, PageviewEventsProtocol, MenusCl
 
     /// The screen asked again (the main thread's).
     func refresh() {
+        let w = MenusWalled()
+        if w != walled { walled = w }
         guard width > 0, let data = PageviewScreen(width).data(using: .utf8),
               let s = try? JSONDecoder().decode(MenuScreenData.self, from: data) else { return }
         var now: [String: MenuScreenData.Page] = [:]
@@ -592,10 +598,76 @@ struct WallScreen: View {
             if gone > 0 { menu.act { for _ in 0..<gone { PageviewBack() } } }
         })) {
             Group {
-                if let root = pages.first { PageScreen(place: root.place, root: true) }
+                if let root = pages.first {
+                    if let hello = WelcomeHello(place: root.place, page: root) { hello } else { PageScreen(place: root.place, root: true) }
+                }
             }
             .navigationDestination(for: PagePlace.self) { p in PageScreen(place: p.place, root: false) }
         }
+    }
+}
+
+/// The steps' first, a welcome as the system's own: Say's icon, its name
+/// large, its line under it, Start a wide button at the bottom.
+struct WelcomeHello: View {
+    let place: String
+    let name: String, line: String, start: String
+    let at: Int
+
+    /// The hello step's page (its w:start), else nil.
+    init?(place: String, page: MenuScreenData.Page) {
+        let lines = page.lines ?? []
+        guard let at = lines.firstIndex(where: { $0.item.key == "w:start" }) else { return nil }
+        func text(_ key: String) -> String { lines.first { $0.item.key == key }?.text ?? "" }
+        self.place = place
+        self.at = at
+        name = text("w:name")
+        line = text("w:line")
+        start = lines[at].text
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Spacer()
+            Self.icon
+                .resizable()
+                .scaledToFit()
+                .frame(width: 128, height: 128)
+                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
+            // The joining screen's type (Join.swift): its heading, its lines.
+            Text(name)
+                .font(.title2.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .padding(.top, 24)
+            Text(line)
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.top, 8)
+            Spacer()
+            Button { SayMenu.shared.act { PageviewPress(place, at) } } label: {
+                Text(start).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .keyboardShortcut(.defaultAction)
+        }
+        .frame(maxWidth: 420)
+        .padding(.horizontal, 32)
+        .padding(.bottom, 40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .modifier(ScrollingBackdrop()) // the waves, as under the lists
+        .toolbar(.hidden)
+    }
+
+    /// Say's icon: the app's own on a Mac, the asset catalog's Logo on a phone.
+    private static var icon: Image {
+        #if os(macOS)
+        Image(nsImage: NSApplication.shared.applicationIconImage)
+        #else
+        Image("Logo")
+        #endif
     }
 }
 
@@ -649,7 +721,12 @@ struct PageScreen: View {
         let page = menu.page(place)
         let lines = Self.indexed(page?.lines ?? [])
         let bar = lines.filter { $0.line.kind == "bar" && ($0.line.item.text ?? "").isEmpty && Signs.bar($0.line.item.act) != nil }
-        let rows = lines.filter { l in !bar.contains { $0.at == l.at } }
+        // A step of the first start's: its title over it, Next a wide
+        // button at the bottom (as the hello's Start).
+        let step = root && s.wall != nil
+        let heading = step ? lines.first { $0.line.item.key == "w:title" } : nil
+        let next = step ? lines.first { ["w:next", "w:done"].contains($0.line.item.key ?? "") } : nil
+        let rows = lines.filter { l in !bar.contains { $0.at == l.at } && l.at != heading?.at && l.at != next?.at }
         let top = (s.wall?.last ?? s.pages?.last)?.place == place
         Group {
             if let page, page.dial == true {
@@ -659,12 +736,35 @@ struct PageScreen: View {
                     if top, s.camera == true { // our video over the page, as the window's and the tray's
                         Bare { OwnVideo(whole: s.whole == true) }
                     }
+                    if let heading { // the joining screen's type (Join.swift)
+                        Bare {
+                            Text(heading.line.text).font(.title2.weight(.semibold))
+                                .frame(maxWidth: .infinity).multilineTextAlignment(.center).padding(.top, 12)
+                        }
+                    }
                     ForEach(Self.blocks(rows.filter { $0.line.item.bottom != true }), id: \.first!.id) { block in
                         LineBlock(place: place, block: block)
                     }
                     let bottom = rows.filter { $0.line.item.bottom == true }
                     if !bottom.isEmpty {
                         Block { ForEach(bottom) { LineRow(place: place, at: $0.at, line: $0.line) } }
+                    }
+                    if let next { // the step's Next, at the page's end, scrolled with it; not yet: solid grey, not faded
+                        let off = next.line.item.off == true
+                        Bare {
+                            Button { menu.act { PageviewPress(place, next.at) } } label: {
+                                Text(next.line.text).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                                    .foregroundStyle(off ? Color.secondary : Color.white)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(off ? Color.grey3 : Color.accentColor)
+                            .controlSize(.large)
+                            .keyboardShortcut(.defaultAction)
+                            .allowsHitTesting(!off)
+                            .frame(maxWidth: 420)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 12)
+                        }
                     }
                 }
                 .modifier(ScrollingBackdrop())
@@ -764,8 +864,8 @@ struct LineBlock: View {
             }
         } else if first.kind == "picture" { // the person's picture: on its own, no row behind it
             Bare { LineRow(place: place, at: block[0].at, line: first) }
-        } else if let head = first.head {
-            HeadedBlock(title: head) { ForEach(block) { LineRow(place: place, at: $0.at, line: $0.line) } }
+        } else if first.head != nil || block.last?.line.foot != nil {
+            HeadedBlock(title: first.head ?? "", foot: block.last?.line.foot) { ForEach(block) { LineRow(place: place, at: $0.at, line: $0.line) } }
         } else {
             Block { ForEach(block) { LineRow(place: place, at: $0.at, line: $0.line) } }
         }
@@ -793,7 +893,9 @@ struct LineRow: View {
             case "check":
                 SwitchLine(title: line.text, on: Binding(get: { item.state == "on" }, set: { _ in press() }))
             case "field":
-                if let f = item.field { FieldRow(line: line, field: f) }
+                if let f = item.field {
+                    FieldRow(line: line, field: f)
+                }
             case "value": // a card's field read: its words (its name while empty)
                 HStack(spacing: 0) {
                     Text(line.text).foregroundStyle((item.field?.value ?? "").isEmpty ? Color.secondary : Color.primary)
@@ -852,6 +954,8 @@ struct LineRow: View {
     private var actSign: String {
         if item.share == true { return "square.and.arrow.up" }
         if item.field?.choose == "folder" { return "folder.badge.gearshape" }
+        if item.field?.choose == "contact" { return "person.crop.circle.badge.plus" }
+        if item.field?.choose == "settings" { return "gearshape" }
         if item.field?.choose != nil { return "photo" }
         if item.flash != nil && line.text == item.flash { return "checkmark" }
         return "doc.on.doc"
@@ -1599,14 +1703,24 @@ struct ChooseImage: ViewModifier {
 }
 
 /// The system's chooser for a row's kind: a folder's (the system's
-/// folders), else a picture's (Photos or Files).
+/// folders), a contact's (the system's window of contacts: ContactPick.swift),
+/// the system's settings of Say opened, else a picture's (Photos or Files).
 struct ChooseFile: ViewModifier {
     let kind: String
     @Binding var asked: Bool
     let done: (String?) -> Void
 
     func body(content: Content) -> some View {
-        if kind == "folder" {
+        if kind == "contact" {
+            content.modifier(ChooseContact(asked: $asked, done: done))
+        } else if kind == "settings" {
+            // Why first (the access refused can be given only there), then the
+            // system's settings of Say, or not.
+            content.alert(CallviewSettingsAsk(), isPresented: $asked) {
+                Button(CallviewSettingsOpen()) { openSystemSettings(); done(nil) }
+                Button(CallviewSettingsCancel(), role: .cancel) { done(nil) }
+            }
+        } else if kind == "folder" {
             content.fileImporter(isPresented: $asked, allowedContentTypes: [.folder]) { result in
                 if case .success(let url) = result { done(url.path) } else { done(nil) }
             }
@@ -1801,3 +1915,4 @@ struct Shared: Identifiable {
     let id = UUID()
     let item: NSObject
 }
+

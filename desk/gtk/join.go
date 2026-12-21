@@ -49,9 +49,10 @@ func startJoining() {
 
 // askJoining shows it as it is now; false: it is over.
 func askJoining() bool {
-	j, on := model.JoinNow()
-	if on {
-		joining.seen = true
+	j, on := model.JoinShown()
+	there := on
+	if _, now := model.JoinNow(); now {
+		joining.seen, there = true, true // under the first start's steps, or shown
 	}
 	if on && (joining.now.Head != j.Head || !slices.Equal(joining.now.Lines, j.Lines)) {
 		joining.now = j
@@ -73,5 +74,5 @@ func askJoining() bool {
 		joining.on = on
 		screen()
 	}
-	return on || !joining.seen && time.Since(joining.begun) < 30*time.Second
+	return there || !joining.seen && time.Since(joining.begun) < 30*time.Second
 }

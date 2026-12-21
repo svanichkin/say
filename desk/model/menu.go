@@ -53,6 +53,9 @@ type Menu struct {
 	// pictures) and gives the path chosen to done (not called: none
 	// chosen). Nil: the path is typed in the field.
 	ChooseFile func(kind string, done func(path string))
+	// Chooses: the kinds ChooseFile has a chooser of (nil: all; a window's
+	// files and folders, not the system's contacts or its settings).
+	Chooses func(kind string) bool
 
 	share func(file string) // the skin's sharing (SetShare; nil: none, an item that shares is done as any)
 
@@ -621,7 +624,7 @@ func (m *Menu) Enter() {
 			}
 		}
 		m.soundLocked("open")
-	case it.Field != nil && it.Field.Choose != "" && m.ChooseFile != nil && !m.editing:
+	case it.Field != nil && m.choosesLocked(it.Field.Choose) && !m.editing:
 		choose, kind := m.ChooseFile, it.Field.Choose
 		act = func() { choose(kind, func(v string) { menus.MenuSet(path, v) }) }
 		m.soundLocked("open")
@@ -993,7 +996,7 @@ func (m *Menu) columnAt(keys []string, at string) Column {
 	for _, it := range items {
 		// A file to choose with no chooser here: a line of its
 		// placeholder opening the core's folders and files.
-		if it.Field != nil && it.Field.Choose != "" && it.Opens && m.ChooseFile == nil {
+		if it.Field != nil && it.Field.Choose != "" && it.Opens && !m.choosesLocked(it.Field.Choose) {
 			it.Text, it.Field = it.Field.Placeholder, nil
 		}
 		shown = append(shown, it)
@@ -1579,4 +1582,9 @@ func hasItem(items []menus.Item, key string) bool {
 		}
 	}
 	return false
+}
+
+// choosesLocked: the window has a chooser of the kind ("": none asked).
+func (m *Menu) choosesLocked(kind string) bool {
+	return kind != "" && m.ChooseFile != nil && (m.Chooses == nil || m.Chooses(kind))
 }

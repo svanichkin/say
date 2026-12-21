@@ -102,7 +102,10 @@ object Core : Events {
                 Menus.startMenu()
                 SayMenu.listen() // the native lists hear it (Say's own look: Look unlistens them)
                 Look.start(app.filesDir.path)
-                Callview.startJoin() // Say's first screen, in either look: into the network
+                Callview.startJoin() // Say's first screen, in either look: into the network (the first start's steps over it)
+                // The first start's steps before anything of the network: no
+                // node, no peers, no relay, no permissions until they are done.
+                Menus.waitWall()
                 Api.start()
                 Api.setDownloads(app.getExternalFilesDir(null)?.resolve("Downloads")?.path ?: app.filesDir.resolve("Downloads").path)
                 Api.setVideo(CallFrames)
@@ -116,6 +119,7 @@ object Core : Events {
 
     fun register(token: String) = thread {
         try {
+            Menus.waitWall() // nothing to the relay before the first start's steps are done
             Api.waitReady(60)
             Api.registerPush("fcm", token, false)
         } catch (_: Exception) {
@@ -180,8 +184,14 @@ class MainActivity : ComponentActivity(), ru.at.say.core.window.Events {
             layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
         window.colorMode = ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT // Say's colours in Display P3, as the Mac's
-        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA,
-            Manifest.permission.POST_NOTIFICATIONS), 1)
+        // The permissions a call needs, once the first start's steps are done.
+        thread {
+            Menus.waitWall()
+            runOnUiThread {
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA,
+                    Manifest.permission.POST_NOTIFICATIONS), 1)
+            }
+        }
         intent?.data?.let { SayMenu.open(it) }
         answered(intent)
         // A call coming in shows its answers over the lock, the screen lit.
@@ -212,6 +222,8 @@ class MainActivity : ComponentActivity(), ru.at.say.core.window.Events {
     @Composable
     private fun Root() {
         val f = Core.failure
+        @Suppress("UNUSED_EXPRESSION") SayMenu.version // drawn again as the menu changes
+        val walled = Menus.walled() // the first start's steps, as they are now (drawn or not)
         when {
             f != null -> FailView(f) // the core did not start: why, in either look
             Look.classic -> Box(Modifier.fillMaxSize()) { // a call coming in: its answers over Say's window
@@ -220,7 +232,7 @@ class MainActivity : ComponentActivity(), ru.at.say.core.window.Events {
             }
             Core.ring != null && !Core.inCall -> RingView(Core.ring!!)
             Core.inCall || SayMenu.dialing -> CallScreen()
-            Joining.now != null -> JoinView(Joining.now!!)
+            Joining.now != null && !walled -> JoinView(Joining.now!!) // the first start's steps over it
             else -> MenuScreen()
         }
     }

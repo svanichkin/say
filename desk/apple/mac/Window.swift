@@ -35,8 +35,8 @@ struct Root: View {
                 RingView(ring: r)
             } else if core.inCall || menu.dialing {
                 CallScreen()
-            } else if let j = joining.now {
-                JoinView(now: j) // Say's first screen: into the network
+            } else if let j = joining.now, !MenusWalled() {
+                JoinView(now: j) // Say's first screen: into the network, the first start's steps over it
             } else {
                 MenuScreen()
             }
@@ -51,7 +51,7 @@ struct Root: View {
     private var title: String {
         let _ = menu.version
         if let r = ringing.now { return r.who.displayName }
-        if joining.now != nil, !core.inCall, !menu.dialing { return "Say" }
+        if joining.now != nil, !MenusWalled(), !core.inCall, !menu.dialing { return "Say" }
         if core.inCall || menu.dialing { return model.who?.displayName ?? "Say" }
         return menu.title
     }

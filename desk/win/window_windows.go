@@ -295,6 +295,9 @@ func floatTabs(w, h int) {
 
 // redraw shows the model as it is now.
 func redraw() {
+	if _, on := model.JoinShown(); on != joining.on && joining.pane != 0 { // the first start's steps over: into the network, not the menu
+		askJoining()
+	}
 	if wnd.main == 0 || !wnd.shown || wnd.iconic || joining.on || talk.on || talk.dial || talk.ring != nil { // the call's screen is shown
 		return
 	}

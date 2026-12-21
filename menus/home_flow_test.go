@@ -78,7 +78,7 @@ func TestMyCard(t *testing.T) {
 	if ticked != "Sergey" {
 		t.Fatalf("our card in the list: %q", ticked)
 	}
-	if got := keysOf(a.settingsMenu()); got != "profile contacts device interface look voices diag < x" {
+	if got := keysOf(a.settingsMenu()); got != "profile contacts privacy device interface look voices diag < x" {
 		t.Fatalf("the settings: %s", got)
 	}
 	cs := a.contactsSettingsMenu()
@@ -215,13 +215,13 @@ func TestPersonAndDeviceMenus(t *testing.T) {
 		"item1.URL:say:[201::1]\nitem1.X-ABLabel:home\nitem2.URL:say:[201::2]:7001\nitem2.X-ABLabel:phone\nEND:VCARD\n")
 	a := newHome(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
 	m := a.personMenu("BOB")
-	if got := keysOf(m); got != "photo given family middle nick plain video ghost dev:0 dev:1 + del < x" || m[5].Icon != "phone" || m[6].Icon != "video" || m[7].Icon != "" || m[7].State != menu.Off || !m[6].Start || m[5].Start ||
-		!m[5].Apart || m[6].Apart || m[8].Text != "home" || !m[8].Apart || m[9].Apart || m[10].Act != menu.ActAdd || !m[11].Danger {
+	if got := keysOf(m); got != "photo given family middle nick about plain video ghost dev:0 dev:1 + del < x" || m[6].Icon != "phone" || m[7].Icon != "video" || m[8].Icon != "" || m[8].State != menu.Off || !m[7].Start || m[6].Start ||
+		!m[6].Apart || m[7].Apart || m[9].Text != "home" || !m[9].Apart || m[10].Apart || m[11].Act != menu.ActAdd || !m[12].Danger {
 		t.Fatalf("Bob's column: %s", got)
 	}
 	called := make(chan []contacts.Device, 1)
 	a.SetDial(func(ctx context.Context, ds []contacts.Device) error { called <- ds; return nil })
-	m[5].Do() // a call to all his devices
+	m[6].Do() // a call to all his devices
 	select {
 	case ds := <-called:
 		if len(ds) != 2 || ds[0].Host != "201::1" || ds[1].Host != "201::2" {
@@ -232,7 +232,7 @@ func TestPersonAndDeviceMenus(t *testing.T) {
 	}
 	eventually(t, "the call over", func() bool { return !a.Calling() })
 	m[1].Field.Set("Robert")
-	phone := m[9].Open()
+	phone := m[10].Open()
 	if got := keysOf(phone); got != "label addr link braille plain video ghost del < x" || phone[1].Field.Value != "[201::2]:7001" || !phone[4].Apart {
 		t.Fatalf("the phone: %s, its address %q", got, phone[1].Field.Value)
 	}
@@ -338,19 +338,19 @@ func TestOfflineDeviceNotCalled(t *testing.T) {
 		"item3.URL:say:[200::1]\nitem3.X-ABLabel:laptop\nEND:VCARD\n")
 	a := newHome(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
 	// Bob's card has this device: it is ours (a call to the others, Share).
-	// Its devices from the eighth item on; a device's calls are its third
+	// Its devices from the seventh item on; a device's calls are its third
 	// to fifth after its two links (this device's column has none).
 	callOff := func(i int) bool {
 		c := a.deviceMenu("BOB", a.devices.keys(a.Store().Snapshot().Me)[i])
 		return c[4].Off || c[5].Off || c[6].Off
 	}
-	if m := a.personMenu("BOB"); len(m) != 15 || m[5].Key != "plain" || m[8].Offline || !m[8].Asking || m[10].Asking || m[10].Offline || !m[10].Here || callOff(0) || callOff(1) || keysOf(a.deviceMenu("BOB", "dev:2")) != "label link braille < x" {
+	if m := a.personMenu("BOB"); len(m) != 16 || m[6].Key != "plain" || m[9].Offline || !m[9].Asking || m[11].Asking || m[11].Offline || !m[11].Here || callOff(0) || callOff(1) || keysOf(a.deviceMenu("BOB", "dev:2")) != "label link braille < x" {
 		t.Fatalf("before anyone was asked: called, grey; this device shown, not called, a grey dot: %s", keysOf(a.personMenu("BOB")))
 	}
 	a.AskPresence(func(host string, _ int) bool { return host == "201::2" })
 	m := a.personMenu("BOB")
-	if !callOff(0) || callOff(1) || !m[8].Offline || m[9].Offline || !m[9].Online {
-		t.Fatalf("home off %v (red %v), phone off %v (green %v)", callOff(0), m[8].Offline, callOff(1), m[9].Online)
+	if !callOff(0) || callOff(1) || !m[9].Offline || m[10].Offline || !m[10].Online {
+		t.Fatalf("home off %v (red %v), phone off %v (green %v)", callOff(0), m[9].Offline, callOff(1), m[10].Online)
 	}
 	if ds := a.Callable("BOB"); len(ds) != 1 || ds[0].Host != "201::2" {
 		t.Fatalf("a call to all goes to %+v: the phone alone", ds)
@@ -477,7 +477,7 @@ func TestSelectionAfterRefresh(t *testing.T) {
 	a := newHome(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
 	person := a.contactsMenu()[1]
 	card := person.Open()
-	phone := card[9]
+	phone := card[10]
 	if _, err := a.Store().Update("BOB", func(p *contacts.Person) {
 		p.Given = "Robert"
 		p.Devices[0], p.Devices[1] = p.Devices[1], p.Devices[0]
@@ -488,7 +488,7 @@ func TestSelectionAfterRefresh(t *testing.T) {
 	if renamed.Key != person.Key || renamed.Text == person.Text {
 		t.Fatalf("rename: %q -> %q, key %q -> %q", person.Text, renamed.Text, person.Key, renamed.Key)
 	}
-	if got := renamed.Open()[8].Key; got != phone.Key {
+	if got := renamed.Open()[9].Key; got != phone.Key {
 		t.Fatalf("reordered key %q, want %q", got, phone.Key)
 	}
 	if got := phone.Open()[1].Field.Value; got != "201::2" {
@@ -510,7 +510,7 @@ func TestSelectionAfterRefresh(t *testing.T) {
 	if got := keysOf(phone.Open()); got != "< x" {
 		t.Fatalf("removed device redirected: %s", got)
 	}
-	if got := renamed.Open()[8].Key; got != card[8].Key {
+	if got := renamed.Open()[9].Key; got != card[9].Key {
 		t.Fatalf("survivor changed key: %q", got)
 	}
 }

@@ -36,6 +36,9 @@ type homeApp struct {
 	*app.App
 	devices deviceKeys
 
+	wallOver chan struct{} // closed once the first start's steps are done (noteWall)
+	wallOnce sync.Once
+
 	mu     sync.Mutex
 	typed  *contacts.Device // an address typed or pasted, its call's mode being chosen (home_call.go)
 	dialed string           // an address a say: link gave, in the Call tab's field until it is called (OpenLink)
@@ -54,12 +57,16 @@ type homeApp struct {
 	// The forms' drafts, by form: they live while the form is open (it is
 	// built again after every change), a new one each time it is entered.
 	drafts map[string]*draft
-	// wall is the first start's step reached (welcome.go); wallOther:
-	// another card than the one known asked for; wallFind: the name
-	// searched for among the cards.
-	wall      string
-	wallOther bool
-	wallFind  string
+	// wall is the first start's step reached (welcome.go); wallFind: the
+	// name searched for among the cards (the book's, the people apart).
+	wall     string
+	wallFind string
+	// The system's book connected (welcome.go, storageItems): bookDenied,
+	// the system said no; moveN, the folder's cards to offer moving there;
+	// movedN, how many went.
+	bookDenied    bool
+	moveN, movedN int
+	storagePicked bool // the first start's page: where the contacts are, chosen (storageChoices)
 }
 
 // draftFor is the form's draft (made the first time).
@@ -115,13 +122,13 @@ func newHome(configPath, contactsDir, self string, port int) *homeApp {
 }
 
 func newWalled(configPath, contactsDir, self string, port int) *homeApp {
-	return over(app.New(configPath, contactsDir, self, kindLabel(), port, menu.Refresh))
+	return over(app.New(configPath, contactsDir, self, kindLabel(), port, changed))
 }
 
 // over is the menu over the data d: the calls made from it shown (the
 // status screen while one rings, the home screen again) and heard.
 func over(d *app.App) *homeApp {
-	a := &homeApp{App: d}
+	a := &homeApp{App: d, wallOver: make(chan struct{})}
 	a.SetEvents(app.Events{
 		Dialing: func(cancel context.CancelFunc) { // the status screen while it rings
 			a.mu.Lock()
@@ -420,6 +427,7 @@ func (a *homeApp) personMenu(uid string) []menu.Item {
 		name("family", p.Family, lang.HomeFamily, "name", func(p *contacts.Person, v string) { p.Family = v }),
 		name("middle", p.Middle, lang.HomeMiddle, "", func(p *contacts.Person, v string) { p.Middle = v }),
 		name("nick", p.Nick, lang.HomeNick, "name", func(p *contacts.Person, v string) { p.Nick = v }),
+		name("about", p.About, lang.HomeAbout, "", func(p *contacts.Person, v string) { p.About = v }),
 	}
 	if len(p.Devices) > 0 { // a call to all their devices at once (on our own card: to our others, not this one)
 		off := len(a.Callable(uid)) == 0
@@ -609,13 +617,15 @@ func deleteItem(del func()) menu.Item {
 
 // draft is a card being made, kept while its form is open.
 type draft struct {
-	uid    string
-	given  string
-	family string
-	middle string
-	nick   string
-	photo  []byte             // the picture chosen (JPEG; nil: none)
-	devs   []*contacts.Device // a new person's devices
+	uid      string
+	given    string
+	family   string
+	middle   string
+	nick     string
+	about    string             // what we tell of ourselves (About)
+	birthday string             // contacts.ParseBirthday's
+	photo    []byte             // the picture chosen (JPEG; nil: none)
+	devs     []*contacts.Device // a new person's devices
 }
 
 // card puts the draft on the card made of it.
@@ -628,6 +638,9 @@ func (dr *draft) card(p *contacts.Person) {
 
 func (dr *draft) names(p *contacts.Person) {
 	p.Given, p.Family, p.Middle, p.Nick = dr.given, dr.family, dr.middle, dr.nick
+	if dr.about != "" || dr.birthday != "" { // a form with them (our card's on the wall)
+		p.About, p.Birthday = dr.about, dr.birthday
+	}
 }
 
 func (dr *draft) named() bool { return dr.given+dr.family+dr.nick != "" }
@@ -813,7 +826,10 @@ func (a *homeApp) savePerson() {
 func (a *homeApp) settingsMenu() []menu.Item {
 	items := []menu.Item{
 		{Key: "profile", Text: lang.T(lang.HomeProfile), Open: a.profileMenu},
-		{Key: "contacts", Text: lang.T(lang.HomeContacts), Inline: true, Open: a.contactsSettingsMenu},
+		{Key: "contacts", Text: lang.T(lang.WallStorage), Inline: true, Open: a.contactsSettingsMenu},
+		{Key: "privacy", Text: lang.T(lang.PrivTitle), Open: func() []menu.Item {
+			return a.privacySections(true)
+		}},
 		{Key: "device", Text: lang.T(lang.HomeDevice), Inline: true, Open: a.thisDeviceMenu},
 		a.interfaceItem(),
 		a.appearanceItem(),
@@ -898,18 +914,13 @@ func (a *homeApp) contactsSettingsMenu() []menu.Item {
 	sys := sn.Source == "os"
 	var items []menu.Item
 	if contacts.OSBookAvailable() {
-		items = append(items,
-			// the system asks for access the first time
-			menu.Item{Key: "os", Text: lang.T(lang.HomeOSBook), Tick: sys, Start: sys, Do: func() {
-				if !sys {
-					a.useOS()
-				}
-			}},
-			menu.Item{Key: "folder", Text: lang.T(lang.HomeFolder), Tick: !sys, Start: !sys, Do: func() {
-				if sys {
-					a.useFolder(sn.Dir)
-				}
-			}})
+		items = append(items, a.storageChoices(sn, false)...)
+		if sys { // the book just connected: the folder's cards to move there
+			if move := a.moveItems(); len(move) > 0 {
+				move[0].Apart = true
+				items = append(items, move...)
+			}
+		}
 	}
 	if !sys && !contacts.FolderFixed() {
 		// The folder's path: the screen's own chooser of folders where it
@@ -932,15 +943,75 @@ func (a *homeApp) contactsSettingsMenu() []menu.Item {
 	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
+// storageChoices: where the contacts come from, the system's address book
+// or the folder, the one in use ticked (the system asks for access the
+// first time); on the first start's page (wall) first «Not chosen», ticked
+// until one is (the folder meanwhile): a no leaves it, the book chosen
+// again then opens the system's settings.
+func (a *homeApp) storageChoices(sn *contacts.Snapshot, wall bool) []menu.Item {
+	sys := sn.Source == "os"
+	a.mu.Lock()
+	picked := !wall || a.storagePicked
+	a.mu.Unlock()
+	pick := func(on bool) {
+		a.mu.Lock()
+		a.storagePicked = on
+		a.mu.Unlock()
+	}
+	var items []menu.Item
+	if wall {
+		items = append(items, menu.Item{Key: "s:none", Text: lang.T(lang.WallNone), Tick: !picked, Start: !picked, Do: func() {
+			pick(false)
+			if sys {
+				a.useFolder(sn.Dir)
+				a.setMove(0, 0)
+			}
+			menu.Refresh()
+		}})
+	}
+	return append(items,
+		menu.Item{Key: "os", Text: lang.T(lang.HomeOSBook), Tick: picked && sys, Start: picked && sys, Do: func() {
+			if sys {
+				pick(true)
+				menu.Refresh()
+				return
+			}
+			a.mu.Lock()
+			denied := a.bookDenied
+			a.mu.Unlock()
+			switch {
+			case wall && denied: // the system said no: «Not chosen» still, its settings to let Say in
+				openSettings()
+				menu.Refresh()
+			case wall: // the system asks; a no leaves «Not chosen», nothing said
+				a.connectBook(func() { pick(true) })
+			default:
+				a.useOS()
+			}
+		}},
+		menu.Item{Key: "folder", Text: lang.T(lang.HomeFolder), Tick: picked && !sys, Start: picked && !sys, Do: func() {
+			pick(true)
+			if sys {
+				a.useFolder(sn.Dir)
+				a.setMove(0, 0)
+			}
+			menu.Refresh()
+		}})
+}
+
 // useOS switches to the system's address book once the system lets Say
-// read it (the first time it asks the user: aside, the menu goes on).
+// read it (the first time it asks the user: aside, the menu goes on): our
+// card goes there, the folder's others are offered (ConnectSystem).
 func (a *homeApp) useOS() {
 	go func() {
-		if err := a.Store().UseSystem(); err != nil {
+		n, err := a.Store().ConnectSystem()
+		if err != nil {
 			api.LogV("[contacts] the system's address book: %v", err)
 			menu.Get().BackTo("os")
 			menu.Get().Flash("os", lang.T(lang.HomeNoAccess))
+			return
 		}
+		a.setMove(n, 0)
 	}()
 }
 

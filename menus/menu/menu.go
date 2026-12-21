@@ -61,6 +61,9 @@ type Item struct {
 	// Apart: a block of its own begins with it (a device's fields in a
 	// form): a screen may set it off from those before.
 	Apart bool
+	// Note: under the section it opens in its place (Inline), what it is
+	// for, in small words (a system look's section footer).
+	Note string
 	// View: where a system look shows it on a person's card, which is read
 	// until its edit button is pressed: "read" only while it is read, "edit"
 	// only while it is edited ("": both). Say's own look, which has no such

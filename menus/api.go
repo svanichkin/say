@@ -1,6 +1,7 @@
 package menus
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,7 +25,7 @@ var (
 // ListenMenu.
 func StartMenu() error {
 	loadSounds(api.SettingsFile())
-	d, err := api.StartApp(kindLabel(), menu.Refresh) // not under menuMu: what it tells is drawn (Menu)
+	d, err := api.StartApp(kindLabel(), changed) // not under menuMu: what it tells is drawn (Menu)
 	if err != nil {
 		return err
 	}
@@ -34,9 +35,40 @@ func StartMenu() error {
 		menuApp.SetHooks(menuHooks)
 	}
 	menuMu.Unlock()
-	menu.Refresh() // the screens shown before the menu was made build it now
+	changed() // the screens shown before the menu was made build it now
 	return nil
 }
+
+// changed is told as the data change: the wall's waiters told it is over
+// (WaitWelcomed), then the screens drawn.
+func changed() {
+	if a, err := theMenu(); err == nil {
+		a.noteWall()
+	}
+	menu.Refresh()
+}
+
+// WaitWelcomed waits until the first start's steps are done (at once when
+// they were before, or with no menu made), or ctx is: until
+// then Say does not go into the network (no node, no peers, no relay, none
+// of the permissions it needs asked). The store may find them done by
+// itself (a card of ours there once the system's book is read).
+func WaitWelcomed(ctx context.Context) error {
+	a, err := theMenu()
+	if err != nil {
+		return nil // no menu: no steps to wait for
+	}
+	a.noteWall()
+	select {
+	case <-a.wallOver:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// WaitWall is WaitWelcomed for the phones' apps (no context there).
+func WaitWall() { _ = WaitWelcomed(context.Background()) }
 
 // theMenu is the menu (StartMenu's).
 func theMenu() (*homeApp, error) {
@@ -131,6 +163,7 @@ type Item struct {
 	Avatar   *api.Avatar `json:"avatar,omitempty"`  // a person's picture, at the row's right
 	Picture  bool        `json:"picture,omitempty"` // the item is its avatar alone, round, the column's width
 	Name     string      `json:"name,omitempty"`    // its name alone (Text tells what is chosen after it)
+	Note     string      `json:"note,omitempty"`    // under its section in place: what it is for (menu.Item.Note)
 	Enters   bool        `json:"enters,omitempty"`  // MenuEnter does something as its column (or its section in place) is shown
 	// InPlace: the column it opens may be shown in its place, Items its
 	// items (done by their paths under it): "choice", one of them, the one
@@ -499,7 +532,7 @@ func itemOf(it menu.Item) Item {
 		Does: it.Do != nil, About: it.About && it.Do != nil && it.Open != nil, Camera: it.Camera, Whole: it.Whole, Hovers: it.Hover != nil, Flash: it.Flash,
 		Danger: it.Danger, Confirm: it.Confirm, Off: it.Off, Back: it.Back, Close: it.Close, CloseTo: it.CloseTo,
 		Need: it.Need, Filled: it.Filled, Apart: it.Apart, View: it.View, Icon: it.Icon, Short: it.Short, Picture: it.Picture, Share: it.Share != nil || it.Link != nil,
-		Name: it.Name, Enters: it.Enter != nil}
+		Name: it.Name, Note: it.Note, Enters: it.Enter != nil}
 	if kind, col, more := inlineOf(it); kind != "" {
 		out.InPlace, out.Items = kind, itemsOf(col)
 		if len(more) > 0 {

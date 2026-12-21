@@ -30,6 +30,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -47,6 +48,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -58,6 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -148,6 +151,7 @@ class MenuScreenData(o: JSONObject) {
         val ticked = o.optInt("ticked")
         val more = MenuItem.list(o.optJSONArray("more"))
         val head = o.str("head")
+        val foot = o.str("foot") // under the section it ends: what it is for
         val apart = o.optBoolean("apart")
         val further = o.optBoolean("further") // its … opens what it opens
         val blink = o.optBoolean("blink")
@@ -311,7 +315,7 @@ private fun Asked() {
     LaunchedEffect(SayMenu.choosing) {
         val kind = SayMenu.choosing ?: return@LaunchedEffect
         SayMenu.choosing = null
-        if (kind == "folder") Pageview.chosen("") // a folder's path: the system's folders are not paths here
+        if (kind == "folder" || kind == "contact" || kind == "settings") Pageview.chosen("") // a folder's path: the system's folders are not paths here; no book here yet
         else pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
     SayMenu.question?.let { q ->
@@ -329,7 +333,41 @@ private fun WallScreen(s: MenuScreenData) {
     val page = s.wall.last()
     BackHandler(enabled = s.wall.size > 1) { Pageview.back() }
     Slide(Shown(s.wall.size, page.place, "wall"), Modifier.fillMaxSize()) { n ->
-        if (page.place == n.place) PageView(s, page, back = if (s.wall.size > 1) ({ Pageview.back() }) else null)
+        if (page.place != n.place) return@Slide
+        val start = page.lines.firstOrNull { it.item.key == "w:start" }
+        if (start != null) WelcomeHello(page, start)
+        else PageView(s, page, back = if (s.wall.size > 1) ({ Pageview.back() }) else null, step = s.wall.size == 1)
+    }
+}
+
+/** The steps' first, a welcome as the system's own: Say's icon, its name
+ *  large, its line under it, Start a wide button at the bottom. */
+@Composable
+private fun WelcomeHello(page: MenuScreenData.Page, start: MenuScreenData.Line) {
+    fun text(key: String) = page.lines.firstOrNull { it.item.key == key }?.text ?: ""
+    Box(Modifier.fillMaxSize()) {
+        ThreadBackdrop() // the pages' own backdrop
+        Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.widthIn(max = 420.dp).fillMaxHeight().padding(horizontal = 32.dp, vertical = 40.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Spacer(Modifier.weight(1f))
+                Image(
+                    painterResource(R.mipmap.ic_launcher_plate), null,
+                    Modifier.size(128.dp).clip(RoundedCornerShape(28.dp)),
+                )
+                // The joining screen's type (Join.kt): its heading, its lines.
+                Text(text("w:name"), Modifier.padding(top = 24.dp), style = MaterialTheme.typography.headlineSmall,
+                    textAlign = TextAlign.Center)
+                Text(text("w:line"), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                Spacer(Modifier.weight(1f))
+                Button({ Pageview.press(page.place, start.at.toLong()) }, Modifier.fillMaxWidth().height(56.dp)) {
+                    Text(start.text, style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
     }
 }
 
@@ -472,13 +510,17 @@ private fun barSign(act: String?): ImageVector? = when (act) {
 /** A page of the model: the address to call, or its lines in blocks; the
  *  bar's buttons (+, ✎, share, copy, 🗑) at the right. */
 @Composable
-private fun PageView(s: MenuScreenData, page: MenuScreenData.Page, back: (() -> Unit)?) {
+private fun PageView(s: MenuScreenData, page: MenuScreenData.Page, back: (() -> Unit)?, step: Boolean = false) {
     if (page.dial) {
         Page(page.title, back) { DialTab(page.placeholder, page.value) }
         return
     }
     val bar = page.lines.filter { it.kind == "bar" && it.item.text.isNullOrEmpty() && barSign(it.item.act) != null }
-    val rows = page.lines.filter { it !in bar }
+    // A step of the first start's: its title over it, Next a wide button
+    // at the bottom (as the hello's Start).
+    val heading = if (step) page.lines.firstOrNull { it.item.key == "w:title" } else null
+    val next = if (step) page.lines.firstOrNull { it.item.key == "w:next" || it.item.key == "w:done" } else null
+    val rows = page.lines.filter { it !in bar && it != heading && it != next }
     var deleting by remember(page.place) { mutableStateOf<MenuScreenData.Line?>(null) }
     Page(page.title, back, actions = {
         bar.forEach { l ->
@@ -489,9 +531,28 @@ private fun PageView(s: MenuScreenData, page: MenuScreenData.Page, back: (() -> 
             }
         }
     }) {
-        ColumnList {
-            if (s.camera) Bare { OwnVideo(whole = s.whole) }
-            for (block in blocks(rows)) BlockOf(page.place, block)
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                ColumnList {
+                    if (s.camera) Bare { OwnVideo(whole = s.whole) }
+                    // The joining screen's type (Join.kt).
+                    if (heading != null) Bare {
+                        Text(heading.text, Modifier.fillMaxWidth().padding(top = 12.dp), style = MaterialTheme.typography.headlineSmall,
+                            textAlign = TextAlign.Center)
+                    }
+                    for (block in blocks(rows)) BlockOf(page.place, block)
+                    // The step's Next, at the page's end, scrolled with it; not yet: solid grey, not faded.
+                    if (next != null) Bare {
+                        Button({ Pageview.press(page.place, next.at.toLong()) },
+                            Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(vertical = 12.dp).height(56.dp),
+                            enabled = !next.item.off,
+                            colors = ButtonDefaults.buttonColors(disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
+                            Text(next.text, style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                }
+            }
         }
     }
     deleting?.let { l -> Confirm(l.item.confirm ?: l.text, { deleting = null }) { Pageview.confirm(page.place, l.at.toLong()) } }
@@ -522,7 +583,7 @@ private fun BlockOf(place: String, block: List<MenuScreenData.Line>) {
             }
         }
         first.kind == "picture" -> Bare { LineRow(place, first) }
-        first.head != null -> HeadedBlock(first.head) { block.forEach { LineRow(place, it) } }
+        first.head != null || block.last().foot != null -> HeadedBlock(first.head ?: "", block.last().foot) { block.forEach { LineRow(place, it) } }
         else -> Block { block.forEach { LineRow(place, it) } }
     }
 }
@@ -548,10 +609,12 @@ fun Block(rows: @Composable ColumnScope.() -> Unit) {
 
 /** A block under its name. */
 @Composable
-private fun HeadedBlock(title: String, rows: @Composable ColumnScope.() -> Unit) {
+private fun HeadedBlock(title: String, foot: String? = null, rows: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (title.isNotEmpty()) Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
         Block(rows)
+        if (!foot.isNullOrEmpty()) Text(foot, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp))
     }
 }
 
@@ -904,3 +967,4 @@ object Attachment {
         null
     }
 }
+

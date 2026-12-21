@@ -154,6 +154,24 @@ func writeAppIcon(dir string) error {
 	if err := os.WriteFile(filepath.Join(dir, "Contents.json"), []byte(contents), 0o644); err != nil {
 		return err
 	}
+	// Logo: the same plate, for the app's own screens (the first start's
+	// welcome); the system rounds the icon, the screen rounds the logo.
+	logo := filepath.Join(filepath.Dir(dir), "Logo.imageset")
+	if err := os.MkdirAll(logo, 0o755); err != nil {
+		return err
+	}
+	if err := writePNG(filepath.Join(logo, "logo.png"), squarePlate(512)); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(logo, "Contents.json"), []byte(`{
+  "images" : [
+    { "filename" : "logo.png", "idiom" : "universal" }
+  ],
+  "info" : { "author" : "sayicon", "version" : 1 }
+}
+`), 0o644); err != nil {
+		return err
+	}
 	// The catalog's own.
 	return os.WriteFile(filepath.Join(filepath.Dir(dir), "Contents.json"), []byte(`{ "info" : { "author" : "sayicon", "version" : 1 } }
 `), 0o644)

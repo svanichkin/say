@@ -297,6 +297,9 @@ func redraw() {
 	if grid.area != nil {
 		return
 	}
+	if _, on := model.JoinShown(); on != joining.on && joining.asked { // the first start's steps over: into the network, not the menu
+		askJoining()
+	}
 	if win.main == nil || joining.on || talk.on || talk.dial || talk.ring != nil { // the call's screen is shown
 		return
 	}
