@@ -50,10 +50,10 @@ func TestMenu(t *testing.T) {
 	}
 	at(t, m, "settings")
 	m.Enter()
-	at(t, m, "device")
+	at(t, m, "privacy")
 	m.Enter()
 	if got := keysOf(top(m)); !strings.HasSuffix(got, "lan p2p < x") {
-		t.Fatalf("the device: %s", got)
+		t.Fatalf("the privacy: %s", got)
 	}
 	lan := core.LAN()
 	at(t, m, "lan")
@@ -273,9 +273,9 @@ func TestMenuSounds(t *testing.T) {
 	at(t, m, "settings")
 	last()
 	step("settings", m.Enter, "open")
-	at(t, m, "device")
+	at(t, m, "privacy")
 	last()
-	step("the device", m.Enter, "open")
+	step("the privacy", m.Enter, "open")
 	at(t, m, "lan")
 	want := "on"
 	if core.LAN() {

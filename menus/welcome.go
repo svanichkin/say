@@ -1,6 +1,7 @@
 package menus
 
 import (
+	"bytes"
 	"errors"
 	"log"
 	"os"
@@ -141,6 +142,16 @@ func (a *homeApp) wallSaveMe(dr *draft) error {
 	if !c.named() {
 		return errors.New("no name")
 	}
+	// Filled in from the system's book, and the contacts are in it now: that
+	// card is ours, not a copy beside it; its picture, not chosen anew, stays.
+	if sn := a.Store().Snapshot(); c.uid == "" && c.from != nil && sn.Source == "os" {
+		if p := sn.Same(c.from); p != nil {
+			c.uid = p.UID
+			if p.PhotoTag() != "" && bytes.Equal(c.photo, c.fromPic) {
+				c.photo = nil
+			}
+		}
+	}
 	uid, err := a.Store().CreateMe(c.uid, c.card)
 	if uid != "" {
 		a.mu.Lock()
@@ -171,7 +182,8 @@ func (a *homeApp) fillItem(dr *draft) menu.Item {
 // fillFrom puts a card's on the form.
 func (a *homeApp) fillFrom(dr *draft, p *contacts.Person, photo []byte) {
 	a.mu.Lock()
-	dr.given, dr.family = p.Given, p.Family
+	dr.from, dr.fromPic = p, nil
+	dr.given, dr.family, dr.middle, dr.nick = p.Given, p.Family, p.Middle, p.Nick
 	if p.Given+p.Family == "" {
 		dr.given = p.Name()
 	}
@@ -183,6 +195,7 @@ func (a *homeApp) fillFrom(dr *draft, p *contacts.Person, photo []byte) {
 	}
 	if len(photo) > 0 {
 		dr.photo = contacts.SquarePhoto(photo)
+		dr.fromPic = dr.photo
 	}
 	a.mu.Unlock()
 	menu.Get().BackTo("w:fill")
@@ -317,7 +330,8 @@ func apartNames(section string) (never, always lang.Key) {
 
 // privacySections are the four sections, each its mode after its name,
 // opening in its place: its modes alone (the first start's page), or with
-// the people apart from it (Settings → Privacy).
+// the people apart from it (Settings → Privacy), what a call may turn on
+// (NetItems) under them.
 func (a *homeApp) privacySections(apart bool) []menu.Item {
 	var items []menu.Item
 	for _, sec := range contacts.PrivSections {
@@ -325,6 +339,11 @@ func (a *homeApp) privacySections(apart bool) []menu.Item {
 		r := a.Store().Privacy(sec)
 		items = append(items, menu.Item{Key: "priv:" + sec, Text: lang.T(privNames[sec]) + " " + lang.T(modeNames[r.Mode]),
 			Name: lang.T(privNames[sec]), Inline: true, Open: func() []menu.Item { return a.privacyMenu(sec, apart) }})
+	}
+	if apart {
+		net := NetItems() // a block of its own
+		net[0].Apart = true
+		items = append(items, net...)
 	}
 	return append(items, menu.BackItem(), menu.CloseItem())
 }

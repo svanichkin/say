@@ -81,6 +81,7 @@ object Core : Events {
     var ring by mutableStateOf<Ring?>(null)        // a call coming in, not answered yet
     var failure by mutableStateOf<String?>(null)   // why the core did not start (nil: it did)
     private var started = false
+    private val menu = java.util.concurrent.CountDownLatch(1) // the menu is there (Menus.startMenu)
     private val main = Handler(Looper.getMainLooper())
 
     @Synchronized fun start(app: Application) {
@@ -99,7 +100,14 @@ object Core : Events {
                 val locales = app.resources.configuration.locales
                 Lang.setLanguages((0 until locales.size()).joinToString(",") { locales[it].toLanguageTag() })
                 Menus.setClipboard(SayMenu)
+                // The phone's address book and a folder of cards chosen in the
+                // system: the app alone reaches them (Book.kt, Cards.kt).
+                PhoneBook.app = app
+                Api.setAddressBook(PhoneBook)
+                Cards.start(app)
+                Menus.setPhone(Cards)
                 Menus.startMenu()
+                menu.countDown()
                 SayMenu.listen() // the native lists hear it (Say's own look: Look unlistens them)
                 Look.start(app.filesDir.path)
                 Callview.startJoin() // Say's first screen, in either look: into the network (the first start's steps over it)
@@ -117,9 +125,16 @@ object Core : Events {
         }
     }
 
+    /** Until the first start's steps are done. The menu first: without it
+     *  Menus.waitWall has no steps to wait for. */
+    fun waitWall() {
+        menu.await()
+        Menus.waitWall()
+    }
+
     fun register(token: String) = thread {
         try {
-            Menus.waitWall() // nothing to the relay before the first start's steps are done
+            waitWall() // nothing to the relay before the first start's steps are done
             Api.waitReady(60)
             Api.registerPush("fcm", token, false)
         } catch (_: Exception) {
@@ -177,6 +192,7 @@ class MainActivity : ComponentActivity(), ru.at.say.core.window.Events {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PhoneBook.activity = java.lang.ref.WeakReference(this)
         enableEdgeToEdge()
         // Under the camera's cutout too: both looks draw to the screen's edges
         // (the classic one's views begin under it, Window.safe).
@@ -186,7 +202,7 @@ class MainActivity : ComponentActivity(), ru.at.say.core.window.Events {
         window.colorMode = ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT // Say's colours in Display P3, as the Mac's
         // The permissions a call needs, once the first start's steps are done.
         thread {
-            Menus.waitWall()
+            Core.waitWall()
             runOnUiThread {
                 requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA,
                     Manifest.permission.POST_NOTIFICATIONS), 1)
@@ -215,7 +231,11 @@ class MainActivity : ComponentActivity(), ru.at.say.core.window.Events {
         intent?.removeExtra(Ringer.ANSWER)
     }
 
-    override fun onResume() { super.onResume(); canvas?.onResume() }
+    override fun onResume() {
+        super.onResume()
+        canvas?.onResume()
+        Api.syncCardsFolder() // what changed in the folder of cards meanwhile
+    }
     override fun onPause() { canvas?.onPause(); super.onPause() }
 
     /** Say's window, or the call's screen, or the menu. */
@@ -242,12 +262,9 @@ class MainActivity : ComponentActivity(), ru.at.say.core.window.Events {
     @Composable
     private fun ClassicView() {
         BackHandler { Window.key(0x1b) } // Back: Say's Esc (a menu's column back, a field left)
-        val view = androidx.compose.ui.platform.LocalView.current
-        DisposableEffect(Unit) { // the status bar's icons light on Say's black, as they were once it goes
-            val bars = androidx.core.view.WindowCompat.getInsetsController(window, view)
-            val was = bars.isAppearanceLightStatusBars
-            bars.isAppearanceLightStatusBars = false
-            onDispose { bars.isAppearanceLightStatusBars = was }
+        DisposableEffect(Unit) { // the status bar's icons light on Say's black
+            DarkBars.over(window)
+            onDispose { DarkBars.gone(window) }
         }
         AndroidView(factory = { context ->
             SayCanvas(context).also {
@@ -266,6 +283,7 @@ class MainActivity : ComponentActivity(), ru.at.say.core.window.Events {
     override fun keyboard(up: Boolean) = runOnUiThread { canvas?.keyboard(up) }
 
     override fun choose(kind: String) = runOnUiThread {
+        if (kind == "folder") return@runOnUiThread startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), FOLDER)
         val pick = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType(if (kind == "image") "image/*" else "*/*")
         startActivityForResult(pick, CHOOSE)
@@ -273,13 +291,23 @@ class MainActivity : ComponentActivity(), ru.at.say.core.window.Events {
 
     @Deprecated("The file chosen")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == FOLDER) return Window.chosen(if (resultCode == RESULT_OK) data?.data?.toString() ?: "" else "")
         if (requestCode != CHOOSE) return super.onActivityResult(requestCode, resultCode, data)
         val uri = data?.data
         if (resultCode != RESULT_OK || uri == null) return Window.chosen("")
         thread { Window.chosen(Attachment.copy(this, uri) ?: "") }
     }
 
-    companion object { const val CHOOSE = 1 }
+    /** The access to the address book, answered (PhoneBook.ask). */
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == PhoneBook.REQUEST) PhoneBook.answered(grantResults)
+    }
+
+    companion object {
+        const val CHOOSE = 1
+        const val FOLDER = 3
+    }
 }
 
 /** Why Say cannot go on: its heading, the error. */

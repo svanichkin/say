@@ -46,10 +46,10 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIBackgroundModes: [voip, audio, remote-notification]
-        NSMicrophoneUsageDescription: Say needs the microphone for calls.
-        NSCameraUsageDescription: Say needs the camera for video calls.
-        NSContactsUsageDescription: Say shows your contacts to call them.
-        NSLocalNetworkUsageDescription: Say finds Say nearby on the local network.
+        NSMicrophoneUsageDescription: "Say uses the microphone so that the person you are calling hears you. For example, when you call a friend, your voice is sent to them during the call."
+        NSCameraUsageDescription: "Say uses the camera to show you to the person you are calling and to take photos for contact cards. For example, on a video call your friend sees you live, and you can take a photo for your own card."
+        NSContactsUsageDescription: "Say uses your contacts to show whom you can call and to save people's Say addresses, names and photos on their cards. For example, if a friend's card has their Say address, you see them in the list and can call them."
+        NSLocalNetworkUsageDescription: "Say uses the local network to find devices with Say nearby and call them directly. For example, if a friend is on the same Wi-Fi, the call goes straight between your devices."
         # say: links (say:[201::1]:7777, as cards keep a device's address)
         # and cards' files (.vcf) open in Say.
         CFBundleURLTypes:

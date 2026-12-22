@@ -68,6 +68,7 @@ import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
 import ru.at.say.core.api.Api
+import ru.at.say.core.callview.Callview
 import ru.at.say.core.menus.Clipboard
 import ru.at.say.core.menus.Menus
 import ru.at.say.core.menuview.Menuview
@@ -222,6 +223,7 @@ object SayMenu : PageEvents, Clipboard {
     override fun share(what: String?) {
         if (!what.isNullOrEmpty()) main.post { shareFile(app, what) }
     }
+    fun later(what: () -> Unit) { main.post(what) }
     override fun chooseFile(kind: String?) = main.post { choosing = kind ?: "image" }.let {}
     override fun ask(q: String?) = main.post { question = q ?: "" }.let {}
     override fun sound(name: String?) = Menuview.sound(name ?: "")
@@ -312,11 +314,28 @@ private fun Asked() {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         Pageview.chosen(uri?.let { Attachment.jpeg(context, it) } ?: "")
     }
+    // A contact in the system's window of them; a folder in its own; its
+    // settings of Say, asked first (settings: the question shown).
+    val contact = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
+        kotlin.concurrent.thread { Pageview.chosen(uri?.let { PhoneBook.file(it) } ?: "") }
+    }
+    val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> Pageview.chosen(uri?.toString() ?: "") }
+    var settings by remember { mutableStateOf(false) }
+    if (settings) AlertDialog(onDismissRequest = { settings = false }, text = { Text(Callview.settingsAsk()) },
+        confirmButton = { TextButton({ settings = false; Cards.openSettings() }) { Text(Callview.settingsOpen()) } },
+        dismissButton = { TextButton({ settings = false }) { Text(Callview.settingsCancel()) } })
     LaunchedEffect(SayMenu.choosing) {
         val kind = SayMenu.choosing ?: return@LaunchedEffect
         SayMenu.choosing = null
-        if (kind == "folder" || kind == "contact" || kind == "settings") Pageview.chosen("") // a folder's path: the system's folders are not paths here; no book here yet
-        else pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        when (kind) {
+            "folder" -> folder.launch(null)
+            "contact" -> { // the card's picture and the rest are given only with the access to the book
+                if (PhoneBook.status() != 0L) contact.launch(null)
+                else kotlin.concurrent.thread { PhoneBook.ask(); SayMenu.later { contact.launch(null) } }
+            }
+            "settings" -> { Pageview.chosen(""); settings = true }
+            else -> pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }
     }
     SayMenu.question?.let { q ->
         val done = { yes: Boolean -> SayMenu.question = null; Pageview.answer(yes) }
@@ -428,7 +447,7 @@ private const val slideMs = 300
 @Composable
 private fun Parts(s: MenuScreenData, modifier: Modifier) {
     val title = s.tabs.firstOrNull { it.key == s.tab }?.title ?: ""
-    Box(modifier) { SayTheme(dark = true) { // the list of parts dark, whatever the system's (its Surface fills what it is given: the width set out here)
+    Box(modifier) { SayTheme(dark = true, top = s.alone) { // the list of parts dark, whatever the system's (side by side: the status bar's icons are over the light at its sides; its Surface fills what it is given: the width set out here)
         Box(Modifier.fillMaxSize()) {
             Backdrop() // our waves behind the parts
             Column(Modifier.fillMaxSize()) {
@@ -678,6 +697,7 @@ private fun LineRow(place: String, l: MenuScreenData.Line) {
                     RowIcon(when {
                         item.share -> Icons.Outlined.Share
                         item.field?.choose == "folder" -> Icons.Outlined.Folder
+                        item.field?.choose == "contact" -> Icons.Outlined.Contacts
                         item.field?.choose != null -> Icons.Outlined.Image
                         copied -> Icons.Filled.Check
                         else -> Icons.Outlined.ContentCopy

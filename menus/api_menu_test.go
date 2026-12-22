@@ -41,15 +41,15 @@ func TestMenu(t *testing.T) {
 	if !root["contacts"].Opens || !root["settings"].Opens || root["dial"].Field == nil || !root["dial"].Field.Submit {
 		t.Fatalf("the first column: %+v", root)
 	}
-	set := items(t, `["settings","device"]`)
+	set := items(t, `["settings","privacy"]`)
 	lan := set["lan"]
 	if !lan.Does || lan.State != "on" {
 		t.Fatalf("Local network: %+v", lan)
 	}
-	if err := MenuDo(`["settings","device","lan"]`); err != nil {
+	if err := MenuDo(`["settings","privacy","lan"]`); err != nil {
 		t.Fatal(err)
 	}
-	if api.NetLAN() || items(t, `["settings","device"]`)["lan"].State != "off" {
+	if api.NetLAN() || items(t, `["settings","privacy"]`)["lan"].State != "off" {
 		t.Fatal("Local network not turned off")
 	}
 	if err := MenuDo(`["settings","nothing"]`); err == nil {

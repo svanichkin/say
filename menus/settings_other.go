@@ -2,6 +2,10 @@
 
 package menus
 
-// systemSettings: no way here to open the system's settings from the menu
-// (a phone's own screens open them: SetSettingsOpener).
-func systemSettings() {}
+// systemSettings: the app's own way to the system's settings, where it gave
+// one (Phone; a phone's native screens have theirs: SetSettingsOpener).
+func systemSettings() {
+	if p := thePhone(); p != nil {
+		p.OpenSettings()
+	}
+}

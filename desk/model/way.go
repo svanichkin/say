@@ -23,6 +23,7 @@ type Way struct {
 	place  string            // the page shown
 	edits  string            // the card being edited, its place ("": none)
 	narrow bool              // one column: the parts, or the page over them
+	wall   bool              // the first start's steps shown: a page alone, whatever the width
 	sized  bool              // the width told once: its next change is the window's
 	paged  map[string]bool   // by tab: its page shown over its parts (one column: a part chosen; narrowed: the tab shown)
 	// Ask is the window's question before a form not filled is left with
@@ -78,10 +79,10 @@ func (w *Way) Narrow(width int) (changed bool) {
 
 // Plus tells whether the tab's + is shown: over its parts, as the iPhone's
 // (one column, a page shown over them: none).
-func (w *Way) Plus() bool { return w.Add != "" && (!w.narrow || !w.paged[w.Tab]) }
+func (w *Way) Plus() bool { return !w.wall && w.Add != "" && (!w.narrow || !w.paged[w.Tab]) }
 
-// Alone: one column shown (the parts or the page).
-func (w *Way) Alone() bool { return w.narrow }
+// Alone: one column shown (the parts or the page; the first start's page).
+func (w *Way) Alone() bool { return w.narrow || w.wall }
 
 // A card (its fields: menus.Field.Card) is read until its one edit button, on
 // the bar over the page, is pressed; the same button ends it.
@@ -129,6 +130,7 @@ type Shown struct {
 	Place   string     // which page it is: another, shown from its top
 	List    bool       // one column: the tab's parts shown, not the page
 	Tab     string     // the tab it is in
+	Wall    bool       // the first start's step: its page alone, no tabs, no parts
 	Depth   int        // how deep it is in its tab: the parts 1, a part 2, what it opens 3 on
 }
 
@@ -154,6 +156,9 @@ func NewWay(m *Menu) *Way { return &Way{m: m, kept: map[string]string{}, paged: 
 // Now is what the window shows; open: it is on the screen (opening a part
 // may begin something, the network checked).
 func (w *Way) Now(open bool) Shown {
+	if w.wall = menus.Walled(); w.wall {
+		return w.wallNow()
+	}
 	cs := w.opened(open)
 	if w.m.wentIn() { // the core went to a part (a link, a card): shown over the parts
 		w.paged[w.Tab] = true
@@ -208,6 +213,32 @@ func (w *Way) Now(open bool) Shown {
 	return s
 }
 
+// wallNow is the first start's step (menus.Walled), or the page opened from
+// it: the step's name, its first line, over it.
+func (w *Way) wallNow() Shown {
+	cs := w.m.Columns()
+	top := cs[len(cs)-1]
+	s := Shown{Columns: cs, Wall: true, Back: len(cs) > 1, Depth: len(cs)}
+	if s.Back {
+		last := top.Keys[len(top.Keys)-1]
+		for _, it := range cs[len(cs)-2].Items {
+			if it.Key == last {
+				s.From = it
+			}
+		}
+		s.Title = ItemName(s.From)
+	}
+	s.Lines = Page(top, s.From)
+	if !s.Back && len(s.Lines) > 0 {
+		s.Title = ItemName(s.Lines[0].Item)
+		s.Place = s.Lines[0].Item.Key // the step
+		s.Lines = s.Lines[1:]
+	}
+	s.Place = "wall\x00" + strings.Join(top.Keys, "\x00") + "\x00" + s.Place
+	w.place = s.Place
+	return s
+}
+
 // enterSections enters the sections shown in their place among items, in
 // the column at keys, and those in them (MenuEnter: the diagnostics checked
 // again as they are shown).
@@ -234,6 +265,10 @@ func deeper(cs []Column, from menus.Item) bool {
 func (w *Way) Back() { w.leave(w.back) }
 
 func (w *Way) back() {
+	if menus.Walled() { // the menu's own back
+		w.m.Back()
+		return
+	}
 	if s := w.Now(true); deeper(s.Columns, s.From) || !w.narrow {
 		w.m.Back()
 		return

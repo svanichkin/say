@@ -311,8 +311,10 @@ func redraw() {
 	nav.shown = s
 	sl.slide(way, func() {
 		win.giving = true
-		drawTabs(s.Columns[0])
-		drawParts(s.Columns)
+		if !s.Wall {
+			drawTabs(s.Columns[0])
+			drawParts(s.Columns)
+		}
 		win.giving = false
 		show(nav.plus, nav.way.Plus())
 		drawPage(s)

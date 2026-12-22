@@ -172,7 +172,7 @@ func columns(s model.Shown) {
 		C.gtk_paned_set_position(nav.split, C.int(nav.sideW))
 	}
 	// one column: the tabs at the bottom (a phone's), the page's name over it
-	show(nav.bottom, alone)
+	show(nav.bottom, alone && !s.Wall)
 	show(nav.doing, !alone || !s.List)   // the page's buttons over its page alone
 	if up := !alone; up != nav.doingUp { // one column: by the page's name, the header bar too narrow for them and the window's own
 		C.g_object_ref(C.gpointer(unsafe.Pointer(nav.doing)))

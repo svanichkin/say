@@ -38,6 +38,8 @@ const (
 	HomeAddress         Key = "HomeAddress"
 	HomeDialTab         Key = "HomeDialTab"
 	HomeOSBook          Key = "HomeOSBook"
+	HomeChooseFolder    Key = "HomeChooseFolder" // Android's: a folder of cards chosen in the system
+	HomeSayFolder       Key = "HomeSayFolder"    // Say's own again
 	HomeMyCard          Key = "HomeMyCard"
 	HomeChooseMe        Key = "HomeChooseMe"
 	HomeLaptop          Key = "HomeLaptop"

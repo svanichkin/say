@@ -3,7 +3,10 @@ package menus
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -121,13 +124,13 @@ func TestWall(t *testing.T) {
 }
 
 // Settings → Profile: our card, which card is ours; → Privacy: the four
-// sections.
+// sections, the local network and P2P.
 func TestProfile(t *testing.T) {
 	a := newHome(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
 	if got := keysOf(a.profileMenu()); got != "me card < x" {
 		t.Fatalf("the profile: %s", got)
 	}
-	if got := keysOf(itemByKey(t, a.settingsMenu(), "privacy").Open()); got != "priv:photo priv:about priv:birthday priv:calls < x" {
+	if got := keysOf(itemByKey(t, a.settingsMenu(), "privacy").Open()); got != "priv:photo priv:about priv:birthday priv:calls lan p2p < x" {
 		t.Fatalf("the privacy: %s", got)
 	}
 }
@@ -157,5 +160,115 @@ func TestWaitWelcomed(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("still waiting after the wall")
+	}
+}
+
+// fakePhone is an app's ways, for the tests.
+type fakePhone struct {
+	mu         sync.Mutex
+	name, used string
+}
+
+func (p *fakePhone) FolderName() string { p.mu.Lock(); defer p.mu.Unlock(); return p.name }
+func (p *fakePhone) UseFolder(uri string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.used, p.name = uri, map[bool]string{true: "Cards"}[uri != ""]
+	return nil
+}
+func (p *fakePhone) OpenSettings() {}
+func (p *fakePhone) at() string    { p.mu.Lock(); defer p.mu.Unlock(); return p.used }
+
+// The folder of cards on a phone whose system gives the app alone a way to
+// it: chosen in its own chooser, its name shown; then Say's own again.
+func TestPhoneFolder(t *testing.T) {
+	a := newWalled(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
+	if got := a.phoneFolderItems(); got != nil {
+		t.Fatalf("no phone, and %s", keysOf(got))
+	}
+	p := &fakePhone{}
+	SetPhone(p)
+	defer SetPhone(nil)
+	used := func(uri string) {
+		t.Helper()
+		for end := time.Now().Add(5 * time.Second); p.at() != uri; time.Sleep(time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("not used: %q", uri)
+			}
+		}
+	}
+	items := a.phoneFolderItems()
+	if keysOf(items) != "dir" || items[0].Field.Choose != "folder" || items[0].Field.Placeholder != lang.T(lang.HomeChooseFolder) {
+		t.Fatalf("%s %+v", keysOf(items), items[0].Field)
+	}
+	items[0].Field.Submit("content://tree/1")
+	used("content://tree/1")
+	items = a.phoneFolderItems()
+	if keysOf(items) != "dir dir:own" || items[0].Field.Placeholder != "Cards" {
+		t.Fatalf("chosen: %s %+v", keysOf(items), items[0].Field)
+	}
+	items[1].Do()
+	used("")
+	if keysOf(a.phoneFolderItems()) != "dir" {
+		t.Fatal("Say's own again, and the name still")
+	}
+}
+
+// aBook is a phone's address book of one card, as the app gives it.
+type aBook struct {
+	mu      sync.Mutex
+	written []string
+}
+
+func (b *aBook) Status() int         { return contacts.Granted }
+func (b *aBook) Ask() bool           { return true }
+func (b *aBook) Photo(string) []byte { return []byte{1, 2, 3} }
+func (b *aBook) Follow(bool)         {}
+func (b *aBook) Read() string {
+	return `{"people":[{"id":"7","given":"Ann","family":"Bell","nick":"Annie","photo":true}]}`
+}
+func (b *aBook) Write(card string) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.written = append(b.written, card)
+	return `{"id":"7"}`
+}
+
+// The form filled in from a card of the system's book the contacts are
+// kept in: that card is ours, no copy beside it, its nickname kept and its
+// picture not written again. A process of its own: the book is the
+// program's one for good.
+func TestWallSameCard(t *testing.T) {
+	if os.Getenv("SAY_BOOK") == "" {
+		c := exec.Command(os.Args[0], "-test.run=^TestWallSameCard$")
+		c.Env = append(os.Environ(), "SAY_BOOK=1")
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return
+	}
+	b := &aBook{}
+	contacts.SetSystemBook(b)
+	a := newWalled(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
+	itemByKey(t, a.Root(), "w:start").Do()
+	if _, err := a.Store().ConnectSystem(); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 200 && len(a.Store().Snapshot().All) == 0; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	card := filepath.Join(t.TempDir(), "chosen.vcf") // the window's file: no UID of the book's
+	os.WriteFile(card, []byte("BEGIN:VCARD\nVERSION:3.0\nN:Bell;Ann;;;\nFN:Ann Bell\nNICKNAME:Annie\nEND:VCARD\n"), 0o644)
+	itemByKey(t, a.Root(), "w:fill").Field.Submit(card)
+	itemByKey(t, a.Root(), "w:done").Do()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(b.written) == 0 {
+		t.Fatal("our card not written")
+	}
+	for _, w := range b.written {
+		if !strings.Contains(w, `"id":"7"`) || !strings.Contains(w, "Annie") || strings.Contains(w, `"image"`) {
+			t.Fatalf("not the card it was filled in from: %s", w)
+		}
 	}
 }

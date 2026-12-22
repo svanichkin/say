@@ -80,6 +80,7 @@ func Start(o Options) *Desk {
 		}
 		d.menu.Close = d.closeTray
 		d.menu.ChooseFile = ChooseFile
+		d.menu.Chooses = func(kind string) bool { return kind != "contact" && kind != "settings" } // files and folders alone
 		d.menu.Show = func(on bool) {
 			if on {
 				return

@@ -37,7 +37,7 @@ func Rows(ls []PageLine) (kinds []RowKind, like string) {
 		if IsWay(ls, i) {
 			kinds[i] = RowRound
 		}
-		fmt.Fprintln(&b, kinds[i], l.Item.Key, l.Head, l.Edit, len(l.Choices) > 0, len(l.More), OpensFurther(l.Item), l.Item.Does) // a row's … and its press made with it
+		fmt.Fprintln(&b, kinds[i], l.Item.Key, l.Head, l.Foot, l.Edit, len(l.Choices) > 0, len(l.More), OpensFurther(l.Item), l.Item.Does) // a row's … and its press made with it
 		if l.Scale {
 			fmt.Fprintln(&b, len(l.Choices))
 		}

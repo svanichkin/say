@@ -626,6 +626,8 @@ type draft struct {
 	birthday string             // contacts.ParseBirthday's
 	photo    []byte             // the picture chosen (JPEG; nil: none)
 	devs     []*contacts.Device // a new person's devices
+	from     *contacts.Person   // the system's book's card it was filled in from (nil: none)
+	fromPic  []byte             // its picture, as put on the form
 }
 
 // card puts the draft on the card made of it.
@@ -821,7 +823,7 @@ func (a *homeApp) savePerson() {
 
 // ---- settings ----
 
-// settingsMenu: the contacts' settings, this device, the network, ghost
+// settingsMenu: the contacts' settings, the privacy, this device, ghost
 // mode, the menu's sounds, the screen's look (screenHooks.Look) and its own (screenHooks.Settings).
 func (a *homeApp) settingsMenu() []menu.Item {
 	items := []menu.Item{
@@ -936,11 +938,47 @@ func (a *homeApp) contactsSettingsMenu() []menu.Item {
 			menu.Get().Descend(pathKeys(filepath.Dir(dir)))
 		}})
 	}
+	if !sys {
+		items = append(items, a.phoneFolderItems()...)
+	}
 	if it, ok := a.historyFolderItem(); ok {
 		items = append(items, it)
 	}
 	items = append(items, a.displayItem()) // which card is ours: Settings → Profile
 	return append(items, menu.BackItem(), menu.CloseItem())
+}
+
+// phoneFolderItems: the folder of cards where the app alone reaches the
+// system's (Phone): chosen in the system's own chooser, its name shown; then
+// back to Say's.
+func (a *homeApp) phoneFolderItems() []menu.Item {
+	p := thePhone()
+	if p == nil {
+		return nil
+	}
+	use := func(uri string) {
+		go func() { // aside: a folder's files are read
+			if err := p.UseFolder(uri); err != nil {
+				log.Printf("[contacts] the folder chosen: %v", err)
+				menu.Get().Flash("dir", lang.T(lang.HomeNoAccess))
+			}
+			menu.Refresh()
+		}()
+	}
+	name := p.FolderName()
+	shown := name
+	if shown == "" {
+		shown = lang.T(lang.HomeChooseFolder)
+	}
+	items := []menu.Item{{Key: "dir", Field: &menu.Field{Placeholder: shown, Choose: "folder", Submit: func(uri string) {
+		if uri != "" {
+			use(uri)
+		}
+	}}}}
+	if name != "" {
+		items = append(items, menu.Item{Key: "dir:own", Text: lang.T(lang.HomeSayFolder), Do: func() { use("") }})
+	}
+	return items
 }
 
 // storageChoices: where the contacts come from, the system's address book
@@ -980,7 +1018,7 @@ func (a *homeApp) storageChoices(sn *contacts.Snapshot, wall bool) []menu.Item {
 			denied := a.bookDenied
 			a.mu.Unlock()
 			switch {
-			case wall && denied: // the system said no: «Not chosen» still, its settings to let Say in
+			case wall && denied && contacts.OSBookStatus() != contacts.Granted: // the system said no: «Not chosen» still, its settings to let Say in
 				openSettings()
 				menu.Refresh()
 			case wall: // the system asks; a no leaves «Not chosen», nothing said
@@ -1152,10 +1190,8 @@ func (a *homeApp) createMeMenu() []menu.Item {
 // of ours: choosing or making it first.
 func (a *homeApp) thisDeviceMenu() []menu.Item {
 	sn := a.Store().Snapshot()
-	net := NetItems() // how it is reached: a block of its own
-	net[0].Apart = true
 	if sn.Me == nil {
-		return append(append([]menu.Item{a.myCardItem()}, net...), menu.BackItem(), menu.CloseItem())
+		return []menu.Item{a.myCardItem(), menu.BackItem(), menu.CloseItem()}
 	}
 	current := ""
 	var here *contacts.Device // this device on our card: its links
@@ -1180,7 +1216,7 @@ func (a *homeApp) thisDeviceMenu() []menu.Item {
 	} else if d, err := contacts.ParseDevice(api.Address()); err == nil {
 		items = append(items, linkItems(d)...)
 	}
-	return append(append(items, net...), menu.BackItem(), menu.CloseItem())
+	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
 // tilde shows a path in the home folder as ~/...

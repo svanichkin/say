@@ -37,6 +37,7 @@ type row struct {
 	it    menus.Item
 	line  model.PageLine
 	head  hwnd   // the section's name over it
+	foot  hwnd   // what the section is for, under it
 	more  []hwnd // a choice's buttons: what can be done besides
 	open  hwnd   // a choice's pencil; a link's … (the column it opens)
 	ctl   hwnd   // the control (a field's: its name)
@@ -76,7 +77,7 @@ func drawRows(lines []model.PageLine) {
 			return
 		}
 		for _, r := range wnd.rows {
-			for _, w := range append([]hwnd{r.ctl, r.edit, r.value, r.head, r.open}, r.more...) {
+			for _, w := range append([]hwnd{r.ctl, r.edit, r.value, r.head, r.foot, r.open}, r.more...) {
 				if w != 0 {
 					call(pDestroyWindow, w)
 					forget(w)
@@ -114,6 +115,10 @@ func makeRow(i int, kind model.RowKind, l model.PageLine) row {
 	if l.Head != "" {
 		r.head = control(wnd.pane, "STATIC", l.Head, ssLeft|ssNoPrefix|ssEndEllipsis, 0)
 		send(r.head, wmSetFont, fonts.part, 1)
+	}
+	if l.Foot != "" {
+		r.foot = control(wnd.pane, "STATIC", l.Foot, ssLeft|ssNoPrefix, 0)
+		send(r.foot, wmSetFont, fonts.text, 1)
 	}
 	switch r.kind {
 	case model.RowLink, model.RowCheck:
@@ -219,6 +224,8 @@ func fillRow(r *row, l model.PageLine) {
 			words, sign = it.Field.Placeholder, signPicture
 			if it.Field.Choose == "folder" {
 				sign = signFolder
+			} else if it.Field.Choose == "contact" {
+				sign = signPerson
 			}
 		} else if shown != it.Text { // done: its flash
 			sign = signDone
@@ -375,7 +382,7 @@ func placeRows() {
 				move(r.open, pad+inner-px(16, wnd.dpi)-line, y+(r.high-line)/2, line, line)
 				call(pSetWindowPos, r.open, 0, 0, 0, 0, 0, swpNoMove|swpNoSize)
 			}
-			y += r.high + px(4, wnd.dpi) // cards nearly touch
+			y = placeFoot(r, pad, y+r.high+px(4, wnd.dpi), inner) // cards nearly touch
 			continue
 		case model.RowField, model.RowValue, model.RowSlider, model.RowChoice, model.RowAct, model.RowMenu: // a card: the name at the left, the control at the right
 			r.high = px(56, wnd.dpi)
@@ -415,7 +422,7 @@ func placeRows() {
 				move(w, right-cw+gap, mid-px(9, wnd.dpi), max(1, cw-2*gap), px(19, wnd.dpi))
 			}
 			move(r.ctl, pad+in, mid-px(11, wnd.dpi), right-cw-gap-pad-in, px(22, wnd.dpi))
-			y += r.high + px(4, wnd.dpi)
+			y = placeFoot(r, pad, y+r.high+px(4, wnd.dpi), inner)
 			continue
 		case model.RowPicture:
 			r.high = max(r.ih, px(40, wnd.dpi))
@@ -438,6 +445,29 @@ func placeRows() {
 	if width, _ := clientSize(wnd.pane); width != w {
 		placeRows()
 	}
+}
+
+// placeFoot puts what row r's section is for, if anything, at y under it, as
+// many lines as it takes; where the next row goes.
+func placeFoot(r *row, x, y, w int) int {
+	if r.foot == 0 {
+		return y
+	}
+	in := px(4, wnd.dpi)
+	h := highIn(r.line.Foot, fonts.text, w-2*in)
+	move(r.foot, x+in, y+in, w-2*in, h)
+	return y + in + h + px(4, wnd.dpi)
+}
+
+// highIn is how high s is in font, broken into lines w wide.
+func highIn(s string, font uintptr, w int) int {
+	dc := call(pCreateCompatibleDC, 0)
+	defer call(pDeleteDC, dc)
+	old := call(pSelectObject, dc, font)
+	r := rect{Right: int32(max(1, w))}
+	call(pDrawText, dc, uintptr(unsafe.Pointer(utf16(s))), ^uintptr(0), ptr(&r), dtCalcRect|dtWordBreak|dtNoPrefix)
+	call(pSelectObject, dc, old)
+	return int(r.Bottom - r.Top)
 }
 
 // buttonWide is how wide a button of words is (a sign: square).
@@ -670,6 +700,9 @@ func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 		for _, r := range wnd.rows {
 			if onCard(r.kind) && (lp == r.ctl || lp == r.edit || lp == r.value) {
 				return brushOf(theme.cCard), true
+			}
+			if r.foot != 0 && lp == r.foot {
+				call(pSetTextColor, wp, uintptr(theme.cGrey))
 			}
 		}
 		return groundBrush(wp, lp), true

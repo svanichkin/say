@@ -160,6 +160,10 @@ func drawRows(lines []model.PageLine) {
 				C.gtk_box_append(box(page.lines), group)
 			}
 			C.adw_preferences_group_add((*C.AdwPreferencesGroup)(ptr(group)), r.w)
+			if l.Foot != "" { // what the section is for, under its last line
+				C.gtk_box_append(box(page.lines), margins(class(words(l.Foot, 0, 0), "caption", "dim-label"), 6, 12, 0))
+				group = nil
+			}
 		}
 		page.like = like
 	}
@@ -320,6 +324,8 @@ func actIcon(it menus.Item) string {
 		return "folder-open-symbolic"
 	case it.Field.Choose == "image":
 		return "image-x-generic-symbolic"
+	case it.Field.Choose == "contact":
+		return "avatar-default-symbolic"
 	}
 	return "document-open-symbolic"
 }

@@ -31,6 +31,8 @@ github.com/go-text/typesetting v0.3.5 h1:XZPUooClHY0Vf/rFyUyuPRNEkawARaFzLMQcXLS
 github.com/go-text/typesetting v0.3.5/go.mod h1:XZO1hD+nQVyvVa5IicQk7FsCa4PFQaJ2soWAP1f//68=
 github.com/go-text/typesetting-utils v0.0.0-20260419141703-4ffe8874dabc h1:8FGo2It5K75XkavhTiCKExUfVaVDS1feBnLCru5qeoY=
 github.com/go-text/typesetting-utils v0.0.0-20260419141703-4ffe8874dabc/go.mod h1:3/62I4La/HBRX9TcTpBj4eipLiwzf+vhI+7whTc9V7o=
+github.com/godbus/dbus/v5 v5.2.4 h1:F2gUCy++NMIxGmo9J+z5le/+ZC8W1OgeR51P4i9ZB/U=
+github.com/godbus/dbus/v5 v5.2.4/go.mod h1:3AAv2+hPq5rdnr5txxxRwiGjPXamgoIHgz9FPBfOp3c=
 github.com/gologme/log v1.3.0 h1:l781G4dE+pbigClDSDzSaaYKtiueHCILUa/qSDsmHAo=
 github.com/gologme/log v1.3.0/go.mod h1:yKT+DvIPdDdDoPtqFrFxheooyVmoqi0BAsw+erN3wA4=
 github.com/google/btree v1.1.3 h1:CVpQJjYgC4VbzxeGVHfvZrv1ctoYCAI8vbl07Fcxlyg=
@@ -71,12 +73,8 @@ github.com/svanichkin/ironwood v0.0.0-20261211200108-1a907d44bc41 h1:wRi5UQEBOe+
 github.com/svanichkin/ironwood v0.0.0-20261211200108-1a907d44bc41/go.mod h1:+4Nkaq0kqo0xK/XGawV7wVyj2D2LZeLJOzozZp7yhdM=
 github.com/svanichkin/keyvault v0.2.0 h1:xxsn56rbFG0B3jpvLYdLSorQwJPW0frV+7CDfXPb8tM=
 github.com/svanichkin/keyvault v0.2.0/go.mod h1:BfQEkGSupcTpAUcvndjPeaSzUE68MFQj+7V1/de63Dk=
-github.com/svanichkin/saycore v0.5.25 h1:u430q+egnJFImuR0vCkYpfOwQlLLvYTmfF4jUEjg3Do=
-github.com/svanichkin/saycore v0.5.25/go.mod h1:/amCk+K2P5P90RzzJRuhIRza2F/3dZrmYFpavtt++OI=
-github.com/svanichkin/saycore v0.5.26 h1:/IAt4CgSzHkrbZAEgBs+DqxqrpRmncAK21rNRnqIERY=
-github.com/svanichkin/saycore v0.5.26/go.mod h1:/amCk+K2P5P90RzzJRuhIRza2F/3dZrmYFpavtt++OI=
-github.com/svanichkin/saycore v0.5.27 h1:T7ulq4c8oMrACMjji4vPLsT/wf62gT3FJ5D8Nk9H+YY=
-github.com/svanichkin/saycore v0.5.27/go.mod h1:/amCk+K2P5P90RzzJRuhIRza2F/3dZrmYFpavtt++OI=
+github.com/svanichkin/saycore v0.5.28 h1:rS/zBdiAueateLkKv+IAXb/RLqIcsgFYJfs49jGuhqk=
+github.com/svanichkin/saycore v0.5.28/go.mod h1:A4PmVN2p6SkBlOOHcYDBYbc/ICYaCgCX/NgBgzeXPdM=
 github.com/svanichkin/sayproto v0.1.0 h1:eQLV3x+9337iOvq9GcZNTZwX2KFVk1lvtQJtkmZAg20=
 github.com/svanichkin/sayproto v0.1.0/go.mod h1:q8iEtD/LXGe0J8kguXMhCNW5RCpKcHj90Ntu5M0KRb0=
 github.com/svanichkin/ygg v0.7.3 h1:8GPbiA982l/nhOSEhOdBD4d5scpoJsUguAUYBNN70wU=

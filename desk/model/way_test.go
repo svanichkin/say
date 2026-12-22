@@ -1,11 +1,14 @@
 package model
 
 import (
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/svanichkin/say/menus"
+	"github.com/svanichkin/saycore/api"
 	"github.com/svanichkin/saycore/core"
 )
 
@@ -215,5 +218,57 @@ func TestWayAsksBeforeLosing(t *testing.T) {
 	w.Back()
 	if asked != 2 || len(m.Columns()) >= depth {
 		t.Fatalf("nothing typed: asked %d, columns %d", asked, len(m.Columns()))
+	}
+}
+
+// The first start's steps: a page alone, whatever the width: no tabs' part,
+// no +, the step's name over it; the page opened from it goes back to it;
+// over, the menu's tabs.
+func TestWayWall(t *testing.T) {
+	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "c.json"), Contacts: t.TempDir(), Port: 7777}); err != nil {
+		t.Fatal(err)
+	}
+	if err := menus.StartMenu(); err != nil {
+		t.Fatal(err)
+	}
+	m := NewMenu(nil)
+	defer m.Stop()
+	w := NewWay(m)
+	w.Narrow(OneColumn)
+	press := func(key string) Shown {
+		t.Helper()
+		for _, l := range w.Now(true).Lines {
+			if l.Item.Key == key {
+				w.Press(l)
+				return w.Now(true)
+			}
+		}
+		t.Fatalf("no line %s", key)
+		return Shown{}
+	}
+	hello := w.Now(true)
+	if !hello.Wall || !w.Alone() || w.Plus() || hello.List || hello.Back || hello.Title == "" {
+		t.Fatalf("the hello: %+v", hello)
+	}
+	page := press("w:start")
+	for i := 0; i < 100 && page.Place == hello.Place; i++ { // done apart
+		time.Sleep(10 * time.Millisecond)
+		page = w.Now(true)
+	}
+	if !page.Wall || page.Place == hello.Place || page.Title == hello.Title || page.Title == "" || page.Back {
+		t.Fatalf("the page: %q at %q", page.Title, page.Place)
+	}
+	for _, key := range []string{"w:done", "about"} {
+		if !slices.ContainsFunc(page.Lines, func(l PageLine) bool { return l.Item.Key == key }) {
+			t.Fatalf("the page has no %s", key)
+		}
+	}
+	startMenu(t, t.TempDir()) // welcomed
+	m2 := NewMenu(nil)
+	defer m2.Stop()
+	w2 := NewWay(m2)
+	w2.Narrow(OneColumn)
+	if s := w2.Now(true); s.Wall || w2.Alone() || len(Tabs(s.Columns[0])) < 2 {
+		t.Fatal("welcomed: no tabs")
 	}
 }

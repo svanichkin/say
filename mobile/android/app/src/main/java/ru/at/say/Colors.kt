@@ -47,10 +47,32 @@ object Greys {
     val secondary @Composable get() = if (LocalDark.current) Color(0x99EBEBF5) else Color(0x993C3C43)
 }
 
+/** The status bar's icons: light while anything dark is under them, dark
+ *  otherwise. What is dark is counted: of two lists of parts one comes
+ *  before the other goes. */
+object DarkBars {
+    private val under = mutableListOf<android.view.Window>()
+
+    fun over(w: android.view.Window) {
+        under += w
+        show(w)
+    }
+
+    fun gone(w: android.view.Window) {
+        under -= w
+        show(w)
+    }
+
+    private fun show(w: android.view.Window) {
+        WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightStatusBars = w !in under
+    }
+}
+
 /** The system's colours on Android in the iPhone's: its blue, its red, its
- *  greys, light or dark as the system is (dark: always). */
+ *  greys, light or dark as the system is (dark: always). top: it lies under
+ *  the status bar's icons. */
 @Composable
-fun SayTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun SayTheme(dark: Boolean = isSystemInDarkTheme(), top: Boolean = true, content: @Composable () -> Unit) {
     val g = { l: Float, d: Float -> if (dark) Color(d, d, d) else Color(l, l, l) }
     val blue = if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
     val red = if (dark) Color(0xFFFF453A) else Color(0xFFFF3B30)
@@ -72,11 +94,10 @@ fun SayTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> U
         outline = g(0.78f, 0.28f), outlineVariant = if (dark) Color(0x99545458) else Color(0x4A3C3C43),
     )
     val view = LocalView.current
-    DisposableEffect(dark) { // the status bar's icons readable on it, as they were once it goes
-        val bars = (view.context as? android.app.Activity)?.window?.let { WindowCompat.getInsetsController(it, view) }
-        val was = bars?.isAppearanceLightStatusBars
-        bars?.isAppearanceLightStatusBars = !dark
-        onDispose { if (was != null) bars.isAppearanceLightStatusBars = was }
+    if (dark && top) DisposableEffect(view) { // the status bar's icons light over it
+        val window = (view.context as? android.app.Activity)?.window
+        window?.let { DarkBars.over(it) }
+        onDispose { window?.let { DarkBars.gone(it) } }
     }
     CompositionLocalProvider(LocalDark provides dark) {
         MaterialTheme(colorScheme = colors) { Surface(Modifier.fillMaxSize(), color = Color.Transparent, content = content) }

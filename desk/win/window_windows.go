@@ -42,6 +42,7 @@ var wnd struct {
 	back    hwnd // back to the column before
 	backOn  bool // it is shown
 	list    bool // one column: the parts shown, not the page
+	wall    bool // the first start's page shown, alone
 	rows    []row
 	shape   string // the rows' kinds and keys: made again only when it changes
 	place   string // the page at the right: its column's keys, the item it is of
@@ -284,6 +285,10 @@ func floatTabs(w, h int) {
 		return
 	}
 	call(pSetParent, nav.bar, wnd.tabs)
+	if wnd.wall { // no tabs yet
+		call(pShowWindow, wnd.tabs, swHide)
+		return
+	}
 	bw, bh := barSize(nav.bar)
 	pad := px(4, wnd.dpi)
 	cw, ch := bw+2*pad, bh+2*pad
@@ -307,8 +312,12 @@ func redraw() {
 	if way != 0 {
 		from = pageShot() // the page as it was
 	}
-	drawTabs(s.Columns[0])
-	drawParts(s.Columns)
+	if s.Wall {
+		call(pShowWindow, nav.plus, swHide)
+	} else {
+		drawTabs(s.Columns[0])
+		drawParts(s.Columns)
+	}
 	if s.Place != wnd.place {
 		wnd.place, wnd.top = s.Place, 0 // another page: from its top
 	}
@@ -319,8 +328,8 @@ func redraw() {
 	call(pShowWindow, wnd.back, uintptr(b2i(wnd.backOn, swShow, swHide)))
 	setText(wnd.main, firstNonEmpty(s.Title, "Say"))
 	drawRows(s.Lines)
-	if s.List != wnd.list { // one column: the parts in place of the page, or back
-		wnd.list = s.List
+	if s.List != wnd.list || s.Wall != wnd.wall { // one column: the parts in place of the page, or back; the first start's page alone, or over
+		wnd.list, wnd.wall = s.List, s.Wall
 		layout()
 	}
 	if way != 0 {

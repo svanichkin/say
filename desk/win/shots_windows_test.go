@@ -204,6 +204,94 @@ func TestShots(t *testing.T) {
 	}
 }
 
+// The first start drawn into pictures (the folder in SAY_FIRST): the hello,
+// our card's page alone, no tabs, no parts; Done pressed, the menu with them.
+func TestFirstStart(t *testing.T) {
+	dir := os.Getenv("SAY_FIRST")
+	if dir == "" {
+		t.Skip("SAY_FIRST: the folder for the pictures")
+	}
+	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "c.json"), Contacts: t.TempDir(), Port: 7777}); err != nil {
+		t.Fatal(err)
+	}
+	if err := menus.StartMenu(); err != nil {
+		t.Fatal(err)
+	}
+	m := model.NewMenu(nil)
+	defer m.Stop()
+	m.Changed, m.ChooseFile = Changed, ChooseFile
+	Open(m, Options{})
+	wait := func(f func()) {
+		done := make(chan struct{})
+		do(func() { f(); close(done) })
+		<-done
+	}
+	wait(func() {
+		applyTheme(fluent(false))
+		wnd.shown = true
+		call(pMoveWindow, wnd.main, 100, 80, 900, 640, 1)
+		call(pShowWindow, wnd.main, swShow)
+		call(pShowWindow, wnd.main, swShow)
+		redraw()
+	})
+	seen := func(w hwnd) bool { return call(user32.NewProc("GetWindowLongW"), w, ^uintptr(15))&wsVisible != 0 } // its own style: the desktop may be nobody's
+	press := func(key string) {
+		t.Helper()
+		wait(func() {
+			for i, r := range wnd.rows {
+				if r.it.Key == key {
+					clicked(i)
+					return
+				}
+			}
+			t.Errorf("no row %s", key)
+		})
+		time.Sleep(300 * time.Millisecond)
+		wait(redraw)
+	}
+	alone := func(name string) {
+		t.Helper()
+		wait(func() {
+			if seen(wnd.nav) || seen(wnd.tabs) || seen(nav.plus) || !seen(wnd.pane) {
+				t.Errorf("%s: parts %v, tabs %v, + %v, the page %v", name, seen(wnd.nav), seen(wnd.tabs), seen(nav.plus), seen(wnd.pane))
+			}
+			shoot(t, filepath.Join(dir, name+".png"), wnd.bar, wnd.pane)
+		})
+	}
+	alone("first-0")
+	press("w:start")
+	alone("first-1")
+	wait(func() {
+		foots := 0
+		for _, r := range wnd.rows {
+			if r.foot != 0 {
+				foots++
+			}
+		}
+		if foots == 0 {
+			t.Error("no note under a section")
+		}
+		wnd.top = 1 << 20 // its end
+		placeRows()
+	})
+	alone("first-2-end")
+	wait(func() {
+		for _, r := range wnd.rows {
+			if r.it.Key == "given" {
+				wnd.m.SetField([]string{"given"}, "Anna", true)
+			}
+		}
+	})
+	time.Sleep(300 * time.Millisecond)
+	press("w:done")
+	wait(func() {
+		if menus.Walled() || !seen(wnd.nav) || !seen(nav.bar) || len(nav.tabs) < 2 {
+			t.Errorf("done: walled %v, parts %v, tabs %v %d", menus.Walled(), seen(wnd.nav), seen(nav.bar), len(nav.tabs))
+		}
+		shoot(t, filepath.Join(dir, "first-3-menu.png"))
+	})
+}
+
 // effects are the looks of a person's picture to be looked at.
 var effects = []look.Face{
 	{Chosen: true, Form: look.FormSquare, Round: 100, Neon: 80, Hue: 300},

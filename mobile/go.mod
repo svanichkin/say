@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/hajimehoshi/ebiten/v2 v2.10.5
 	github.com/svanichkin/say v3.0.0+incompatible
-	github.com/svanichkin/saycore v0.5.27
+	github.com/svanichkin/saycore v0.5.28
 	golang.org/x/mobile v0.0.0-20261202152028-1141fba19917
 )
 
@@ -27,6 +27,7 @@ require (
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.0 // indirect
 	github.com/go-text/typesetting v0.3.5 // indirect
+	github.com/godbus/dbus/v5 v5.2.4 // indirect
 	github.com/gologme/log v1.3.0 // indirect
 	github.com/google/btree v1.1.3 // indirect
 	github.com/gotranspile/g722 v0.0.0-20240123003956-384a1bb16a19 // indirect

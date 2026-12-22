@@ -35,6 +35,7 @@ const (
 	signMore    = "\uE712" // More: a menu of what it does
 	signFolder  = "\uE838" // FolderOpen
 	signPicture = "\uE8B9" // Picture
+	signPerson  = "\uE77B" // Contact
 	signAttach  = "\uE723" // Attach
 	signGhost   = "\uEA18" // Shield
 	signHangUp  = "\uE778" // HangUp
