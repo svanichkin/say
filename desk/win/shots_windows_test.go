@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -217,24 +218,38 @@ func TestFirstStart(t *testing.T) {
 	if err := menus.StartMenu(); err != nil {
 		t.Fatal(err)
 	}
-	m := model.NewMenu(nil)
+	own := []model.Own{{Key: "open", Text: "Open Say"}, {Key: "quit", Text: "Quit"}} // the program's own, as Say has them (cmd/sayapp/tray.go)
+	m := model.NewMenu(own)
 	defer m.Stop()
 	m.Changed, m.ChooseFile = Changed, ChooseFile
-	Open(m, Options{})
+	icon, _ := os.ReadFile("../../gui/icon/icon-256.png") // not beside the test: none drawn
+	Open(m, Options{Logo: icon})
 	wait := func(f func()) {
 		done := make(chan struct{})
 		do(func() { f(); close(done) })
 		<-done
 	}
+	asShown := -1 // the rows drawn as the window comes on the screen
 	wait(func() {
 		applyTheme(fluent(false))
-		wnd.shown = true
+		handlers[wnd.main] = func(m uint32, wp, lp uintptr) (uintptr, bool) {
+			if m == wmShowWindow && wp != 0 && asShown < 0 {
+				if asShown = len(wnd.rows); seen(wnd.nav) {
+					t.Error("shown: the parts beside the page not drawn yet")
+				}
+			}
+			return mainProc(m, wp, lp)
+		}
+	})
+	Window(true)
+	wait(func() {
+		if asShown != 3 {
+			t.Errorf("shown with %d rows drawn", asShown)
+		}
 		call(pMoveWindow, wnd.main, 100, 80, 900, 640, 1)
-		call(pShowWindow, wnd.main, swShow)
 		call(pShowWindow, wnd.main, swShow)
 		redraw()
 	})
-	seen := func(w hwnd) bool { return call(user32.NewProc("GetWindowLongW"), w, ^uintptr(15))&wsVisible != 0 } // its own style: the desktop may be nobody's
 	press := func(key string) {
 		t.Helper()
 		wait(func() {
@@ -255,12 +270,80 @@ func TestFirstStart(t *testing.T) {
 			if seen(wnd.nav) || seen(wnd.tabs) || seen(nav.plus) || !seen(wnd.pane) {
 				t.Errorf("%s: parts %v, tabs %v, + %v, the page %v", name, seen(wnd.nav), seen(wnd.tabs), seen(nav.plus), seen(wnd.pane))
 			}
+			for _, r := range wnd.rows {
+				if r.it.Key == "open" || r.it.Key == "quit" {
+					t.Errorf("%s: the program's own %s on it", name, r.it.Text)
+				}
+			}
 			shoot(t, filepath.Join(dir, name+".png"), wnd.bar, wnd.pane)
 		})
 	}
 	alone("first-0")
-	press("w:start")
+	wait(func() {
+		if sliding.w != 0 {
+			t.Error("the first page slides in: there was none before it")
+		}
+		if !wnd.hello || len(wnd.rows) != 3 || !pressNext() { // as Enter
+			t.Errorf("the welcome: %v, %d rows", wnd.hello, len(wnd.rows))
+		}
+	})
+	time.Sleep(300 * time.Millisecond)
+	wait(func() {
+		redraw()
+		if wnd.hello || pressNext() {
+			t.Errorf("our card's page: hello %v, or done with no name", wnd.hello)
+		}
+	})
 	alone("first-1")
+	// A page opened from it slides in over it, and out again (back): the
+	// page as it was held over the window while the new one is drawn.
+	slides := func(name string, way int, begin func()) {
+		t.Helper()
+		wait(begin)
+		held := false
+		for n := 0; n < 100 && !held; n++ {
+			wait(func() {
+				redraw()
+				if held = sliding.w != 0; !held {
+					return
+				}
+				if sliding.way != way || sliding.from.dc == 0 || sliding.to.dc == 0 {
+					t.Errorf("%s: slides the way %d", name, sliding.way)
+					return
+				}
+				w, h := clientSize(wnd.main)
+				for end, s := range map[string]shot{"from": sliding.from, "to": sliding.to} { // no black where a scroll bar stands
+					if c := call(gdi32.NewProc("GetPixel"), s.dc, uintptr(w-3), uintptr(h/2)); c&0xffffff == 0 {
+						t.Errorf("%s: %s black at its edge", name, end)
+					}
+				}
+				for end, s := range map[string]shot{"from": sliding.from, "to": sliding.to} {
+					picture(t, filepath.Join(dir, name+"-"+end+".png"), w, h, func(dc uintptr) {
+						call(pBitBlt, dc, 0, 0, uintptr(w), uintptr(h), s.dc, 0, 0, srcCopy)
+					})
+				}
+			})
+			time.Sleep(10 * time.Millisecond)
+		}
+		time.Sleep(500 * time.Millisecond)
+		wait(func() {
+			if !held || sliding.w != 0 {
+				t.Errorf("%s: slid %v, still there %v", name, held, sliding.w != 0)
+			}
+		})
+	}
+	slides("slide-in", 1, func() {
+		for _, r := range wnd.rows {
+			if r.it.Key == "priv:calls" {
+				wnd.m.Open(append(slices.Clone(r.line.Keys), r.it.Key), true)
+				return
+			}
+		}
+		t.Error("no row priv:calls")
+	})
+	slides("slide-out", -1, func() { nav.way.Back() })
+	wait(func() { nav.way.Back() }) // the section it was opened from, to its page
+	time.Sleep(500 * time.Millisecond)
 	wait(func() {
 		foots := 0
 		for _, r := range wnd.rows {
@@ -275,14 +358,28 @@ func TestFirstStart(t *testing.T) {
 		placeRows()
 	})
 	alone("first-2-end")
-	wait(func() {
-		for _, r := range wnd.rows {
-			if r.it.Key == "given" {
-				wnd.m.SetField([]string{"given"}, "Anna", true)
+	// Typed, not entered: Done waits for both names.
+	for _, n := range []struct {
+		key, text string
+		off       bool
+	}{{"given", "Anna", true}, {"family", "Bell", false}, {"family", "", true}, {"family", "Bell", false}} {
+		wait(func() {
+			for _, r := range wnd.rows {
+				if r.it.Key == n.key {
+					call(pSetFocus, r.edit)
+					setText(r.edit, n.text)
+				}
 			}
-		}
-	})
-	time.Sleep(300 * time.Millisecond)
+		})
+		time.Sleep(300 * time.Millisecond)
+		wait(func() {
+			for _, r := range wnd.rows {
+				if r.kind == model.RowNext && r.it.Off != n.off {
+					t.Errorf("Done, %s %q: off %v", n.key, n.text, r.it.Off)
+				}
+			}
+		})
+	}
 	press("w:done")
 	wait(func() {
 		if menus.Walled() || !seen(wnd.nav) || !seen(nav.bar) || len(nav.tabs) < 2 {

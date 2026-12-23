@@ -947,8 +947,8 @@ func putTick(cv *canvas, it menus.Item, text string, row, x, cols int, style ink
 		switch {
 		case it.State == menus.SwitchOff, it.Offline:
 			c = look.Red
-		case it.Asking, it.Here:
-			c = homeGrey // not known yet; this device
+		case it.Asking:
+			c = homeGrey // not known yet
 		}
 		put(m, c)
 	}

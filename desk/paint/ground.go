@@ -71,3 +71,19 @@ func Thread(dark bool, k float64) *image.RGBA {
 	}
 	return tile
 }
+
+// NotYet is a button that cannot be pressed yet, NotYetInk its words: darker
+// than what is behind the pages (lighter in the dark), never see-through.
+func NotYet(dark bool) color.RGBA {
+	if dark {
+		return color.RGBA{0x4c, 0x4c, 0x50, 0xff}
+	}
+	return color.RGBA{0xb9, 0xbd, 0xbc, 0xff}
+}
+
+func NotYetInk(dark bool) color.RGBA {
+	if dark {
+		return color.RGBA{0xb8, 0xb8, 0xbd, 0xff}
+	}
+	return color.RGBA{0x4a, 0x4d, 0x4c, 0xff}
+}

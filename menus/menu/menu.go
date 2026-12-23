@@ -20,10 +20,11 @@ type Item struct {
 	Start    bool // chosen when its column opens
 	Bottom   bool // apart at the column's end, with back and close (Act's)
 	Tick     bool // the one chosen of its kind
-	Online   bool // a person whose Say answers
-	Offline  bool // asked, and nothing answered
-	Asking   bool // being asked, not known yet
-	Here     bool // this device itself (not called)
+	// How Say is connected (the diagnostics' lines; of people it is not
+	// known): a dot, green, red, or grey while it is being asked.
+	Online  bool
+	Offline bool
+	Asking  bool
 	// State: the item is a switch, On or Off ("": not one).
 	State string
 	// Act: what an item without words does (ActAdd, ActDelete, ActShare, ActCopy),
@@ -96,6 +97,10 @@ type Item struct {
 	// (a person's card's first: their picture), the plate behind it as any
 	// item's; Text is what it is named where it is not drawn.
 	Picture bool
+	// Role: what the item is on a page of its own of a system look's, the
+	// first start's (RoleHello, RoleTitle, RoleWords, RoleNext; "": a line as
+	// any other). Say's own look shows it a line all the same.
+	Role string
 	// Danger: it deletes. Confirm: what it reads after a first
 	// press, which does nothing more; a second press does it. Moving off
 	// it, or the menu, takes the first press back.
@@ -109,7 +114,7 @@ type Item struct {
 	// instead of a file (an invitation, a device's say: link); a screen
 	// without one does its Do (the link copied).
 	Link func() string
-	// Off: it cannot be done now (a device not online, this one): Enter
+	// Off: it cannot be done now (a call while we are off the network): Enter
 	// makes it blink instead.
 	Off   bool
 	Back  bool // the column before
@@ -118,6 +123,14 @@ type Item struct {
 	// way down, the folders, began) instead of the first one.
 	CloseTo string
 }
+
+// What an item is on a page of its own (Item.Role).
+const (
+	RoleHello = "hello" // a welcome's name: its page is one, Say's icon over it, all in its middle
+	RoleTitle = "title" // the page's name, large, in the middle over its lines
+	RoleWords = "words" // what is said under the name
+	RoleNext  = "next"  // the page's one button, wide, at its end: Enter presses it
+)
 
 // Field is an editable line: its value, or the placeholder (faint) while
 // it is empty.
@@ -139,6 +152,9 @@ type Field struct {
 	// Live: what is typed is set as it is typed (a native field's every
 	// change; an emptied one only as it is left), not only on Enter.
 	Live bool
+	// Typed: every change is set as it is typed, an emptied one too (a form
+	// whose button waits for it).
+	Typed bool
 	// Preview: what is being typed, as it is typed, kept by no one (the lines
 	// it changes show it); Set still on Enter. Given up: the value it had
 	// previewed again ("" where the field itself is gone).

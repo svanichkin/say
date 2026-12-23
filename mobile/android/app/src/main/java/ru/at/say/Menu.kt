@@ -6,7 +6,7 @@
 // asked again whenever the model says it changed (Pageview.screen), and
 // what is done to it goes back to it (Pageview.press, .tab, .back…). A
 // switch is the system's switch; the one chosen of its kind has a
-// checkmark; a person online a green dot, one not there a red one; an item
+// checkmark; the diagnostics' lines have a dot, green or red; an item
 // that deletes is red and asks first; a field is a text field.
 package ru.at.say
 
@@ -62,6 +62,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -84,6 +88,7 @@ class MenuItem(o: JSONObject) {
         val suffix = o.str("suffix")
         val submit = o.optBoolean("submit")
         val live = o.optBoolean("live") // set as typed (an emptied one as it is left)
+        val typed = o.optBoolean("typed") // set as typed, an emptied one too
         val choose = o.str("choose")    // the value a file's path of a kind ("image", "folder"), chosen, not typed
         val max = o.optInt("max")       // a slider: a number from 0 to it,
         val step = o.optInt("step")     // a step at a time; the placeholder its name
@@ -102,7 +107,6 @@ class MenuItem(o: JSONObject) {
     val online = o.optBoolean("online")
     val offline = o.optBoolean("offline")
     val asking = o.optBoolean("asking") // not known yet: grey
-    val here = o.optBoolean("here")     // this device itself: a grey dot
     val icon = o.str("icon")            // "phone", "video", "ghost", "copy"
     val state = o.str("state")          // a switch: "on" or "off"
     val act = o.str("act")              // "add", "delete", "share", "copy", "edit", "done"; or "save"
@@ -117,8 +121,8 @@ class MenuItem(o: JSONObject) {
     val field = o.optJSONObject("field")?.let { Field(it) }
     val name = o.str("name")
 
-    /** A person's or a device's dot: online, not there, being asked, this one. */
-    val hasDot get() = online || offline || asking || here
+    /** The diagnostics' dot: there, not, being asked. */
+    val hasDot get() = online || offline || asking
 
     companion object {
         fun list(a: JSONArray?): List<MenuItem> =
@@ -157,6 +161,8 @@ class MenuScreenData(o: JSONObject) {
         val further = o.optBoolean("further") // its … opens what it opens
         val blink = o.optBoolean("blink")
         val edit = o.optBoolean("edit")       // a choice whose one chosen opens a column of its own
+        /** It stands on the page itself, no row behind it. */
+        val bare get() = kind == "picture" || kind == "title" || kind == "words" || kind == "next"
         private val keys = o.optJSONArray("keys") ?: JSONArray()
 
         /** Its item's path (its column's keys and its own), as JSON. */
@@ -166,7 +172,7 @@ class MenuScreenData(o: JSONObject) {
     class Page(o: JSONObject) {
         val place = o.optString("place")
         val title = o.optString("title")
-        val dial = o.optBoolean("dial")
+        val kind = o.optString("kind") // lines, dial (an address to call: its placeholder, value), hello (the welcome)
         val placeholder = o.optJSONObject("field")?.str("placeholder") ?: ""
         val value = o.optJSONObject("field")?.str("value") ?: ""
         val lines = o.optJSONArray("lines").let { a -> if (a == null) emptyList() else (0 until a.length()).map { Line(it, a.getJSONObject(it)) } }
@@ -353,17 +359,16 @@ private fun WallScreen(s: MenuScreenData) {
     BackHandler(enabled = s.wall.size > 1) { Pageview.back() }
     Slide(Shown(s.wall.size, page.place, "wall"), Modifier.fillMaxSize()) { n ->
         if (page.place != n.place) return@Slide
-        val start = page.lines.firstOrNull { it.item.key == "w:start" }
-        if (start != null) WelcomeHello(page, start)
-        else PageView(s, page, back = if (s.wall.size > 1) ({ Pageview.back() }) else null, step = s.wall.size == 1)
+        if (page.kind == "hello") WelcomeHello(page)
+        else PageView(s, page, back = if (s.wall.size > 1) ({ Pageview.back() }) else null)
     }
 }
 
-/** The steps' first, a welcome as the system's own: Say's icon, its name
- *  large, its line under it, Start a wide button at the bottom. */
+/** A welcome (a page of kind hello) as the system's own: Say's icon, its name
+ *  large and what is said under it in the middle, its button at the bottom. */
 @Composable
-private fun WelcomeHello(page: MenuScreenData.Page, start: MenuScreenData.Line) {
-    fun text(key: String) = page.lines.firstOrNull { it.item.key == key }?.text ?: ""
+private fun WelcomeHello(page: MenuScreenData.Page) {
+    val (next, said) = page.lines.partition { it.kind == "next" }
     Box(Modifier.fillMaxSize()) {
         ThreadBackdrop() // the pages' own backdrop
         Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
@@ -376,15 +381,10 @@ private fun WelcomeHello(page: MenuScreenData.Page, start: MenuScreenData.Line) 
                     painterResource(R.mipmap.ic_launcher_plate), null,
                     Modifier.size(128.dp).clip(RoundedCornerShape(28.dp)),
                 )
-                // The joining screen's type (Join.kt): its heading, its lines.
-                Text(text("w:name"), Modifier.padding(top = 24.dp), style = MaterialTheme.typography.headlineSmall,
-                    textAlign = TextAlign.Center)
-                Text(text("w:line"), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(16.dp))
+                said.forEach { Box(Modifier.padding(top = 8.dp)) { LineRow(page.place, it) } }
                 Spacer(Modifier.weight(1f))
-                Button({ Pageview.press(page.place, start.at.toLong()) }, Modifier.fillMaxWidth().height(56.dp)) {
-                    Text(start.text, style = MaterialTheme.typography.titleMedium)
-                }
+                next.forEach { LineRow(page.place, it) }
             }
         }
     }
@@ -444,17 +444,18 @@ private fun Slide(now: Shown, modifier: Modifier, content: @Composable (Shown) -
 private const val slideMs = 300
 
 /** A tab's parts: rows of a list, the one chosen (side by side) lit. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Parts(s: MenuScreenData, modifier: Modifier) {
     val title = s.tabs.firstOrNull { it.key == s.tab }?.title ?: ""
     Box(modifier) { SayTheme(dark = true, top = s.alone) { // the list of parts dark, whatever the system's (side by side: the status bar's icons are over the light at its sides; its Surface fills what it is given: the width set out here)
         Box(Modifier.fillMaxSize()) {
-            Backdrop() // our waves behind the parts
-            Column(Modifier.fillMaxSize()) {
-                Bar(title, leading = {
+            UnderBar({ Backdrop() }, bar = { scrolled -> // our waves behind the parts
+                Bar(title, scrolled, leading = {
                     if (s.plus) IconButton({ Pageview.plus() }) { Icon(Icons.Filled.Add, null) }
                 })
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp),
+            }) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalBar.current).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     s.parts.forEach { p ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -484,20 +485,35 @@ private fun PartButton(part: MenuScreenData.Part, on: Boolean, click: () -> Unit
                 Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Icon(sign(part.icon), null) }
             }
             Text(part.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (part.item.hasDot) Dot(part.item)
         }
     }
 }
 
-/** A page: its title, back (nil: none), the actions at the right. */
+/** A page: its title, back (nil: none), the actions at the right (nil: none). */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Page(title: String, back: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize()) {
-        ThreadBackdrop()
-        Column(Modifier.fillMaxSize()) {
-            Bar(title, leading = { if (back != null) IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } }, actions = actions)
-            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-        }
+fun Page(title: String, back: (() -> Unit)?, actions: (@Composable RowScope.() -> Unit)? = null, content: @Composable () -> Unit) {
+    val empty = title.isEmpty() && back == null && actions == null
+    UnderBar({ ThreadBackdrop() }, bar = if (empty) null else ({ scrolled ->
+        Bar(title, scrolled, leading = { if (back != null) IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } }, actions = actions ?: {})
+    }), content = content)
+}
+
+/** How much of a page's top its bar takes: what is scrolled begins under it. */
+private val LocalBar = compositionLocalOf { 0.dp }
+
+/** What is scrolled over its backdrop, up to the screen's top, under the
+ *  system's bar (nil: none, only its room kept): clear, and filled by the
+ *  system once something is under it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun UnderBar(backdrop: @Composable () -> Unit, bar: (@Composable (TopAppBarScrollBehavior) -> Unit)?, content: @Composable () -> Unit) {
+    val scrolled = TopAppBarDefaults.pinnedScrollBehavior()
+    val room = TopAppBarDefaults.windowInsets.asPaddingValues().calculateTopPadding() + TopAppBarDefaults.TopAppBarExpandedHeight
+    Box(Modifier.fillMaxSize().nestedScroll(scrolled.nestedScrollConnection)) {
+        backdrop()
+        CompositionLocalProvider(LocalBar provides room) { content() }
+        bar?.invoke(scrolled)
     }
 }
 
@@ -505,11 +521,12 @@ fun Page(title: String, back: (() -> Unit)?, actions: @Composable RowScope.() ->
  *  buttons at the left and the right (the iPhone's inline title). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Bar(title: String, leading: @Composable () -> Unit = {}, actions: @Composable RowScope.() -> Unit = {}) {
+private fun Bar(title: String, scrolled: TopAppBarScrollBehavior, leading: @Composable () -> Unit = {}, actions: @Composable RowScope.() -> Unit = {}) {
+    val filled = MaterialTheme.colorScheme.surfaceContainer
     CenterAlignedTopAppBar(title = {
         Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-    }, navigationIcon = leading, actions = actions,
-        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent,
+    }, navigationIcon = leading, actions = actions, scrollBehavior = scrolled,
+        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = filled.copy(alpha = 0f), scrolledContainerColor = filled,
             navigationIconContentColor = MaterialTheme.colorScheme.primary, actionIconContentColor = MaterialTheme.colorScheme.primary))
 }
 
@@ -529,19 +546,15 @@ private fun barSign(act: String?): ImageVector? = when (act) {
 /** A page of the model: the address to call, or its lines in blocks; the
  *  bar's buttons (+, ✎, share, copy, 🗑) at the right. */
 @Composable
-private fun PageView(s: MenuScreenData, page: MenuScreenData.Page, back: (() -> Unit)?, step: Boolean = false) {
-    if (page.dial) {
+private fun PageView(s: MenuScreenData, page: MenuScreenData.Page, back: (() -> Unit)?) {
+    if (page.kind == "dial") {
         Page(page.title, back) { DialTab(page.placeholder, page.value) }
         return
     }
     val bar = page.lines.filter { it.kind == "bar" && it.item.text.isNullOrEmpty() && barSign(it.item.act) != null }
-    // A step of the first start's: its title over it, Next a wide button
-    // at the bottom (as the hello's Start).
-    val heading = if (step) page.lines.firstOrNull { it.item.key == "w:title" } else null
-    val next = if (step) page.lines.firstOrNull { it.item.key == "w:next" || it.item.key == "w:done" } else null
-    val rows = page.lines.filter { it !in bar && it != heading && it != next }
+    val rows = page.lines.filter { it !in bar }
     var deleting by remember(page.place) { mutableStateOf<MenuScreenData.Line?>(null) }
-    Page(page.title, back, actions = {
+    Page(page.title, back, actions = if (bar.isEmpty()) null else ({
         bar.forEach { l ->
             val copied = l.item.act == "copy" && l.item.flash != null && l.text == l.item.flash
             IconButton({ if (l.item.danger) deleting = l else Pageview.press(page.place, l.at.toLong()) }) {
@@ -549,41 +562,23 @@ private fun PageView(s: MenuScreenData, page: MenuScreenData.Page, back: (() -> 
                     tint = if (l.item.danger) MaterialTheme.colorScheme.error else LocalContentColor.current)
             }
         }
-    }) {
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                ColumnList {
-                    if (s.camera) Bare { OwnVideo(whole = s.whole) }
-                    // The joining screen's type (Join.kt).
-                    if (heading != null) Bare {
-                        Text(heading.text, Modifier.fillMaxWidth().padding(top = 12.dp), style = MaterialTheme.typography.headlineSmall,
-                            textAlign = TextAlign.Center)
-                    }
-                    for (block in blocks(rows)) BlockOf(page.place, block)
-                    // The step's Next, at the page's end, scrolled with it; not yet: solid grey, not faded.
-                    if (next != null) Bare {
-                        Button({ Pageview.press(page.place, next.at.toLong()) },
-                            Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(vertical = 12.dp).height(56.dp),
-                            enabled = !next.item.off,
-                            colors = ButtonDefaults.buttonColors(disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
-                            Text(next.text, style = MaterialTheme.typography.titleMedium)
-                        }
-                    }
-                }
-            }
+    })) {
+        ColumnList {
+            if (s.camera) Bare { OwnVideo(whole = s.whole) }
+            for (block in blocks(rows)) BlockOf(page.place, block)
         }
     }
     deleting?.let { l -> Confirm(l.item.confirm ?: l.text, { deleting = null }) { Pageview.confirm(page.place, l.at.toLong()) } }
 }
 
 /** The lines cut into blocks: where one begins apart or under a heading;
- *  a picture alone; the ways to call one row of round buttons. */
+ *  a picture alone, as the page's name and its button (bare); the ways to
+ *  call one row of round buttons. */
 private fun blocks(lines: List<MenuScreenData.Line>): List<List<MenuScreenData.Line>> {
     val out = mutableListOf<MutableList<MenuScreenData.Line>>()
     for (l in lines) {
         val last = out.lastOrNull()?.lastOrNull()
-        val alone = l.kind == "picture" || last?.kind == "picture" || (l.kind == "round") != (last?.kind == "round")
+        val alone = l.bare || last?.bare == true || (l.kind == "round") != (last?.kind == "round")
         if (out.isEmpty() || l.apart || l.head != null || alone) out += mutableListOf(l) else out.last() += l
     }
     return out
@@ -601,7 +596,9 @@ private fun BlockOf(place: String, block: List<MenuScreenData.Line>) {
                 else RoundCall(l.item.icon ?: "phone", l.item.off, l.text, press)
             }
         }
-        first.kind == "picture" -> Bare { LineRow(place, first) }
+        first.bare -> Bare { // the person's picture, the page's name, its button: no row behind it
+            Box(Modifier.padding(top = if (first.kind == "picture") 0.dp else 12.dp, bottom = if (first.kind == "next") 12.dp else 0.dp)) { LineRow(place, first) }
+        }
         first.head != null || block.last().foot != null -> HeadedBlock(first.head ?: "", block.last().foot) { block.forEach { LineRow(place, it) } }
         else -> Block { block.forEach { LineRow(place, it) } }
     }
@@ -613,7 +610,7 @@ private fun BlockOf(place: String, block: List<MenuScreenData.Line>) {
 @Composable
 fun ColumnList(rows: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(20.dp).imePadding(),
+        Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(top = LocalBar.current).padding(20.dp).imePadding(),
             verticalArrangement = Arrangement.spacedBy(16.dp), content = rows)
     }
 }
@@ -712,11 +709,30 @@ private fun LineRow(place: String, l: MenuScreenData.Line) {
                     }
                     RowIcon(if (item.about) Icons.Outlined.Info else Icons.Filled.MoreHoriz) { Pageview.further(place, at) }
                 } else Box(Modifier.clickable(enabled = !item.off, onClick = press)) { Behind(l.blink) { Label(l) } }
-                else -> Behind(l.blink) { Label(l) }
+                "title" -> // the page's own name: the joining screen's type (Join.kt)
+                    Text(l.text, Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                "words" -> // what is said under it
+                    Text(l.text, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                "next" -> Next(l.text, item.off, press)
+                "label" -> Behind(l.blink) { Label(l) }
+                else -> {} // no other: desk/pageview's TestEveryLook
             }
         }
     }
     if (asking) Confirm(item.confirm ?: l.text, { asking = false }) { Pageview.confirm(place, at) }
+}
+
+/** The page's one button, wide; not yet: solid grey, seen on the page. */
+@Composable
+private fun Next(text: String, off: Boolean, press: () -> Unit) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Button(press, Modifier.widthIn(max = 420.dp).fillMaxWidth().height(56.dp), enabled = !off,
+            colors = ButtonDefaults.buttonColors(disabledContainerColor = Greys.notYet,
+                disabledContentColor = Greys.notYetInk)) {
+            Text(text, style = MaterialTheme.typography.titleMedium)
+        }
+    }
 }
 
 /** A row's words: the dot, the text (red: it deletes), the picture, ✓. */
@@ -729,7 +745,7 @@ private fun RowScope.Label(l: MenuScreenData.Line) {
     if (item.tick || item.state == "on" || item.act == "save") Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary)
 }
 
-/** Online green, not there red, being asked or this device grey. */
+/** There green, not red, being asked grey. */
 @Composable
 private fun Dot(item: MenuItem) {
     val c = when {
@@ -862,15 +878,17 @@ private fun FieldRow(place: String, l: MenuScreenData.Line) {
     var text by remember(place, l.item.key) { mutableStateOf(f.value) }
     var focused by remember { mutableStateOf(false) }
     val request = remember { FocusRequester() }
-    fun keep() { if (!f.submit && text != f.value) Pageview.setField(l.path, text, true) }
+    val set by rememberUpdatedState(f.value)
+    fun keep() { if (!f.submit && text != set) Pageview.setField(l.path, text, true) }
     Behind(l.blink) {
         PlainInput(text, { t ->
             text = t
-            if (!f.submit && f.live && t.isNotEmpty()) Pageview.setField(l.path, t, false)
+            if (!f.submit && (f.typed || f.live && t.isNotEmpty())) Pageview.setField(l.path, t, false)
             else if (!f.submit) Pageview.typing(l.path, t) // given before its page is left: a form not filled asked about
         }, f.placeholder ?: "", Modifier.weight(1f).focusRequester(request).onFocusChanged {
             if (focused && !it.isFocused) { keep(); editing = false }
             focused = it.isFocused
+            if (focused) editing = true // typed in, not words, while its value comes with each letter
         }, KeyboardOptions(autoCorrectEnabled = false, imeAction = if (f.submit) ImeAction.Go else ImeAction.Done),
             KeyboardActions(onAny = {
                 Pageview.setField(l.path, text, true)
@@ -879,7 +897,7 @@ private fun FieldRow(place: String, l: MenuScreenData.Line) {
             }))
     }
     if (editing) LaunchedEffect(Unit) { request.requestFocus() }
-    DisposableEffect(place, l.item.key) { onDispose { if (!f.submit && text != f.value) Pageview.setField(l.path, text, true) } }
+    DisposableEffect(place, l.item.key) { onDispose { keep() } }
 }
 
 /** The system's plain text field in a row, as a line of words: the row's
@@ -932,15 +950,14 @@ fun DialTab(placeholder: String, value: String) {
 /** A round call button: a handset (a voice call) or a camera (a video call). */
 @Composable
 fun RoundCall(icon: String, off: Boolean, label: String, click: () -> Unit) {
-    FilledTonalIconButton(click, Modifier.size(56.dp), enabled = !off) {
-        Icon(if (icon == "video") Icons.Filled.Videocam else Icons.Filled.Call, label)
-    }
+    RoundButton(if (icon == "video") Icons.Filled.Videocam else Icons.Filled.Call, label, Tone.Plain, 56.dp, page = true, off = off, click = click)
 }
 
 /** Ghost mode's switch as a round button beside the calls, lit while on. */
 @Composable
 fun RoundGhost(on: Boolean, off: Boolean, label: String, click: () -> Unit) {
-    FilledIconToggleButton(on, { click() }, Modifier.size(56.dp), enabled = !off) { Icon(Icons.Filled.Shield, label) }
+    RoundButton(Icons.Filled.Shield, label, if (on) Tone.Lit else Tone.Plain, 56.dp, page = true, off = off,
+        modifier = Modifier.semantics { toggleableState = ToggleableState(on) }, click = click)
 }
 
 // ----- The system's parts -----

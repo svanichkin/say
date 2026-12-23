@@ -329,54 +329,46 @@ func TestMyCardFirst(t *testing.T) {
 	}
 }
 
-// A device asked and not answering is red, its calls Off, and not called, and so is
-// this device (shown); one not asked yet, or answering, is called.
-func TestOfflineDeviceNotCalled(t *testing.T) {
+// Nobody is told to be there or not: no dot on a person, our card or a
+// device; all of a person's devices are called but this one, while we are
+// on the network; off it the calls are Off.
+func TestDevicesCalled(t *testing.T) {
 	dir := t.TempDir()
 	writeCard(t, filepath.Join(dir, "bob.vcf"), "BEGIN:VCARD\nVERSION:3.0\nUID:BOB\nN:Smith;Bob;;;\nFN:Bob Smith\n"+
 		"item1.URL:say:[201::1]\nitem1.X-ABLabel:home\nitem2.URL:say:[201::2]\nitem2.X-ABLabel:phone\n"+
 		"item3.URL:say:[200::1]\nitem3.X-ABLabel:laptop\nEND:VCARD\n")
+	writeCard(t, filepath.Join(dir, "ann.vcf"), "BEGIN:VCARD\nVERSION:3.0\nUID:ANN\nFN:Ann\nitem1.URL:say:[201::3]\nEND:VCARD\n")
 	a := newHome(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
 	// Bob's card has this device: it is ours (a call to the others, Share).
-	// Its devices from the seventh item on; a device's calls are its third
-	// to fifth after its two links (this device's column has none).
+	// A device's calls are its third to fifth after its two links (this
+	// device's column has none).
 	callOff := func(i int) bool {
 		c := a.deviceMenu("BOB", a.devices.keys(a.Store().Snapshot().Me)[i])
 		return c[4].Off || c[5].Off || c[6].Off
 	}
-	if m := a.personMenu("BOB"); len(m) != 16 || m[6].Key != "plain" || m[9].Offline || !m[9].Asking || m[11].Asking || m[11].Offline || !m[11].Here || callOff(0) || callOff(1) || keysOf(a.deviceMenu("BOB", "dev:2")) != "label link braille < x" {
-		t.Fatalf("before anyone was asked: called, grey; this device shown, not called, a grey dot: %s", keysOf(a.personMenu("BOB")))
+	if m := a.personMenu("BOB"); len(m) != 16 || m[6].Key != "plain" || keysOf(a.deviceMenu("BOB", "dev:2")) != "label link braille < x" {
+		t.Fatalf("the card: %s", keysOf(a.personMenu("BOB")))
 	}
-	a.AskPresence(func(host string, _ int) bool { return host == "201::2" })
-	m := a.personMenu("BOB")
-	if !callOff(0) || callOff(1) || !m[9].Offline || m[10].Offline || !m[10].Online {
-		t.Fatalf("home off %v (red %v), phone off %v (green %v)", callOff(0), m[9].Offline, callOff(1), m[10].Online)
-	}
-	if ds := a.Callable("BOB"); len(ds) != 1 || ds[0].Host != "201::2" {
-		t.Fatalf("a call to all goes to %+v: the phone alone", ds)
-	}
-	bob := a.Store().Snapshot().ByUID("BOB")
-	if a.PersonOffline(bob, "200::1") {
-		t.Fatal("Bob red with his phone online")
-	}
-	a.AskPresence(func(string, int) bool { return false })
-	if !a.PersonOffline(bob, "200::1") {
-		t.Fatal("Bob not red with nothing answering")
-	}
-	found := false
-	for _, it := range a.contactsMenu() {
-		if strings.HasPrefix(it.Key, "p:BOB") || it.Key == "me" && a.Store().Snapshot().Me != nil && a.Store().Snapshot().Me.UID == "BOB" {
-			found = true
-			if !it.Offline {
-				t.Fatalf("Bob in the list: %+v", it)
+	for _, peers := range []int{1, 0, 2} {
+		a.SetPeers(peers)
+		off := peers == 0
+		if callOff(0) != off || callOff(1) != off || a.personMenu("BOB")[6].Off != off || a.personMenu("ANN")[6].Off != off {
+			t.Fatalf("%d peers: the calls Off: %v %v", peers, callOff(0), callOff(1))
+		}
+		n := 2
+		if off {
+			n = 0
+		}
+		if ds := a.Callable("BOB"); len(ds) != n {
+			t.Fatalf("%d peers: a call to all goes to %+v", peers, ds)
+		}
+		for _, items := range [][]menu.Item{a.contactsMenu(), a.personMenu("BOB"), a.personMenu("ANN")} {
+			for _, it := range items {
+				if it.Online || it.Offline || it.Asking {
+					t.Fatalf("a dot on %q", it.Key)
+				}
 			}
 		}
-	}
-	if !found {
-		t.Fatal("Bob not in the list")
-	}
-	if !a.deviceMenu("BOB", "dev:0")[4].Off {
-		t.Fatal("the offline device's call not off (Enter does nothing on it: TestOffItemNotDone)")
 	}
 }
 

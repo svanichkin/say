@@ -124,8 +124,8 @@ type Shown struct {
 	Columns []Column
 	From    menus.Item // what the page is of: the item that opened it
 	Title   string
-	Dial    bool       // an address to call: From is its field
-	Lines   []PageLine // (Dial: none)
+	Kind    PageKind
+	Lines   []PageLine // (PageDial: none)
 	Back    bool       // opened from the part, or over it: back goes to it; one column: to the parts too
 	Place   string     // which page it is: another, shown from its top
 	List    bool       // one column: the tab's parts shown, not the page
@@ -168,7 +168,10 @@ func (w *Way) Now(open bool) Shown {
 	var top Column
 	switch at := len(cs) - 1; {
 	case len(cs) == 1:
-		s.From, s.Dial = page, page.Field != nil
+		s.From = page
+		if page.Field != nil {
+			s.Kind = PageDial
+		}
 	case len(cs) == 2: // a part that opens no column: its row alone
 		top = cs[1]
 		for i, it := range top.Items {
@@ -180,7 +183,7 @@ func (w *Way) Now(open bool) Shown {
 		}
 		s.Lines = Page(top, menus.Item{})
 		if s.From.Field != nil { // the Call tab's address to call: its own page
-			s.Dial, s.Lines = true, nil
+			s.Kind, s.Lines = PageDial, nil
 		}
 	default:
 		top = cs[at]
@@ -214,28 +217,43 @@ func (w *Way) Now(open bool) Shown {
 }
 
 // wallNow is the first start's step (menus.Walled), or the page opened from
-// it: the step's name, its first line, over it.
+// it.
 func (w *Way) wallNow() Shown {
 	cs := w.m.Columns()
-	top := cs[len(cs)-1]
-	s := Shown{Columns: cs, Wall: true, Back: len(cs) > 1, Depth: len(cs)}
-	if s.Back {
-		last := top.Keys[len(top.Keys)-1]
-		for _, it := range cs[len(cs)-2].Items {
-			if it.Key == last {
+	s := w.m.Step(cs, len(cs)-1)
+	s.Columns, s.Wall, s.Back, s.Depth = cs, true, len(cs) > 1, len(cs)
+	step := ""
+	if !s.Back && len(s.Lines) > 0 {
+		step = s.Lines[0].Item.Key
+	}
+	s.Place = "wall\x00" + strings.Join(cs[len(cs)-1].Keys, "\x00") + "\x00" + step
+	w.place = s.Place
+	return s
+}
+
+// Step is the page of column i of cs while the first start's steps are not
+// done: what it is of, its title, its kind, its lines. The window's own items
+// (Own) are no part of a step.
+func (m *Menu) Step(cs []Column, i int) Shown {
+	var s Shown
+	c := cs[i]
+	if i > 0 {
+		s.From.Key = c.Keys[len(c.Keys)-1]
+		for _, it := range cs[i-1].Items {
+			if it.Key == s.From.Key {
 				s.From = it
 			}
 		}
 		s.Title = ItemName(s.From)
+	} else {
+		c.Items = slices.DeleteFunc(slices.Clone(c.Items), func(it menus.Item) bool {
+			return slices.ContainsFunc(m.own, func(o Own) bool { return o.Key == it.Key })
+		})
 	}
-	s.Lines = Page(top, s.From)
-	if !s.Back && len(s.Lines) > 0 {
-		s.Title = ItemName(s.Lines[0].Item)
-		s.Place = s.Lines[0].Item.Key // the step
-		s.Lines = s.Lines[1:]
+	s.Lines = Page(c, s.From)
+	if slices.ContainsFunc(c.Items, func(it menus.Item) bool { return it.Role == menus.RoleHello }) {
+		s.Kind = PageHello
 	}
-	s.Place = "wall\x00" + strings.Join(top.Keys, "\x00") + "\x00" + s.Place
-	w.place = s.Place
 	return s
 }
 

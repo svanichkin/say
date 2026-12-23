@@ -110,7 +110,7 @@ type MenuEvents interface {
 }
 
 // A switch's states (Item.State), and what an item does, for the app's
-// sign of it (Item.Act).
+// sign of it (Item.Act); what it is on a page of its own (Item.Role).
 const (
 	SwitchOn  = menu.On
 	SwitchOff = menu.Off
@@ -119,6 +119,10 @@ const (
 	ActShare  = menu.ActShare  // gives our card away (MenuShare, or copied)
 	ActCopy   = menu.ActCopy   // copies (a device's address)
 	ActSave   = menu.ActSave   // keeps what was made (its words are there)
+	RoleHello = menu.RoleHello // a welcome's name (Item.Role)
+	RoleTitle = menu.RoleTitle // a page's own name
+	RoleWords = menu.RoleWords // what is said under it
+	RoleNext  = menu.RoleNext  // the page's one button
 )
 
 // Item is how an item goes to the app (Menu): its key and text, what it is
@@ -134,7 +138,6 @@ type Item struct {
 	Online   bool        `json:"online,omitempty"`
 	Offline  bool        `json:"offline,omitempty"`
 	Asking   bool        `json:"asking,omitempty"` // being asked whether it is there, not known yet
-	Here     bool        `json:"here,omitempty"`   // this device itself (not called)
 	State    string      `json:"state,omitempty"`  // a switch: "on" or "off"
 	Act      string      `json:"act,omitempty"`    // what one without words does: "add", "delete", "share", "copy"; or "save": the app's sign for it
 	Opens    bool        `json:"opens,omitempty"`  // Menu(its path) is its column
@@ -164,6 +167,7 @@ type Item struct {
 	Picture  bool        `json:"picture,omitempty"` // the item is its avatar alone, round, the column's width
 	Name     string      `json:"name,omitempty"`    // its name alone (Text tells what is chosen after it)
 	Note     string      `json:"note,omitempty"`    // under its section in place: what it is for (menu.Item.Note)
+	Role     string      `json:"role,omitempty"`    // what it is on a page of its own: RoleHello, RoleTitle, RoleWords, RoleNext (menu.Item.Role)
 	Enters   bool        `json:"enters,omitempty"`  // MenuEnter does something as its column (or its section in place) is shown
 	// InPlace: the column it opens may be shown in its place, Items its
 	// items (done by their paths under it): "choice", one of them, the one
@@ -269,6 +273,7 @@ type Field struct {
 	Submit      bool   `json:"submit,omitempty"` // MenuSet does it with the value, and the field is empty again
 	Need        string `json:"need,omitempty"`
 	Live        bool   `json:"live,omitempty"`    // set as typed (an emptied one as it is left)
+	Typed       bool   `json:"typed,omitempty"`   // set as typed, an emptied one too
 	Preview     bool   `json:"preview,omitempty"` // what is typed told as it is typed (MenuPreview), set on Enter
 	// Choose: the value is a file's path of a kind ("image": a picture),
 	// chosen by the app's own chooser as the item is entered (MenuSet).
@@ -528,11 +533,11 @@ func find(col []menu.Item, key string) (menu.Item, bool) {
 
 func itemOf(it menu.Item) Item {
 	out := Item{Key: it.ID(), FrameKey: it.FrameKey, Text: it.Text, Start: it.Start, Bottom: it.Bottom, Tick: it.Tick,
-		Online: it.Online, Offline: it.Offline, Asking: it.Asking, Here: it.Here, State: it.State, Act: it.Act, Opens: it.Open != nil, Leaf: it.Leaf,
+		Online: it.Online, Offline: it.Offline, Asking: it.Asking, State: it.State, Act: it.Act, Opens: it.Open != nil, Leaf: it.Leaf,
 		Does: it.Do != nil, About: it.About && it.Do != nil && it.Open != nil, Camera: it.Camera, Whole: it.Whole, Hovers: it.Hover != nil, Flash: it.Flash,
 		Danger: it.Danger, Confirm: it.Confirm, Off: it.Off, Back: it.Back, Close: it.Close, CloseTo: it.CloseTo,
 		Need: it.Need, Filled: it.Filled, Apart: it.Apart, View: it.View, Icon: it.Icon, Short: it.Short, Picture: it.Picture, Share: it.Share != nil || it.Link != nil,
-		Name: it.Name, Note: it.Note, Enters: it.Enter != nil}
+		Name: it.Name, Note: it.Note, Role: it.Role, Enters: it.Enter != nil}
 	if kind, col, more := inlineOf(it); kind != "" {
 		out.InPlace, out.Items = kind, itemsOf(col)
 		if len(more) > 0 {
@@ -540,7 +545,7 @@ func itemOf(it menu.Item) Item {
 		}
 	}
 	if f := it.Field; f != nil {
-		out.Field = &Field{Value: f.Value, Placeholder: f.Placeholder, Suffix: f.Suffix, Submit: f.Submit != nil, Need: f.Need, Live: f.Live, Preview: f.Preview != nil, Choose: f.Choose, Card: f.Card, Max: f.Max, Step: f.Step}
+		out.Field = &Field{Value: f.Value, Placeholder: f.Placeholder, Suffix: f.Suffix, Submit: f.Submit != nil, Need: f.Need, Live: f.Live, Typed: f.Typed, Preview: f.Preview != nil, Choose: f.Choose, Card: f.Card, Max: f.Max, Step: f.Step}
 	}
 	if a := it.Avatar; a != nil {
 		out.Avatar = &api.Avatar{UID: a.UID, Tag: a.Tag, Initials: a.Initials}

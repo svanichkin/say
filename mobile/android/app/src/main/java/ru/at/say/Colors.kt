@@ -41,6 +41,11 @@ object Greys {
     val card @Composable get() = pair(0.95f, 0.11f, LocalDark.current)
     val behindLists @Composable get() = pair(0.95f, 0.11f, LocalDark.current)
     val row @Composable get() = pair(1f, 0.17f, LocalDark.current)
+    /** A button that cannot be pressed yet, and its words: darker than what
+     *  is behind the pages (lighter in the dark), never see-through
+     *  (desk/paint's NotYet). */
+    val notYet @Composable get() = if (LocalDark.current) Color(0xFF4C4C50) else Color(0xFFB9BDBC)
+    val notYetInk @Composable get() = if (LocalDark.current) Color(0xFFB8B8BD) else Color(0xFF4A4D4C)
     /** A line between a block's rows (the system's separator). */
     val line @Composable get() = if (LocalDark.current) Color(0x99545458) else Color(0x4A3C3C43)
     /** The words of a second rank (the system's secondary label). */
@@ -100,7 +105,11 @@ fun SayTheme(dark: Boolean = isSystemInDarkTheme(), top: Boolean = true, content
         onDispose { window?.let { DarkBars.gone(it) } }
     }
     CompositionLocalProvider(LocalDark provides dark) {
-        MaterialTheme(colorScheme = colors) { Surface(Modifier.fillMaxSize(), color = Color.Transparent, content = content) }
+        // The words' colour told: of a clear surface Material takes the chosen
+        // tab's (its pill is clear too), blue.
+        MaterialTheme(colorScheme = colors) {
+            Surface(Modifier.fillMaxSize(), color = Color.Transparent, contentColor = colors.onSurface, content = content)
+        }
     }
 }
 

@@ -22,6 +22,7 @@ struct MenuItem: Decodable, Identifiable {
         var suffix: String?
         var submit: Bool?
         var live: Bool?   // set as typed (an emptied one as it is left)
+        var typed: Bool?  // set as typed, an emptied one too
         var choose: String? // the value a file's path of a kind ("image", "folder"), chosen, not typed
         var card: Bool? // a line of a person's card: words until its edit button is pressed
         var need: String? // a group of fields of a form one of which must be filled for it to make something
@@ -42,7 +43,6 @@ struct MenuItem: Decodable, Identifiable {
     var online: Bool?
     var offline: Bool?
     var asking: Bool? // not known yet: grey
-    var here: Bool?     // this device itself: a grey dot
     var icon: String?   // "phone", "ghost": drawn as a round button
     var short: String?  // its name where there is little room (a tab's)
     var hovers: Bool?   // heard as it is chosen (a voice, a sample): a tap plays it
@@ -88,7 +88,6 @@ struct MenuScreenData: Decodable {
         var name: String
         var icon: String?
         var avatar: MenuItem.Avatar?
-        var dot: String? // "on", "off", "asking", "here": whether they are there
         var about: Bool? // pressed it does what it is for (a call back); its i opens what tells about it
         var id: String { key }
     }
@@ -99,7 +98,7 @@ struct MenuScreenData: Decodable {
     }
 
     struct Line: Decodable {
-        var kind: String // link, check, field, slider, choice, label, picture, bar, round, value, act, menu (desk/model.Rows)
+        var kind: String // link, check, field, slider, choice, label, picture, bar, round, value, act, menu, title, words, next (desk/model.Rows)
         var text: String // as it reads now: a flash, a delete pressed once
         var item: MenuItem
         var keys: [String]?
@@ -114,6 +113,9 @@ struct MenuScreenData: Decodable {
         var blink: Bool?
         var edit: Bool? // a choice whose one chosen opens a column of its own
 
+        /// It stands on the page itself, no row behind it.
+        var bare: Bool { ["picture", "title", "words", "next"].contains(kind) }
+
         /// Its item's path: its column's keys and its own.
         var path: [String] { (keys ?? []) + [item.key] }
     }
@@ -121,7 +123,7 @@ struct MenuScreenData: Decodable {
     struct Page: Decodable {
         var place: String
         var title: String
-        var dial: Bool?
+        var kind: String // lines, dial (an address to call: its field), hello (the welcome)
         var field: Field?
         var lines: [Line]?
     }
@@ -598,8 +600,8 @@ struct WallScreen: View {
             if gone > 0 { menu.act { for _ in 0..<gone { PageviewBack() } } }
         })) {
             Group {
-                if let root = pages.first {
-                    if let hello = WelcomeHello(place: root.place, page: root) { hello } else { PageScreen(place: root.place, root: true) }
+                if let page = pages.first {
+                    if page.kind == "hello" { WelcomeHello(page: page) } else { PageScreen(place: page.place, root: true) }
                 }
             }
             .navigationDestination(for: PagePlace.self) { p in PageScreen(place: p.place, root: false) }
@@ -607,26 +609,13 @@ struct WallScreen: View {
     }
 }
 
-/// The steps' first, a welcome as the system's own: Say's icon, its name
-/// large, its line under it, Start a wide button at the bottom.
+/// A welcome (a page of kind hello) as the system's own: Say's icon, its name
+/// large and what is said under it in the middle, its button at the bottom.
 struct WelcomeHello: View {
-    let place: String
-    let name: String, line: String, start: String
-    let at: Int
-
-    /// The hello step's page (its w:start), else nil.
-    init?(place: String, page: MenuScreenData.Page) {
-        let lines = page.lines ?? []
-        guard let at = lines.firstIndex(where: { $0.item.key == "w:start" }) else { return nil }
-        func text(_ key: String) -> String { lines.first { $0.item.key == key }?.text ?? "" }
-        self.place = place
-        self.at = at
-        name = text("w:name")
-        line = text("w:line")
-        start = lines[at].text
-    }
+    let page: MenuScreenData.Page
 
     var body: some View {
+        let lines = PageScreen.indexed(page.lines ?? [])
         VStack(spacing: 0) {
             Spacer()
             Self.icon
@@ -635,23 +624,10 @@ struct WelcomeHello: View {
                 .frame(width: 128, height: 128)
                 .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                 .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
-            // The joining screen's type (Join.swift): its heading, its lines.
-            Text(name)
-                .font(.title2.weight(.semibold))
-                .multilineTextAlignment(.center)
-                .padding(.top, 24)
-            Text(line)
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.top, 8)
+                .padding(.bottom, 16)
+            ForEach(lines.filter { $0.line.kind != "next" }) { LineRow(place: page.place, at: $0.at, line: $0.line).padding(.top, 8) }
             Spacer()
-            Button { SayMenu.shared.act { PageviewPress(place, at) } } label: {
-                Text(start).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .keyboardShortcut(.defaultAction)
+            ForEach(lines.filter { $0.line.kind == "next" }) { LineRow(place: page.place, at: $0.at, line: $0.line) }
         }
         .frame(maxWidth: 420)
         .padding(.horizontal, 32)
@@ -671,13 +647,11 @@ struct WelcomeHello: View {
     }
 }
 
-/// A sidebar row: the person's picture, their name, at the right edge whether they are there.
+/// A sidebar row: the person's picture, their name.
 struct PartButton: View {
     let part: MenuScreenData.Part
     let on: Bool
 
-    private var person: Bool { !(part.dot ?? "").isEmpty }
-    private var dot: Color { part.dot == "on" ? .green : part.dot == "off" ? .red : .secondary }
     private var ink: Color { on ? .white : .primary }
 
     var body: some View {
@@ -690,9 +664,6 @@ struct PartButton: View {
             }
             Text(part.name).lineLimit(1)
             Spacer(minLength: 0)
-            if person { // whether they are there, at the right edge
-                Circle().fill(dot).frame(width: 9, height: 9).padding(1.5)
-            }
         }
         .foregroundStyle(ink)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -721,26 +692,15 @@ struct PageScreen: View {
         let page = menu.page(place)
         let lines = Self.indexed(page?.lines ?? [])
         let bar = lines.filter { $0.line.kind == "bar" && ($0.line.item.text ?? "").isEmpty && Signs.bar($0.line.item.act) != nil }
-        // A step of the first start's: its title over it, Next a wide
-        // button at the bottom (as the hello's Start).
-        let step = root && s.wall != nil
-        let heading = step ? lines.first { $0.line.item.key == "w:title" } : nil
-        let next = step ? lines.first { ["w:next", "w:done"].contains($0.line.item.key ?? "") } : nil
-        let rows = lines.filter { l in !bar.contains { $0.at == l.at } && l.at != heading?.at && l.at != next?.at }
+        let rows = lines.filter { l in !bar.contains { $0.at == l.at } }
         let top = (s.wall?.last ?? s.pages?.last)?.place == place
         Group {
-            if let page, page.dial == true {
+            if let page, page.kind == "dial" {
                 DialTab(placeholder: page.field?.placeholder ?? "", value: page.field?.value ?? "")
             } else {
                 ColumnList {
                     if top, s.camera == true { // our video over the page, as the window's and the tray's
                         Bare { OwnVideo(whole: s.whole == true) }
-                    }
-                    if let heading { // the joining screen's type (Join.swift)
-                        Bare {
-                            Text(heading.line.text).font(.title2.weight(.semibold))
-                                .frame(maxWidth: .infinity).multilineTextAlignment(.center).padding(.top, 12)
-                        }
                     }
                     ForEach(Self.blocks(rows.filter { $0.line.item.bottom != true }), id: \.first!.id) { block in
                         LineBlock(place: place, block: block)
@@ -748,23 +708,6 @@ struct PageScreen: View {
                     let bottom = rows.filter { $0.line.item.bottom == true }
                     if !bottom.isEmpty {
                         Block { ForEach(bottom) { LineRow(place: place, at: $0.at, line: $0.line) } }
-                    }
-                    if let next { // the step's Next, at the page's end, scrolled with it; not yet: solid grey, not faded
-                        let off = next.line.item.off == true
-                        Bare {
-                            Button { menu.act { PageviewPress(place, next.at) } } label: {
-                                Text(next.line.text).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
-                                    .foregroundStyle(off ? Color.secondary : Color.white)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(off ? Color.grey3 : Color.accentColor)
-                            .controlSize(.large)
-                            .keyboardShortcut(.defaultAction)
-                            .allowsHitTesting(!off)
-                            .frame(maxWidth: 420)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 12)
-                        }
                     }
                 }
                 .modifier(ScrollingBackdrop())
@@ -825,12 +768,13 @@ struct PageScreen: View {
     }
 
     /// The lines cut into blocks: where one begins apart or under a heading;
-    /// a picture alone; the ways to call one row of round buttons.
+    /// a picture alone, as the page's name and its button (bare); the ways to
+    /// call one row of round buttons.
     static func blocks(_ lines: [PageLine]) -> [[PageLine]] {
         var out: [[PageLine]] = []
         for l in lines {
             let last = out.last?.last?.line
-            let alone = l.line.kind == "picture" || last?.kind == "picture" || (l.line.kind == "round") != (last?.kind == "round")
+            let alone = l.line.bare || last?.bare == true || (l.line.kind == "round") != (last?.kind == "round")
             if out.isEmpty || l.line.apart == true || l.line.head != nil || alone {
                 out.append([l])
             } else {
@@ -862,8 +806,12 @@ struct LineBlock: View {
                     }
                 }
             }
-        } else if first.kind == "picture" { // the person's picture: on its own, no row behind it
-            Bare { LineRow(place: place, at: block[0].at, line: first) }
+        } else if first.bare { // the person's picture, the page's name, its button: on its own, no row behind it
+            Bare {
+                LineRow(place: place, at: block[0].at, line: first)
+                    .padding(.top, first.kind == "picture" ? 0 : 12)
+                    .padding(first.kind == "next" ? [.horizontal, .bottom] : [], 12)
+            }
         } else if first.head != nil || block.last?.line.foot != nil {
             HeadedBlock(title: first.head ?? "", foot: block.last?.line.foot) { ForEach(block) { LineRow(place: place, at: $0.at, line: $0.line) } }
         } else {
@@ -876,6 +824,7 @@ struct LineBlock: View {
 
 /// A line of a page, the control its kind is (desk/model.Rows).
 struct LineRow: View {
+    @Environment(\.colorScheme) private var scheme
     let place: String
     let at: Int
     let line: MenuScreenData.Line
@@ -937,18 +886,41 @@ struct LineRow: View {
                 } else {
                     Button { if item.danger == true { asking = true } else { press() } } label: { label }.rowButton()
                 }
-            default:
+            case "title": // the page's own name: the joining screen's type (Join.swift)
+                Text(line.text).font(.title2.weight(.semibold)).frame(maxWidth: .infinity).multilineTextAlignment(.center)
+            case "words": // what is said under it
+                Text(line.text).font(.body).foregroundStyle(.secondary).frame(maxWidth: .infinity).multilineTextAlignment(.center)
+            case "next":
+                next
+            case "label":
                 label
+            default: // no other: desk/pageview's TestEveryLook
+                EmptyView()
             }
         }
-        .disabled(item.off == true)
-        .rowBehind(blinks: line.blink == true, clear: line.kind == "picture") // blinking: red; the picture: no row behind it
+        .disabled(item.off == true && line.kind != "next")
+        .rowBehind(blinks: line.blink == true, clear: line.bare) // blinking: red
         .confirmationDialog(item.confirm ?? line.text, isPresented: $asking, titleVisibility: .visible) {
             Button(item.confirm ?? line.text, role: .destructive) { menu.act { PageviewConfirm(place, at) } }
         }
     }
 
     private func press() { menu.act { PageviewPress(place, at) } }
+
+    /// The page's one button, wide; not yet: solid grey, seen on the page.
+    private var next: some View {
+        let off = item.off == true
+        return Button(action: press) {
+            Text(line.text).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                .foregroundStyle(off ? NotYet.ink(scheme) : Color.white)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(off ? NotYet.fill(scheme) : Color.accentColor)
+        .controlSize(.large)
+        .keyboardShortcut(.defaultAction)
+        .allowsHitTesting(!off)
+        .frame(maxWidth: 420)
+    }
 
     /// An act's button: sharing, a folder chosen, a picture, copied (a tick for a moment), copying.
     private var actSign: String {
@@ -961,12 +933,12 @@ struct LineRow: View {
         return "doc.on.doc"
     }
 
-    /// A person's or a device's dot: online, not there, being asked, this one.
-    private var hasDot: Bool { item.online == true || item.offline == true || item.asking == true || item.here == true }
+    /// The diagnostics' dot: there, not, being asked.
+    private var hasDot: Bool { item.online == true || item.offline == true || item.asking == true }
 
     private var label: some View {
         HStack(spacing: 10) {
-            if hasDot { // being asked, this device: grey
+            if hasDot { // being asked: grey
                 Circle().fill(item.online == true ? Color.green : item.offline == true ? Color.red : Color.secondary)
                     .frame(width: 8, height: 8)
             }
@@ -1224,9 +1196,10 @@ struct FieldRow: View {
                 #if os(macOS)
                 if menu.resume?.keys == keys { return }
                 #endif
-                if field.live == true && !t.isEmpty { menu.act { PageviewSetField(path, t, false) } } else { PageviewTyping(path, t) }
+                if field.typed == true || field.live == true && !t.isEmpty { menu.act { PageviewSetField(path, t, false) } } else { PageviewTyping(path, t) }
             }
             .onChange(of: focused) { on in
+                if on { editing = true } // typed in, not words, while its value comes with each letter
                 if !on {
                     #if os(macOS)
                     guard menu.resume?.keys != keys else { return }
@@ -1739,7 +1712,7 @@ struct RoundCall: View {
     let action: () -> Void
 
     var body: some View {
-        RoundButton(icon: icon == "video" ? "video.fill" : "phone.fill", look: .plain, size: 56, bare: true, action: action)
+        RoundButton(icon: icon == "video" ? "video.fill" : "phone.fill", look: .plain, size: 56, page: true, action: action)
             .frame(maxWidth: .infinity)
             .disabled(off)
             .accessibilityLabel(label)
@@ -1755,7 +1728,7 @@ struct RoundGhost: View {
     let action: () -> Void
 
     var body: some View {
-        RoundButton(icon: "shield.lefthalf.filled", look: on ? .lit : .plain, size: 56, bare: true, action: action)
+        RoundButton(icon: "shield.lefthalf.filled", look: on ? .lit : .plain, size: 56, page: true, action: action)
             .frame(maxWidth: .infinity)
             .disabled(off)
             .accessibilityLabel(label)
@@ -1790,6 +1763,17 @@ extension EnvironmentValues {
     var threadBehind: Bool {
         get { self[ThreadBehind.self] }
         set { self[ThreadBehind.self] = newValue }
+    }
+}
+
+/// A button that cannot be pressed yet, and its words: darker than what is
+/// behind the pages (lighter in the dark), never see-through (desk/paint's
+/// NotYet).
+enum NotYet {
+    static func fill(_ s: ColorScheme) -> Color { s == .dark ? rgb(0x4C4C50) : rgb(0xB9BDBC) }
+    static func ink(_ s: ColorScheme) -> Color { s == .dark ? rgb(0xB8B8BD) : rgb(0x4A4D4C) }
+    static func rgb(_ c: Int) -> Color {
+        Color(red: Double(c >> 16 & 255) / 255, green: Double(c >> 8 & 255) / 255, blue: Double(c & 255) / 255)
     }
 }
 

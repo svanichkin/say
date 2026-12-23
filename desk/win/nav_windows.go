@@ -13,7 +13,6 @@ import (
 
 	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/say/lang"
-	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/say/menus"
 )
 
@@ -31,8 +30,6 @@ type navTab struct{ key, name string }
 // navPart is a part as the list was last given it.
 type navPart struct {
 	key, name, look string // look: what it is drawn from besides its name
-	person          bool   // whether they are there is known, or asked
-	there           uint32 // the dot's colour that tells it
 	about           bool   // a call in the history: the row calls back, its i at the right is the contact
 }
 
@@ -68,7 +65,7 @@ func makeNav() {
 			yes()
 		}
 	}
-	wnd.bar = create(wsExControlParent, "SayPane", "", wsChild|wsVisible|wsClipChildren, 0, 0, 0, 0, wnd.main)
+	wnd.bar = create(wsExControlParent, "SayPane", "", wsChild|wsVisible|wsClipChildren|wsClipSiblings, 0, 0, 0, 0, wnd.main)
 	handlers[wnd.bar] = barProc
 	nav.plus = control(wnd.bar, "BUTTON", glyphs[menus.ActAdd], bsOwnerDraw|wsTabStop, idPlus)
 	nav.bar = toolbar(wnd.bar)
@@ -128,15 +125,20 @@ func toolbar(parent hwnd) hwnd {
 	return w
 }
 
-// Windows' icons of the tabs, by their keys.
-var tabIcons = map[string]string{"contacts": "\uE716", "dial": "\uE717", "settings": "\uE713"}
+// signs are Windows' icons of the tabs and of the parts that are not people,
+// by what they are (model.Icon).
+var signs = map[string]string{
+	"people": "\uE716", "phone": "\uE717", "settings": "\uE713", "person": "\uE77B", "person-add": "\uE8FA",
+	"laptop": "\uE770", "palette": "\uE790", "face": "\uE77B", "mic": "\uE720", "pulse": "\uE9D9",
+	"mail": "\uE715", "clock": "\uE81C", "folder": "\uE8B7",
+}
 
 // tabPictures gives the tabs' toolbar their icons, in the window's colours.
 func tabPictures(tabs []navTab) {
 	side1 := px(16, wnd.dpi)
 	list := call(pImageListCreate, uintptr(side1), uintptr(side1), ilcColor32, uintptr(len(tabs)), 0)
 	for _, t := range tabs {
-		icon := iconOf(straight{glyphed(firstNonEmpty(tabIcons[t.key], "\uE712"), side1, side1, theme.cText)})
+		icon := iconOf(straight{glyphed(signs[model.Icon(t.key)], side1, side1, theme.cText)})
 		call(pImageListReplaceIcon, list, ^uintptr(0), icon)
 		call(pDestroyIcon, icon)
 	}
@@ -316,13 +318,7 @@ func drawParts(cs []model.Column) {
 	call(pShowWindow, nav.plus, uintptr(b2i(nav.way.Plus(), swShow, swHide)))
 	now := make([]navPart, len(items))
 	for i, it := range items {
-		now[i] = navPart{key: it.Key, name: model.ItemName(it), look: fmt.Sprint(it.Online, it.Offline, it.Asking, it.Here, it.About), about: it.About}
-		now[i].person, now[i].there = it.Online || it.Offline || it.Asking || it.Here, side.cGrey
-		if it.Online {
-			now[i].there = colorOf(look.Green)
-		} else if it.Offline {
-			now[i].there = colorOf(look.Red)
-		}
+		now[i] = navPart{key: it.Key, name: model.ItemName(it), look: fmt.Sprint(it.About), about: it.About}
 		if it.Avatar != nil {
 			now[i].look += fmt.Sprint(*it.Avatar)
 		}
@@ -382,23 +378,16 @@ func placeParts() {
 	}
 }
 
-// Windows' icons of the parts that are not people, by their keys.
-var partIcons = map[string]string{
-	"dial": "\uE717", "me": "\uE77B", "pending": "\uE8FA",
-	"contacts": "\uE716", "device": "\uE770", "interface": "\uE790",
-	"look": "\uE77B", "voices": "\uE720", "diag": "\uE9D9",
-}
-
 // partPicture is a part's picture (an icon): a person's; else Windows' icon of it.
 func partPicture(it menus.Item) uintptr {
 	side1 := partHigh()
 	img := image.NewRGBA(image.Rect(0, 0, side1, side1))
-	if it.Avatar != nil || it.Online || it.Offline || it.Asking || it.Here {
+	if it.Avatar != nil {
 		in := px(2, wnd.dpi)
 		face := paint.ListFace(it.Avatar, side1-2*in, px(14, wnd.dpi))
 		draw.Draw(img, face.Bounds().Add(image.Pt(in, in)), straight{face}, image.Point{}, draw.Src)
 	} else {
-		img = glyphed(firstNonEmpty(partIcons[it.Key], "\uE8B7"), side1, px(18, wnd.dpi), side.cText) // else a folder
+		img = glyphed(signs[model.Icon(it.Key)], side1, px(18, wnd.dpi), side.cText)
 	}
 	return iconOf(straight{img})
 }
@@ -483,16 +472,6 @@ func drawPart(dc uintptr, i int) {
 		w := int32(infoWide())
 		label(dc, rect{right - w, rc.Top, right, rc.Bottom}, fonts.icon, ink, signInfo, dtCenter)
 		right -= w + int32(px(4, wnd.dpi))
-	}
-	if p := nav.parts[i]; p.person { // whether they are there, at the right edge
-		dot := px(10, wnd.dpi)
-		right -= int32(dot)
-		img := image.NewRGBA(image.Rect(0, 0, dot, dot))
-		paint.Disc(img, float64(dot)/2, float64(dot)/2, float64(dot)/2, inked(p.there, 0, 0))
-		icon := iconOf(img)
-		call(pDrawIconEx, dc, uintptr(right), uintptr((rc.Top+rc.Bottom-int32(dot))/2), icon, uintptr(dot), uintptr(dot), 0, 0, diNormal)
-		call(pDestroyIcon, icon)
-		right -= int32(px(8, wnd.dpi))
 	}
 	label(dc, rect{x + high + int32(px(6, wnd.dpi)), rc.Top, right, rc.Bottom}, fonts.nav, ink, nav.parts[i].name, dtLeft)
 	if on && call(pGetFocus) == wnd.nav && send(wnd.nav, wmQueryUIState, 0, 0)&uisfHideFocus == 0 {

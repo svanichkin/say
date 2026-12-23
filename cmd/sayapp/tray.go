@@ -168,6 +168,7 @@ func (a *trayApp) startTray() {
 	a.tray.mu.Unlock()
 	d := desk.Start(desk.Options{
 		Icon: gui.TrayIcon(),
+		Logo: gui.Logo(),
 		Own: []model.Own{
 			{Key: "open", Text: lang.T(lang.TrayOpen), Do: a.open},
 			{Key: "quit", Text: lang.T(lang.TrayQuit), Do: func() {

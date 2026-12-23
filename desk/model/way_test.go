@@ -1,6 +1,7 @@
 package model
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -89,7 +90,7 @@ func TestWayDialTab(t *testing.T) {
 	w := NewWay(m)
 	events{m}.Navigate(`["dial"]`)
 	s := w.Now(true)
-	if w.Tab != "dial" || !s.Dial || s.From.Key != "dial" || s.From.Field == nil || len(s.Columns) != 1 {
+	if w.Tab != "dial" || s.Kind != PageDial || s.From.Key != "dial" || s.From.Field == nil || len(s.Columns) != 1 {
 		t.Fatalf("the Call tab: %+v (tab %q)", s, w.Tab)
 	}
 }
@@ -107,7 +108,7 @@ func TestWayCallTab(t *testing.T) {
 	w := NewWay(m)
 	events{m}.Navigate(`["call","dial"]`)
 	s := w.Now(true)
-	if w.Tab != "call" || w.Part != "dial" || !s.Dial || s.From.Key != "dial" || len(s.Lines) != 0 {
+	if w.Tab != "call" || w.Part != "dial" || s.Kind != PageDial || s.From.Key != "dial" || len(s.Lines) != 0 {
 		t.Fatalf("the Call tab's address: %+v (tab %q, part %q)", s, w.Tab, w.Part)
 	}
 	var keys []string
@@ -119,7 +120,7 @@ func TestWayCallTab(t *testing.T) {
 	}
 	w.ChoosePart("invite")
 	s = w.Now(true)
-	if s.Dial || len(s.Lines) == 0 || s.Lines[0].Item.Key != "share" || !s.Lines[0].Item.Share {
+	if s.Kind == PageDial || len(s.Lines) == 0 || s.Lines[0].Item.Key != "share" || !s.Lines[0].Item.Share {
 		t.Fatalf("the invitation's page: %+v", s.Lines)
 	}
 }
@@ -231,10 +232,14 @@ func TestWayWall(t *testing.T) {
 	if err := menus.StartMenu(); err != nil {
 		t.Fatal(err)
 	}
-	m := NewMenu(nil)
+	m := NewMenu([]Own{{Key: "open", Text: "Open Say"}, {Key: "quit", Text: "Quit"}}) // Windows' and Linux' own
 	defer m.Stop()
 	w := NewWay(m)
 	w.Narrow(OneColumn)
+	kinds := func(s Shown) string {
+		ks, _ := Rows(s.Lines)
+		return fmt.Sprint(ks[0], ks[1], ks[len(ks)-1], len(ks))
+	}
 	press := func(key string) Shown {
 		t.Helper()
 		for _, l := range w.Now(true).Lines {
@@ -247,7 +252,7 @@ func TestWayWall(t *testing.T) {
 		return Shown{}
 	}
 	hello := w.Now(true)
-	if !hello.Wall || !w.Alone() || w.Plus() || hello.List || hello.Back || hello.Title == "" {
+	if !hello.Wall || !w.Alone() || w.Plus() || hello.List || hello.Back || hello.Kind != PageHello || kinds(hello) != fmt.Sprint(RowTitle, RowWords, RowNext, 3) {
 		t.Fatalf("the hello: %+v", hello)
 	}
 	page := press("w:start")
@@ -255,8 +260,11 @@ func TestWayWall(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 		page = w.Now(true)
 	}
-	if !page.Wall || page.Place == hello.Place || page.Title == hello.Title || page.Title == "" || page.Back {
-		t.Fatalf("the page: %q at %q", page.Title, page.Place)
+	if !page.Wall || page.Place == hello.Place || page.Kind != PageLines || page.Back {
+		t.Fatalf("the page: %+v", page)
+	}
+	if ks, _ := Rows(page.Lines); ks[0] != RowTitle || ks[1] != RowPicture || ks[len(ks)-1] != RowNext { // nothing of the window's own after it
+		t.Fatalf("the page's lines: %v", ks)
 	}
 	for _, key := range []string{"w:done", "about"} {
 		if !slices.ContainsFunc(page.Lines, func(l PageLine) bool { return l.Item.Key == key }) {

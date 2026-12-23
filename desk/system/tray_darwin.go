@@ -118,7 +118,7 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 			r.Mark = ""
 		case it.State == menus.SwitchOff, it.Offline:
 			r.MarkColour = "red"
-		case it.Asking, it.Here:
+		case it.Asking:
 			r.MarkColour = "grey"
 		case r.Mark != "":
 			r.MarkColour = "green"

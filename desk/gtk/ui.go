@@ -142,6 +142,10 @@ func portrait() widget {
 	return w
 }
 
+// aside is picture w in the middle of its row, as high as it is: alone in a
+// column it would ask to be as high as the column is wide.
+func aside(w widget) widget { return centred(boxOf(across, 0, w)) }
+
 func fit(w widget, how C.GtkContentFit) {
 	C.gtk_picture_set_content_fit((*C.GtkPicture)(ptr(w)), how)
 }

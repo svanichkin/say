@@ -66,9 +66,9 @@ func (a *homeApp) wallItems() []menu.Item {
 	switch a.wallAt(sn) {
 	case wallHello:
 		items = []menu.Item{
-			{Key: "w:name", Text: lang.T(lang.WelcomeName)},
-			{Key: "w:line", Text: lang.T(lang.WelcomeLine)},
-			{Key: "w:start", Text: lang.T(lang.WelcomeStart), Start: true, Apart: true, Do: a.wallBegin},
+			{Key: "w:name", Text: lang.T(lang.WelcomeName), Role: menu.RoleHello},
+			{Key: "w:line", Text: lang.T(lang.WelcomeLine), Role: menu.RoleWords},
+			{Key: "w:start", Text: lang.T(lang.WelcomeStart), Role: menu.RoleNext, Start: true, Apart: true, Do: a.wallBegin},
 		}
 	default:
 		items = a.wallProfileItems(sn)
@@ -97,17 +97,19 @@ func (a *homeApp) wallBegin() {
 // wallProfileItems: the first start's page: our card's form (its
 // picture, names, About; a birthday only as a card filled in from has
 // it), filled in from the system's book where there is one; the contacts'
-// storage there; the privacy's modes; Done writes our card, once it has a
-// name, and ends the steps.
+// storage there; the privacy's modes; Done writes our card, once it has
+// both names, the first and the last, and ends the steps.
 func (a *homeApp) wallProfileItems(sn *contacts.Snapshot) []menu.Item {
 	dr := a.draftFor(wallForm)
 	given := a.draftField("name", "given", &dr.given, lang.HomeGiven, nil)
 	given.Start = true
+	family := a.draftField("name", "family", &dr.family, lang.HomeFamily, nil)
+	given.Field.Typed, family.Field.Typed = true, true // Done waits for both
 	items := []menu.Item{
-		{Key: "w:title", Text: lang.T(lang.WallProfile)},
+		{Key: "w:title", Text: lang.T(lang.WallProfile), Role: menu.RoleTitle},
 		a.photoItem(a.draftPortrait(wallForm, dr)),
 		given,
-		a.draftField("name", "family", &dr.family, lang.HomeFamily, nil),
+		family,
 		a.draftField("", "about", &dr.about, lang.HomeAbout, nil),
 	}
 	if contacts.OSBookAvailable() {
@@ -118,9 +120,9 @@ func (a *homeApp) wallProfileItems(sn *contacts.Snapshot) []menu.Item {
 	items = append(items, menu.Item{Key: "w:privacy", Text: lang.T(lang.PrivTitle), Note: lang.T(lang.PrivNote), Inline: true,
 		Open: func() []menu.Item { return a.privacySections(false) }})
 	a.mu.Lock()
-	named := dr.named()
+	named := dr.bothNames()
 	a.mu.Unlock()
-	return append(items, menu.Item{Key: "w:done", Text: lang.T(lang.WallDone), Apart: true, Off: !named, Do: func() {
+	return append(items, menu.Item{Key: "w:done", Text: lang.T(lang.WallDone), Role: menu.RoleNext, Apart: true, Off: !named, Do: func() {
 		if err := a.wallSaveMe(dr); err != nil {
 			log.Printf("[contacts] our card: %v", err)
 			return
@@ -139,8 +141,8 @@ func (a *homeApp) wallSaveMe(dr *draft) error {
 	a.mu.Lock()
 	c := *dr
 	a.mu.Unlock()
-	if !c.named() {
-		return errors.New("no name")
+	if !c.bothNames() {
+		return errors.New("no first or last name")
 	}
 	// Filled in from the system's book, and the contacts are in it now: that
 	// card is ours, not a copy beside it; its picture, not chosen anew, stays.

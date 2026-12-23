@@ -31,7 +31,9 @@ import (
 //     and the list at the left are theirs;
 //   - the ways to call a person, ghost mode's switch with them: round buttons
 //     in a row (round_windows.go);
-//   - a person's picture alone: the picture.
+//   - a person's picture alone: the picture;
+//   - the page's own name, what is said under it, its one button: on the page
+//     itself, in the middle (hello_windows.go).
 type row struct {
 	kind  model.RowKind
 	it    menus.Item
@@ -165,7 +167,12 @@ func makeRow(i int, kind model.RowKind, l model.PageLine) row {
 		r.ctl = control(wnd.bar, "BUTTON", "", bsOwnerDraw|wsTabStop, id)
 	case model.RowRound:
 		r.ctl = control(wnd.pane, "BUTTON", "", bsOwnerDraw|wsTabStop, id)
-	default: // words alone: a card, nothing done when it is clicked
+	case model.RowTitle, model.RowWords:
+		r.ctl = control(wnd.pane, "STATIC", "", ssCenter|ssNoPrefix, id)
+		send(r.ctl, wmSetFont, saidFont(r.kind), 1)
+	case model.RowNext:
+		r.ctl = control(wnd.pane, "BUTTON", "", bsOwnerDraw|wsTabStop, id)
+	case model.RowLabel: // words alone: a card, nothing done when it is clicked
 		r.ctl = control(wnd.pane, "STATIC", "", ssOwnerDraw, id)
 	}
 	return r
@@ -280,6 +287,11 @@ func fillRow(r *row, l model.PageLine) {
 			r.shape = paint.ShapeNow()
 			invalidate(r.ctl)
 		}
+	case model.RowTitle, model.RowWords, model.RowNext:
+		if text(r.ctl) != shown {
+			setText(r.ctl, shown)
+			invalidate(r.ctl)
+		}
 	case model.RowRound:
 		tip(r.ctl, shown)
 		if was.State != it.State {
@@ -341,8 +353,14 @@ func placeRows() {
 		x += line + gap
 	}
 	inner := min(w-2*pad, px(1000, wnd.dpi)) // as wide as Settings' cards go
-	move(wnd.head, x, y, max(1, pad+inner-x), px(40, wnd.dpi))
-	y += px(56, wnd.dpi)
+	if wnd.hello {
+		placeHello(w, h)
+		return
+	}
+	if wnd.headed {
+		move(wnd.head, x, y, max(1, pad+inner-x), px(40, wnd.dpi))
+		y += px(56, wnd.dpi)
+	}
 	if dial.on {
 		y = placeDial(pad, y, inner)
 	}
@@ -424,6 +442,12 @@ func placeRows() {
 			move(r.ctl, pad+in, mid-px(11, wnd.dpi), right-cw-gap-pad-in, px(22, wnd.dpi))
 			y = placeFoot(r, pad, y+r.high+px(4, wnd.dpi), inner)
 			continue
+		case model.RowTitle, model.RowWords:
+			r.high = saidHigh(r, inner)
+			move(r.ctl, pad, y, inner, r.high)
+			r.high += px(8, wnd.dpi)
+		case model.RowNext:
+			r.high = placeNext(r, pad, y, inner)
 		case model.RowPicture:
 			r.high = max(r.ih, px(40, wnd.dpi))
 			move(r.ctl, pad+(inner-r.iw)/2, y, max(r.iw, px(40, wnd.dpi)), r.high)
@@ -557,8 +581,10 @@ func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 			for i, r := range wnd.rows {
 				if r.edit != 0 && call(pGetFocus) == r.edit {
 					set(i, true)
+					return 0, true
 				}
 			}
+			pressNext() // in no field: the page's one button
 			return 0, true
 		}
 		i, part := (id-idRow)/rowIDs, (id-idRow)%rowIDs
@@ -589,6 +615,8 @@ func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 				openActs(i)
 			}
 		case part == 1 && code == enKillFocus && grid.child == 0:
+			set(i, false)
+		case part == 1 && code == enChange && wnd.rows[i].kind == model.RowField && wnd.rows[i].it.Field.Typed && call(pGetFocus) == wnd.rows[i].edit:
 			set(i, false)
 		case part == 0 && code == bnClicked:
 			clicked(i)
@@ -660,6 +688,8 @@ func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 					r.face.draw(d)
 				} else if r.kind == model.RowRound {
 					drawRound(d, r)
+				} else if r.kind == model.RowNext {
+					drawNext(d, text(d.Ctl))
 				} else if r.kind == model.RowBar {
 					tone := normal
 					if r.it.Act == menus.ActDelete {
@@ -680,6 +710,9 @@ func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 		var all rect
 		call(pGetClientRect, wnd.pane, ptr(&all))
 		surface(dc, wnd.pane, all)
+		if wnd.hello {
+			wnd.logo.draw(dc)
+		}
 		if dial.on {
 			inputPlate(dc, dial.edit, 12, 9)
 		}
@@ -701,7 +734,7 @@ func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 			if onCard(r.kind) && (lp == r.ctl || lp == r.edit || lp == r.value) {
 				return brushOf(theme.cCard), true
 			}
-			if r.foot != 0 && lp == r.foot {
+			if r.foot != 0 && lp == r.foot || r.kind == model.RowWords && lp == r.ctl {
 				call(pSetTextColor, wp, uintptr(theme.cGrey))
 			}
 		}

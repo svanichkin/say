@@ -73,7 +73,7 @@ func Setup(t *testing.T) {
 	if err := menus.StartMenu(); err != nil {
 		t.Fatal(err)
 	}
-	if err := api.Demo(Self, func(host string) bool { return host == Peer }); err != nil {
+	if err := api.Demo(Self); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -69,7 +69,17 @@ func TestWall(t *testing.T) {
 			t.Fatal("the chosen card's file left")
 		}
 	}
-	itemByKey(t, a.Root(), "given").Field.Set("Ann")
+	// Done waits for both names, typed or filled in; an erased one is none.
+	for _, n := range []struct {
+		given, family string
+		off           bool
+	}{{"", "", true}, {"Ann", "", true}, {"", "Bell", true}, {" ", "Bell", true}, {"Ann", "Bell", false}, {"Ann", "", true}, {"Ann", "Bell", false}} {
+		itemByKey(t, a.Root(), "given").Field.Set(n.given)
+		itemByKey(t, a.Root(), "family").Field.Set(n.family)
+		if off := itemByKey(t, a.Root(), "w:done").Off; off != n.off {
+			t.Fatalf("Done, %q %q: off %v", n.given, n.family, off)
+		}
+	}
 	itemByKey(t, a.Root(), "about").Field.Set("hi")
 	// The privacy: its four modes alone (the people apart in Settings).
 	priv := itemByKey(t, a.Root(), "w:privacy")
@@ -108,11 +118,11 @@ func TestWall(t *testing.T) {
 	}
 	done := itemByKey(t, a.Root(), "w:done")
 	if done.Off {
-		t.Fatal("Done off with a name")
+		t.Fatal("Done off with both names")
 	}
 	done.Do()
 	me := a.Store().Snapshot().Me
-	if me == nil || me.Given != "Ann" || me.About != "hi" || (fill != "") != (me.Birthday == "1990-05-17") || !me.Has("200::1") {
+	if me == nil || me.Given != "Ann" || me.Family != "Bell" || me.About != "hi" || (fill != "") != (me.Birthday == "1990-05-17") || !me.Has("200::1") {
 		t.Fatalf("our card: %+v", me)
 	}
 	if got := keysOf(a.Root()); got != "contacts dial history invite settings x" {

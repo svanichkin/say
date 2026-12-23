@@ -8,6 +8,7 @@
 #   build        bin/linux-<arch>/say and bin/linux-<arch>/app/Say (GOTAGS=debug:
 #                a debug build, its log)
 #   shots [dark] the system look's pages into bin/linux-shots/
+#   first [dark] the first start's pages into bin/linux-first/
 #   view         Say itself on a desktop in the browser, until Ctrl+C (its
 #                settings kept in the volume say-linux-home)
 set -euo pipefail
@@ -40,6 +41,11 @@ shots)
 	run -e SAY_SHOTS=/w/bin/linux-shots ${2:+-e ADW_DEBUG_COLOR_SCHEME=prefer-$2} $image bash -c "$(tests) 'TestShots' -test.v" | grep -E '^(---|PASS|FAIL|    )'
 	ls "$PWD"/bin/linux-shots/*
 	;;
+first)
+	rm -rf bin/linux-first && mkdir -p bin/linux-first
+	run -e SAY_FIRST=/w/bin/linux-first ${2:+-e ADW_DEBUG_COLOR_SCHEME=prefer-$2} $image bash -c "$(tests | sed 's/900x640/900x1200/') 'TestFirstStart' -test.v" | grep -E '^(---|PASS|FAIL|    )'
+	ls "$PWD"/bin/linux-first/*
+	;;
 view)
 	app=bin/linux-$(docker image inspect -f '{{.Architecture}}' $image)/app
 	[ -x "$app/Say" ] || "$0" build
@@ -59,7 +65,7 @@ view)
 		exec dbus-run-session -- bash -c "mutter --x11 >/dev/null 2>&1 & sleep 3; exec \"\$@\"" view "$@"' view ${SAY_VIEW:-/say/Say}
 	;;
 *)
-	sed -n '2,11p' "$0"
+	sed -n '2,12p' "$0"
 	exit 2
 	;;
 esac

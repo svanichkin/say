@@ -146,14 +146,14 @@ func lineAt(place string, i int) (model.PageLine, bool) {
 //
 //	{"tabs": [{"key", "title", "icon"}], "tab": the one chosen,
 //	 "alone": one column, "list": in it the parts shown, not the page,
-//	 "parts": [{"key", "name", "icon", "avatar", "dot": "on"|"off"|"asking"|"here"|""}],
+//	 "parts": [{"key", "name", "icon", "avatar"}],
 //	 "part": the one chosen, "plus": the tab's + shown,
 //	 "pages": [the part's page, those opened over it, the one shown last]}
 //
 // a page: {"place": its name (lines are told by it and their place),
-// "title", "dial": the address to call (its "field": placeholder, value),
-// "lines": [line]}; a line: {"kind": link|check|field|slider|choice|label|
-// picture|bar|round|value|act|menu, "text": as it reads now (a flash, a
+// "title", "kind": lines|dial|hello (dial: the address to call, its "field":
+// placeholder, value; hello: the welcome), "lines": [line]}; a line: {"kind": link|check|field|slider|choice|label|
+// picture|bar|round|value|act|menu|title|words|next, "text": as it reads now (a flash, a
 // delete pressed once), "item": the menu's item (menus.Item), "keys": the
 // column it is in, "choices", "ticked", "more", "head", "apart", "read",
 // "further": its … opens what it opens, "blink", "edit": the choice
@@ -207,7 +207,6 @@ type part struct {
 	Name   string     `json:"name"`
 	Icon   string     `json:"icon,omitempty"`
 	Avatar any        `json:"avatar,omitempty"`
-	Dot    string     `json:"dot,omitempty"`
 	About  bool       `json:"about,omitempty"` // pressed it does what it is for (a call back); its i opens what tells about it (PartAbout)
 	Item   menus.Item `json:"item"`
 }
@@ -220,7 +219,7 @@ type dialField struct {
 type page struct {
 	Place string     `json:"place"`
 	Title string     `json:"title"`
-	Dial  bool       `json:"dial,omitempty"`
+	Kind  string     `json:"kind"`
 	Field *dialField `json:"field,omitempty"`
 	Lines []line     `json:"lines"`
 }
@@ -246,7 +245,10 @@ var kinds = map[model.RowKind]string{
 	model.RowLink: "link", model.RowCheck: "check", model.RowField: "field", model.RowSlider: "slider",
 	model.RowChoice: "choice", model.RowLabel: "label", model.RowPicture: "picture", model.RowBar: "bar",
 	model.RowRound: "round", model.RowValue: "value", model.RowAct: "act", model.RowMenu: "menu",
+	model.RowTitle: "title", model.RowWords: "words", model.RowNext: "next",
 }
+
+var pageKinds = map[model.PageKind]string{model.PageLines: "lines", model.PageDial: "dial", model.PageHello: "hello"}
 
 func screenOf(w *model.Way, m *model.Menu, s model.Shown) screen {
 	out := screen{Tab: w.Tab, Alone: w.Alone(), List: s.List, Part: w.Part, Plus: w.Plus(), Camera: m.Camera(), Whole: s.From.Whole}
@@ -258,7 +260,7 @@ func screenOf(w *model.Way, m *model.Menu, s model.Shown) screen {
 		out.Tabs = append(out.Tabs, tab{Key: it.Key, Title: title, Icon: model.Icon(it.Key)})
 	}
 	for _, it := range model.Parts(s.Columns) {
-		p := part{Key: it.Key, Name: model.ItemName(it), Item: it, Dot: dotOf(it), About: it.About}
+		p := part{Key: it.Key, Name: model.ItemName(it), Item: it, About: it.About}
 		if it.Avatar != nil {
 			p.Avatar = it.Avatar
 		} else {
@@ -280,39 +282,23 @@ func wallOf(m *model.Menu) screen {
 	pages = map[string][]model.PageLine{}
 	cs := m.Columns()
 	for i, c := range cs {
-		var from menus.Item
-		if i > 0 {
-			from = opener(cs[i-1], c.Keys)
-		}
+		s := m.Step(cs, i)
 		out.Wall = append(out.Wall, pageOf(m, shownPage{
-			place: placeOf(append([]string{"wall"}, c.Keys...), from.Key),
-			title: model.ItemName(from),
-			from:  from,
-			lines: model.Page(c, from),
+			place: placeOf(append([]string{"wall"}, c.Keys...), s.From.Key),
+			title: s.Title,
+			from:  s.From,
+			kind:  s.Kind,
+			lines: s.Lines,
 		}))
 	}
 	return out
-}
-
-func dotOf(it menus.Item) string {
-	switch {
-	case it.Online:
-		return "on"
-	case it.Offline:
-		return "off"
-	case it.Asking:
-		return "asking"
-	case it.Here:
-		return "here"
-	}
-	return ""
 }
 
 // shownPage is a page of the stack: what it is of, its lines.
 type shownPage struct {
 	place, title string
 	from         menus.Item
-	dial         bool
+	kind         model.PageKind
 	lines        []model.PageLine
 }
 
@@ -320,7 +306,7 @@ type shownPage struct {
 // last (s's): those under it kept by a look that pushes pages (a Mac's,
 // an iPhone's stack).
 func stackOf(w *model.Way, m *model.Menu, s model.Shown) []shownPage {
-	top := shownPage{place: s.Place, title: s.Title, from: s.From, dial: s.Dial, lines: s.Lines}
+	top := shownPage{place: s.Place, title: s.Title, from: s.From, kind: s.Kind, lines: s.Lines}
 	cs := s.Columns
 	if len(cs) < 3 { // the part's page is the one shown
 		return []shownPage{top}
@@ -358,7 +344,7 @@ func partPage(w *model.Way, m *model.Menu, cs []model.Column) (shownPage, bool) 
 	pg := shownPage{place: placeOf([]string{w.Tab, w.Part}, from.Key), title: model.ItemName(from), from: from}
 	switch {
 	case from.Field != nil:
-		pg.dial = true
+		pg.kind = model.PageDial
 	case from.Opens:
 		pg.lines = model.Page(m.ColumnAt([]string{w.Tab, w.Part}), from)
 	default:
@@ -384,8 +370,8 @@ func placeOf(keys []string, key string) string {
 }
 
 func pageOf(m *model.Menu, pg shownPage) page {
-	out := page{Place: pg.place, Title: pg.title, Dial: pg.dial, Lines: []line{}}
-	if pg.dial && pg.from.Field != nil {
+	out := page{Place: pg.place, Title: pg.title, Kind: pageKinds[pg.kind], Lines: []line{}}
+	if pg.kind == model.PageDial && pg.from.Field != nil {
 		out.Field = &dialField{Placeholder: pg.from.Field.Placeholder, Value: pg.from.Field.Value}
 	}
 	pages[pg.place] = pg.lines

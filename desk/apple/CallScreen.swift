@@ -192,28 +192,14 @@ struct CallingView<Buttons: View>: View {
 }
 
 #if os(macOS)
-/// A round button of such a call: of its colour, else (nil) of glass.
+/// A round button of such a call: of its colour, else (nil) the page's.
 struct CallingButton: View {
     let icon: String
     let tint: Color?
     let action: () -> Void
 
     var body: some View {
-        if #available(macOS 26.0, *) {
-            let button = Button(action: action) {
-                Image(systemName: icon)
-                    .font(.system(size: 26, weight: .semibold))
-                    .frame(width: 44, height: 44)
-            }
-            .buttonBorderShape(.circle)
-            if let tint {
-                button.buttonStyle(.glassProminent).tint(tint).background(Circle().fill(tint))
-            } else {
-                button.buttonStyle(.glass)
-            }
-        } else {
-            RoundButton(icon: icon, look: tint == nil ? .plain : tint == .red ? .end : .accept, size: 64, action: action)
-        }
+        RoundButton(icon: icon, look: tint == nil ? .plain : tint == .red ? .end : .accept, size: 64, page: true, action: action)
     }
 }
 #endif
@@ -266,7 +252,7 @@ struct RoundButton: View {
     let icon: String
     let look: Look
     var size: CGFloat = 52
-    var bare = false // on the menu's own backdrop, no video behind: the glass as it is, nothing filled in
+    var page = false // on a page, no video behind: a solid disc with an edge, the pattern never through it
     let action: () -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.isEnabled) private var enabled
@@ -308,10 +294,13 @@ struct RoundButton: View {
         case .accept:
             Circle().fill(Color(red: 0.02, green: 0.49, blue: 0.24))
         default:
-            glass.overlay {
-                // Leave the glass rim clear. The centre sets a lower bound
-                // on contrast even when the underlying image changes.
-                if !bare || look == .lit {
+            if page {
+                Circle().fill(look == .lit ? (dark ? Color.black : .white) : dark ? NotYet.rgb(0x303033) : .white)
+                    .overlay { Circle().strokeBorder((dark ? Color.white : .black).opacity(0.22), lineWidth: 0.75) }
+            } else {
+                glass.overlay {
+                    // Leave the glass rim clear. The centre sets a lower bound
+                    // on contrast even when the underlying image changes.
                     Circle().inset(by: 1).fill((dark ? Color.black : .white).opacity(look == .lit ? 0.85 : 0.7))
                     Circle().strokeBorder((dark ? Color.white : .black).opacity(0.22), lineWidth: 0.75)
                 }
@@ -321,7 +310,7 @@ struct RoundButton: View {
 
     @ViewBuilder private var glass: some View {
         if #available(iOS 26.0, macOS 26.0, *) {
-            Color.clear.glassEffect((bare ? Glass.clear : .regular).interactive(enabled), in: Circle())
+            Color.clear.glassEffect(Glass.regular.interactive(enabled), in: Circle())
         } else {
             Circle().fill(.ultraThinMaterial)
         }

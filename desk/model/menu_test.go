@@ -318,7 +318,7 @@ func TestMenuJump(t *testing.T) {
 	}
 }
 
-// An item not to be chosen (a device not online) blinks, and is not done.
+// An item not to be chosen (a call off the network) blinks, and is not done.
 func TestMenuOff(t *testing.T) {
 	m := &Menu{flashes: map[string]flash{}, blink: map[string]time.Time{},
 		cols: []Column{{Items: []menus.Item{{Key: "dev", Text: "home", Off: true, Does: true}}}}}
@@ -333,7 +333,7 @@ func TestMenuOff(t *testing.T) {
 // and a click on it does nothing.
 func TestMenuPassesWhatDoesNothing(t *testing.T) {
 	items := []menus.Item{
-		{Key: "net", Text: "Network", Here: true},
+		{Key: "net", Text: "Network", Online: true},
 		{Key: "a", Text: "a", Does: true},
 		{Key: "off", Text: "off", Does: true, Off: true},
 		{Key: "note", Text: "note"},

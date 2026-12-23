@@ -9,6 +9,18 @@ import (
 	"github.com/svanichkin/saycore/api"
 )
 
+// PageKind is which page a system look shows (Shown).
+type PageKind int
+
+const (
+	PageLines PageKind = iota // its lines
+	PageDial                  // an address to call: From is its field
+	PageHello                 // the welcome: Say's icon, its name (RowTitle), what is said under it (RowWords) in the middle, its button (RowNext) at the bottom
+)
+
+// Every kind of page and of row is drawn by every system look: Apple's,
+// Android's, Windows', Linux' (desk/pageview's TestEveryLook, in check.sh).
+
 // RowKind is which control of the system's a page's line is (PageLine).
 type RowKind int
 
@@ -25,6 +37,9 @@ const (
 	RowValue                  // a card's field read: its name, its words (PageLine.Read)
 	RowAct                    // tells, a button at its end does it (a file chosen, a text copied)
 	RowMenu                   // tells, a … at its end shows what it does in a menu (PageLine.More: done by Keys); the row pressed does nothing
+	RowTitle                  // the page's own name, large, in the middle over its lines
+	RowWords                  // what is said under it, in the middle
+	RowNext                   // the page's one button, wide, at its end; Enter presses it; off: grey, not see-through
 )
 
 // Rows is which control each of a page's lines is; like: pages alike in it
@@ -58,6 +73,14 @@ func SameRow(ls []PageLine, kinds []RowKind, l PageLine, kind RowKind) int {
 
 func rowOf(l PageLine) RowKind {
 	it := l.Item
+	switch it.Role {
+	case menus.RoleHello, menus.RoleTitle:
+		return RowTitle
+	case menus.RoleWords:
+		return RowWords
+	case menus.RoleNext:
+		return RowNext
+	}
 	switch {
 	case l.Read:
 		return RowValue
@@ -98,12 +121,12 @@ func FieldName(f *menus.Field) string {
 	return f.Placeholder + ", " + strings.TrimSpace(f.Suffix)
 }
 
-// SameFace: a and b show the same person, as much there.
+// SameFace: a and b show the same person.
 func SameFace(a, b menus.Item) bool {
 	if a.Avatar == nil || b.Avatar == nil {
 		return false
 	}
-	return *a.Avatar == *b.Avatar && a.Online == b.Online && a.Offline == b.Offline && a.Asking == b.Asking && a.Here == b.Here
+	return *a.Avatar == *b.Avatar
 }
 
 // PeerName is who a call is with, in a window's title.

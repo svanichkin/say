@@ -10,3 +10,11 @@ var trayIcon []byte
 
 // TrayIcon is the icon of Say in the menu bar.
 func TrayIcon() []byte { return trayIcon }
+
+// logo is Say's icon as a picture (a PNG of 256 pixels, see-through round it).
+//
+//go:embed icon/icon-256.png
+var logo []byte
+
+// Logo is Say's icon in colour: a system look's welcome shows it over its name.
+func Logo() []byte { return logo }

@@ -24,20 +24,21 @@ got. `x` under the line (Enter, a click, or Esc) cancels it.
 | --- | --- |
 | ![](images/gui-dialing.png) | ![](images/term-dialing.png) |
 
-The call rings on the other side and is answered there. If it is declined,
-not answered within 30 seconds, or the other side is busy, Say plays a short
-sound and goes back to the home screen. A call made from the home screen is
-tried three times before Say gives up.
+The call goes to all of the person's devices at once, whether they are there
+or not, and rings on those it reaches. If it is declined, not answered within
+30 seconds, or the other side is busy, Say plays a short sound and goes back
+to the home screen; so it does when none of the devices is reached in 45
+seconds.
 
-Say only calls devices that answered the last time it asked whether Say runs
-there (the green dot), or a phone the relay can wake. A phone whose Say
-answered lately is called directly first, and woken only if the call does not
-ring there within 2 seconds; one asleep is woken at once. The wake carries who
-calls, sealed for that phone alone (the relay, Apple and Google cannot read
-it): the phone shows the caller's name, and their picture from its Contacts,
-from the first ring.
-It asks every 30 seconds while no call is on, and at once when it starts or
-the contacts change.
+A device the call does not ring on within 2 seconds is woken through the
+relay: a phone where Say is asleep. The wake carries who calls, sealed for
+that phone alone (the relay, Apple and Google cannot read it), once your Say
+has been connected with that phone before: the phone then shows the caller's
+name, and their picture from its Contacts, from the first ring. Before that it
+shows them when the call reaches it.
+
+The call buttons are grey only when there is nowhere to call, or when you are
+off the network yourself.
 
 ## Answering
 

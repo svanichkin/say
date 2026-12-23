@@ -112,14 +112,18 @@ func TestShots(t *testing.T) {
 	card("maria.vcf", "MARIA", "Santos", "Maria", shotMaria, "desktop")
 	card("kenji.vcf", "KENJI", "Watanabe", "Kenji", shotKenji, "laptop")
 	tr := &trayApp{}
-	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(t.TempDir(), "say.json"), Contacts: dir, Port: 7777}); err != nil {
+	conf := t.TempDir() // the first start's steps done
+	if err := os.WriteFile(filepath.Join(conf, "say-contacts.json"), []byte(`{"welcomed":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(conf, "say.json"), Contacts: dir, Port: 7777}); err != nil {
 		t.Fatal(err)
 	}
 	menus.SetLook(tr.look, tr.setLook) // Say's icon in the settings
 	if err := menus.StartMenu(); err != nil {
 		t.Fatal(err)
 	}
-	if err := api.Demo(shotSelf, func(host string) bool { return host == shotPeer || host == shotMaria }); err != nil { // nothing is called
+	if err := api.Demo(shotSelf); err != nil { // nothing is called
 		t.Fatal(err)
 	}
 

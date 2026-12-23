@@ -38,8 +38,9 @@ The same call in a terminal, the video drawn in text cells:
 - **Quiet when idle.** Between calls Say shows no one its local or public
   address; the local network and the direct link are opened only for a call.
 - **Chat and files** during a call, as fast as the path allows: a file is asked about before it comes, and either side can stop it.
-- **Who is online**: a green or red dot by each contact. A call rings before
-  it is answered.
+- **No one sees whether you are online**: Say asks no one and tells no one.
+  A call goes to all of a person's devices at once and rings before it is
+  answered.
 - **One interface everywhere**: the same menus, keys, colours and short menu
   sounds in the window and in a terminal, in 40 languages. On macOS Say
   lives in the menu bar (or the Dock, if you like).

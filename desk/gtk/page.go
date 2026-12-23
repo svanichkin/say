@@ -74,7 +74,7 @@ func makePage() widget {
 	page.title = class(expand(words("", 1, 0), true, false), "title-1")
 	page.own = centred(portrait())
 	page.dial = makeDial()
-	page.lines = boxOf(down, 0)
+	page.lines = expand(boxOf(down, 0), true, true)                                                      // as high as the window: a welcome fills it
 	room := sized(boxOf(down, 0, expand(page.own, true, true)), -1, paint.PictureSide+2*paint.GlowRound) // the same whatever its shape
 	own.room = room
 	page.head = boxOf(across, 8, page.back, page.title)
@@ -90,18 +90,20 @@ func makePage() widget {
 func drawPage(s model.Shown) {
 	setWords(page.title, s.Title)
 	show(page.back, s.Back)
-	showDial(s.Dial, s.From)
-	showOwn(!s.Dial && win.m.Camera(), s.From.Whole)
+	show(page.head, s.Title != "" || s.Back) // a page with a name of its own (RowTitle): none over it
+	showDial(s.Kind == model.PageDial, s.From)
+	showOwn(s.Kind != model.PageDial && win.m.Camera(), s.From.Whole)
 	if s.Place != page.place {
 		page.place, page.like = s.Place, "\x00" // all made again
 		C.gtk_adjustment_set_value(C.gtk_scrolled_window_get_vadjustment((*C.GtkScrolledWindow)(ptr(page.scroll))), 0)
 	}
-	drawRows(s.Lines)
+	drawRows(s.Lines, s.Kind == model.PageHello)
 }
 
 // drawRows shows the page's lines: made again when its rows are others, else
-// changed in place.
-func drawRows(lines []model.PageLine) {
+// changed in place; hello: a welcome's, in the middle under Say's icon, its
+// button at the bottom.
+func drawRows(lines []model.PageLine, hello bool) {
 	kinds, like := model.Rows(lines)
 	if like != page.like {
 		if held() { // the slider under the pointer stays until it is let go
@@ -128,7 +130,17 @@ func drawRows(lines []model.PageLine) {
 		clearBox(page.lines)
 		clearBox(nav.doing)
 		page.rows = page.rows[:0]
-		var group, round widget
+		var group, round, said widget
+		if hello {
+			said = expand(boxOf(down, 8), true, true)
+			C.gtk_widget_set_valign(said, C.GTK_ALIGN_CENTER)
+			if img := paint.Logo(win.o.Logo, px(paint.LogoSide)); img != nil {
+				logo := sized(portrait(), paint.LogoSide, paint.LogoSide)
+				picture(logo, img)
+				C.gtk_box_append(box(said), margins(aside(logo), 0, 0, 16))
+			}
+			C.gtk_box_append(box(page.lines), said)
+		}
 		for i, l := range lines {
 			r := makeRow(i, kinds[i], l)
 			page.rows = append(page.rows, r)
@@ -138,6 +150,14 @@ func drawRows(lines []model.PageLine) {
 				continue
 			case model.RowPicture:
 				C.gtk_box_append(box(page.lines), r.w)
+				group = nil
+				continue
+			case model.RowTitle, model.RowWords, model.RowNext: // on the page itself
+				if hello && r.kind != model.RowNext {
+					C.gtk_box_append(box(said), r.w)
+				} else {
+					C.gtk_box_append(box(page.lines), r.w)
+				}
 				group = nil
 				continue
 			case model.RowRound:
@@ -250,6 +270,11 @@ func makeRow(i int, kind model.RowKind, l model.PageLine) *row {
 		r.give = give
 		connect(ptr(r.w), "entry-activated", func() { give(true) })
 		C.say_focus_leave(r.w, handler(plain(func() { give(false) })))
+		connect(ptr(r.w), "changed", func() {
+			if r.line.Item.Field.Typed {
+				give(false)
+			}
+		})
 	case model.RowSlider:
 		r.w = C.adw_action_row_new()
 		most, step := len(l.Choices)-1, 1
@@ -288,15 +313,30 @@ func makeRow(i int, kind model.RowKind, l model.PageLine) *row {
 			}), "flat"))
 		}
 	case model.RowPicture: // pressed: another one chosen
-		r.w = margins(centred(portrait()), 0, 0, 4)
+		r.face = portrait()
+		r.w = margins(aside(r.face), 0, 0, 4)
 		C.say_clicked(r.w, handler(plain(r.press)))
 	case model.RowRound:
 		r.w = class(iconButton(wayIcon(it), "", r.press), "say-round")
 	case model.RowBar:
 		r.w = centred(C.gtk_button_new())
 		connect(ptr(r.w), "clicked", r.press)
+	case model.RowTitle: // the joining screen's type (join.go)
+		r.w = margins(class(words("", 0, 0.5), "title-1"), 0, 0, 12)
+		C.gtk_label_set_justify(labelOf(r.w), C.GTK_JUSTIFY_CENTER)
+	case model.RowWords:
+		r.w = class(words("", 0, 0.5), "dim-label")
+		C.gtk_label_set_justify(labelOf(r.w), C.GTK_JUSTIFY_CENTER)
+	case model.RowNext: // Enter presses it (the window's default)
+		r.open = class(C.gtk_button_new(), "suggested-action", "pill", "say-next")
+		connect(ptr(r.open), "clicked", r.press)
+		r.w = margins(C.adw_clamp_new(), 24, 0, 8)
+		C.adw_clamp_set_maximum_size((*C.AdwClamp)(ptr(r.w)), 420)
+		C.adw_clamp_set_child((*C.AdwClamp)(ptr(r.w)), r.open)
 	}
-	if kind != model.RowPicture && kind != model.RowRound && kind != model.RowBar {
+	switch kind {
+	case model.RowPicture, model.RowRound, model.RowBar, model.RowTitle, model.RowWords, model.RowNext: // no rows of a list
+	default:
 		C.adw_preferences_row_set_use_markup(rowOf(r.w), 0)
 	}
 	return r
@@ -363,7 +403,7 @@ func (r *row) fill(l model.PageLine) {
 		title(text)
 		classIf(r.w, it.Danger, "error")
 		show(r.mark, it.Tick || it.Act == menus.ActSave)
-		if there := it.Online || it.Offline || it.Asking || it.Here; there && r.dot == nil {
+		if there := it.Online || it.Offline || it.Asking; there && r.dot == nil {
 			r.dot = dot(it)
 			C.adw_action_row_add_prefix(actionOf(r.w), r.dot)
 		} else if r.dot != nil {
@@ -443,8 +483,13 @@ func (r *row) fill(l model.PageLine) {
 		if r.card == nil || !model.SameFace(was, it) || r.shape != paint.ShapeNow() {
 			r.card, r.round = paint.CardFace(it.Avatar, px(paint.PictureSide))
 			r.shape = paint.ShapeNow()
-			wear(r.w, r.card, r.round)
+			wear(r.face, r.card, r.round)
 		}
+	case model.RowTitle, model.RowWords:
+		setWords(r.w, text)
+	case model.RowNext:
+		C.gtk_button_set_label(button(r.open), str(text))
+		C.gtk_window_set_default_widget(window(), r.open)
 	case model.RowRound:
 		tip(r.w, text)
 		classIf(r.w, it.State == "on", "say-lit")
@@ -488,7 +533,7 @@ func shine() bool {
 	if !talk.on && !joining.on {
 		for _, r := range page.rows {
 			if r.kind == model.RowPicture && r.card != nil {
-				wear(r.w, r.card, r.round)
+				wear(r.face, r.card, r.round)
 			}
 		}
 	}

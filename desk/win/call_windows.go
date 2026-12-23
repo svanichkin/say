@@ -210,15 +210,22 @@ func callScreen() {
 	} else {
 		layout()
 	}
-	if joining.pane != 0 {
+	if joining.pane != 0 && (busy || first) {
 		show(joining.pane, first)
+	}
+	menu := func() { // drawn whole before what was over it goes
+		wnd.shape = ""
+		redraw()
+		if joining.pane != 0 && !first {
+			show(joining.pane, false)
+		}
+		drawNow()
 	}
 	if first {
 		setText(wnd.main, "Say")
 	}
 	if talk.panel == 0 {
-		wnd.shape = ""
-		redraw()
+		menu()
 		return
 	}
 	show(talk.panel, busy)
@@ -226,8 +233,7 @@ func callScreen() {
 		call(pKillTimer, talk.panel, 1)
 		call(pKillTimer, talk.panel, snowTimer)
 		shineOn(talk.panel, false)
-		wnd.shape = ""
-		redraw()
+		menu()
 		return
 	}
 	talking := talk.on && talk.ring == nil

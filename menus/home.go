@@ -2,7 +2,7 @@
 // the contacts, an address to call, our addresses, the settings, ghost
 // mode, the diagnostics; the calls made from it and what the caller hears
 // of them (ring.go). The data are the core's (api.StartApp: the address
-// book, who of it is online, the calls); the menus, their words and sounds
+// book, the calls); the menus, their words and sounds
 // are Say's. An app draws it as it likes (api.go: the menu by its paths, as
 // JSON; or desk/model).
 package menus
@@ -290,12 +290,10 @@ func (a *homeApp) dialTyped(v string) {
 // contactsMenu: our card first, set apart from the people, add one.
 func (a *homeApp) contactsMenu() []menu.Item {
 	sn := a.Store().Snapshot()
-	online, offline, asking := a.PersonOnline(sn.Me, sn.Self), a.PersonOffline(sn.Me, sn.Self), a.PersonAsking(sn.Me, sn.Self)
-	// Our card: as our other devices are; this device alone on it, its grey ●.
-	items := []menu.Item{{Key: "me", Text: myName(sn), Online: online, Offline: offline, Asking: asking, Here: sn.Me != nil && !online && !offline && !asking, Open: a.myMenu, Avatar: avatar(sn.Me)}}
+	items := []menu.Item{{Key: "me", Text: myName(sn), Open: a.myMenu, Avatar: avatar(sn.Me)}}
 	for i, p := range sortedPeople(sn, sn.People) {
 		p := p
-		it := menu.Item{Key: "p:" + p.UID, FrameKey: "p:" + p.UID + p.Name(), Text: p.Display(sn.Display), Online: a.PersonOnline(p, sn.Self), Offline: a.PersonOffline(p, sn.Self), Asking: a.PersonAsking(p, sn.Self), Open: func() []menu.Item { return a.personMenu(p.UID) }, Avatar: avatar(p)}
+		it := menu.Item{Key: "p:" + p.UID, FrameKey: "p:" + p.UID + p.Name(), Text: p.Display(sn.Display), Open: func() []menu.Item { return a.personMenu(p.UID) }, Avatar: avatar(p)}
 		it.Start = p.UID != "" && p.UID == sn.Last
 		it.Apart = i == 0 // our card above, set apart
 		items = append(items, it)
@@ -451,11 +449,8 @@ func (a *homeApp) personMenu(uid string) []menu.Item {
 	keys := a.devices.keys(p)
 	for i, d := range p.Devices {
 		key := keys[i]
-		it := menu.Item{Key: key, Text: labelText(d), Apart: i == 0, Online: a.DeviceOnline(d.Host),
-			Open:    func() []menu.Item { return a.deviceMenu(uid, key) },
-			Offline: d.Host != sn.Self && a.DeviceOffline(d.Host),
-			Here:    d.Host == sn.Self} // this device: a grey ●
-		it.Asking = !it.Online && !it.Offline && !it.Here // a grey ● until it is known
+		it := menu.Item{Key: key, Text: labelText(d), Apart: i == 0,
+			Open: func() []menu.Item { return a.deviceMenu(uid, key) }}
 		it.Start = d.Host == sn.LastHost[uid]
 		items = append(items, it)
 	}
@@ -552,7 +547,7 @@ func (a *homeApp) deviceMenu(uid, key string) []menu.Item {
 	}
 	items = append(items, linkItems(a.previewOf(uid, d))...)
 	if !here { // this device is not called: no calls, no −
-		off := a.DeviceOffline(d.Host) // one not there: not called, its label chosen as it opens
+		off := !a.CanCall(d.Host) // off the network ourselves: not called, its label chosen as it opens
 		ways := wayItems(a.LastWay(d.Host), a.Ghost(d.Host), !off, off, func(w app.Way) { actions.Current().Dial(func() { a.Call(d, w) }) }, func(on bool) { a.SetGhost(d.Host, on) })
 		ways[0].Apart = true
 		items = append(items, ways...)
@@ -646,6 +641,12 @@ func (dr *draft) names(p *contacts.Person) {
 }
 
 func (dr *draft) named() bool { return dr.given+dr.family+dr.nick != "" }
+
+// bothNames: the first name and the last one are filled in (what our own
+// card needs at the first start).
+func (dr *draft) bothNames() bool {
+	return strings.TrimSpace(dr.given) != "" && strings.TrimSpace(dr.family) != ""
+}
 
 // draftField is a line of a draft's form: its value as it is now, set into
 // the draft (under the lock), then commit (nil: nothing more); need names

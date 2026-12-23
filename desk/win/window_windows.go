@@ -27,6 +27,7 @@ type Options struct {
 	// Side and SetSide: the parts' column's width kept (model.Side).
 	Side    func() int
 	SetSide func(int)
+	Logo    []byte // Say's icon (a PNG), over the welcome's name
 }
 
 var wnd struct {
@@ -41,8 +42,12 @@ var wnd struct {
 	head    hwnd // its title
 	back    hwnd // back to the column before
 	backOn  bool // it is shown
+	headed  bool // a title or back over the page (a page with a name of its own, RowTitle: none)
+	hello   bool // the page is the welcome: in the middle, under Say's icon
+	logo    logo // Say's icon there
 	list    bool // one column: the parts shown, not the page
 	wall    bool // the first start's page shown, alone
+	barred  bool // the bar over the page is there: the tabs', or the page's buttons
 	rows    []row
 	shape   string // the rows' kinds and keys: made again only when it changes
 	place   string // the page at the right: its column's keys, the item it is of
@@ -98,13 +103,14 @@ func Window(on bool) {
 				takePlace()
 			}
 			startJoining()
+			shown(on) // its page drawn before it is seen: not its empty parts for a moment
 			call(pShowWindow, wnd.main, swShow)
 			call(pSetForegroundWindow, wnd.main)
 		} else {
 			tellPlace()
 			call(pShowWindow, wnd.main, swHide)
+			shown(on)
 		}
-		shown(on)
 	})
 }
 
@@ -152,6 +158,8 @@ func Changed() {
 
 func mainProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 	switch m {
+	case wmCommand:
+		return 0, int(loword(wp)) == idOK && pressNext() // Enter with nothing in the page chosen
 	case 0x001A, 0x0015, 0x031A: // WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED
 		applyTheme(windowsPalette())
 		return 0, false
@@ -254,7 +262,10 @@ func layout() {
 	}
 	changed := nav.way.Narrow(w * 96 / int(wnd.dpi))
 	navW, barH := min(px(split.side, wnd.dpi), w-px(model.OneColumn-model.SideMost, wnd.dpi)), px(48, wnd.dpi) // the page keeps the rest
-	switch {                                                                                                   // one column: the parts, or the page over them
+	if !wnd.barred {
+		barH = 0
+	}
+	switch { // one column: the parts, or the page over them
 	case nav.way.Alone() && wnd.list:
 		navW = w
 	case nav.way.Alone():
@@ -307,10 +318,9 @@ func redraw() {
 		return
 	}
 	s := nav.way.Now(wnd.shown)
-	var from shot
 	way := slideOf(s)
 	if way != 0 {
-		from = pageShot() // the page as it was
+		holdPage() // as it was, over what is drawn now
 	}
 	if s.Wall {
 		call(pShowWindow, nav.plus, swHide)
@@ -321,19 +331,21 @@ func redraw() {
 	if s.Place != wnd.place {
 		wnd.place, wnd.top = s.Place, 0 // another page: from its top
 	}
-	showDial(s.Dial, s.From)
-	showOwn(!s.Dial && wnd.m.Camera(), s.From.Whole)
+	showDial(s.Kind == model.PageDial, s.From)
+	showOwn(s.Kind != model.PageDial && wnd.m.Camera(), s.From.Whole)
 	setText(wnd.head, s.Title)
-	wnd.backOn = s.Back
+	wnd.backOn, wnd.headed, wnd.hello = s.Back, s.Back || s.Title != "", s.Kind == model.PageHello
+	call(pShowWindow, wnd.head, uintptr(b2i(wnd.headed, swShow, swHide)))
 	call(pShowWindow, wnd.back, uintptr(b2i(wnd.backOn, swShow, swHide)))
 	setText(wnd.main, firstNonEmpty(s.Title, "Say"))
 	drawRows(s.Lines)
-	if s.List != wnd.list || s.Wall != wnd.wall { // one column: the parts in place of the page, or back; the first start's page alone, or over
-		wnd.list, wnd.wall = s.List, s.Wall
+	barred := !s.Wall || slices.ContainsFunc(wnd.rows, func(r row) bool { return r.kind == model.RowBar }) // no tabs at the first start: a bar with nothing on it is none
+	if s.List != wnd.list || s.Wall != wnd.wall || barred != wnd.barred {                                  // one column: the parts in place of the page, or back; the first start's page alone, or over
+		wnd.list, wnd.wall, wnd.barred = s.List, s.Wall, barred
 		layout()
 	}
 	if way != 0 {
-		slidePage(way, from)
+		slidePage(way)
 	}
 }
 

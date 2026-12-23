@@ -42,14 +42,20 @@ refused.
 One call at a time; a peer that reconnects after a drop replaces its stale
 call.
 
-## Presence
+## Nobody is told whether you are online
 
-Every 30 seconds while no call is on (every 5 seconds in the first minute),
-Say sends each device in the contacts PING in place of HELLO (protocol 16). Say
-there answers PONG; no call begins and the line is not taken. A device that
-has not answered within 5 seconds is not online. A Say older than
-protocol 19 cannot be called, though it counts as online. A mesh peer cannot announce
-that it came up, so asking is the only way.
+Before protocol 25 every Say asked each of its contacts every 30 seconds
+whether Say ran there, and answered whoever asked: anyone who knew your
+address could watch when you were online. Now Say asks no one, and a
+connection that is not a call gets no answer. A call goes to all of a person's
+devices, and only it shows whether one is there. The relay tells no one which
+addresses are phones either.
+
+Say still takes connections on its port, so a program made for it can find out
+that a device is on.
+
+A Say of protocol 24 (3.0) takes a newer one for not online, since it gets no
+answer, and does not call a computer until it is updated itself.
 
 ## Voice
 
@@ -98,11 +104,12 @@ The protocol's history is in [saycore](https://github.com/svanichkin/saycore)'s 
 | --- | --- |
 | 14 | Change-only video frames |
 | 15 | Each side sends its own card after the handshake |
-| 16 | PING / PONG: is Say running there |
+| 16 | PING / PONG: is Say running there (gone in 25) |
 | 17 | A call rings before it is answered: RING, OK, DECLINED |
 | 18 | Ghost mode: `ghost=1` in HELLO and OK; no direct link, no cards |
 | 19 | Babe's new marks in the video; older peers are not talked to |
 | 20 | Their video off asks the peer for none (a 0x0 size): no video traffic until it is shown again; 19 is still talked to |
+| 25 | Nobody is told whether Say runs there: no PING, no answer to what is not a call; 24 is still talked to |
 
 ## Audio diagnostics
 

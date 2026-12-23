@@ -77,12 +77,10 @@ A person opens to their card: their names and nickname (fields, each saved
 as you leave it), then **Call** 📞 and **Call in ghost mode** 👻, which call
 all their devices at once (the first to answer is the call; the others stop
 ringing), then their devices by label. A device opens to its label and
-address (fields) and a call to it alone, plain or in ghost mode. A green dot
-means the device answered the last time Say asked; a red dot means it did
-not, and its calls cannot be chosen; a grey one that Say is still asking (as it
-starts: some seconds), and it can be called. This device has a grey dot too: it
-is never called. People in the list show the picture on their card at the right, or
-their initials (in the system look at the left, the dot at the right edge).
+address (fields) and a call to it alone, plain or in ghost mode; this
+device has none: it is never called. The calls cannot be chosen while you are
+off the network. People in the list show the picture on their card at the
+right, or their initials (in the system look at the left).
 A new contact's form begins with the picture too: it is chosen there, before
 the card is made.
 
@@ -97,7 +95,7 @@ Each mark sits to the left of its text:
 | --- | --- |
 | ✓ (green) | On, or chosen |
 | `x` (red) | Off |
-| ● green / red / grey | Online / not online / being asked, or this device (never called) |
+| ● green / red / grey | In **Diagnostics**: works / does not / being asked |
 
 At the right of a line:
 

@@ -144,7 +144,7 @@ func chosenAndOpened(items []menus.Item) int {
 	n, ticked := 0, 0
 	for i, it := range items {
 		if i > 0 && it.Apart || !it.Opens || !it.Does || it.Leaf || it.Field != nil || it.Avatar != nil || it.Bottom ||
-			it.Online || it.Offline || it.Asking || it.Here {
+			it.Online || it.Offline || it.Asking {
 			break
 		}
 		n++

@@ -84,8 +84,7 @@ takes it off any other.
 In a call Say sends your card; its photo goes to everyone, or with **Show my
 photo → To my contacts** only to those in your book (**Settings → Profile**).
 
-Your card's dot is green or red by your other devices; with this device
-alone on it, grey. A device's column (yours, a contact's, Settings →
+A device's column (yours, a contact's, Settings →
 Device) has two lines giving its address and port away, each copied by Enter
 or its ⧉: its link, `say://[200:abcd::1]:7001` (the port only where it is not
 7777), and the same in Braille patterns, `say://⠜⡏⠚⣽⡺⠒⡋⣞⡫⣽⡿⣪⢇⠍⠤⢷` (16 of them;
@@ -154,19 +153,12 @@ round); without one, the initials. It can be set as the card is made: a new
 contact's form begins with it. A terminal
 shows the initials.
 
-## Who is online
+## Whether someone is there
 
-Every 30 seconds while no call is on, Say asks each device in the contacts
-(but this one) whether Say runs there. It asks at once when it starts and
-when the contacts change. A device that answers within 5 seconds gets a green
-dot, and so does its person; a device asked that did not answer has a red dot
-and is not called. Asking takes no call and does not take the line. See
-[How it works](network.md#presence).
-
-A phone with Say asleep does not answer. Say asks the relay that wakes phones
-once about each device; the ones it wakes are green for good. Calling one
-wakes it first (the push carries only a random call number) and dials it for
-up to 45 seconds.
+Say does not show it and does not ask: anyone who had your address could
+then see when you are online. Whether a person is there shows only in a call
+to them. See [Calls](calls.md#calling) and
+[How it works](network.md#nobody-is-told-whether-you-are-online).
 
 ## Cards sent in a call
 

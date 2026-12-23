@@ -26,6 +26,7 @@ import (
 // (the look changed goes on where the other was left).
 type Options struct {
 	Icon         []byte
+	Logo         []byte // Say's icon in colour (a PNG), over the welcome's name
 	Own          []model.Own
 	Skin         string
 	Sound        func(name string)

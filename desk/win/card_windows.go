@@ -12,7 +12,7 @@ import (
 
 // A row of the column on top is a card, as the rows of Windows 11's
 // Settings: one font, one height, on the page's grey. As the Mac's rows: at
-// its left the dot (online, not there, being asked, this device), its words;
+// its left the dot (the diagnostics: there, not, being asked), its words;
 // at its right a switch's toggle, a choice made's check, a chevron where it
 // opens a column, and before them the person's face. Pressed: a shade darker; not to be done now: grey words.
 
@@ -62,8 +62,8 @@ func drawCard(d *drawItem, r *row) {
 	mid := int(rc.Top+rc.Bottom) / 2
 	x := int(rc.Left) + px(16, wnd.dpi)
 	right := int(rc.Right) - px(16, wnd.dpi)
-	if it.Online || it.Offline || it.Asking || it.Here {
-		x += personDot(dc, x, mid, it, theme.cGrey) + px(12, wnd.dpi)
+	if it.Online || it.Offline || it.Asking {
+		x += dot(dc, x, mid, it, theme.cGrey) + px(12, wnd.dpi)
 	}
 
 	switch {
@@ -99,9 +99,8 @@ func drawCard(d *drawItem, r *row) {
 	}
 }
 
-// personDot draws the dot of person it at x: online, not there, else grey;
-// its width.
-func personDot(dc uintptr, x, mid int, it menus.Item, grey uint32) int {
+// dot draws the dot of it at x: there green, not red, else grey; its width.
+func dot(dc uintptr, x, mid int, it menus.Item, grey uint32) int {
 	c := grey
 	if it.Online {
 		c = colorOf(look.Green)

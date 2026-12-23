@@ -285,14 +285,14 @@ func Reads(it menus.Item) string {
 }
 
 // Mark is the mark before an item's text: ✓ for a switch on, x for one off,
-// ✓ for a tick and what saves, ● for one online, not, or being asked ("": none).
+// ✓ for a tick and what saves, ● for what is there, not, or being asked ("": none).
 func Mark(it menus.Item) string {
 	switch {
 	case it.State == menus.SwitchOff:
 		return "x"
 	case it.State == menus.SwitchOn, it.Act == menus.ActSave, it.Tick:
 		return "✓"
-	case it.Online, it.Offline, it.Asking, it.Here:
+	case it.Online, it.Offline, it.Asking:
 		return "●"
 	}
 	return ""
@@ -873,7 +873,9 @@ func (m *Menu) SetField(keys []string, v string, done bool) {
 			return
 		}
 		menus.MenuSet(pathOf(keys), v)
-		m.sound("set")
+		if done || !it.Field.Typed { // not at each letter
+			m.sound("set")
+		}
 		m.refresh() // the menu as it is with it now (a form asked whether it is filled)
 	}
 }

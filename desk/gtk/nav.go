@@ -48,20 +48,17 @@ type navPart struct {
 	key, look string // look: what the row is drawn from
 }
 
-// GNOME's icons of the tabs and the parts that are not people, by their keys.
-var icons = map[string]string{
-	"contacts": "system-users-symbolic", "dial": "call-start-symbolic", "settings": "preferences-system-symbolic",
-	"me": "avatar-default-symbolic", "pending": "contact-new-symbolic", "device": "computer-symbolic",
-	"interface": "preferences-desktop-appearance-symbolic", "look": "avatar-default-symbolic",
-	"voices": "audio-input-microphone-symbolic", "diag": "network-transmit-receive-symbolic",
+// signs are GNOME's icons of the tabs and of the parts that are not people,
+// by what they are (model.Icon).
+var signs = map[string]string{
+	"people": "system-users-symbolic", "phone": "call-start-symbolic", "settings": "preferences-system-symbolic",
+	"person": "avatar-default-symbolic", "person-add": "contact-new-symbolic", "laptop": "computer-symbolic",
+	"palette": "preferences-desktop-appearance-symbolic", "face": "avatar-default-symbolic",
+	"mic": "audio-input-microphone-symbolic", "pulse": "network-transmit-receive-symbolic",
+	"mail": "mail-unread-symbolic", "clock": "document-open-recent-symbolic", "folder": "folder-symbolic",
 }
 
-func iconFor(key string) string {
-	if n := icons[key]; n != "" {
-		return n
-	}
-	return "folder-symbolic"
-}
+func iconFor(key string) string { return signs[model.Icon(key)] }
 
 func makeMenu() widget {
 	nav.way = model.NewWay(win.m)
@@ -236,7 +233,7 @@ func drawParts(cs []model.Column) {
 	items := model.Parts(cs)
 	now := make([]navPart, len(items))
 	for i, it := range items {
-		now[i] = navPart{it.Key, fmt.Sprint(model.ItemName(it), it.Online, it.Offline, it.Asking, it.Here)}
+		now[i] = navPart{it.Key, model.ItemName(it)}
 		if it.Avatar != nil {
 			now[i].look += fmt.Sprint(*it.Avatar)
 		}
@@ -253,9 +250,6 @@ func drawParts(cs []model.Column) {
 			continue
 		}
 		in := boxOf(across, 10, partPicture(it), expand(words(model.ItemName(it), 1, 0), true, false))
-		if there(it) { // whether they are there, at the right edge
-			C.gtk_box_append(box(in), dot(it))
-		}
 		if it.About { // a call in the history: the row calls back, its i is the contact
 			key := it.Key
 			C.gtk_box_append(box(in), class(iconButton("dialog-information-symbolic", "", func() { nav.way.AboutPart(key); Changed() }), "flat"))
@@ -277,13 +271,9 @@ func drawParts(cs []model.Column) {
 
 const listSide = 32 // a person's picture in the list
 
-// there reports whether it is known of a part, a person, that they are there
-// or not (or asked).
-func there(it menus.Item) bool { return it.Online || it.Offline || it.Asking || it.Here }
-
 // partPicture is a part's picture: a person's; else GNOME's icon of it.
 func partPicture(it menus.Item) widget {
-	if it.Avatar == nil && !there(it) {
+	if it.Avatar == nil {
 		return margins(icon(iconFor(it.Key), 16), 8, 8, 8)
 	}
 	face := sized(portrait(), listSide, listSide)
@@ -291,8 +281,8 @@ func partPicture(it menus.Item) widget {
 	return centred(face)
 }
 
-// dot tells whether a person is there: green, red; grey: still asked, or
-// this device.
+// dot tells how Say is connected (the diagnostics): green, red; grey: still
+// asked.
 func dot(it menus.Item) widget {
 	d := class(centred(boxOf(across, 0)), "say-dot")
 	classIf(d, it.Online, "say-on")

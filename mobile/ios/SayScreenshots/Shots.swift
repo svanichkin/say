@@ -26,7 +26,7 @@ final class Shots: XCTestCase {
     /// The system's look: the contacts, Sam's card, a video call to Sam.
     func testSystem() throws {
         let app = launch()
-        sleep(25) // the book read, who is online asked and answered
+        sleep(25) // the book read
         shot("1-contacts")
         app.staticTexts["Sam Carter"].tap()
         sleep(2)
@@ -50,7 +50,7 @@ final class Shots: XCTestCase {
     /// chosen item; DOWNS: how far down the contacts Sam is.
     func testClassic() throws {
         let app = launch()
-        sleep(25) // the network found, who is online asked and answered
+        sleep(25) // the network found
         shot("classic-home")
         tap(app) // Contacts
         for _ in 0..<(Int(ProcessInfo.processInfo.environment["DOWNS"] ?? "") ?? 1) { down(app) }

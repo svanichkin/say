@@ -58,8 +58,7 @@ has **Open Say** and **Quit**.
   shows Say's menu under it, as in **System**; **Open Say** in it opens
   Say's window.
 - **System**: Say's menu under the icon, the same as the window's, in
-  macOS's own look: a panel of native rows, the contacts (a green or red dot
-  before each), the settings, then **Open Say** and **Quit**; `<`, `+`, `−`
+  macOS's own look: a panel of native rows, the contacts, the settings, then **Open Say** and **Quit**; `<`, `+`, `−`
   and `x` at the bottom, a long list scrolls. In
   **Appearance** your camera's picture stands over that menu.
 

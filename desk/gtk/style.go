@@ -56,6 +56,7 @@ func restyle() {
 	// A round button's disc, what is on it and its edge, as the Mac's
 	// (RoundButton): never see-through, the patterns are behind it.
 	disc, ink, edge := "#ffffff", "#000000", ".22"
+	yet, yetInk := css(paint.NotYet(dark)), css(paint.NotYetInk(dark)) // the page's one button, not to be pressed yet
 	if dark {
 		disc, ink = "#303033", "#ffffff"
 	}
@@ -89,9 +90,11 @@ func restyle() {
 .say-view0 { border-radius: %[7]dpx; }
 .say-view1 { border-radius: %[8]dpx; }
 .say-chat { border-radius: 22px; padding: 10px; }
-.say-tabs { border-radius: 9999px; padding: 4px; background-color: alpha(@headerbar_bg_color, .94); box-shadow: 0 2px 12px rgba(0,0,0,.28), 0 0 0 1px alpha(currentColor, .08); }
+.say-tabs { border-radius: 9999px; padding: 4px; background-color: @headerbar_bg_color; box-shadow: 0 2px 12px rgba(0,0,0,.28), 0 0 0 1px alpha(currentColor, .08); }
 .say-tabs button { border-radius: 9999px; }
-`, css(sideInk), side, css(ground), page, rgb(look.Green), rgb(look.Red), style.radius[0], style.radius[1])))
+.say-next:disabled { background-color: %[9]s; color: %[10]s; opacity: 1; filter: none; }
+.say-next:disabled label { opacity: 1; filter: none; }
+`, css(sideInk), side, css(ground), page, rgb(look.Green), rgb(look.Red), style.radius[0], style.radius[1], yet, yetInk)))
 }
 
 // roundCSS is the round buttons' of a card, the Call page and a call dialled

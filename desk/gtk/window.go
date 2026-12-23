@@ -26,6 +26,7 @@ type Options struct {
 	Side     func() int // the parts' column's width kept (model.Side)
 	SetSide  func(int)
 	Own      []model.Own
+	Logo     []byte // Say's icon (a PNG), over the welcome's name
 }
 
 // win is Say's window: a header bar (the tabs, or who a call is with) over

@@ -27,6 +27,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -263,7 +264,7 @@ fun RingView(r: Ring) {
 @Composable
 private fun Answer(icon: ImageVector, text: String, tone: Tone, click: () -> Unit) {
     Column(Modifier.width(96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        RoundButton(icon, text, tone, 72.dp, click = click)
+        RoundButton(icon, text, tone, 72.dp, page = true, click = click)
         Text(text, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium,
             textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
@@ -293,17 +294,24 @@ fun CallingView(avatar: MenuItem.Avatar?, name: String, label: String?, says: St
 enum class Tone { Plain, Off, Lit, End, Accept }
 
 /** A round button, its backing kept under its icon so even a bright video
- *  frame behind it leaves it readable. */
+ *  frame behind it leaves it readable. On a page (not over a video): a solid
+ *  disc with an edge, the page's pattern never through it; off: its icon
+ *  alone paler. */
 @Composable
-fun RoundButton(icon: ImageVector, text: String?, tone: Tone, size: Dp = 52.dp, click: () -> Unit) {
+fun RoundButton(icon: ImageVector, text: String?, tone: Tone, size: Dp = 52.dp, page: Boolean = false, off: Boolean = false,
+                modifier: Modifier = Modifier, click: () -> Unit) {
+    val ground = Greys.row
+    val words = MaterialTheme.colorScheme.onSurface
     val (back, ink) = when (tone) {
         Tone.End -> Color(0xFFD41A24) to Color.White
         Tone.Accept -> Color(0xFF057D3D) to Color.White
-        Tone.Lit -> Color.White.copy(alpha = 0.9f) to Color.Black
+        Tone.Lit -> if (page) words to ground else Color.White.copy(alpha = 0.9f) to Color.Black
         Tone.Off -> Color.White.copy(alpha = 0.85f) to Color(0xFFA60814)
-        Tone.Plain -> Color.Black.copy(alpha = 0.45f) to Color.White
+        Tone.Plain -> if (page) ground to words else Color.Black.copy(alpha = 0.45f) to Color.White
     }
-    Surface(onClick = click, modifier = Modifier.size(size), shape = CircleShape, color = back, contentColor = ink) {
+    Surface(onClick = click, modifier = modifier.size(size), enabled = !off, shape = CircleShape, color = back,
+        contentColor = if (off) ink.copy(alpha = 0.62f) else ink,
+        border = if (page && tone == Tone.Plain) BorderStroke(1.dp, words.copy(alpha = 0.22f)) else null) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, text, Modifier.size(size * 0.46f)) }
     }
 }
@@ -510,7 +518,8 @@ fun ChatCard(editing: (Boolean) -> Unit) {
         }
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Box {
-                IconButton({ menu = true }, enabled = canSend) { Icon(Icons.Filled.AttachFile, null) }
+                IconButton({ menu = true }, enabled = canSend,
+                    colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.primary)) { Icon(Icons.Filled.AttachFile, null) }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem({ Text(Callview.attachPhoto()) }, {
                         menu = false

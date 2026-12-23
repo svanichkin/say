@@ -71,7 +71,7 @@ func TestCallTab(t *testing.T) {
 	if got := keysOf(s.Parts, func(p part) string { return p.Key + ":" + p.Icon }); got != "dial:phone history:clock invite:mail" {
 		t.Fatalf("the Call tab's parts %s", got)
 	}
-	if len(s.Pages) != 1 || !s.Pages[0].Dial || s.Pages[0].Field == nil || s.Pages[0].Field.Placeholder == "" {
+	if len(s.Pages) != 1 || s.Pages[0].Kind != "dial" || s.Pages[0].Field == nil || s.Pages[0].Field.Placeholder == "" {
 		t.Fatalf("the address's page %+v", s.Pages)
 	}
 	Part("invite")
@@ -225,11 +225,11 @@ func TestWall(t *testing.T) {
 			at = i
 		}
 	}
-	if at < 0 || s.Wall[0].Lines[0].Text != "Say: Private Video Call & Chat" {
+	if at < 0 || s.Wall[0].Kind != "hello" || s.Wall[0].Lines[0].Text != "Say: Private Video Call & Chat" {
 		t.Fatalf("hello: %+v", s.Wall[0].Lines)
 	}
 	Press(s.Wall[0].Place, at)
-	if next := shown(t, 800); len(next.Wall) != 1 || next.Wall[0].Lines[0].Item.Key == "w:name" {
+	if next := shown(t, 800); len(next.Wall) != 1 || next.Wall[0].Kind != "lines" || next.Wall[0].Lines[0].Kind != "title" {
 		t.Fatalf("not gone on: %+v", next.Wall)
 	}
 	// One page: the form, the contacts' storage (where there is a book: off,
