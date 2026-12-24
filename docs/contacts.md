@@ -23,6 +23,21 @@ entering one chooses it, `<` goes up a level. `-contacts <folder>` on the
 command line chooses one too. On the phone the folder is the app's own
 (Files → On My iPhone → Say → Contacts).
 
+**On Android** Say keeps its contacts in its own folder until you choose
+otherwise in **Settings → Contacts storage**. **OS address book** uses the
+phone's Contacts: a person's Say addresses are kept as website links on their
+card, so your account syncs them. Removing a person in Say takes only those
+links off the card. **Choose a folder** keeps the cards in any folder of the
+phone or of a cloud app; **Say's folder** goes back to its own.
+
+**On Linux with GNOME** **OS address book** is Evolution's, the one GNOME
+Contacts shows. Say uses it only once you choose it.
+
+**On Linux with KDE** there is nothing to choose: KDE's Personal Contacts and
+Say keep their cards in the same folder, `~/.local/share/contacts`, so people
+added in one show up in the other. When Say changes a card, its file gets the
+next name (`Ann Bell 2.vcf`): KDE reads a changed card only under a new name.
+
 ## The vCard folder
 
 The folder holds `.vcf` files: versions 2.1, 3.0 and 4.0 are read, 3.0 is
@@ -110,10 +125,10 @@ opened with Say waits among the new cards, open, to confirm.
 ## Ghost mode on a card
 
 The shield on a card puts calls with that person in
-[ghost mode](calls.md#ghost-mode). It is kept on the card's file as another
-such attribute, `user.ghost` on every system (`file.vcf:user.ghost` on Windows):
-the addresses called so, one a line. Where a card takes no attributes (the
-system's address book, Plan 9, OpenBSD), Say keeps it beside its settings.
+[ghost mode](calls.md#ghost-mode). It is kept on the card itself, as a
+link of Say's own beside the addresses (`say://ghost/…`), so it goes with the
+card to your other devices. Your own card keeps your picture for invitations
+the same way (`say://face/…`). Say sends neither to anyone.
 
 ## Adding, editing and deleting
 

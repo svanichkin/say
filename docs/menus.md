@@ -153,8 +153,9 @@ address being typed into **Call an address**:
     name, or initials and last name.
 - **This device**: what this device is called on your card (without a card
   of yours, **My card** first).
-- **Network** → **Local network** and **P2P** (✓ on, `x` off; Enter turns
-  them): what a call may turn on: finding Say in the local network, and
+- **Privacy**: who can see your photo, your About and your birthday, and who
+  can call you; under them **Local network** and **P2P** (✓ on, `x` off):
+  what a call may turn on: finding Say in the local network, and
   direct links (at rest both are off; see [How it works](network.md)). Also
   in the tray's **Settings**, ticked when on. Off on the command line
   (`-nolan`, `-nodirect`), they stay off.
