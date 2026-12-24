@@ -18,42 +18,41 @@
 <meta name="robots" content="noindex">
 <title>Say</title>
 <style>
-  :root { color-scheme: dark; --bg: #0b0b0c; --card: #161618; --line: #2a2a2e; --text: #ececec; --grey: #8a8a90; --green: #3ec46d; --orange: #f58c1e; }
+  :root { color-scheme: dark; --bg: #0b0b0c; --line: #2a2a2e; --text: #ececec; --grey: #8a8a90; --green: #3ec46d; --orange: #f58c1e; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text);
-    font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
-  main { max-width: 480px; margin: 0 auto; padding: 56px 20px 40px; }
-  .mark { font: 700 15px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .2em; color: var(--orange); margin-bottom: 18px; }
-  h1 { font-size: 26px; line-height: 1.25; margin: 0 0 32px; font-weight: 650; text-wrap: balance; }
-  .face { display: block; width: 160px; height: 160px; margin: 0 0 22px; opacity: 0; transition: opacity .3s; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
+  body { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; align-items: center; padding: 28px 24px 24px; text-align: center; }
+  .mark { font: 700 13px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .32em; margin-right: -.32em; color: var(--orange); }
+  main { margin: auto; padding: 32px 0 40px; display: flex; flex-direction: column; align-items: center; max-width: 420px; }
+  .face { display: block; width: 160px; height: 160px; image-rendering: pixelated; margin: 0 0 28px; opacity: 0; transition: opacity .3s; }
   .face.shown { opacity: 1; }
-  .step { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 14px; }
-  .step p { margin: 0 0 14px; }
-  .note { color: var(--grey); font-size: 14px; margin: -6px 0 14px; }
-  .btn { display: block; width: 100%; text-align: center; text-decoration: none; font-weight: 600;
-    padding: 13px 16px; border-radius: 11px; color: #000; background: var(--text); }
-  .btn.call { background: var(--green); }
-  .btn:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
-  .addr { font: 13px/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--grey); word-break: break-all; margin: -6px 0 14px; }
+  h1 { margin: 0; font-size: 17px; font-weight: 400; line-height: 1.4; color: var(--grey); text-wrap: balance; overflow-wrap: anywhere; }
+  h1 b { display: block; margin-bottom: 4px; font-size: 32px; font-weight: 680; line-height: 1.2; letter-spacing: -.015em; color: var(--text); }
+  h1.alone { font-size: 24px; font-weight: 650; color: var(--text); }
+  .btn { display: inline-flex; align-items: center; gap: 9px; margin-top: 30px; padding: 11px 24px 11px 20px; border-radius: 99px;
+    font-weight: 600; text-decoration: none; color: #000; background: var(--green); transition: transform .12s, filter .12s; }
+  .btn svg { width: 17px; height: 17px; fill: currentColor; }
+  .btn:hover { filter: brightness(1.1); }
+  .btn:active { transform: scale(.97); }
+  .get { margin: 22px 0 0; font-size: 14px; color: var(--grey); }
+  .get a { color: var(--text); text-decoration: underline; text-decoration-color: #55555c; text-underline-offset: 4px; }
+  .get a.btn { color: #000; text-decoration: none; }
+  .get a:hover { text-decoration-color: currentColor; }
+  .btn:focus-visible, .get a:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; border-radius: 99px; }
+  .addr { margin: 0; font: 12px/1.4 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .1em; color: #5c5c63; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
+<div class="mark">SAY</div>
 <main>
-  <div class="mark">SAY</div>
   <canvas class="face" id="face" hidden></canvas>
-  <h1 id="title">You are invited to talk</h1>
-
-  <section class="step" id="callStep" hidden>
-    <p class="addr" id="addr"></p>
-    <a class="btn call" id="callBtn" href="#">Call</a>
-  </section>
-
-  <section class="step">
-    <p id="install">Download the app</p>
-    <a class="btn" id="download" href="https://github.com/svanichkin/say/releases/latest">Download</a>
-  </section>
+  <h1 id="title" class="alone">You are invited to talk</h1>
+  <a class="btn" id="callBtn" href="#" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg><span id="call">Call</span></a>
+  <p class="get"><span id="noApp" hidden></span> <a id="download" href="https://github.com/svanichkin/say/releases/latest">Download the app</a></p>
 </main>
+<p class="addr" id="addr" hidden></p>
 <script>
 (function () {
   "use strict";
@@ -99,18 +98,26 @@
 
   function show(t) {
     var T = function (k, en) { return (t && t[k]) || en; };
-    $("title").textContent = name ? fill(T("InviteTitle", "%s wants to talk with you"), name) : T("InviteAnyone", "You are invited to talk");
+    // The name large, with what is written together with it, the rest of the
+    // words under it; the whole line as one where no space parts them.
+    var h = $("title"), line = name ? T("InviteTitle", "%s wants to talk with you") : T("InviteAnyone", "You are invited to talk");
+    var m = name ? /^(.*%s\S*) (.+)$/.exec(line) : null;
+    h.className = m ? "" : "alone";
+    if (m) {
+      var who = document.createElement("b");
+      who.textContent = m[1].replace("%s", function () { return name; });
+      h.replaceChildren(who, m[2]);
+    } else h.textContent = line.replace("%s", function () { return name; });
     // The call first (the app may be there already), the download under it.
-    var install = dev ? fill(T("InviteInstall", "Download for %s"), dev.name) : T("InviteInstallAny", "Download the app");
-    $("install").textContent = link ? T("InviteNoApp", "Not installed yet?") + " " + install : install;
-    $("download").textContent = T("InviteDownload", "Download");
+    $("download").textContent = dev ? fill(T("InviteInstall", "Download for %s"), dev.name) : T("InviteInstallAny", "Download the app");
     $("download").href = dev ? dev.href : latest;
     if (link) {
+      $("noApp").textContent = T("InviteNoApp", "Not installed yet?");
       $("addr").textContent = a;
-      $("callBtn").textContent = T("InviteCallButton", "Call");
+      $("call").textContent = T("InviteCallButton", "Call");
       $("callBtn").href = link;
-      $("callStep").hidden = false;
-    }
+      $("callBtn").hidden = $("noApp").hidden = $("addr").hidden = false;
+    } else $("download").className = "btn";
   }
   show(null);
 
@@ -118,7 +125,6 @@
   // and given back if it did not come whole.
   if (photo.length) {
     var pic = $("face"), js = document.createElement("script"), none = function () { pic.hidden = true; };
-    pic.width = pic.height = Math.round(160 * Math.max(1, window.devicePixelRatio || 1));
     pic.hidden = false;
     js.src = "face.js";
     js.onload = function () {

@@ -90,7 +90,37 @@ var sayFace = (function () {
     }
     w.k = Int32Array.from(tk); w.dx = Float64Array.from(tx); w.dy = Float64Array.from(ty);
     blue(w);
+    squares(w);
     return w;
+  }
+  // --- grid.go: every point is one pixel; px, py its place in half pixels
+  function squares(w) {
+    var all = [], ks = [], i, j, k, x, y, n = SIDE;
+    for (y = 1 - n; y < n; y += 2) for (x = 1 - n; x < n; x += 2) if (x * x + y * y <= n * n) all.push([x, y]);
+    all.sort(function (a, b) { return a[0] * a[0] + a[1] * a[1] - b[0] * b[0] - b[1] * b[1]; });
+    all.length = MANY;
+    all.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+    for (k = 0; k < MANY; k++) ks.push(k);
+    var by = function (v) { return function (a, b) { return v[a] - v[b] || a - b; }; };
+    ks.sort(by(w.x));
+    w.px = new Int32Array(MANY); w.py = new Int32Array(MANY);
+    for (i = 0; i < MANY;) {
+      for (j = i; j < MANY && all[j][0] === all[i][0];) j++;
+      var part = ks.slice(i, j).sort(by(w.y));
+      for (k = 0; i < j; i++, k++) { w.px[part[k]] = all[i][0]; w.py[part[k]] = all[i][1]; }
+    }
+    var off = function (k, x, y) { var dx = w.x[k] - x / 2, dy = w.y[k] - y / 2; return dx * dx + dy * dy; };
+    for (var again = true; again;) {
+      again = false;
+      for (k = 0; k < MANY; k++) for (i = w.at[k]; i < w.at[k + 1]; i++) {
+        var o = w.k[i], ax = w.px[k], ay = w.py[k], bx = w.px[o], by1 = w.py[o];
+        if (o < k) continue;
+        if (off(k, bx, by1) + off(o, ax, ay) < off(k, ax, ay) + off(o, bx, by1) - 1e-6) {
+          w.px[k] = bx; w.py[k] = by1; w.px[o] = ax; w.py[o] = ay;
+          again = true;
+        }
+      }
+    }
   }
   function blue(w) {
     var BLOCK = 64, blocks = floor((MANY + BLOCK - 1) / BLOCK), n = w.k.length, i, k, r, c;
@@ -385,28 +415,25 @@ var sayFace = (function () {
       }, 0);
     });
   }
-  face.draw = function (canvas, f) {
-    var n = canvas.width, g = canvas.getContext("2d"), im = g.createImageData(n, n), sc = turned(f.turn), w = spiral;
-    for (var j = 0; j < n; j++) for (var i = 0; i < n; i++) {
-      var X = (i + .5 - n / 2) * SIDE / n, Y = (j + .5 - n / 2) * SIDE / n, o = (j * n + i) * 4;
-      if (X * X + Y * Y > SIDE * SIDE / 4) continue;
-      if (f.turn >= 4) X = -X;
-      var x = X * sc[1] + Y * sc[0], y = Y * sc[1] - X * sc[0];
-      // the nearest point: on the turn inside or outside
-      var a = Math.atan2(y, x), t0 = floor(sqrt(x * x + y * y) - a / TWO_PI), best = 1e9, at = 0;
-      for (var t = t0 - 1; t <= t0 + 2; t++) {
-        var q = a + TWO_PI * t;
-        if (q < 0) continue;
-        var c = floor(q * q / (2 * TWO_PI));
-        for (var k = max(0, c - 1); k <= min(MANY - 1, c + 1); k++) {
-          var d = (w.x[k] - x) * (w.x[k] - x) + (w.y[k] - y) * (w.y[k] - y);
-          if (d < best) { best = d; at = k; }
-        }
-      }
-      im.data[o] = im.data[o + 1] = im.data[o + 2] = 255 * f.points[at];
-      im.data[o + 3] = 255;
+  // The picture, 160 by 160, a point a pixel (4 bytes each, RGBA).
+  face.pixels = function (f) {
+    var o = new Uint8ClampedArray(SIDE * SIDE * 4), w = spiral;
+    for (var k = 0; k < MANY; k++) {
+      var a = w.px[k], b = w.py[k], c;
+      for (var t = f.turn % 4; t > 0; t--) { c = a; a = -b; b = c; }
+      if (f.turn >= 4) a = -a;
+      c = ((b + SIDE - 1) / 2 * SIDE + (a + SIDE - 1) / 2) * 4;
+      o[c] = o[c + 1] = o[c + 2] = 255 * f.points[k];
+      o[c + 3] = 255;
     }
-    g.putImageData(im, 0, 0);
+    return o;
+  };
+  // On a canvas of 160 by 160 pixels, each as many of the screen's, whole.
+  face.draw = function (canvas, f) {
+    var dpr = window.devicePixelRatio || 1;
+    canvas.width = canvas.height = SIDE;
+    canvas.style.width = canvas.style.height = SIDE * max(1, Math.round(dpr)) / dpr + "px";
+    canvas.getContext("2d").putImageData(new ImageData(face.pixels(f), SIDE, SIDE), 0, 0);
   };
 
   // menus/dots/net.bin, never changed: links given away are read by it.
