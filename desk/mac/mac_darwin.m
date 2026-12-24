@@ -373,15 +373,19 @@ static CGImageRef deskDrawn(CGFloat w, CGFloat h, void (^draw)(CGContextRef), vo
 }
 
 // deskFace is a picture of size as draw draws it (in the rectangle given)
-// with all it wears, in this order: its colours moved apart, cut to the
+// with all it wears, in this order: blue noise, its colours moved apart, cut to the
 // shape people are shown in, its edge going clear, the neon over it; pad
 // wider on each side (the neon's room: deskPicPad).
 static CGImageRef deskFace(NSDictionary *d, NSSize size, CGFloat pad, void (^draw)(NSRect)) CF_RETURNS_RETAINED {
 	double split = [d[@"split"] doubleValue];
 	int hue = [d[@"splitHue"] intValue];
+	BOOL noise = [d[@"noise"] boolValue];
 	CGImageRef picture = deskDrawn(size.width, size.height, ^(CGContextRef c) {
 		draw(NSMakeRect(0, 0, size.width, size.height));
-	}, split > 0 ? ^(void *pix, int w, int h) { deskSplitPixels(pix, w, h, lround(split*2), hue); } : nil);
+	}, split > 0 || noise ? ^(void *pix, int w, int h) {
+		if (noise) deskNoisePixels(pix, w, h);
+		if (split > 0) deskSplitPixels(pix, w, h, lround(split*2), hue);
+	} : nil);
 	NSRect a = NSMakeRect(pad, pad, size.width, size.height);
 	CGFloat radius = [d[@"rd"] intValue] < 0 ? 6 : deskRadius(d, size.width, size.height);
 	CGImageRef face = deskDrawn(size.width + 2*pad, size.height + 2*pad, ^(CGContextRef c) {
@@ -399,6 +403,29 @@ static CGImageRef deskFace(NSDictionary *d, NSSize size, CGFloat pad, void (^dra
 	}, nil);
 	CGImageRelease(picture);
 	return face;
+}
+
+// deskTurning draws an arc that turns, its colour the one set, w wide (the
+// model draws the list again).
+static void deskTurning(NSPoint at, CGFloat radius, CGFloat w) {
+	CGFloat turn = -360 * fmod([NSDate timeIntervalSinceReferenceDate], 1);
+	NSBezierPath *arc = [NSBezierPath bezierPath];
+	[arc appendBezierPathWithArcWithCenter:at radius:radius startAngle:turn endAngle:turn + 270];
+	arc.lineWidth = w;
+	arc.lineCapStyle = NSLineCapStyleRound;
+	[arc stroke];
+}
+
+static void deskPerson(NSDictionary *d, NSRect a, CGFloat size);
+
+// deskBusyPerson is the person, another picture being put on their card.
+static void deskBusyPerson(NSDictionary *d, NSRect a, CGFloat size) {
+	deskPerson(d, a, size);
+	if (![d[@"ic"] isEqualToString:@"busy"]) return;
+	[[NSColor colorWithWhite:0 alpha:0.5] setFill];
+	NSRectFillUsingOperation(a, NSCompositingOperationSourceOver);
+	[[NSColor whiteColor] set];
+	deskTurning(NSMakePoint(NSMidX(a), NSMidY(a)), 16, 3);
 }
 
 // deskPerson draws a person in a: their picture, or their initials (size
@@ -422,7 +449,7 @@ static void deskPerson(NSDictionary *d, NSRect a, CGFloat size) {
 // alone in its row ("pic") in the shape people are shown in.
 static void deskPortrait(NSDictionary *d, NSRect a, CGFloat radius, CGFloat size) {
 	if ([d[@"pic"] boolValue]) {
-		CGImageRef img = deskFace(d, a.size, deskPicPad, ^(NSRect r) { deskPerson(d, r, size); });
+		CGImageRef img = deskFace(d, a.size, deskPicPad, ^(NSRect r) { deskBusyPerson(d, r, size); });
 		NSRect all = NSInsetRect(a, -deskPicPad, -deskPicPad);
 		[[[NSImage alloc] initWithCGImage:img size:all.size] drawInRect:all fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
 		CGImageRelease(img);
@@ -612,7 +639,10 @@ static NSFont *deskFont(void) { return [NSFont menuFontOfSize:0]; }
 			[tinted drawInRect:ir fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
 		}
 		NSString *ic = d[@"ic"];
-		if (ic.length > 0) { // a call's icon at the row's right, the text's colour
+		if ([ic isEqualToString:@"busy"]) { // being made ready: an arc that turns (the model draws the list again)
+			[text set];
+			deskTurning(NSMakePoint(NSMaxX(r) - 15, NSMidY(r)), 5.5, 1.5);
+		} else if (ic.length > 0) { // a call's icon at the row's right, the text's colour
 			NSString *name = [ic isEqualToString:@"ghost"] ? @"shield.lefthalf.filled" : [ic isEqualToString:@"video"] ? @"video.fill" : [ic isEqualToString:@"copy"] ? @"doc.on.doc" : [ic isEqualToString:@"trash"] ? @"trash" : [ic isEqualToString:@"share"] ? @"square.and.arrow.up" : @"phone.fill";
 			NSImage *sym = [[NSImage imageWithSystemSymbolName:name accessibilityDescription:nil]
 				imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithPointSize:13 weight:NSFontWeightRegular]];
@@ -957,7 +987,7 @@ void deskListShow(const char *json, const void *pix, int pw, int ph, int place) 
 			[CATransaction begin];
 			[CATransaction setDisableActions:YES];
 			CALayer *layer = deskVideo.layer;
-			if (pad > 0 || [col[@"split"] doubleValue] > 0) { // drawn with all it wears
+			if (pad > 0 || [col[@"split"] doubleValue] > 0 || [col[@"noise"] boolValue]) { // drawn with all it wears
 				id img = frame;
 				CGImageRef face = deskFace(col, vs, pad, ^(NSRect a) {
 					[[NSColor blackColor] setFill];
@@ -1068,12 +1098,14 @@ void deskShare(const char *path) {
 	id url = [s hasPrefix:@"/"] ? (id)[NSURL fileURLWithPath:s] : (id)s;
 	dispatch_async(dispatch_get_main_queue(), ^{
 		NSView *v = deskPanel.contentView;
-		if (v == nil) return;
+		if (v == nil || !deskPanel.visible) return; // closed while what is shared was made
 		if (deskShareDelegate == nil) deskShareDelegate = [DeskShareDelegate new];
 		deskPicker = [[NSSharingServicePicker alloc] initWithItems:@[url]];
 		deskPicker.delegate = deskShareDelegate;
 		deskSharing = 1;
 		NSPoint at = [v convertPoint:[deskPanel mouseLocationOutsideOfEventStream] fromView:nil];
+		at.x = MAX(0, MIN(at.x, NSMaxX(v.bounds) - 1)); // the pointer may have gone meanwhile
+		at.y = MAX(0, MIN(at.y, NSMaxY(v.bounds) - 1));
 		[deskPicker showRelativeToRect:NSMakeRect(at.x, at.y, 1, 1) ofView:v preferredEdge:NSRectEdgeMinY];
 	});
 }

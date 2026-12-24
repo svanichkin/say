@@ -33,6 +33,7 @@ func shines() bool { return look.PictureShine() != look.Shine{} }
 type portrayed struct {
 	img   *image.RGBA
 	round int
+	turns bool // another picture being put: the waiting ring over it
 }
 
 func (p *portrayed) size() (w, h int) {
@@ -57,6 +58,14 @@ func (p *portrayed) draw(d *drawItem) {
 	}
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	paint.Fill(img, p.img.Pix, p.img.Rect.Dx(), p.img.Rect.Dy())
+	if p.turns {
+		for i := range img.Pix {
+			if i%4 != 3 {
+				img.Pix[i] /= 2
+			}
+		}
+		ring(img, float64(px(40, wnd.dpi)), 0x808080, cWhite)
+	}
 	x, y := (int(d.Rc.Right)-w)/2-m, (int(d.Rc.Bottom)-h)/2-m
 	at := groundAt(d.Ctl)
 	whole := paint.Dressed(img, p.round, shineRound(), func(px, py int) color.RGBA { return at(max(0, x+px), max(0, y+py)) })

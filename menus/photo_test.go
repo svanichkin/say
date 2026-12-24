@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func bob(a *homeApp) portrait { return a.cardPortrait(a.Store().Snapshot().ByUID("BOB")) }
@@ -19,6 +20,7 @@ func TestPhotoOfNewCard(t *testing.T) {
 	was := menuApp
 	menuApp = a // Photo asks the menu shown
 	defer func() { menuApp = was }()
+	defer SetMakeFace(func([]byte) []byte { return []byte{1} })()
 	file := filepath.Join(t.TempDir(), "anna.png")
 	f, _ := os.Create(file)
 	png.Encode(f, image.NewRGBA(image.Rect(0, 0, 40, 30)))
@@ -48,6 +50,9 @@ func TestPhotoOfNewCard(t *testing.T) {
 	}
 
 	a.createMeMenu()[0].Open()[0].Field.Submit(file) // ours, before its name
+	for a.invFace.puts() {                           // its face made first (a settings file there: another test's)
+		time.Sleep(time.Millisecond)
+	}
 	item(t, a.createMeMenu(), "given").Field.Set("Me")
 	me := a.Store().Snapshot().Me
 	if me == nil || me.PhotoTag() == "" || a.createMeMenu()[0].Avatar.UID != me.UID {

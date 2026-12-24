@@ -30,7 +30,7 @@ func init() {
 // cardFace is a's picture on their card, to be drawn with the effects.
 func cardFace(a *api.Avatar) portrayed {
 	img, round := paint.CardFace(a, px(paint.PictureSide, wnd.dpi))
-	return portrayed{img, round}
+	return portrayed{img: img, round: round}
 }
 
 // lettered fills img with the colour behind, mark white in its middle.

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -35,12 +36,13 @@ type Menu struct {
 	needFor string               // the form whose empty fields blinked (a second try leaves)
 	status  string               // a call being dialled: where it is
 	dialing bool
-	went    bool      // the core went to a part's place (goTo): the way shows it over the parts
-	sounded string    // a sound marked under the lock, played after it
-	typed   string    // letters typed outside a field: the word jumped to
-	typedAt time.Time // when the last of them was
-	hidden  bool      // the view shows no menu (SetVisible): nothing hovered
-	hoverAt string    // the item hovered (its path; "": none)
+	went    bool        // the core went to a part's place (goTo): the way shows it over the parts
+	sounded string      // a sound marked under the lock, played after it
+	typed   string      // letters typed outside a field: the word jumped to
+	typedAt time.Time   // when the last of them was
+	hidden  bool        // the view shows no menu (SetVisible): nothing hovered
+	hoverAt string      // the item hovered (its path; "": none)
+	turning atomic.Bool // drawn again soon (Turn)
 
 	// What the model tells its window: drawn again; Show: the menu (true)
 	// or a call being dialled (false); Close: the window closes (x on the
@@ -243,6 +245,24 @@ const (
 	Trash = "🗑"
 	Copy  = "⧉"
 )
+
+// Turning is the sign of an item being made ready (Busy) at this moment, a
+// disc half full that turns: who draws it asks for the next (Turn).
+func Turning() string {
+	return []string{"◐", "◓", "◑", "◒"}[time.Now().UnixMilli()/turnEvery.Milliseconds()%4]
+}
+
+const turnEvery = 150 * time.Millisecond
+
+// Turn has the menu drawn again soon: something on it turns.
+func (m *Menu) Turn() {
+	if m.turning.CompareAndSwap(false, true) {
+		time.AfterFunc(turnEvery, func() {
+			m.turning.Store(false)
+			m.changed()
+		})
+	}
+}
 
 // Sign is what an item without words reads, in every menu: "<" back, "x"
 // close, "+" add, the trash can, the two squares of what copies (our
@@ -584,7 +604,7 @@ func (m *Menu) openNext(key string) (add, ok bool) {
 	}
 	top.Cur = i
 	it := top.Items[i]
-	if !it.Opens || it.Off || it.Field != nil {
+	if !it.Opens || it.Off || it.Busy || it.Field != nil {
 		m.mu.Unlock()
 		return false, false
 	}
@@ -616,12 +636,18 @@ func (m *Menu) Enter() {
 	top := &m.cols[len(m.cols)-1]
 	var act func()
 	switch {
+	case it.Busy: // pressed already
 	case it.Share && m.share != nil:
 		share := m.share
 		act = func() {
-			if file, err := menus.MenuShare(path); err == nil {
-				share(file)
-			}
+			menus.MenuReady(path, func() {
+				if !m.stillAt(path) || m.isHidden() {
+					return // left meanwhile
+				}
+				if file, err := menus.MenuShare(path); err == nil {
+					share(file)
+				}
+			})
 		}
 		m.soundLocked("open")
 	case it.Field != nil && m.choosesLocked(it.Field.Choose) && !m.editing:
@@ -679,9 +705,13 @@ func (m *Menu) Enter() {
 		m.soundLocked("arm")
 	case it.Does:
 		m.armed = ""
-		m.soundLocked(it.Sound)
-		m.flashLocked(path, it)
-		act = func() { menus.MenuDo(path) }
+		act = func() {
+			menus.MenuReady(path, func() {
+				if m.stillAt(path) {
+					m.done(path, it)
+				}
+			})
+		}
 	}
 	m.mu.Unlock()
 	m.playSound()
@@ -697,7 +727,7 @@ func (m *Menu) Further() {
 	m.mu.Lock()
 	it, ok := m.currentLocked()
 	m.mu.Unlock()
-	if !ok || !it.Opens || it.Off {
+	if !ok || !it.Opens || it.Off || it.Busy {
 		return
 	}
 	if _, opened := m.openNext(it.Key); opened {
@@ -707,6 +737,30 @@ func (m *Menu) Further() {
 		m.playSound()
 	}
 	m.refresh()
+}
+
+// stillAt: the column with the item at path is the one on top.
+func (m *Menu) stillAt(path string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	top := m.cols[len(m.cols)-1]
+	return slices.ContainsFunc(top.Items, func(it menus.Item) bool { return m.pathLocked(it.Key) == path })
+}
+
+func (m *Menu) isHidden() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.hidden
+}
+
+// done does the item at path: its sound, its flash.
+func (m *Menu) done(path string, it menus.Item) {
+	m.mu.Lock()
+	m.soundLocked(it.Sound)
+	m.flashLocked(path, it)
+	m.mu.Unlock()
+	m.playSound()
+	menus.MenuDo(path)
 }
 
 // flashLocked shows the item's flash for a moment after it is done.

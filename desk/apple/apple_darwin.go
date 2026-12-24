@@ -494,9 +494,18 @@ func init() {
 		"callview.FaceEdge":        func(arguments) answer { return value(callview.FaceEdge()) },
 		"callview.FaceNeon":        func(arguments) answer { return value(callview.FaceNeon()) },
 		"callview.FaceSplitColour": func(a arguments) answer { return value(callview.FaceSplitColour(a.int(0), a.int(1))) },
-		"callview.FaceSplit":       func(arguments) answer { return value(callview.FaceSplit()) },
-		"callview.FaceHue":         func(arguments) answer { return value(callview.FaceHue()) },
-		"callview.FaceMotion":      func(arguments) answer { return value(callview.FaceMotion()) },
+		"callview.FaceNoise":       func(arguments) answer { return value(callview.FaceNoise()) },
+		"callview.FaceNoiseDot":    func(a arguments) answer { return value(callview.FaceNoiseDot(a.int(0), a.int(1))) },
+		"callview.FaceNoised": func(a arguments) answer { // the picture where it lies: too large for the arguments
+			w, h := a.int(1), a.int(2)
+			if w <= 0 || h <= 0 {
+				return answer{}
+			}
+			return answer{bytes: callview.FaceNoised(C.GoBytes(C.appleAt(C.longlong(a.int(0))), C.int(w*h*4)), w, h)}
+		},
+		"callview.FaceSplit":  func(arguments) answer { return value(callview.FaceSplit()) },
+		"callview.FaceHue":    func(arguments) answer { return value(callview.FaceHue()) },
+		"callview.FaceMotion": func(arguments) answer { return value(callview.FaceMotion()) },
 		"callview.FaceMask": func(a arguments) answer {
 			return answer{bytes: callview.FaceMask(a.text(0), a.int(1), a.int(2), a.int(3), a.num(4))}
 		},

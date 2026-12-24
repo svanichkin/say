@@ -8,6 +8,7 @@ package callview
 
 import (
 	"encoding/json"
+	"image"
 	"sync"
 
 	"github.com/svanichkin/say/desk/model"
@@ -217,6 +218,21 @@ func FaceNeon() int {
 // the one staying, 2: to the right) in colour (0 red, 1 green, 2 blue), 0 to 1.
 func FaceSplitColour(light, colour int) float64 {
 	return look.SplitColours(look.FaceNow().SplitHue)[light][colour]
+}
+
+// FaceNoise: people are shown in blue noise, black and white, their video too.
+func FaceNoise() bool { return look.PictureShine().Noise }
+
+// FaceNoiseDot is how many pixels, each way, a point of a picture shown w by
+// h pixels is.
+func FaceNoiseDot(w, h int) int { return look.NoiseDot(w, h) }
+
+// FaceNoised is a picture (RGBA, w by h, a pixel for each point) in blue noise.
+func FaceNoised(rgba []byte, w, h int) []byte {
+	if w <= 0 || h <= 0 || len(rgba) < w*h*4 {
+		return nil
+	}
+	return look.NoisedBy(&image.RGBA{Pix: rgba, Stride: w * 4, Rect: image.Rect(0, 0, w, h)}, w, h, 1).Pix
 }
 
 // FaceSplit is how far apart the picture's colours are, in points.

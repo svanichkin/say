@@ -155,7 +155,7 @@ const (
 	HomeProfile     Key = "HomeProfile"
 )
 
-// The invitation's page (docs/invite, on GitHub Pages): it reads them from
+// The invitation's page (docs/me, on GitHub Pages): it reads them from
 // texts/<code>.json in the repository; Say itself does not.
 const (
 	InviteTitle      Key = "InviteTitle"
@@ -210,6 +210,7 @@ const (
 	FaceNeon         Key = "FaceNeon"
 	FaceForm         Key = "FaceForm"
 	FaceShift        Key = "FaceShift"
+	FaceNoise        Key = "FaceNoise"
 	FaceOutline      Key = "FaceOutline"
 	FaceGhost        Key = "FaceGhost"
 	FaceStrength     Key = "FaceStrength"

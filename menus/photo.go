@@ -19,16 +19,22 @@ import (
 )
 
 // portrait is the picture a menu changes: as it is now, and where another
-// is put (nil: none): a card's, or a card's being made.
+// is put (nil: none), with its face for our card (cardFace; nil: none): a
+// card's, or a card's being made.
 type portrait struct {
 	avatar *menu.Avatar
-	put    func(jpeg []byte)
+	put    func(jpeg, face []byte)
+	own    bool // our card's: its face for the invitation is made before it is put (putPhoto)
 }
 
 // cardPortrait is the picture on the card p.
 func (a *homeApp) cardPortrait(p *contacts.Person) portrait {
 	update := a.updater(p.UID)
-	return portrait{avatar(p), func(jpeg []byte) { update(func(p *contacts.Person) { p.SetPhoto(jpeg) }) }}
+	me := a.Store().Snapshot().Me
+	own := me != nil && me.UID == p.UID
+	return portrait{avatar(p), func(jpeg, face []byte) {
+		update(func(p *contacts.Person) { p.SetPhoto(jpeg); p.SetFace(face) })
+	}, own}
 }
 
 // draftPortrait is the picture of the card being made in the form: kept with
@@ -42,11 +48,15 @@ func (a *homeApp) draftPortrait(form string, dr *draft) portrait {
 	if dr.photo != nil {
 		av.Tag = strconv.FormatUint(uint64(crc32.ChecksumIEEE(dr.photo)), 36)
 	}
-	return portrait{av, func(jpeg []byte) {
+	return portrait{av, func(jpeg, face []byte) {
 		a.mu.Lock()
-		dr.photo = jpeg
+		dr.photo, dr.face = jpeg, face
+		uid := dr.uid
 		a.mu.Unlock()
-	}}
+		if form == "me" && uid != "" { // the card was written meanwhile
+			a.updater(uid)(func(p *contacts.Person) { p.SetPhoto(jpeg); p.SetFace(face) })
+		}
+	}, form != "person"}
 }
 
 // draftUID begins an avatar's UID in a form: no card has it yet.
@@ -74,7 +84,7 @@ func Photo(uid, tag string) []byte {
 
 // photoItem is a card's first item, the person's picture: it opens photoMenu.
 func (a *homeApp) photoItem(pic portrait) menu.Item {
-	return menu.Item{Key: "photo", Text: lang.T(lang.HomePhoto), Avatar: pic.avatar, Picture: true, Open: func() []menu.Item { return a.photoMenu(pic) }}
+	return menu.Item{Key: "photo", Text: lang.T(lang.HomePhoto), Avatar: pic.avatar, Picture: true, Busy: pic.own && a.invFace.puts(), Open: func() []menu.Item { return a.photoMenu(pic) }}
 }
 
 // photoMenu: the person's picture (photoItem opens it): a
@@ -156,9 +166,14 @@ func (a *homeApp) putPhotoFile(pic portrait, path, key string) {
 	a.putPhoto(pic, jpeg)
 }
 
-// putPhoto writes the picture (nil: none) on the card and goes back to it.
+// putPhoto writes the picture (nil: none) on the card and goes back to it;
+// ours, once its face for the invitation is made (putWithFace).
 func (a *homeApp) putPhoto(pic portrait, jpeg []byte) {
-	pic.put(jpeg)
+	if pic.own {
+		a.putWithFace(jpeg, pic.put)
+	} else {
+		pic.put(jpeg, nil)
+	}
 	menu.Get().BackTo("photo")
 }
 

@@ -9,15 +9,15 @@ import (
 	"github.com/svanichkin/saycore/contacts"
 )
 
-// The invitation: the device's Braille address, "-", the name a pattern a
-// byte; nothing escaped, the label not given away; the address part opens
+// The invitation: the device's Braille address, the name a pattern a byte,
+// the face hidden after a smiley; nothing escaped, the label not given away; the address part opens
 // as a say: link to the device itself.
 func TestInviteLink(t *testing.T) {
 	for _, d := range []contacts.Device{
 		{Label: "ноутбук", Host: "201:325b:31e1:3135:9918:303a:f9e5:ebb", Port: contacts.DefaultPort},
 		{Label: "ноутбук", Host: "201:abcd::1", Port: 7778},
 	} {
-		l := InviteLink(" Сергей Ваничкин ", d)
+		l := InviteLink(" Сергей Ваничкин ", d, []byte{0, 15, 16, 255})
 		page, frag, ok := strings.Cut(l, "#")
 		if !ok || page != InvitePage {
 			t.Fatalf("%q: not the page with a #", l)
@@ -25,9 +25,14 @@ func TestInviteLink(t *testing.T) {
 		if strings.ContainsAny(frag, "%+ ") || strings.Contains(l, "ноутбук") {
 			t.Errorf("%q: escaped, or the label given away", frag)
 		}
-		addr, name, ok := strings.Cut(frag, "-")
+		frag, face, ok := strings.Cut(frag, "🙂")
+		if !ok || face != "\uFE00\uFE0F\U000E0100\U000E01EF" {
+			t.Fatalf("the face %+q", face)
+		}
+		addr := strings.TrimPrefix(d.BrailleLink(), "say://")
+		name, ok := strings.CutPrefix(frag, addr)
 		if !ok {
-			t.Fatalf("%q: no name", frag)
+			t.Fatalf("%q: not the address first", frag)
 		}
 		got, err := contacts.ParseDevice("say://" + addr)
 		if err != nil || got.Host != d.Host || got.Port != d.Port {
@@ -44,11 +49,12 @@ func TestInviteLink(t *testing.T) {
 			t.Errorf("name %q", b)
 		}
 	}
-	if InviteLink("x", contacts.Device{}) != "" {
+	if InviteLink("x", contacts.Device{}, nil) != "" {
 		t.Error("a link without an address")
 	}
-	if l := InviteLink("", contacts.Device{Host: "201::1", Port: contacts.DefaultPort}); strings.Contains(l, "-") {
-		t.Errorf("%q: a name without one", l)
+	d := contacts.Device{Host: "201::1", Port: contacts.DefaultPort}
+	if l := InviteLink("", d, nil); l != InvitePage+"#"+strings.TrimPrefix(d.BrailleLink(), "say://") {
+		t.Errorf("%q: more than the address", l)
 	}
 }
 
@@ -80,5 +86,28 @@ func TestCallTab(t *testing.T) {
 	}
 	if p := a.callPath("dial"); strings.Join(p, "/") != callTab+"/dial" {
 		t.Fatalf("the field's path in a system look: %v", p)
+	}
+}
+
+// The invitation names us as the settings show names: the nickname where it
+// is chosen, the name where the card has none.
+func TestInviteName(t *testing.T) {
+	a := newHome(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
+	uid, err := a.Store().CreateMe("", func(p *contacts.Person) { p.Given, p.Middle, p.Family, p.Nick = "Ann", "Lee", "Bell", "annie" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for style, want := range map[string]string{contacts.ShowNick: "annie", contacts.ShowGivenFamily: "Ann Bell", contacts.ShowFamilyGiven: "Bell Ann", contacts.ShowShort: "A.L.Bell"} {
+		a.Store().SetDisplay(style)
+		if l := a.inviteLink(); !strings.HasSuffix(l, brailleText(want)) {
+			t.Errorf("%q: not %q in %s", style, want, l)
+		}
+	}
+	a.Store().SetDisplay(contacts.ShowNick)
+	if _, err := a.Store().CreateMe(uid, func(p *contacts.Person) { p.Nick = "" }); err != nil {
+		t.Fatal(err)
+	}
+	if l := a.inviteLink(); !strings.HasSuffix(l, brailleText("Ann Bell")) {
+		t.Errorf("no nickname: %s", l)
 	}
 }

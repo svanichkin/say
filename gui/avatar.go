@@ -55,6 +55,9 @@ func avatarPicture(in Input, a cells.Avatar, w, h, ch int) *image.RGBA {
 		draw.Draw(img, img.Rect, image.NewUniform(dim), image.Point{}, draw.Src)
 		writeInitials(img, a, ch)
 	}
+	if a.Shine.Noise {
+		img = look.Noised(img, w, h)
+	}
 	if by := a.Shine.By(w); by > 0 {
 		look.Split(img.Pix, w, h, by, a.Shine.SplitHue)
 	}

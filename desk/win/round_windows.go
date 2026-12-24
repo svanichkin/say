@@ -7,6 +7,8 @@ import (
 	"github.com/svanichkin/say/menus"
 	"image"
 	"image/color"
+	"math"
+	"time"
 	"unsafe"
 )
 
@@ -245,4 +247,32 @@ func furtherSign(it menus.Item) string {
 		return signInfo
 	}
 	return signMore
+}
+
+// turnTimer is the pane's timer while a button on it turns.
+const turnTimer = 8
+
+// turning draws the waiting ring in the middle of a button on a card.
+func turning(d *drawItem) {
+	size := px(18, wnd.dpi)
+	img := image.NewRGBA(image.Rect(0, 0, size, size))
+	page := inked(theme.cCard, 0, 0)
+	for i := 0; i < len(img.Pix); i += 4 {
+		copy(img.Pix[i:], []byte{page.R, page.G, page.B, 255})
+	}
+	ring(img, float64(size), theme.cCard, theme.cText)
+	drawImage(d.DC, img, (int(d.Rc.Left+d.Rc.Right)-size)/2, (int(d.Rc.Top+d.Rc.Bottom)-size)/2)
+}
+
+// ring draws Windows' waiting sign in img's middle, size across: dots, one
+// after another the brightest (ink), the others nearer to page.
+func ring(img *image.RGBA, size float64, page, ink uint32) {
+	const dots = 8
+	now := int(time.Now().UnixMilli() / (1000 / 12) % dots)
+	x, y, dot := float64(img.Rect.Dx())/2, float64(img.Rect.Dy())/2, size/12
+	for k := range dots {
+		sin, cos := math.Sincos(2 * math.Pi * float64(k) / dots)
+		part := 1 - 0.8*float64((now-k+dots)%dots)/(dots-1) // the last the faintest
+		paint.Disc(img, x+cos*(size/2-1.5*dot), y+sin*(size/2-1.5*dot), dot, inked(page, ink, part))
+	}
 }

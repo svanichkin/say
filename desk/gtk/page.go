@@ -61,6 +61,7 @@ type row struct {
 	dot   widget
 	mark  widget // ✓
 	face  widget
+	turn  widget          // a picture's: another one being put
 	names string          // a choice's, as given
 	give  func(done bool) // a field's: what is typed given to the menu
 	card  *image.RGBA
@@ -314,7 +315,11 @@ func makeRow(i int, kind model.RowKind, l model.PageLine) *row {
 		}
 	case model.RowPicture: // pressed: another one chosen
 		r.face = portrait()
-		r.w = margins(aside(r.face), 0, 0, 4)
+		over := C.gtk_overlay_new()
+		C.gtk_overlay_set_child((*C.GtkOverlay)(ptr(over)), r.face)
+		r.turn = C.gtk_spinner_new() // another picture being put
+		C.gtk_overlay_add_overlay((*C.GtkOverlay)(ptr(over)), centred(sized(r.turn, 40, 40)))
+		r.w = margins(aside(over), 0, 0, 4)
 		C.say_clicked(r.w, handler(plain(r.press)))
 	case model.RowRound:
 		r.w = class(iconButton(wayIcon(it), "", r.press), "say-round")
@@ -422,7 +427,14 @@ func (r *row) fill(l model.PageLine) {
 		show(r.mark, false)
 		show(r.face, false)
 		name := it.Text
-		if it.Field != nil {
+		enable(r.open, !it.Busy)
+		if it.Busy { // what it gives being made
+			if !was.Busy {
+				turn := C.gtk_spinner_new()
+				C.gtk_spinner_start((*C.GtkSpinner)(ptr(turn)))
+				C.gtk_button_set_child(button(r.open), turn)
+			}
+		} else if it.Field != nil {
 			name = it.Field.Placeholder
 		} else if done := text != it.Text; done { // its flash
 			tip(r.open, text)
@@ -484,6 +496,13 @@ func (r *row) fill(l model.PageLine) {
 			r.card, r.round = paint.CardFace(it.Avatar, px(paint.PictureSide))
 			r.shape = paint.ShapeNow()
 			wear(r.face, r.card, r.round)
+		}
+		show(r.turn, it.Busy)
+		C.gtk_spinner_set_spinning((*C.GtkSpinner)(ptr(r.turn)), b2c(it.Busy))
+		if it.Busy {
+			C.gtk_widget_set_opacity(r.face, 0.5)
+		} else {
+			C.gtk_widget_set_opacity(r.face, 1)
 		}
 	case model.RowTitle, model.RowWords:
 		setWords(r.w, text)

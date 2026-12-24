@@ -14,7 +14,8 @@ import (
 // of its groups as it is chosen: Форма (the form, with what that form
 // has), Прозрачность (how wide its edge goes into transparency, 0: sharp,
 // with how and what that has), Сдвиг (the picture's colours moved apart),
-// Обводка (its neon) and Движение (how they move, and how fast). What does
+// Обводка (its neon), Движение (how they move, and how fast) and Голубой
+// шум (the picture and the video in black and white points). What does
 // nothing as it is chosen is not there.
 func FaceItems() []menus.Own {
 	items := []menus.Own{
@@ -26,7 +27,9 @@ func FaceItems() []menus.Own {
 	if runtime.GOOS != "plan9" { // no GPU there: still
 		items = append(items, faceGroup("motion", lang.FaceMotion, faceMotion))
 	}
-	return items
+	noise := look.FaceChosen().Noise
+	return append(items, menus.Own{Key: "noise", Text: lang.T(lang.FaceNoise), Toggle: true, On: noise,
+		Do: func() { faceSet(func(f *look.Face) { f.Noise = !noise }) }})
 }
 
 // faceGroup is a group of the face's settings, opening its own column.

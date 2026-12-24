@@ -387,6 +387,9 @@ func homeColumnOf(m *model.Menu, l int, c model.Column) homeColumn {
 	col := homeColumn{keys: c.Keys, items: make([]menus.Item, len(c.Items)), cur: c.Cur}
 	for i, it := range c.Items {
 		text, gone := m.Shown(l, it)
+		if it.Busy {
+			m.Turn() // its sign turns (writeHomeIcon)
+		}
 		if gone {
 			if col.gone == nil {
 				col.gone = map[int]bool{}

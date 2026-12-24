@@ -243,7 +243,11 @@ func fillRow(r *row, l model.PageLine) {
 			r.text = sign
 			invalidate(r.open)
 		}
-		enable(r.open, !it.Off)
+		enable(r.open, !it.Off && !it.Busy)
+		if it.Busy != was.Busy {
+			invalidate(r.open)
+			call(pSetTimer, wnd.pane, turnTimer, 1000/12, 0) // ends by itself (wmTimer)
+		}
 	case model.RowMenu: // its words, the … showing what it does
 		setText(r.ctl, it.Text)
 		if r.text != signMore {
@@ -286,6 +290,10 @@ func fillRow(r *row, l model.PageLine) {
 			r.iw, r.ih = r.face.size()
 			r.shape = paint.ShapeNow()
 			invalidate(r.ctl)
+		}
+		if r.face.turns = it.Busy; it.Busy != was.Busy {
+			invalidate(r.ctl)
+			call(pSetTimer, wnd.pane, turnTimer, 1000/12, 0) // ends by itself (wmTimer)
 		}
 	case model.RowTitle, model.RowWords, model.RowNext:
 		if text(r.ctl) != shown {
@@ -622,7 +630,22 @@ func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 			clicked(i)
 		}
 		return 0, true
-	case wmTimer: // a picture's edge and neon move
+	case wmTimer:
+		if wp == turnTimer {
+			turns := false
+			for _, r := range wnd.rows {
+				if r.it.Busy {
+					turns = true
+					invalidate(r.open)
+					invalidate(r.ctl)
+				}
+			}
+			if !turns {
+				call(pKillTimer, wnd.pane, turnTimer)
+			}
+			return 0, true
+		}
+		// a picture's edge and neon move
 		for _, r := range wnd.rows {
 			if r.kind == model.RowPicture {
 				invalidate(r.ctl)
@@ -670,7 +693,12 @@ func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 		}
 		for i := range wnd.rows {
 			if w := wnd.rows[i]; (w.kind == model.RowAct || w.kind == model.RowMenu) && d.Ctl == w.open {
-				actionOn(d, w.text, normal, theme.cCard)
+				if w.it.Busy {
+					actionOn(d, "", normal, theme.cCard)
+					turning(d)
+				} else {
+					actionOn(d, w.text, normal, theme.cCard)
+				}
 				return 1, true
 			} else if w.kind == model.RowLink && d.Ctl == w.open {
 				actionOn(d, furtherSign(w.it), normal, theme.cCard)

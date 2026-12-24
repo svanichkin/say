@@ -66,7 +66,8 @@ type homeApp struct {
 	// movedN, how many went.
 	bookDenied    bool
 	moveN, movedN int
-	storagePicked bool // the first start's page: where the contacts are, chosen (storageChoices)
+	invFace       inviteFace // our face in the invitation (inviteface.go)
+	storagePicked bool       // the first start's page: where the contacts are, chosen (storageChoices)
 }
 
 // draftFor is the form's draft (made the first time).
@@ -437,11 +438,7 @@ func (a *homeApp) personMenu(uid string) []menu.Item {
 		}
 		// Chosen as the card opens: the way of the call made last (a video
 		// call at first); none to call, the device called last.
-		ghostTo := func(on bool) {
-			for _, d := range p.Devices {
-				a.SetGhost(d.Host, on)
-			}
-		}
+		ghostTo := func(on bool) { a.SetPersonGhost(uid, on) }
 		ways := wayItems(last, a.PersonGhost(uid), !off, off, func(w app.Way) { actions.Current().Dial(func() { a.CallPerson(uid, w) }) }, ghostTo)
 		ways[0].Apart = true
 		items = append(items, ways...)
@@ -620,6 +617,7 @@ type draft struct {
 	about    string             // what we tell of ourselves (About)
 	birthday string             // contacts.ParseBirthday's
 	photo    []byte             // the picture chosen (JPEG; nil: none)
+	face     []byte             // its face, as our card keeps it (cardFace; nil: none)
 	devs     []*contacts.Device // a new person's devices
 	from     *contacts.Person   // the system's book's card it was filled in from (nil: none)
 	fromPic  []byte             // its picture, as put on the form
@@ -630,6 +628,7 @@ func (dr *draft) card(p *contacts.Person) {
 	dr.names(p)
 	if dr.photo != nil {
 		p.SetPhoto(dr.photo)
+		p.SetFace(dr.face)
 	}
 }
 

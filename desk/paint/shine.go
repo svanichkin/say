@@ -9,7 +9,7 @@ import (
 )
 
 // The effects people are shown with (Settings → Appearance), as the Mac's
-// FaceShaped: the picture's colours moved apart, then it is cut to its
+// FaceShaped: the picture in blue noise, its colours moved apart, then it is cut to its
 // shape, its edge going into what is behind it, then the shape's neon over
 // it, shining outside it too; the edge and the neon moving.
 
@@ -103,7 +103,7 @@ func Stretched(img *image.RGBA, w, h int) *image.RGBA {
 	return out
 }
 
-// Dressed is picture img (opaque, its colours moved apart in place) with the
+// Dressed is picture img (opaque, changed in place) with the
 // effects, its corners round of 100, over what is behind it: opaque, m
 // larger on each side (0 with no neon). behind gives the colours there, from the
 // larger picture's top left; nil: the picture is clear there, its alpha
@@ -111,6 +111,9 @@ func Stretched(img *image.RGBA, w, h int) *image.RGBA {
 func Dressed(img *image.RGBA, round, m int, behind func(x, y int) color.RGBA) *image.RGBA {
 	s := look.PictureShine()
 	w, h := img.Rect.Dx(), img.Rect.Dy()
+	if s.Noise {
+		img = look.Noised(img, w, h)
+	}
 	look.Split(img.Pix, w, h, s.By(w), s.SplitHue)
 	at := s.At(time.Now())
 	edge := look.PictureEdge()

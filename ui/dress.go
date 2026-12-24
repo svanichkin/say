@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image"
 	"image/color"
 	"sync"
 	"time"
@@ -36,6 +37,9 @@ func (s suit) plain() bool { return !s.masked() && s.shine == (look.Shine{}) }
 
 // dress puts the effects on the picture pix (w by h, RGBA, opaque), over back.
 func (s suit) dress(pix []byte, w, h int, back [3]int) {
+	if s.shine.Noise {
+		copy(pix, look.Noised(&image.RGBA{Pix: pix, Stride: w * 4, Rect: image.Rect(0, 0, w, h)}, w, h).Pix)
+	}
 	if by := s.shine.By(w); by > 0 {
 		look.Split(pix, w, h, by, s.shine.SplitHue)
 	}
@@ -78,7 +82,7 @@ type layerKey struct {
 func (s suit) layer(w, h int, neon bool) []byte {
 	k := layerKey{suit: s, w: w, h: h, neon: neon}
 	k.cut = false
-	k.shine.Split, k.shine.SplitHue, k.shine.Motion = 0, 0, 0
+	k.shine.Split, k.shine.SplitHue, k.shine.Motion, k.shine.Noise = 0, 0, 0, false
 	if !neon {
 		k.shine = look.Shine{}
 	}

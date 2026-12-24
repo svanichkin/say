@@ -24,8 +24,8 @@ import (
 //	         storage, where the system has a book (the folder, the book
 //	         connected when switched on: our card taken there, the
 //	         folder's others moved when asked); the privacy's four
-//	         modes (the people apart from them in Settings); Done, with a
-//	         name, ends the steps.
+//	         modes (the people apart from them in Settings); Done, with
+//	         both names and the storage chosen, ends the steps.
 const (
 	wallHello   = ""
 	wallProfile = "profile"
@@ -98,7 +98,8 @@ func (a *homeApp) wallBegin() {
 // picture, names, About; a birthday only as a card filled in from has
 // it), filled in from the system's book where there is one; the contacts'
 // storage there; the privacy's modes; Done writes our card, once it has
-// both names, the first and the last, and ends the steps.
+// both names, the first and the last, and where the contacts are kept is
+// chosen (not «Not chosen»), and ends the steps.
 func (a *homeApp) wallProfileItems(sn *contacts.Snapshot) []menu.Item {
 	dr := a.draftFor(wallForm)
 	given := a.draftField("name", "given", &dr.given, lang.HomeGiven, nil)
@@ -112,17 +113,19 @@ func (a *homeApp) wallProfileItems(sn *contacts.Snapshot) []menu.Item {
 		family,
 		a.draftField("", "about", &dr.about, lang.HomeAbout, nil),
 	}
-	if contacts.OSBookAvailable() {
+	choice := contacts.OSBookAvailable()
+	if choice {
 		items = append(items, a.fillItem(dr),
 			menu.Item{Key: "w:storage", Text: lang.T(lang.WallStorage), Name: lang.T(lang.HomeContacts), Note: lang.T(lang.WallStorageNote), Inline: true,
 				Open: func() []menu.Item { return a.storageItems(a.Store().Snapshot()) }})
 	}
 	items = append(items, menu.Item{Key: "w:privacy", Text: lang.T(lang.PrivTitle), Note: lang.T(lang.PrivNote), Inline: true,
 		Open: func() []menu.Item { return a.privacySections(false) }})
+	putting := a.invFace.puts() // the picture goes on the form first
 	a.mu.Lock()
-	named := dr.bothNames()
+	ready := !putting && dr.bothNames() && (!choice || a.storagePicked)
 	a.mu.Unlock()
-	return append(items, menu.Item{Key: "w:done", Text: lang.T(lang.WallDone), Role: menu.RoleNext, Apart: true, Off: !named, Do: func() {
+	return append(items, menu.Item{Key: "w:done", Text: lang.T(lang.WallDone), Role: menu.RoleNext, Apart: true, Off: !ready, Do: func() {
 		if err := a.wallSaveMe(dr); err != nil {
 			log.Printf("[contacts] our card: %v", err)
 			return
@@ -158,7 +161,7 @@ func (a *homeApp) wallSaveMe(dr *draft) error {
 	if uid != "" {
 		a.mu.Lock()
 		dr.uid = uid
-		dr.photo = nil // on the card now
+		dr.photo, dr.face = nil, nil // on the card now
 		a.mu.Unlock()
 	}
 	return err
@@ -197,7 +200,7 @@ func (a *homeApp) fillFrom(dr *draft, p *contacts.Person, photo []byte) {
 	}
 	if len(photo) > 0 {
 		dr.photo = contacts.SquarePhoto(photo)
-		dr.fromPic = dr.photo
+		dr.fromPic, dr.face = dr.photo, nil
 	}
 	a.mu.Unlock()
 	menu.Get().BackTo("w:fill")

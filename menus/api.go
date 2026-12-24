@@ -44,6 +44,7 @@ func StartMenu() error {
 func changed() {
 	if a, err := theMenu(); err == nil {
 		a.noteWall()
+		a.keptFaceToCard()
 	}
 	menu.Refresh()
 }
@@ -153,6 +154,7 @@ type Item struct {
 	Danger   bool        `json:"danger,omitempty"`
 	Confirm  string      `json:"confirm,omitempty"`
 	Off      bool        `json:"off,omitempty"`
+	Busy     bool        `json:"busy,omitempty"`    // pressed, what it gives being made (MenuReady): a turning sign in place of its own, no press
 	Back     bool        `json:"back,omitempty"`    // "<": the column before (a native list has its own)
 	Close    bool        `json:"close,omitempty"`   // "x": back to the first column
 	CloseTo  string      `json:"closeTo,omitempty"` // "x": back to the column with this item instead (where a long way down began)
@@ -363,6 +365,17 @@ func MenuDo(path string) error {
 	return nil
 }
 
+// MenuReady does then once what the item at path gives (MenuDo, MenuShare)
+// is ready: at once, or later, out of the caller's thread, the item Busy
+// meanwhile (pressed again: nothing).
+func MenuReady(path string, then func()) {
+	if it, err := itemAt(path); err == nil && it.Wait != nil {
+		it.Wait(then)
+		return
+	}
+	then()
+}
+
 // MenuShare is what the item at path gives the system's sharing: a link,
 // as text (its Link: https://…, say://…), else the file it shares (its
 // Share), written for it: its path (menu.SharedFile, from "/").
@@ -535,7 +548,7 @@ func itemOf(it menu.Item) Item {
 	out := Item{Key: it.ID(), FrameKey: it.FrameKey, Text: it.Text, Start: it.Start, Bottom: it.Bottom, Tick: it.Tick,
 		Online: it.Online, Offline: it.Offline, Asking: it.Asking, State: it.State, Act: it.Act, Opens: it.Open != nil, Leaf: it.Leaf,
 		Does: it.Do != nil, About: it.About && it.Do != nil && it.Open != nil, Camera: it.Camera, Whole: it.Whole, Hovers: it.Hover != nil, Flash: it.Flash,
-		Danger: it.Danger, Confirm: it.Confirm, Off: it.Off, Back: it.Back, Close: it.Close, CloseTo: it.CloseTo,
+		Danger: it.Danger, Confirm: it.Confirm, Off: it.Off, Busy: it.Busy, Back: it.Back, Close: it.Close, CloseTo: it.CloseTo,
 		Need: it.Need, Filled: it.Filled, Apart: it.Apart, View: it.View, Icon: it.Icon, Short: it.Short, Picture: it.Picture, Share: it.Share != nil || it.Link != nil,
 		Name: it.Name, Note: it.Note, Role: it.Role, Enters: it.Enter != nil}
 	if kind, col, more := inlineOf(it); kind != "" {

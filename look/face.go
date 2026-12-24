@@ -37,6 +37,8 @@ type Face struct {
 	// all, 50: as they always moved, to 100).
 	Move  string `json:"move"`
 	Force int    `json:"force"`
+	// In black and white points, the video too (Noised).
+	Noise bool `json:"noise,omitempty"`
 }
 
 // SplitMost is how far, in points, a picture's colours move at most.

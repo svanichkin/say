@@ -1,8 +1,10 @@
 package photo
 
 import (
+	"bytes"
 	"image"
 	"image/color"
+	"image/png"
 	"testing"
 )
 
@@ -29,5 +31,22 @@ func TestCutKeepsTheMiddle(t *testing.T) {
 	}
 	if cut(image.NewRGBA(image.Rectangle{}), 4, 4) != nil {
 		t.Fatal("a picture of nothing")
+	}
+}
+
+// A picture its card did not give once is asked for again: the initials do
+// not stay for good. Given, it is kept.
+func TestNoPictureIsNotKept(t *testing.T) {
+	var b bytes.Buffer
+	png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 8, 8)))
+	asked := 0
+	of := func(data []byte) image.Image {
+		return FromBytes("u", "t", 4, 4, func() []byte { asked++; return data })
+	}
+	if of(nil) != nil {
+		t.Fatal("a picture of nothing")
+	}
+	if of(b.Bytes()) == nil || of(nil) == nil || asked != 2 {
+		t.Fatalf("not kept as it should be: asked %d times", asked)
 	}
 }

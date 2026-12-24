@@ -71,7 +71,7 @@ func writeHomeAvatar(cv *canvas, it menus.Item, row, col, cols int, style ink, c
 		return
 	}
 	ratio, round := look.FaceShape(look.Golden, 50)
-	cv.g.MarkAvatar(cells.Avatar{Edge: look.PictureEdge(), Row: row - 1, Col: col + cv.shift - 1, Cols: 3, Rows: 1, Ratio: ratio, Round: round, Key: photoKey(a), Initials: initials, Colour: rgb(c)})
+	cv.g.MarkAvatar(cells.Avatar{Edge: look.PictureEdge(), Shine: look.Shine{Noise: look.PictureShine().Noise}, Row: row - 1, Col: col + cv.shift - 1, Cols: 3, Rows: 1, Ratio: ratio, Round: round, Key: photoKey(a), Initials: initials, Colour: rgb(c)})
 }
 
 // photoKey names the avatar's picture for the window (PixelPhoto; "":
@@ -151,6 +151,9 @@ func writeHomePicture(cv *canvas, it menus.Item, row, col, width, span, top, bot
 	a := it.Avatar
 	if a == nil || row > bottom || row+span-1 < top {
 		return
+	}
+	if it.Busy { // another one being put: the turning sign in its place
+		a = &api.Avatar{UID: a.UID, Initials: model.Turning()}
 	}
 	initials := strings.Map(func(r rune) rune {
 		if r == ';' || r < ' ' || r == 0x7f {
@@ -253,6 +256,10 @@ func homeIconWidth(it menus.Item) int {
 // writeHomeIcon writes the item's icon in the two cells from col on row
 // (a terminal's in the second).
 func writeHomeIcon(cv *canvas, it menus.Item, row, col, cols int, style ink) {
+	if it.Busy { // what it gives being made: turning
+		homePut(cv, row, col+1, cols, model.Turning(), style)
+		return
+	}
 	if !pixelMode {
 		if ic := homeTermIcons[it.Icon]; ic != "" {
 			homePut(cv, row, col+1, cols, ic, style)

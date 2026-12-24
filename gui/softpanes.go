@@ -227,7 +227,10 @@ func (s *softPixels) update(base *softRenderer, panes []cells.Pane, brackets []c
 		// pattern is in the screen's pixels, so the picture is made as large
 		// as it is shown; with the colours together compose lays it.
 		sp.scanned = false
-		if sc, ok := currentScan(); ok && p.Shine.Split > 0 && w > 0 && h > 0 {
+		if p.Shine.Noise && w > 0 && h > 0 { // as large as it is shown too, and with no pattern over it
+			src := &image.RGBA{Pix: sp.video, Stride: sp.vw * 4, Rect: image.Rect(0, 0, sp.vw, sp.vh)}
+			sp.video, sp.vw, sp.vh, sp.scanned = look.Noised(src, w, h).Pix, w, h, true
+		} else if sc, ok := currentScan(); ok && p.Shine.Split > 0 && w > 0 && h > 0 {
 			sp.video, sp.vw, sp.vh, sp.scanned = s.scanPicture(sp, sc), w, h, true
 		}
 		look.Split(sp.video, sp.vw, sp.vh, p.Shine.By(sp.vw), p.Shine.SplitHue)

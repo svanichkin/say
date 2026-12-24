@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -48,12 +49,12 @@ import kotlin.math.roundToInt
 /** The face's shape and its effects as chosen now (read again as the menu
  *  changes). round: its corners, nil a list's own; large: with its colours
  *  apart, its neon and motion too (a picture in a row stays still, with none). */
-class FaceLook(val round: Int?, val edge: String, val split: Float, val neon: Int, val hue: Int, val motion: Int)
+class FaceLook(val round: Int?, val edge: String, val noise: Boolean, val split: Float, val neon: Int, val hue: Int, val motion: Int)
 
 @Composable
 fun faceLook(round: Int?, large: Boolean = false): FaceLook {
     @Suppress("UNUSED_EXPRESSION") SayMenu.version // asked again when the menu changed (a knob moved)
-    return FaceLook(round, Callview.faceEdge(), if (large) Callview.faceSplit().toFloat() else 0f,
+    return FaceLook(round, Callview.faceEdge(), Callview.faceNoise(), if (large) Callview.faceSplit().toFloat() else 0f,
         if (large) Callview.faceNeon().toInt() else 0, Callview.faceHue().toInt(), if (large) Callview.faceMotion().toInt() else 0)
 }
 
@@ -64,6 +65,9 @@ class SplitLights(val by: Float) {
 }
 
 val LocalSplit = compositionLocalOf<SplitLights?> { null }
+
+/** In black and white points (FillingImage). */
+val LocalNoise = compositionLocalOf { false }
 
 /** The neon's room outside the picture, all around. */
 private val glowMargin = 14.dp
@@ -99,7 +103,7 @@ fun FaceShaped(look: FaceLook, modifier: Modifier = Modifier, content: @Composab
                 drawImage(it, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), blendMode = BlendMode.DstIn)
             }
         }
-        CompositionLocalProvider(LocalSplit provides if (look.split > 0) SplitLights(look.split) else null) {
+        CompositionLocalProvider(LocalNoise provides look.noise, LocalSplit provides if (look.split > 0) SplitLights(look.split) else null) {
             Box(Modifier.matchParentSize().then(shaped), content = content)
         }
     }
@@ -151,17 +155,48 @@ fun bitmap(rgba: ByteArray?, w: Int, h: Int): ImageBitmap? {
     return b.asImageBitmap()
 }
 
-/** An image filling its place, cut to its middle, its colours apart as the
- *  shape it is in says (LocalSplit). */
+/** An image in blue noise (look.Noised), filling w by h pixels: a pixel for
+ *  each of its points, and a point's side. */
+private class Noised(val w: Int, val h: Int, val image: ImageBitmap, val dot: Int) {
+    companion object {
+        fun of(image: ImageBitmap, w: Int, h: Int): Noised? {
+            if (w <= 0 || h <= 0) return null
+            val dot = max(1, Callview.faceNoiseDot(w.toLong(), h.toLong()).toInt())
+            val cols = (w + dot - 1) / dot
+            val rows = (h + dot - 1) / dot
+            val b = Bitmap.createBitmap(cols, rows, Bitmap.Config.ARGB_8888)
+            val k = max(cols.toFloat() / image.width, rows.toFloat() / image.height)
+            val left = (cols - image.width * k) / 2
+            val top = (rows - image.height * k) / 2
+            android.graphics.Canvas(b).drawBitmap(image.asAndroidBitmap(), null,
+                android.graphics.RectF(left, top, cols - left, rows - top), Paint(Paint.FILTER_BITMAP_FLAG))
+            val pixels = ByteArray(cols * rows * 4)
+            b.copyPixelsToBuffer(java.nio.ByteBuffer.wrap(pixels))
+            val out = bitmap(Callview.faceNoised(pixels, cols.toLong(), rows.toLong()), cols, rows) ?: return null
+            return Noised(w, h, out, dot)
+        }
+    }
+}
+
+/** An image filling its place, cut to its middle, in blue noise and its
+ *  colours apart as the shape it is in says (LocalNoise, LocalSplit). */
 @Composable
-fun FillingImage(image: ImageBitmap, modifier: Modifier = Modifier, smooth: Boolean = true) {
+fun FillingImage(picture: ImageBitmap, modifier: Modifier = Modifier, smooth: Boolean = true) {
     val split = LocalSplit.current
-    val quality = if (smooth) FilterQuality.Medium else FilterQuality.None
+    val noise = LocalNoise.current
+    val quality = if (smooth && !noise) FilterQuality.Medium else FilterQuality.None
+    val made = remember(picture) { arrayOfNulls<Noised>(1) } // drawn again as large: not made again
     Canvas(modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
-        val k = max(size.width / image.width, size.height / image.height)
+        val noised = if (!noise) null else {
+            val w = size.width.roundToInt()
+            val h = size.height.roundToInt()
+            made[0]?.takeIf { it.w == w && it.h == h } ?: Noised.of(picture, w, h)?.also { made[0] = it }
+        }
+        val image = noised?.image ?: picture
+        val k = noised?.dot?.toFloat() ?: max(size.width / image.width, size.height / image.height)
         val dw = image.width * k
         val dh = image.height * k
-        val at = Offset((size.width - dw) / 2, (size.height - dh) / 2)
+        val at = if (noised != null) Offset.Zero else Offset((size.width - dw) / 2, (size.height - dh) / 2)
         if (split == null) {
             fill(image, at, Size(dw, dh), null, BlendMode.SrcOver, quality)
             return@Canvas
@@ -187,7 +222,7 @@ private fun DrawScope.fill(image: ImageBitmap, at: Offset, size: Size, filter: C
 @Composable
 fun Initials(text: String?, letters: Float) {
     val split = LocalSplit.current
-    if (split == null) {
+    if (split == null && !LocalNoise.current) {
         Box(Modifier.fillMaxSize().background(Grey), contentAlignment = Alignment.Center) {
             if (!text.isNullOrEmpty()) Text(text, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = letters.sp, maxLines = 1)
             else Icon(Icons.Filled.Person, null, Modifier.fillMaxSize(0.45f), tint = Color.White)
@@ -234,7 +269,10 @@ object CardPhoto {
         val k = max(w.toFloat() / card.width, h.toFloat() / card.height)
         val cw = (w / k).toInt().coerceIn(1, card.width)
         val ch = (h / k).toInt().coerceIn(1, card.height)
-        val cut = Bitmap.createBitmap(card, (card.width - cw) / 2, (card.height - ch) / 2, cw, ch)
+        var cut = Bitmap.createBitmap(card, (card.width - cw) / 2, (card.height - ch) / 2, cw, ch)
+        while (cut.width >= 2 * w && cut.height >= 2 * h) { // by halves: every point counts
+            cut = Bitmap.createScaledBitmap(cut, cut.width / 2, cut.height / 2, true)
+        }
         val out = Bitmap.createScaledBitmap(cut, w, h, true).asImageBitmap()
         kept.put(key, out)
         return out
@@ -254,13 +292,14 @@ fun AvatarView(a: MenuItem.Avatar, side: Dp, shape: androidx.compose.ui.graphics
     val inner: @Composable BoxScope.() -> Unit = {
         if (photo != null) FillingImage(photo) else Initials(a.initials, 14f)
     }
-    if (shape != null) Box(Modifier.size(w, h).clip(shape), content = inner)
+    if (shape != null) CompositionLocalProvider(LocalNoise provides look.noise) { Box(Modifier.size(w, h).clip(shape), content = inner) }
     else FaceShaped(look, Modifier.size(w, h), inner)
 }
 
-/** The portrait on a contact's card: in the face's shape, at most 240 wide. */
+/** The portrait on a contact's card: in the face's shape, at most 240 wide;
+ *  busy (another picture being put): a spinner over it. */
 @Composable
-fun PictureView(a: MenuItem.Avatar?) {
+fun PictureView(a: MenuItem.Avatar?, busy: Boolean = false) {
     val look = faceLook(Callview.faceRound(100).toInt(), large = true)
     val ratio = Callview.faceRatio(1.0).toFloat()
     val w = 240.dp * min(1f, ratio)
@@ -269,6 +308,9 @@ fun PictureView(a: MenuItem.Avatar?) {
     val photo = remember(a?.uid, a?.tag, px) { a?.let { CardPhoto.of(it, px.first, px.second) } }
     FaceShaped(look, Modifier.padding(vertical = 8.dp).size(w, h)) {
         if (photo != null) FillingImage(photo) else Initials(a?.initials, h.value * 0.35f)
+        if (busy) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = Color.White)
+        }
     }
 }
 

@@ -114,6 +114,11 @@ type Item struct {
 	// instead of a file (an invitation, a device's say: link); a screen
 	// without one does its Do (the link copied).
 	Link func() string
+	// Wait makes ready what Do, Share or Link gives, where that takes its
+	// time, then does then (at once where it is ready); while it does, Busy:
+	// the item cannot be pressed, a screen shows it turning. nil: always ready.
+	Wait func(then func())
+	Busy bool
 	// Off: it cannot be done now (a call while we are off the network): Enter
 	// makes it blink instead.
 	Off   bool

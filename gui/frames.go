@@ -153,6 +153,10 @@ func (g *game) drawPanes(dst *ebiten.Image, panes []cells.Pane) {
 		if sc, ok := currentScan(); ok {
 			as.scan, as.at = g.scanImage(sc), image.Pt(int(fx+0.5), int(fy+0.5))
 		}
+		if as.shine.Noise { // the first of its effects; the effect's pattern would only blur it
+			f, pixels = pi.inNoise(box), false
+			as.shine.Noise, as.scan = false, nil
+		}
 		f, neon := pi.put(f, pi.frame, as, box, g.ch)
 		// The image's own pixels to the frame's cells (a picture in pixels
 		// at its size), bilinear as the cells' rasterizePixels was.
@@ -170,6 +174,24 @@ func (g *game) drawPanes(dst *ebiten.Image, panes []cells.Pane) {
 		dst.DrawTriangles(vs, is, f, &ebiten.DrawTrianglesOptions{Filter: filter, FillRule: ebiten.FillRuleNonZero})
 		drawNeon(dst, neon, fx, fy, box, g.ch)
 	}
+}
+
+// inNoise is the pane's picture in blue noise, as large as it is shown.
+func (pi *paneImage) inNoise(box image.Point) *ebiten.Image {
+	if pi.noised != nil && pi.noised.Bounds().Size() != box {
+		pi.noised.Deallocate()
+		pi.noised = nil
+	}
+	if pi.noised == nil {
+		pi.noised, pi.noisy = newLayer(max(1, box.X), max(1, box.Y)), 0
+	}
+	if pi.noisy != pi.frame {
+		b := pi.img.Bounds()
+		src := &image.RGBA{Pix: pi.pix, Stride: b.Dx() * 4, Rect: image.Rect(0, 0, b.Dx(), b.Dy())}
+		pi.noised.WritePixels(look.Noised(src, max(1, box.X), max(1, box.Y)).Pix)
+		pi.noisy = pi.frame
+	}
+	return pi.noised
 }
 
 // dropPaneImages frees the images of panes not among panes.
@@ -529,10 +551,11 @@ func (g *game) frameImage(p cells.Pane, tint color.RGBA) (img *ebiten.Image, vw,
 		pi = &paneImage{img: im, pix: make([]byte, w*h*4), pixels: pixels}
 		r.paneImgs[key] = pi
 	}
-	if pi.frame != p.Frame {
+	if noise := p.Shine.Noise; pi.frame != p.Frame || noise && pi.byGPU {
+		pi.byGPU, pi.noisy = false, 0
 		switch {
-		case pixels && drawGPU(g.in, pi, f.Pixels, tint):
-			// The GPU drew it (gpuvideo.go).
+		case pixels && !noise && drawGPU(g.in, pi, f.Pixels, tint):
+			pi.byGPU = true // gpuvideo.go
 		case pixels:
 			rasterizeSource(g.in, f.Pixels, pi.pix, tint)
 			pi.img.WritePixels(pi.pix)

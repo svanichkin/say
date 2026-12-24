@@ -162,19 +162,17 @@ func chosenAndOpened(items []menus.Item) int {
 // opened: heard as the pointer is on it (a voice), done, its flash shown.
 func (m *Menu) Do(keys []string, it menus.Item) {
 	m.Use()
+	if it.Busy {
+		return
+	}
 	path := pathOf(append(append([]string(nil), keys...), it.Key))
 	if it.Hovers {
 		m.hovers.add(func() { menus.MenuHover(path) })
 	}
-	sound := it.Sound
-	if sound == "" {
-		sound = "set"
+	if it.Sound == "" {
+		it.Sound = "set"
 	}
-	m.sound(sound)
-	m.mu.Lock()
-	m.flashLocked(path, it)
-	m.mu.Unlock()
-	menus.MenuDo(path)
+	menus.MenuReady(path, func() { m.done(path, it) })
 	m.refresh()
 }
 

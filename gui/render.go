@@ -91,14 +91,21 @@ type paneImage struct {
 	img    *ebiten.Image
 	frame  uint64
 	pix    []byte
-	pixels bool     // a picture in pixels at its own size (rasterizeSource)
-	gpu    *gpuPane // its GPU images (drawGPU; nil: the CPU draws)
+	pixels bool          // a picture in pixels at its own size (rasterizeSource)
+	gpu    *gpuPane      // its GPU images (drawGPU; nil: the CPU draws)
+	byGPU  bool          // the GPU drew it last: pix is not it
+	noised *ebiten.Image // it in blue noise, as large as shown (inNoise)
+	noisy  uint64        // the frame noised is of
 }
 
 // free lets the pane's images go.
 func (pi *paneImage) free() {
 	pi.img.Deallocate()
 	pi.dressed.free()
+	if pi.noised != nil {
+		pi.noised.Deallocate()
+		pi.noised = nil
+	}
 	if pi.gpu != nil {
 		pi.gpu.dispose()
 	}
@@ -596,10 +603,11 @@ func (g *game) drawAvatars(dst *ebiten.Image, panes []cells.Pane) {
 		b := avatarBox(a, g.cw, g.ch, g.ox, g.oy)
 		margin := g.ch // the neon's
 		as := suit{edge: a.Edge, round: a.Round, shine: a.Shine, whole: true}
-		if a.Shine != (look.Shine{}) { // whole: cut as it is dressed
-			a.Edge, a.Round, a.Shine = look.Edge{}, 0, look.Shine{}
+		as.shine.Noise = false          // it is made so (avatarPicture)
+		if as.shine != (look.Shine{}) { // whole: cut as it is dressed
+			a.Edge, a.Round, a.Shine = look.Edge{}, 0, look.Shine{Noise: a.Shine.Noise}
 		}
-		key := fmt.Sprintf("%s|%s|%dx%d|%d|%v|%v", a.Key, a.Initials, b.Dx(), b.Dy(), a.Round, a.Colour, a.Edge)
+		key := fmt.Sprintf("%s|%s|%dx%d|%d|%v|%v|%v", a.Key, a.Initials, b.Dx(), b.Dy(), a.Round, a.Colour, a.Edge, a.Shine.Noise)
 		im := r.avatars[key]
 		if im == nil {
 			im = ebiten.NewImageFromImage(avatarPicture(g.in, a, b.Dx(), b.Dy(), g.ch))

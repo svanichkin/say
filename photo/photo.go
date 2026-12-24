@@ -27,7 +27,8 @@ var kept struct {
 }
 
 // Of is the avatar's picture, w x h pixels (nil: none, its initials are
-// shown). Kept once made.
+// shown), kept once made: one its card did not give this time is asked for
+// again the next.
 func Of(a *api.Avatar, w, h int) image.Image {
 	if a == nil || a.Tag == "" || w <= 0 || h <= 0 {
 		return nil
@@ -46,6 +47,9 @@ func FromBytes(uid, tag string, w, h int, data func() []byte) image.Image {
 	}
 	if src, _, err := image.Decode(bytes.NewReader(data())); err == nil {
 		img = cut(src, w, h)
+	}
+	if img == nil {
+		return nil
 	}
 	kept.Lock()
 	if kept.by == nil || len(kept.by) >= 512 {

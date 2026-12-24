@@ -80,6 +80,15 @@ func TestWall(t *testing.T) {
 			t.Fatalf("Done, %q %q: off %v", n.given, n.family, off)
 		}
 	}
+	if storage != "" { // and for the contacts' storage
+		choose := func(key string) { itemByKey(t, itemByKey(t, a.Root(), "w:storage").Open(), key).Do() }
+		if choose("s:none"); !itemByKey(t, a.Root(), "w:done").Off {
+			t.Fatal("Done with the storage not chosen")
+		}
+		if choose("folder"); itemByKey(t, a.Root(), "w:done").Off {
+			t.Fatal("Done off with all chosen")
+		}
+	}
 	itemByKey(t, a.Root(), "about").Field.Set("hi")
 	// The privacy: its four modes alone (the people apart in Settings).
 	priv := itemByKey(t, a.Root(), "w:privacy")
@@ -118,7 +127,7 @@ func TestWall(t *testing.T) {
 	}
 	done := itemByKey(t, a.Root(), "w:done")
 	if done.Off {
-		t.Fatal("Done off with both names")
+		t.Fatal("Done off with both names and the storage chosen")
 	}
 	done.Do()
 	me := a.Store().Snapshot().Me

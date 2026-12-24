@@ -54,6 +54,7 @@ func RowFace(a *api.Avatar, side, letters int) *image.RGBA {
 // ListFace is a face in the list at the left: a square whatever the shape.
 func ListFace(a *api.Avatar, side, letters int) *image.RGBA {
 	img := Face(a, side, side, -1, letters, 0)
+	inNoise(img)
 	Cut(img, 28)
 	return img
 }
@@ -94,6 +95,13 @@ type portraitKey struct {
 
 var portraits = map[portraitKey]*image.RGBA{} // the UI thread's
 
+// inNoise puts img (opaque) in blue noise, where people are shown so.
+func inNoise(img *image.RGBA) {
+	if look.PictureShine().Noise {
+		copy(img.Pix, look.Noised(img, img.Rect.Dx(), img.Rect.Dy()).Pix)
+	}
+}
+
 // Face is a's face w x h, its corners round (of 100: half the shorter side;
 // -1: not cut), outside them clear; no picture: the initials, letters high,
 // or with none the figure (0: none).
@@ -122,6 +130,7 @@ func Face(a *api.Avatar, w, h, round, letters, figure int) *image.RGBA {
 		}
 	}
 	if round >= 0 {
+		inNoise(img)
 		if edge := look.PictureEdge(); edge.On() {
 			edge.Each(w, h, round, func(x, y int, a byte) { img.Pix[img.PixOffset(x, y)+3] = a })
 		} else {

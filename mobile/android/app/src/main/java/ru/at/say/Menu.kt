@@ -118,6 +118,7 @@ class MenuItem(o: JSONObject) {
     val danger = o.optBoolean("danger")
     val confirm = o.str("confirm")
     val off = o.optBoolean("off")
+    val busy = o.optBoolean("busy") // pressed, what it gives being made: a spinner on its button, no press
     val field = o.optJSONObject("field")?.let { Field(it) }
     val name = o.str("name")
 
@@ -669,7 +670,7 @@ private fun LineRow(place: String, l: MenuScreenData.Line) {
         CompositionLocalProvider(LocalContentColor provides LocalContentColor.current.copy(alpha = alpha)) {
             when (l.kind) {
                 "picture" -> Box(Modifier.fillMaxWidth().clickable(onClick = press), contentAlignment = Alignment.Center) {
-                    PictureView(item.avatar)
+                    PictureView(item.avatar, item.busy)
                 }
                 "check" -> Behind(l.blink) {
                     Text(l.text, Modifier.weight(1f))
@@ -698,7 +699,7 @@ private fun LineRow(place: String, l: MenuScreenData.Line) {
                         item.field?.choose != null -> Icons.Outlined.Image
                         copied -> Icons.Filled.Check
                         else -> Icons.Outlined.ContentCopy
-                    }) { Pageview.press(place, at) }
+                    }, item.busy) { Pageview.press(place, at) }
                 }
                 "menu" -> Behind(l.blink) { Label(l); ActsButton(place, l) }
                 "link", "bar" -> if (l.further) Behind(l.blink) {
@@ -758,8 +759,10 @@ private fun Dot(item: MenuItem) {
 
 /** A row's button at its right (edit, copy, share, open its column). */
 @Composable
-private fun RowIcon(icon: ImageVector, click: () -> Unit) {
-    FilledTonalIconButton(click, Modifier.size(40.dp)) { Icon(icon, null, Modifier.size(20.dp)) }
+private fun RowIcon(icon: ImageVector, busy: Boolean = false, click: () -> Unit) {
+    FilledTonalIconButton(click, Modifier.size(40.dp), enabled = !busy) {
+        if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(icon, null, Modifier.size(20.dp))
+    }
 }
 
 /** Asked once more: what deletes. */

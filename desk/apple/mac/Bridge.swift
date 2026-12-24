@@ -173,6 +173,12 @@ func CallviewFaceRound(_ own: Int) -> Int { Go.ask("callview.FaceRound", own).in
 func CallviewFaceEdge() -> String { Go.ask("callview.FaceEdge").string }
 func CallviewFaceNeon() -> Int { Go.ask("callview.FaceNeon").int }
 func CallviewFaceSplitColour(_ light: Int, _ colour: Int) -> Double { Go.ask("callview.FaceSplitColour", light, colour).double }
+func CallviewFaceNoise() -> Bool { Go.ask("callview.FaceNoise").bool }
+func CallviewFaceNoiseDot(_ w: Int, _ h: Int) -> Int { Go.ask("callview.FaceNoiseDot", w, h).int }
+func CallviewFaceNoised(_ rgba: Data?, _ w: Int, _ h: Int) -> Data? {
+    guard let rgba, rgba.count >= w * h * 4 else { return nil }
+    return rgba.withUnsafeBytes { Go.ask("callview.FaceNoised", Int(bitPattern: $0.baseAddress), w, h).data }
+}
 func CallviewFaceSplit() -> Double { Go.ask("callview.FaceSplit").double }
 func CallviewFaceHue() -> Int { Go.ask("callview.FaceHue").int }
 func CallviewFaceMotion() -> Int { Go.ask("callview.FaceMotion").int }

@@ -2,12 +2,14 @@ package look
 
 import "time"
 
-// Shine is what a large picture has besides its shape's edge: its colours
+// Shine is what a large picture has besides its shape's edge: in blue noise
+// or not (Noised: before the rest; the small ones too), its colours
 // moved apart (Split of 100; by which hue), its outline as a neon tube (of
 // 100 bright; its hue), and how fast its edge and its neon move. It travels
 // with a picture as its Edge does.
 type Shine struct {
 	Split, SplitHue, Neon, Hue, Motion int
+	Noise                              bool
 }
 
 // PictureShine is the one shown; what does nothing is left out.
@@ -16,6 +18,7 @@ func PictureShine() (s Shine) {
 	if !f.Chosen {
 		return s
 	}
+	s.Noise = f.Noise
 	if f.Split > 0 {
 		s.Split, s.SplitHue = f.Split, f.SplitHue
 	}

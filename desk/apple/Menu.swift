@@ -58,6 +58,7 @@ struct MenuItem: Decodable, Identifiable {
     var danger: Bool?
     var confirm: String?
     var off: Bool?
+    var busy: Bool? // pressed, what it gives being made: a spinner on its button, no press
     var back: Bool?
     var close: Bool?
     var start: Bool? // chosen when its column opens: the first tab
@@ -837,7 +838,7 @@ struct LineRow: View {
         Group {
             switch line.kind {
             case "picture": // the person's picture: it opens its column (choose another, take one, delete)
-                Button(action: press) { PictureView(avatar: item.avatar).padding(.horizontal, 24) }
+                Button(action: press) { PictureView(avatar: item.avatar, busy: item.busy == true).padding(.horizontal, 24) }
                     .buttonStyle(.plain)
             case "check":
                 SwitchLine(title: line.text, on: Binding(get: { item.state == "on" }, set: { _ in press() }))
@@ -870,7 +871,7 @@ struct LineRow: View {
                 HStack(spacing: 8) {
                     Text(line.text).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     Spacer(minLength: 8)
-                    RowIconButton(icon: actSign, action: press)
+                    RowIconButton(icon: actSign, busy: item.busy == true, action: press)
                 }
             case "menu":
                 HStack(spacing: 8) {
@@ -962,12 +963,21 @@ struct LineRow: View {
 /// button is as tall and as wide as the others.
 struct RowIconButton: View {
     let icon: String
+    var busy = false // the system's spinner in place of the icon, no press
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Image(systemName: icon).imageScale(.medium).frame(width: 20, height: 18)
+            Group {
+                if busy {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: icon).imageScale(.medium)
+                }
+            }
+            .frame(width: 20, height: 18)
         }
         .buttonStyle(.bordered)
+        .disabled(busy)
     }
 }
 
@@ -1344,13 +1354,13 @@ struct FaceClip: Shape {
 
 extension View {
     /// In the face's shape (Settings → Внешность; round: its corners, nil: a
-    /// list's own), its edges fading as chosen. large: with its
+    /// list's own), its edges fading as chosen, in blue noise. large: with its
     /// colours moved apart, the shape's neon and motion too (a picture in a row stays still, with none).
     /// All read here, as the view is built: a modifier's own reading is not
     /// redone while its inputs stay the same.
     func faceShape(round: Int?, large: Bool = false) -> some View {
         let split = large ? CallviewFaceSplit() : 0
-        return modifier(FaceShaped(round: round, edge: CallviewFaceEdge(), split: split > 0 ? SplitLights(by: split, lights: SplitLights.now()) : nil, neon: large ? CallviewFaceNeon() : 0,
+        return modifier(FaceShaped(round: round, edge: CallviewFaceEdge(), noise: CallviewFaceNoise(), split: split > 0 ? SplitLights(by: split, lights: SplitLights.now()) : nil, neon: large ? CallviewFaceNeon() : 0,
                             hue: CallviewFaceHue(), motion: large ? CallviewFaceMotion() : 0))
     }
 }
@@ -1358,6 +1368,7 @@ extension View {
 struct FaceShaped: ViewModifier {
     let round: Int?
     let edge: String // the shape's edge as the core names it; empty: a plain rectangle's, its corners round
+    let noise: Bool // in black and white points (FillingImage does it)
     let split: SplitLights? // its colours moved apart (FillingImage, Initials do it)
     let neon, hue, motion: Int
     private static let began = Date()
@@ -1393,9 +1404,9 @@ struct FaceShaped: ViewModifier {
         }
     }
 
-    /// The picture's colours moved apart, before it is cut.
+    /// The picture in blue noise, its colours moved apart, before it is cut.
     @ViewBuilder private func coloured(_ content: Content) -> some View {
-        if let split { content.environment(\.split, split) } else { content }
+        if let split { content.environment(\.noise, noise).environment(\.split, split) } else { content.environment(\.noise, noise) }
     }
 }
 
@@ -1442,22 +1453,83 @@ struct SplitLights: Equatable {
 }
 
 private struct SplitKey: EnvironmentKey { static let defaultValue: SplitLights? = nil }
+private struct NoiseKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
+    var noise: Bool {
+        get { self[NoiseKey.self] }
+        set { self[NoiseKey.self] = newValue }
+    }
     var split: SplitLights? {
         get { self[SplitKey.self] }
         set { self[SplitKey.self] = newValue }
     }
 }
 
-/// An image filling its place, its colours apart as the shape it is in says.
+/// An image in blue noise (look.Noised), filling size: a pixel for each of
+/// its points, which the screen makes larger whole.
+private struct NoisedImage: View {
+    let image: CGImage
+    let size: CGSize
+    var split: SplitLights?
+
+    var body: some View {
+        if let (img, dot) = made {
+            let w = CGFloat(img.width) * dot, h = CGFloat(img.height) * dot
+            let shown = split.flatMap { s in Self.larger(img, by: Int(dot * Platform.scale)).map { s.of($0, filling: CGSize(width: w, height: h)) } } ?? img
+            Image(decorative: shown, scale: 1).interpolation(.none).resizable()
+                .frame(width: w, height: h)
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+                .clipped()
+        }
+    }
+
+    /// The points, and a point's side as the screen measures.
+    private var made: (CGImage, CGFloat)? {
+        let pw = Int((size.width * Platform.scale).rounded()), ph = Int((size.height * Platform.scale).rounded())
+        guard pw > 0, ph > 0 else { return nil }
+        let dot = max(1, CallviewFaceNoiseDot(pw, ph))
+        let w = (pw + dot - 1) / dot, h = (ph + dot - 1) / dot
+        guard let c = Self.layer(w, h) else { return nil }
+        let k = max(CGFloat(w) / CGFloat(image.width), CGFloat(h) / CGFloat(image.height))
+        let iw = CGFloat(image.width) * k, ih = CGFloat(image.height) * k
+        c.interpolationQuality = .medium
+        c.draw(image, in: CGRect(x: (CGFloat(w) - iw) / 2, y: (CGFloat(h) - ih) / 2, width: iw, height: ih))
+        guard let at = c.data, let out = CallviewFaceNoised(Data(bytes: at, count: w * h * 4), w, h), out.count == w * h * 4,
+              let provider = CGDataProvider(data: out as CFData),
+              let img = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return nil }
+        return (img, CGFloat(dot) / Platform.scale)
+    }
+
+    /// In the screen's pixels: its colours go apart by less than a point.
+    private static func larger(_ image: CGImage, by n: Int) -> CGImage? {
+        guard n > 1 else { return image }
+        guard let c = layer(image.width * n, image.height * n) else { return nil }
+        c.interpolationQuality = .none
+        c.draw(image, in: CGRect(x: 0, y: 0, width: image.width * n, height: image.height * n))
+        return c.makeImage()
+    }
+
+    private static func layer(_ w: Int, _ h: Int) -> CGContext? {
+        CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+    }
+}
+
+/// An image filling its place, in blue noise and its colours apart as the
+/// shape it is in says.
 struct FillingImage: View {
     let image: CGImage
     var smooth = true
     @Environment(\.split) private var split
+    @Environment(\.noise) private var noise
 
     var body: some View {
-        if let split {
+        if noise {
+            GeometryReader { g in NoisedImage(image: image, size: g.size, split: split) }
+        } else if let split {
             GeometryReader { g in
                 filling(split.of(image, filling: g.size)).frame(width: g.size.width, height: g.size.height).clipped()
             }
@@ -1477,10 +1549,11 @@ struct Initials: View {
     let text: String?
     let letters, figure: CGFloat
     @Environment(\.split) private var split
+    @Environment(\.noise) private var noise
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        if split != nil {
+        if split != nil || noise {
             GeometryReader { g in
                 if let image = drawn(g.size) { FillingImage(image: image) } else { plain }
             }
@@ -1593,7 +1666,7 @@ struct AvatarView: View {
 
     var body: some View {
         if sidebar {
-            picture
+            picture.environment(\.noise, CallviewFaceNoise())
         } else {
             picture.faceShape(round: CallviewFaceRound(100))
                 .padding(.vertical, (34 - height) / 2)
@@ -1603,7 +1676,7 @@ struct AvatarView: View {
     private var picture: some View {
         Group {
             if let image = photo {
-                Image(decorative: image, scale: 1).resizable()
+                FillingImage(image: image)
             } else {
                 Rectangle().fill(Color.grey3)
                     .overlay(Text(avatar.initials ?? "").font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.white))
@@ -1619,6 +1692,7 @@ struct AvatarView: View {
 /// in appearance settings uses the same width.
 struct PictureView: View {
     let avatar: MenuItem.Avatar?
+    var busy = false // another picture being put: the system's spinner over it
     var ratio = CGFloat(CallviewFaceRatio(1))
     var round = CallviewFaceRound(100)
     static let side: CGFloat = 240 // the most it takes: about the width of a phone held upright over φ
@@ -1635,6 +1709,14 @@ struct PictureView: View {
             }
         }
         .aspectRatio(ratio, contentMode: .fit)
+        .overlay {
+            if busy {
+                ZStack {
+                    Color.black.opacity(0.5)
+                    ProgressView().controlSize(.large).colorScheme(.dark) // white
+                }
+            }
+        }
         .faceShape(round: round, large: true)
         .frame(maxWidth: Self.side * min(1, ratio)) // in a square of side; not the list's width: a phone on its side has a wide one
         .padding(.vertical, 8)

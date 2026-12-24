@@ -60,6 +60,7 @@ func TestFaceGroups(t *testing.T) {
 	if runtime.GOOS != "plan9" {
 		groups = append(groups, "motion")
 	}
+	groups = append(groups, "noise")
 	var got []string
 	for _, g := range FaceItems() {
 		got = append(got, g.Key)
@@ -135,5 +136,21 @@ func TestFaceMoves(t *testing.T) {
 	}
 	if look.FaceChosen().Move != look.MoveGlitch {
 		t.Fatalf("chosen %q", look.FaceChosen().Move)
+	}
+}
+
+// Голубой шум is a switch among the face's groups.
+func TestFaceNoise(t *testing.T) {
+	was := look.FaceChosen()
+	defer look.SetFace(was)
+	noise := func() menus.Own {
+		items := FaceItems()
+		return items[slices.IndexFunc(items, func(o menus.Own) bool { return o.Key == "noise" })]
+	}
+	for _, want := range []bool{!was.Noise, was.Noise} {
+		noise().Do()
+		if it := noise(); !it.Toggle || it.On != want || look.PictureShine().Noise != want {
+			t.Errorf("not turned: %+v, want %v", it, want)
+		}
 	}
 }

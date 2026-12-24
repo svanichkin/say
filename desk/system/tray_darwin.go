@@ -30,18 +30,19 @@ type view struct{}
 
 // worn is what the shape people are shown in puts on a picture: the mask of
 // its edge (look.Edge.Key), how far apart its colours are (points) and which
-// (look.SplitColours' hue), its neon outline and that's hue.
+// (look.SplitColours' hue), whether it is in blue noise, its neon outline and that's hue.
 type worn struct {
 	Edge     string  `json:"edge,omitempty"`
 	Split    float64 `json:"split,omitempty"`
 	SplitHue int     `json:"splitHue,omitempty"`
+	Noise    bool    `json:"noise,omitempty"`
 	Neon     int     `json:"neon,omitempty"`
 	Hue      int     `json:"hue,omitempty"`
 }
 
 func wornNow() worn {
 	f := look.FaceNow()
-	return worn{Edge: look.PictureEdge().Key(), Split: float64(f.Split) * look.SplitMost / 100, SplitHue: f.SplitHue, Neon: f.Neon, Hue: f.Hue}
+	return worn{Edge: look.PictureEdge().Key(), Split: float64(f.Split) * look.SplitMost / 100, SplitHue: f.SplitHue, Noise: f.Noise, Neon: f.Neon, Hue: f.Hue}
 }
 
 // row is an item as the native list takes it: its text, its mark and the
@@ -143,6 +144,10 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 		} else if it.Share { // an invitation, a say: link: its words, the share's sign (shared here, not copied)
 			r.Icon = "share"
 		}
+		if it.Busy { // what it gives being made: turning
+			r.Icon = "busy"
+			m.Turn()
+		}
 		if a := it.Avatar; a != nil {
 			w, h := float64(avatarPt), float64(avatarPt)
 			if it.Picture {
@@ -153,8 +158,12 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 			}
 			pw, ph := int(w*scale+0.5), int(h*scale+0.5)
 			key := a.UID + "/" + a.Tag + "/" + strconv.Itoa(pw) + "x" + strconv.Itoa(ph)
+			noise := !it.Picture && look.PictureShine().Noise // the large one is put in it with its other effects (deskFace)
+			if noise {
+				key += "/noise"
+			}
 			if a.Tag != "" {
-				r.Photo, r.PhotoKey = photoPNG(a, key, pw, ph), key
+				r.Photo, r.PhotoKey = photoPNG(a, key, pw, ph, noise), key
 				if r.Photo == nil {
 					r.PhotoKey = ""
 				}
@@ -224,8 +233,9 @@ var photos struct {
 	png map[string][]byte // by key: made once (each Show would make it again: the wheel's steps)
 }
 
-// photoPNG is the avatar's picture w x h as PNG (nil: none).
-func photoPNG(a *api.Avatar, key string, w, h int) []byte {
+// photoPNG is the avatar's picture w x h as PNG, in blue noise or not (nil:
+// none, or not to be had now: asked for again the next time).
+func photoPNG(a *api.Avatar, key string, w, h int, noise bool) []byte {
 	photos.Lock()
 	b, ok := photos.png[key]
 	photos.Unlock()
@@ -233,10 +243,16 @@ func photoPNG(a *api.Avatar, key string, w, h int) []byte {
 		return b
 	}
 	if img := photo.Of(a, w, h); img != nil {
+		if rgba, ok := img.(*image.RGBA); ok && noise {
+			img = look.Noised(rgba, w, h)
+		}
 		var buf bytes.Buffer
 		if png.Encode(&buf, img) == nil {
 			b = buf.Bytes()
 		}
+	}
+	if b == nil {
+		return nil
 	}
 	photos.Lock()
 	if photos.png == nil || len(photos.png) > 256 {
