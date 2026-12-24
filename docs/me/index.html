@@ -1,10 +1,13 @@
 <!DOCTYPE html>
 <!--
   The invitation's page, opened from Say's "Invite a friend"
-  (menus/invite.go): #<address>-<name>, both in Braille patterns: the
-  address as Say's Braille link has it (opened as say://<it>, Say reads
-  it), the name a pattern a byte of its UTF-8. What is after the # stays in
-  the browser; no server sees it.
+  (menus/invite.go): #<address><name><smiley>. The address in Braille
+  patterns as Say's Braille link has it (opened as say://<it>, Say reads
+  it): 16, and ".", 2 more where it has a port of its own. The name a
+  pattern a byte of its UTF-8. The smiley carries the face, a byte an
+  invisible variation selector after it (face.js draws it); a link that lost
+  it on its way is good without. What is after the # stays in the browser;
+  no server sees it.
   Its texts: lang/texts/<code>.json in the repository (keys Invite*), the
   visitor's language, English where it is missing.
 -->
@@ -22,6 +25,8 @@
   main { max-width: 480px; margin: 0 auto; padding: 56px 20px 40px; }
   .mark { font: 700 15px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .2em; color: var(--orange); margin-bottom: 18px; }
   h1 { font-size: 26px; line-height: 1.25; margin: 0 0 32px; font-weight: 650; text-wrap: balance; }
+  .face { display: block; width: 160px; height: 160px; margin: 0 0 22px; opacity: 0; transition: opacity .3s; }
+  .face.shown { opacity: 1; }
   .step { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 14px; }
   .step p { margin: 0 0 14px; }
   .note { color: var(--grey); font-size: 14px; margin: -6px 0 14px; }
@@ -36,6 +41,7 @@
 <body>
 <main>
   <div class="mark">SAY</div>
+  <canvas class="face" id="face" hidden></canvas>
   <h1 id="title">You are invited to talk</h1>
 
   <section class="step" id="callStep" hidden>
@@ -57,21 +63,19 @@
   // iPhone, iPad and Mac: from the App Store, one app for all three.
   var store = "https://apps.apple.com/app/id6844020626";
 
-  // What the link carries: <address>-<name> in Braille (escaped or not).
+  // What the link carries: <address><name><smiley> (escaped or not).
   var frag = location.hash.slice(1);
   try { frag = decodeURIComponent(frag); } catch (e) {}
-  var cut = frag.indexOf("-");
-  var a = cut < 0 ? frag : frag.slice(0, cut);
-  if (!/^[\u2800-\u28ff.]{16,40}$/.test(a)) a = ""; // the address's 16 patterns, the port's, the dots between parts
-  var name = "";
-  if (cut >= 0) {
-    var bytes = [];
-    for (var ch of frag.slice(cut + 1)) {
-      var c = ch.codePointAt(0);
-      if (c < 0x2800 || c > 0x28ff) { bytes = []; break; }
-      bytes.push(c - 0x2800);
-    }
-    try { name = new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(bytes)).trim().slice(0, 120); } catch (e) {}
+  var parts = /^([\u2800-\u28ff]{16}(?:\.[\u2800-\u28ff]{2})?)([\u2800-\u28ff]*)(.*)$/su.exec(frag) || ["", "", "", ""];
+  var a = parts[1], name = "", photo = [];
+  try {
+    name = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(parts[2], function (c) { return c.charCodeAt(0) - 0x2800; })).trim().slice(0, 120);
+  } catch (e) {}
+  // The 256 variation selectors, a byte each: U+FE00… 16, U+E0100… 240.
+  for (var ch of parts[3]) {
+    var c = ch.codePointAt(0);
+    if (c >= 0xfe00 && c <= 0xfe0f) photo.push(c - 0xfe00);
+    else if (c >= 0xe0100 && c <= 0xe01ef) photo.push(c - 0xe0100 + 16);
   }
   // say: and the address, no //: Chrome blocks say:// with the Braille
   // (its host percent-encoded) and leaves about:blank#blocked.
@@ -109,6 +113,24 @@
     }
   }
   show(null);
+
+  // The face, once it is read (a second or so): its place kept till then,
+  // and given back if it did not come whole.
+  if (photo.length) {
+    var pic = $("face"), js = document.createElement("script"), none = function () { pic.hidden = true; };
+    pic.width = pic.height = Math.round(160 * Math.max(1, window.devicePixelRatio || 1));
+    pic.hidden = false;
+    js.src = "face.js";
+    js.onload = function () {
+      sayFace(Uint8Array.from(photo)).then(function (f) {
+        if (!f) return none();
+        sayFace.draw(pic, f);
+        pic.classList.add("shown");
+      }).catch(none);
+    };
+    js.onerror = none;
+    document.head.appendChild(js);
+  }
 
   // The visitor's language: the repository's texts, English where missing.
   var codes = ["az","be","bg","cs","da","de","el","en","es","et","fi","fr","hr","hu","hy","id","it","ja","ka","kk","ko","lt","lv","ms","nb","nl","pl","pt","ro","ru","sk","sl","sr","sv","tr","uk","uz","vi","zh","zh-Hant"];
