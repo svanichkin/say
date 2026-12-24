@@ -46,6 +46,12 @@ The first column has five lines:
   that offers Say for your friend's device and then calls you (where the
   system has no sharing, the link is copied). In the system look these two
   are the **Call** tab, its parts at the left.
+  The link has your name, your address and your photo, made small in black and
+  white points and hidden behind the smiley: the page shows it, and nothing is
+  uploaded anywhere. The first time, making it takes a moment, and the button
+  shows a spinner. If the smiley is lost on the way, the link still works,
+  without the photo. There is no photo in the link when your card has none, or
+  when **Settings → Privacy** shows your photo to no one.
 - **Settings**: the contacts (where they come from, your card, how names
   show), this device's label, the network, ghost mode, menu sounds and Say's
   icon (in the Dock or in the tray).
@@ -181,6 +187,10 @@ address being typed into **Call an address**:
     which.
   - **Neon**: a glowing tube along the edge, the frame in its colour (**Neon
     colour**). **Motion** moves the neon's light and the edge.
+  - **Blue noise** (✓ on, `x` off, the default): every picture and every
+    video, yours and the other side's, in black and white points. Only what
+    you see changes: the video sent stays as it is, and the other side sees
+    you by their own settings.
   - **Hide**: what a rectangle covers in your picture in ghost mode, the
     **eyes** (the default) or the whole **face**; **Turn with the eyes** (for
     the eyes; ✓ on, `x` off, the default): the rectangle lies along them, and
