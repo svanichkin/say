@@ -1,0 +1,7 @@
+{
+  "images" : [
+    { "filename" : "callicon.png", "idiom" : "universal", "scale" : "3x" }
+  ],
+  "info" : { "author" : "sayicon", "version" : 1 },
+  "properties" : { "template-rendering-intent" : "template" }
+}

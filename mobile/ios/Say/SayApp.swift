@@ -221,6 +221,7 @@ final class Calls: NSObject, ApiEventsProtocol, CXProviderDelegate {
         c.supportsVideo = true
         c.maximumCallsPerCallGroup = 1
         c.supportedHandleTypes = [.generic, .phoneNumber, .emailAddress]
+        c.iconTemplateImageData = UIImage(named: "CallIcon")?.pngData() // the button to Say on the call's screen
         return CXProvider(configuration: c)
     }()
     private var current: UUID?   // the call CallKit shows
@@ -239,6 +240,17 @@ final class Calls: NSObject, ApiEventsProtocol, CXProviderDelegate {
         provider.setDelegate(self, queue: .main)
     }
 
+    /// What CallKit is told of a call: Say has no hold, no conferences and
+    /// no digits to dial in one, so its screen shows no buttons for them.
+    private static func update() -> CXCallUpdate {
+        let u = CXCallUpdate()
+        u.supportsHolding = false
+        u.supportsGrouping = false
+        u.supportsUngrouping = false
+        u.supportsDTMF = false
+        return u
+    }
+
     /// Shows an incoming call (a wake, or a call that came while awake).
     /// handle: who calls as CallKit knows them (nil: who, bare; a wake
     /// does not know yet); video: a video call, else a voice call.
@@ -246,7 +258,7 @@ final class Calls: NSObject, ApiEventsProtocol, CXProviderDelegate {
         if current != nil { then?(); return }
         let id = UUID()
         current = id
-        let update = CXCallUpdate()
+        let update = Self.update()
         update.remoteHandle = handle ?? CXHandle(type: .generic, value: who)
         update.localizedCallerName = who
         update.hasVideo = video
@@ -271,7 +283,7 @@ final class Calls: NSObject, ApiEventsProtocol, CXProviderDelegate {
     /// is told again: nothing else shows.
     func reportWake(_ peer: CallScreenModel.Who?, then: @escaping () -> Void) {
         if let id = current {
-            let update = CXCallUpdate()
+            let update = Self.update()
             update.remoteHandle = CXHandle(type: .generic, value: "Say")
             provider.reportNewIncomingCall(with: id, update: update) { err in
                 CoreLog.shared.log("[CallKit] wake with the call shown: \(err?.localizedDescription ?? "reported")")
@@ -335,7 +347,7 @@ final class Calls: NSObject, ApiEventsProtocol, CXProviderDelegate {
                 guard self.current == id, CallScreenModel.shared.who?.host.lowercased() == peer.host.lowercased() else {
                     CoreLog.shared.log("[CallKit] photo: the call changed"); return
                 }
-                let update = CXCallUpdate()
+                let update = Self.update()
                 update.remoteHandle = handle
                 update.localizedCallerName = peer.displayName
                 self.provider.reportCall(with: id, updated: update)
@@ -425,7 +437,7 @@ final class Calls: NSObject, ApiEventsProtocol, CXProviderDelegate {
             let fallback = who.flatMap { $0.isEmpty ? nil : $0 } ?? "Say"
             let name = peer.flatMap { $0.name == nil ? nil : $0.displayName } ?? fallback
             if let id = self.current, let w = self.woke, w.id == id, w.host == host { // shown as it is by the wake
-                let u = CXCallUpdate()
+                let u = Self.update()
                 u.hasVideo = video
                 self.provider.reportCall(with: id, updated: u)
                 self.noCall?.cancel()
@@ -434,7 +446,7 @@ final class Calls: NSObject, ApiEventsProtocol, CXProviderDelegate {
             }
             let handle = self.handle(name, peer: peer)
             if let id = self.current {
-                let u = CXCallUpdate()
+                let u = Self.update()
                 u.remoteHandle = handle
                 u.localizedCallerName = name
                 u.hasVideo = video
@@ -463,7 +475,7 @@ final class Calls: NSObject, ApiEventsProtocol, CXProviderDelegate {
             guard let id = self.current, let peer = CallScreenModel.shared.who,
                   peer.host == host, peer.name != nil else { return }
             if let w = self.woke, w.id == id, w.host == host { return } // shown as it is by the wake
-            let update = CXCallUpdate()
+            let update = Self.update()
             update.localizedCallerName = peer.displayName
             let handle = self.handle(peer.displayName, peer: peer)
             update.remoteHandle = handle
@@ -559,10 +571,14 @@ final class Calls: NSObject, ApiEventsProtocol, CXProviderDelegate {
 /// Where a call's sound goes, as FaceTime's: the loudspeaker while the phone
 /// is held in front (a video call), its ear speaker and no camera while it
 /// is held to the ear (the proximity sensor; the screen goes dark), the
-/// headphones whenever they are on. The voice goes on either way.
+/// headphones whenever they are on. The speaker or the ear chosen on
+/// CallKit's screen (its Audio button) stays while the phone is held in front.
+/// The voice goes on either way.
 final class Ear: NSObject {
     static let shared = Ear()
     private var on = false
+    private var asked: AVAudioSession.Port?  // the one route() put last
+    private var chosen: AVAudioSession.Port? // the one the user did, for the phone held in front
     private var turnedOff = false // the ear turned the camera off: away, it is turned on again
 
     func start() {
@@ -571,7 +587,7 @@ final class Ear: NSObject {
         UIDevice.current.isProximityMonitoringEnabled = true
         NotificationCenter.default.addObserver(self, selector: #selector(changed),
             name: UIDevice.proximityStateDidChangeNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(changed),
+        NotificationCenter.default.addObserver(self, selector: #selector(rerouted(_:)),
             name: AVAudioSession.routeChangeNotification, object: nil)
         route()
     }
@@ -582,6 +598,8 @@ final class Ear: NSObject {
         NotificationCenter.default.removeObserver(self)
         UIDevice.current.isProximityMonitoringEnabled = false
         try? AVAudioSession.sharedInstance().overrideOutputAudioPort(.none)
+        asked = nil
+        chosen = nil
         turnedOff = false // the next call puts the camera as it is made (on, or off in a voice call)
     }
 
@@ -589,8 +607,24 @@ final class Ear: NSObject {
         DispatchQueue.main.async { self.route() }
     }
 
+    /// The sound goes another way. Put there by an override not ours, in front:
+    /// the user chose it. Any other change (the session set anew, headphones
+    /// taken off) is put right by route().
+    @objc private func rerouted(_ note: Notification) {
+        let why = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
+        DispatchQueue.main.async {
+            let outs = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType)
+            CoreLog.shared.log("[audio] route \(outs.map(\.rawValue)), reason \(why?.rawValue ?? 0)")
+            if self.on, why == .override, !UIDevice.current.proximityState, let asked = self.asked, outs != [asked],
+               outs == [.builtInReceiver] || outs == [.builtInSpeaker] {
+                self.chosen = outs[0]
+            }
+            self.route()
+        }
+    }
+
     /// Applies where the phone is held: at the ear, the ear speaker and the
-    /// camera off; in front, the loudspeaker and the camera on again if the
+    /// camera off; in front, the loudspeaker (or the one chosen) and the camera on again if the
     /// ear turned it off (a voice call's stays off).
     func route() {
         guard on else { return }
@@ -606,9 +640,10 @@ final class Ear: NSObject {
         let s = AVAudioSession.sharedInstance()
         let outs = s.currentRoute.outputs.map(\.portType)
         guard outs.allSatisfy({ $0 == .builtInReceiver || $0 == .builtInSpeaker }) else { return } // headphones: theirs
-        let want: AVAudioSession.Port = atEar ? .builtInReceiver : .builtInSpeaker
+        let want: AVAudioSession.Port = atEar ? .builtInReceiver : chosen ?? .builtInSpeaker
+        asked = want
         if outs != [want] { // else the change would tell us again, and again
-            try? s.overrideOutputAudioPort(atEar ? .none : .speaker)
+            try? s.overrideOutputAudioPort(want == .builtInSpeaker ? .speaker : .none)
         }
     }
 }
