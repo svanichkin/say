@@ -20,6 +20,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,6 +38,9 @@ func main() {
 	}
 	if relay == "" {
 		log.Fatal("sealpart: no SAY_RELAY: the relay's address")
+	}
+	if host, _, err := net.SplitHostPort(relay); err == nil {
+		relay = host // the port is every node's, the core's to know
 	}
 	key := make([]byte, 32)
 	rand.Read(key)
