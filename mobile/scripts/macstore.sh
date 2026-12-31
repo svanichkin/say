@@ -50,6 +50,7 @@ cat >"$out/Say.entitlements" <<'PLIST'
 <plist version="1.0">
 <dict>
 	<key>com.apple.security.app-sandbox</key><true/>
+	<key>com.apple.developer.ubiquity-kvstore-identifier</key><string>9T562547W8.ru.at.say</string>
 	<key>com.apple.security.network.client</key><true/>
 	<key>com.apple.security.network.server</key><true/>
 	<key>com.apple.security.device.camera</key><true/>
