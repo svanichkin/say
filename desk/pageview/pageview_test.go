@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/saycore/api"
@@ -293,4 +294,67 @@ func TestSyncPlus(t *testing.T) {
 		return
 	}
 	t.Fatal("missing +")
+}
+
+// A remote edit updates the stored card directly, without previewing or
+// changing the local default. A phone can stay on the list throughout.
+func TestContactListSyncedStyle(t *testing.T) {
+	e := start(t)
+	app, err := api.TheApp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := app.Store()
+	add := func(name, host string) string {
+		uid, err := store.Update("", func(p *contacts.Person) {
+			p.Given = name
+			p.Devices = []contacts.Device{{Host: host, Port: 7777}}
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return uid
+	}
+	bob := add("Bob", "201::2")
+	ann := add("Ann", "201::3")
+	row := func(uid string) part {
+		t.Helper()
+		for _, p := range shown(t, 390).Parts {
+			if p.Key == "p:"+uid {
+				return p
+			}
+		}
+		t.Fatal("missing contact", uid)
+		return part{}
+	}
+	edit := func(style string) {
+		t.Helper()
+		n := e.changed.Load()
+		if _, err := store.Update(bob, func(p *contacts.Person) { p.SetLook([]byte(style)) }); err != nil {
+			t.Fatal(err)
+		}
+		for deadline := time.Now().Add(3 * time.Second); e.changed.Load() == n; time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("no refresh after style edit")
+			}
+		}
+	}
+	before := row(bob)
+	other := row(ann)
+	edit(`{"form":"star"}`)
+	star := row(bob)
+	if star.Style == "" || star.Style == before.Style || star.Key != before.Key || *star.Item.Avatar != *before.Item.Avatar {
+		t.Fatal("style-only update did not reach list independently of photo")
+	}
+	edit(`{"form":"heart"}`)
+	if heart := row(bob); heart.Style == star.Style || heart.Style == "" {
+		t.Fatal("second style unchanged")
+	}
+	if row(ann).Style != other.Style {
+		t.Fatal("unrelated row changed")
+	}
+	edit("")
+	if row(bob).Style != before.Style {
+		t.Fatal("reset did not restore inherited style")
+	}
 }

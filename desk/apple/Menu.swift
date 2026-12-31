@@ -89,6 +89,7 @@ struct MenuScreenData: Decodable {
         var name: String
         var icon: String?
         var avatar: MenuItem.Avatar?
+        var avatarStyle: String?
         var about: Bool? // pressed it does what it is for (a call back); its i opens what tells about it
         var id: String { key }
     }
@@ -102,6 +103,7 @@ struct MenuScreenData: Decodable {
         var kind: String // link, check, field, slider, choice, label, picture, bar, round, value, act, menu, title, words, next (desk/model.Rows)
         var text: String // as it reads now: a flash, a delete pressed once
         var item: MenuItem
+        var avatarStyle: String?
         var keys: [String]?
         var choices: [MenuItem]?
         var ticked: Int?
@@ -671,7 +673,7 @@ struct PartButton: View {
     var body: some View {
         HStack(spacing: 8) {
             if let avatar = part.avatar {
-                AvatarView(avatar: avatar, sidebar: true).fixedSize()
+                AvatarView(avatar: avatar, sidebar: true).id(part.avatarStyle).fixedSize()
             } else {
                 Image(systemName: Signs.of(part.icon)).frame(width: AvatarView.sidebarSide)
             }
@@ -853,7 +855,7 @@ struct LineRow: View {
                 if let a = item.avatar, a.uid == "pairing:qr" {
                     PairingImage(tag: a.tag ?? "")
                 } else {
-                    Button(action: press) { PictureView(avatar: item.avatar, busy: item.busy == true).padding(.horizontal, 24) }
+                    Button(action: press) { PictureView(avatar: item.avatar, busy: item.busy == true).id(line.avatarStyle).padding(.horizontal, 24) }
                         .buttonStyle(.plain)
                 }
             case "check":
@@ -979,7 +981,7 @@ struct LineRow: View {
             Text(line.text)
                 .foregroundStyle(item.danger == true ? Color.red : Color.primary)
             Spacer()
-            if let a = item.avatar { AvatarView(avatar: a) } // at the right
+            if let a = item.avatar { AvatarView(avatar: a).id(line.avatarStyle) } // at the right
             if item.icon == "copy" { // it copies
                 Image(systemName: "doc.on.doc").foregroundStyle(Color.secondary)
             }

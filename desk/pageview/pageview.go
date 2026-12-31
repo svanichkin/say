@@ -9,6 +9,8 @@
 package pageview
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"slices"
 	"sync"
@@ -146,7 +148,7 @@ func lineAt(place string, i int) (model.PageLine, bool) {
 //
 //	{"tabs": [{"key", "title", "icon"}], "tab": the one chosen,
 //	 "alone": one column, "list": in it the parts shown, not the page,
-//	 "parts": [{"key", "name", "icon", "avatar"}],
+//	 "parts": [{"key", "name", "icon", "avatar", "avatarStyle"}],
 //	 "part": the one chosen, "plus": the tab's + shown,
 //	 "pages": [the part's page, those opened over it, the one shown last]}
 //
@@ -202,7 +204,22 @@ type tab struct {
 	Icon  string `json:"icon"`
 }
 
+// A synced contact style changes independently of the photo tag. Keep
+// the photo cache and row identity stable when only the style changes.
+func avatarStyle(it menus.Item) string {
+	if it.Avatar == nil || it.Avatar.UID == "" || it.Avatar.UID == menus.PairingQR {
+		return ""
+	}
+	data := menus.PersonLook(it.Avatar.UID)
+	if len(data) == 0 {
+		return ""
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:12])
+}
+
 type part struct {
+	Style  string     `json:"avatarStyle,omitempty"`
 	Key    string     `json:"key"`
 	Name   string     `json:"name"`
 	Icon   string     `json:"icon,omitempty"`
@@ -225,6 +242,7 @@ type page struct {
 }
 
 type line struct {
+	Style   string       `json:"avatarStyle,omitempty"`
 	Kind    string       `json:"kind"`
 	Text    string       `json:"text"`
 	Item    menus.Item   `json:"item"`
@@ -263,6 +281,7 @@ func screenOf(w *model.Way, m *model.Menu, s model.Shown) screen {
 		p := part{Key: it.Key, Name: model.ItemName(it), Item: it, About: it.About}
 		if it.Avatar != nil {
 			p.Avatar = it.Avatar
+			p.Style = avatarStyle(it)
 		} else {
 			p.Icon = model.Icon(it.Key)
 		}
@@ -379,7 +398,7 @@ func pageOf(m *model.Menu, pg shownPage) page {
 	for i, l := range pg.lines {
 		text, blink := m.ShownAt(l.Keys, l.Item)
 		out.Lines = append(out.Lines, line{
-			Kind: kinds[ks[i]], Text: text, Item: l.Item, Keys: l.Keys,
+			Kind: kinds[ks[i]], Text: text, Item: l.Item, Keys: l.Keys, Style: avatarStyle(l.Item),
 			Choices: l.Choices, Ticked: model.Ticked(l.Choices), More: l.More,
 			Head: l.Head, Foot: l.Foot, Apart: l.Apart, Read: l.Read, Further: model.OpensFurther(l.Item), Blink: blink, Edit: l.Edit,
 		})
