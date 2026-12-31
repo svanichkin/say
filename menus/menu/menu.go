@@ -46,7 +46,8 @@ type Item struct {
 	Leave   func() // done as the column it opened is closed (under the menu's lock: no menu calls)
 	// Leaf: a column with nothing but < and x is not opened, only Enter
 	// done (a folder without folders).
-	Leaf bool
+	Leaf   bool
+	Direct bool // Open by pressing the row itself, without a separate button.
 	// About: Do is what it is for and Open tells about it (a call in the
 	// history: Do calls, Open is the contact): Enter does it, → opens; a
 	// system look's button at its row's end, which opens, reads i, not ….
@@ -131,10 +132,11 @@ type Item struct {
 
 // What an item is on a page of its own (Item.Role).
 const (
-	RoleHello = "hello" // a welcome's name: its page is one, Say's icon over it, all in its middle
-	RoleTitle = "title" // the page's name, large, in the middle over its lines
-	RoleWords = "words" // what is said under the name
-	RoleNext  = "next"  // the page's one button, wide, at its end: Enter presses it
+	RoleSection = "section" // heading above the next block on a native page
+	RoleHello   = "hello"   // a welcome's name: its page is one, Say's icon over it, all in its middle
+	RoleTitle   = "title"   // the page's name, large, in the middle over its lines
+	RoleWords   = "words"   // what is said under the name
+	RoleNext    = "next"    // the page's one button, wide, at its end: Enter presses it
 )
 
 // Field is an editable line: its value, or the placeholder (faint) while

@@ -16,22 +16,23 @@ import (
 // it, shining outside it too; the edge and the neon moving. Worked out by
 // look, as everywhere; Windows has none of its own.
 
-// shineRound is how far outside a picture its neon shines (0: there is none).
-func shineRound() int {
-	if look.PictureShine().Neon == 0 {
+// shineRound is how far outside a picture of one shown as f its neon shines (0: there is none).
+func shineRound(f look.Face) int {
+	if f.Shine().Neon == 0 {
 		return 0
 	}
 	return px(paint.GlowRound, wnd.dpi)
 }
 
 // shines: more than the shape and its edge is to be drawn.
-func shines() bool { return look.PictureShine() != look.Shine{} }
+func shines(f look.Face) bool { return f.Shine() != look.Shine{} }
 
 // portrayed is a person's picture a control draws with the effects: w x h
 // pixels, its corners round of 100; the control leaves it shineRound more on
 // each side.
 type portrayed struct {
 	img   *image.RGBA
+	face  look.Face // how they are shown
 	round int
 	turns bool // another picture being put: the waiting ring over it
 }
@@ -40,7 +41,7 @@ func (p *portrayed) size() (w, h int) {
 	if p.img == nil {
 		return 0, 0
 	}
-	m := shineRound()
+	m := shineRound(p.face)
 	return p.img.Rect.Dx() + 2*m, p.img.Rect.Dy() + 2*m
 }
 
@@ -51,7 +52,7 @@ func (p *portrayed) draw(d *drawItem) {
 		surface(d.DC, d.Ctl, d.Rc)
 		return
 	}
-	m := shineRound()
+	m := shineRound(p.face)
 	w, h := p.img.Rect.Dx(), p.img.Rect.Dy()
 	if avail := int(d.Rc.Bottom) - 2*m; avail < h {
 		w, h = max(1, w*max(1, avail)/h), max(1, avail)
@@ -68,7 +69,7 @@ func (p *portrayed) draw(d *drawItem) {
 	}
 	x, y := (int(d.Rc.Right)-w)/2-m, (int(d.Rc.Bottom)-h)/2-m
 	at := groundAt(d.Ctl)
-	whole := paint.Dressed(img, p.round, shineRound(), func(px, py int) color.RGBA { return at(max(0, x+px), max(0, y+py)) })
+	whole := paint.Dressed(img, p.face, p.round, m, func(px, py int) color.RGBA { return at(max(0, x+px), max(0, y+py)) })
 	l, t, r, b := int32(x), int32(y), int32(x+whole.Rect.Dx()), int32(y+whole.Rect.Dy())
 	for _, side := range []rect{{0, 0, d.Rc.Right, t}, {0, b, d.Rc.Right, d.Rc.Bottom}, {0, t, l, b}, {r, t, d.Rc.Right, b}} {
 		if side.Right > side.Left && side.Bottom > side.Top {
@@ -82,9 +83,9 @@ func (p *portrayed) draw(d *drawItem) {
 const shineTimer = 7
 
 // shineOn has w told (wmTimer, shineTimer) to draw what moves on it anew,
-// while anything does.
+// while anything does (on).
 func shineOn(w hwnd, on bool) {
-	if on && look.PictureShine().Motion > 0 {
+	if on {
 		call(pSetTimer, w, shineTimer, 1000/12, 0)
 	} else {
 		call(pKillTimer, w, shineTimer)

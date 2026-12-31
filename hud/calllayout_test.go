@@ -7,11 +7,13 @@ import "testing"
 // else or its frame, all on the screen.
 func TestCallLayoutPlaces(t *testing.T) {
 	for name, m := range map[string]CallMargins{
-		"window":             WindowCall,
-		"window, golden":     {Border: 2, Side: 4, Gap: 5, Separator: 2, Framed: true, Ratio: 1.618},
-		"terminal, golden":   {Border: 1, Side: 1, Gap: 1, Separator: 1, MaxCols: 160, MaxRows: 80, Ratio: 1.618},
-		"terminal, framed":   {Border: 2, Side: 4, Gap: 4, Separator: 1, Framed: true, MaxCols: 160, MaxRows: 80},
-		"terminal, unframed": {Border: 1, Side: 1, Gap: 1, Separator: 1, MaxCols: 160, MaxRows: 80},
+		"window":                WindowCall,
+		"window, golden":        {Border: 2, Side: 4, Gap: 5, Separator: 2, Framed: true, Ratio: 1.618},
+		"window, a tall peer":   {Border: 2, Side: 4, Gap: 5, Separator: 2, Framed: true, PeerRatio: 1 / 1.618},
+		"terminal, a wide peer": {Border: 1, Side: 1, Gap: 1, Separator: 1, MaxCols: 160, MaxRows: 80, Ratio: 1 / 1.618, PeerRatio: 1.618},
+		"terminal, golden":      {Border: 1, Side: 1, Gap: 1, Separator: 1, MaxCols: 160, MaxRows: 80, Ratio: 1.618},
+		"terminal, framed":      {Border: 2, Side: 4, Gap: 4, Separator: 1, Framed: true, MaxCols: 160, MaxRows: 80},
+		"terminal, unframed":    {Border: 1, Side: 1, Gap: 1, Separator: 1, MaxCols: 160, MaxRows: 80},
 	} {
 		stacked := 0
 		for cols := 30; cols <= 400; cols += 3 {
@@ -26,7 +28,7 @@ func TestCallLayoutPlaces(t *testing.T) {
 				if p.Chat.Col != p.Self.Col || right(p.Chat) != right(p.Peer) {
 					bad("the chat is not as wide as the views")
 				}
-				if p.Self.Cols != p.Peer.Cols || p.Self.Rows != p.Peer.Rows {
+				if p.Self.Cols != p.Peer.Cols || m.PeerRatio == 0 && p.Self.Rows != p.Peer.Rows {
 					bad("the views differ")
 				}
 				for i, v := range []Rect{p.Self, p.Peer} {
@@ -93,17 +95,18 @@ func TestCallLayoutRatio(t *testing.T) {
 // A phone keeps the window's margins round its views, and what the system
 // covers at the top clear.
 func TestPhoneMargins(t *testing.T) {
-	for _, ratio := range []float64{1, 1.618} {
+	for i, ratio := range []float64{1, 1.618, 1, 1 / 1.618} {
+		peer := []float64{0, 0, 1.618, 1.618}[i]
 		for cols := 40; cols <= 47; cols++ {
 			for rows := 40; rows <= 52; rows++ {
 				m := WindowCall
-				m.Stacked, m.Ratio, m.Top = true, ratio, rows%3*2 // none, less than the margin, more
+				m.Stacked, m.Ratio, m.PeerRatio, m.Top = true, ratio, peer, rows%3*2 // none, less than the margin, more
 				p, ok := CallLayout(cols, rows, m)
 				last := p.Captions[1].Row
 				if p.Chat.Row != last+1+m.Separator {
 					t.Errorf("%dx%d: the chat on row %d, the caption over it on %d", cols, rows, p.Chat.Row, last)
 				}
-				if !ok || p.Self.Col <= m.Side || p.Self.Col+p.Self.Cols-1 > cols-m.Side || p.Self.Row <= max(m.Border, m.Top) || last > rows-m.Border {
+				if !ok || p.Self.Col <= m.Side || p.Self.Col+p.Self.Cols-1 > cols-m.Side || p.Self.Row <= max(m.Border, m.Top) || last > rows-m.Border || peer > 0 && p.Self.Rows <= p.Peer.Rows {
 					t.Errorf("%dx%d, %.2f as wide as tall: over the margins: %+v", cols, rows, ratio, p)
 				}
 			}

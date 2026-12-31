@@ -1620,7 +1620,7 @@ func nearest(items []menus.Item, i int) int {
 // field typed in, nor one not to be chosen, nor the line's own items) and
 // has nothing at its right already (a picture, a call's icon): its >.
 func OpensFurther(it menus.Item) bool {
-	return it.Opens && !it.Leaf && it.Field == nil && !it.Off && !it.Back && !it.Close && !it.Bottom && it.Icon == "" && it.Avatar == nil
+	return it.Opens && !it.Direct && !it.Leaf && it.Field == nil && !it.Off && !it.Back && !it.Close && !it.Bottom && it.Icon == "" && it.Avatar == nil
 }
 
 // Chosen reports whether the item is one of a column of choices that is

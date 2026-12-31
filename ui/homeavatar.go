@@ -70,8 +70,9 @@ func writeHomeAvatar(cv *canvas, it menus.Item, row, col, cols int, style ink, c
 		homePut(cv, row, col+3-hud.TextWidth(initials), cols, initials, style)
 		return
 	}
-	ratio, round := look.FaceShape(look.Golden, 50)
-	cv.g.MarkAvatar(cells.Avatar{Edge: look.PictureEdge(), Shine: look.Shine{Noise: look.PictureShine().Noise}, Row: row - 1, Col: col + cv.shift - 1, Cols: 3, Rows: 1, Ratio: ratio, Round: round, Key: photoKey(a), Initials: initials, Colour: rgb(c)})
+	face := look.FaceOf(a.UID)
+	ratio, round := face.Shape(look.Golden, 50)
+	cv.g.MarkAvatar(cells.Avatar{Edge: face.Edge(), Shine: look.Shine{Noise: face.Shine().Noise}, Row: row - 1, Col: col + cv.shift - 1, Cols: 3, Rows: 1, Ratio: ratio, Round: round, Key: photoKey(a), Initials: initials, Colour: rgb(c)})
 }
 
 // photoKey names the avatar's picture for the window (PixelPhoto; "":
@@ -100,29 +101,40 @@ func homeSpan(it menus.Item, width int) int {
 		return 1
 	}
 	if pixelMode {
-		ratio, _ := homePictureShape()
+		ratio, _ := homePictureShape(it.Avatar)
 		return int(math.Ceil(float64(width)/2/max(1, ratio))) + 1 // a tall one as high as a square, narrower
 	}
-	return homePictureRows(width)
+	return homePictureRows(it.Avatar, width)
+}
+
+// homeFace is how the person with that picture is shown (nil: as everyone).
+func homeFace(a *api.Avatar) look.Face {
+	if a == nil {
+		return look.FaceNow()
+	}
+	if a.UID == menus.PairingQR {
+		return look.Face{Chosen: true, Form: look.FormSquare}
+	}
+	return look.FaceOf(a.UID)
 }
 
 // homePictureShape is the shape of a person's picture on its own.
-func homePictureShape() (ratio float64, round int) { return look.FaceShape(1, 100) }
+func homePictureShape(a *api.Avatar) (ratio float64, round int) { return homeFace(a).Shape(1, 100) }
 
 // homePictureCols is the cells a terminal's picture takes across a column
 // width wide: a tall one fewer (it is as high as a square), by an even
 // number: its middle the column's.
-func homePictureCols(width int) int {
-	ratio, _ := homePictureShape()
+func homePictureCols(a *api.Avatar, width int) int {
+	ratio, _ := homePictureShape(a)
 	return width - 2*int(float64(width)*(1-min(1, ratio))/2)
 }
 
 // homePictureRows is the rows a terminal's picture width cells wide takes:
 // an odd count (its middle a row's middle, where the initials stand), two
 // pixels a row.
-func homePictureRows(width int) int {
-	ratio, _ := homePictureShape()
-	return int(math.Ceil(float64(homePictureCols(width))/2/ratio)) | 1
+func homePictureRows(a *api.Avatar, width int) int {
+	ratio, _ := homePictureShape(a)
+	return int(math.Ceil(float64(homePictureCols(a, width))/2/ratio)) | 1
 }
 
 // homePictureWidth is a column's width with a person's picture in a
@@ -155,6 +167,7 @@ func writeHomePicture(cv *canvas, it menus.Item, row, col, width, span, top, bot
 	if it.Busy { // another one being put: the turning sign in its place
 		a = &api.Avatar{UID: a.UID, Initials: model.Turning()}
 	}
+	face := homeFace(a)
 	initials := strings.Map(func(r rune) rune {
 		if r == ';' || r < ' ' || r == 0x7f {
 			return -1
@@ -163,16 +176,16 @@ func writeHomePicture(cv *canvas, it menus.Item, row, col, width, span, top, bot
 	}, a.Initials)
 	if pixelMode {
 		// the window cuts it to its column's frame, as video is
-		ratio, round := homePictureShape()
-		cv.g.MarkAvatar(cells.Avatar{Edge: look.PictureEdge(), Shine: look.PictureShine(), Row: row - 1, Col: col + cv.shift - 1, Cols: width, Rows: span, Ratio: ratio, Round: round, Key: photoKey(a), Initials: initials, Colour: rgb(c)})
+		ratio, round := homePictureShape(a)
+		cv.g.MarkAvatar(cells.Avatar{Edge: face.Edge(), Shine: face.Shine(), Row: row - 1, Col: col + cv.shift - 1, Cols: width, Rows: span, Ratio: ratio, Round: round, Key: photoKey(a), Initials: initials, Colour: rgb(c)})
 		return
 	}
 	// The circle in pixels (a cell's width, half its height), its middle
 	// the middle of the initials' cells: their row's (k), across where
 	// they stand (ix), so that they sit in it straight.
-	rows := homePictureRows(width)
+	rows := homePictureRows(a, width)
 	full := width
-	width = homePictureCols(full)
+	width = homePictureCols(a, full)
 	col += (full - width) / 2
 	k := rows / 2    // the middle row
 	if a.Tag != "" { // a picture: no initials over it
@@ -186,10 +199,10 @@ func writeHomePicture(cv *canvas, it menus.Item, row, col, width, span, top, bot
 	// Drawn as video is (look's cells), the rows on the screen; only the
 	// cells the circle touches: round it the plate (or the screen) stays
 	// as it is drawn, not as video's colours show it.
-	ratio, round := homePictureShape()
+	ratio, round := homePictureShape(a)
 	w := float64(width * 4) // the picture in the cells' pixels, 4 x 8 a cell
 	h := w / ratio
-	dressed := suitNow(look.PictureEdge(), look.PictureShine(), round, true)
+	dressed := suitNow(face.Edge(), face.Shine(), round, true)
 	homeMoving = homeMoving || dressed.at > 0
 	frame := pictureTextFrame(width, rows, photo.Of(a, int(w), int(h)), int(h), dressed, back, dim)
 	at := col + cv.shift

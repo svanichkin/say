@@ -101,7 +101,7 @@ func paintOwn(dc uintptr) {
 		paint.Cut(img, px(8, wnd.dpi)*200/max(1, min(w, h)))
 		img = paint.FlatOn(img, groundAt(own.view))
 	} else {
-		img = paint.Dressed(img, round, shineRound(), groundAt(own.view))
+		img = paint.Dressed(img, look.FaceNow(), round, shineRound(look.FaceNow()), groundAt(own.view))
 	}
 	drawImage(dc, img, 0, 0)
 }
@@ -111,7 +111,7 @@ func ownRound() int {
 	if _, round := look.FaceShape(1, -1); round < 0 || own.whole {
 		return 0
 	}
-	return shineRound()
+	return shineRound(look.FaceNow())
 }
 
 const snowRate = 30 // the snow's frames a second

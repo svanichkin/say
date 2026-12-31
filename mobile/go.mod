@@ -1,11 +1,11 @@
 module github.com/svanichkin/say/mobile
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/hajimehoshi/ebiten/v2 v2.10.5
 	github.com/svanichkin/say v3.0.0+incompatible
-	github.com/svanichkin/saycore v0.5.31
+	github.com/svanichkin/saycore v0.5.32
 	golang.org/x/mobile v0.0.0-20261202152028-1141fba19917
 )
 
@@ -36,12 +36,14 @@ require (
 	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/quic-go/quic-go v0.66.0 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
+	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e // indirect
 	github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef // indirect
 	github.com/svanichkin/babe v0.5.3 // indirect
 	github.com/svanichkin/gocam v0.6.3 // indirect
 	github.com/svanichkin/keyvault v0.2.0 // indirect
 	github.com/svanichkin/sayproto v0.1.0 // indirect
 	github.com/svanichkin/ygg v0.7.3 // indirect
+	github.com/svanichkin/yggsync v0.0.12 // indirect
 	github.com/thesyncim/gopus v0.2.2 // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
 	github.com/x448/float16 v0.8.4 // indirect

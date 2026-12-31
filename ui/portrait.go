@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/say/photo"
 	"image"
 	"sync"
@@ -31,10 +32,22 @@ func SetPortraits(peer, self *api.Avatar) {
 	portraits.Unlock()
 }
 
+// faceAt is how the person on a pane is shown: the peer (their own look, on
+// their card), or us.
+func faceAt(peer bool) look.Face {
+	portraits.Lock()
+	a := portraits.peer
+	portraits.Unlock()
+	if !peer || a == nil {
+		return look.FaceNow()
+	}
+	return look.FaceOf(a.UID)
+}
+
 // portraitOf is the peer's picture (peer) or ours for a pane's picture
 // w x h, loaded once a size (nil: none).
 func portraitOf(peer bool, w, h int) image.Image {
-	pw, ph := portraitSize(w, h)
+	pw, ph := portraitSize(faceAt(peer), w, h)
 	portraits.Lock()
 	defer portraits.Unlock()
 	i, a := 1, portraits.self

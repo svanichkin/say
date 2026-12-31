@@ -48,26 +48,28 @@ import kotlin.math.roundToInt
 
 /** The face's shape and its effects as chosen now (read again as the menu
  *  changes). round: its corners, nil a list's own; large: with its colours
- *  apart, its neon and motion too (a picture in a row stays still, with none). */
-class FaceLook(val round: Int?, val edge: String, val noise: Boolean, val split: Float, val neon: Int, val hue: Int, val motion: Int)
+ *  apart, its neon and motion too (a picture in a row stays still, with none).
+ *  who: the person shown (their avatar's uid), who may have a look of their
+ *  own; "": as everyone. */
+class FaceLook(val who: String, val round: Int?, val edge: String, val noise: Int, val split: Float, val neon: Int, val hue: Int, val motion: Int)
 
 @Composable
-fun faceLook(round: Int?, large: Boolean = false): FaceLook {
+fun faceLook(who: String, round: Int?, large: Boolean = false): FaceLook {
     @Suppress("UNUSED_EXPRESSION") SayMenu.version // asked again when the menu changed (a knob moved)
-    return FaceLook(round, Callview.faceEdge(), Callview.faceNoise(), if (large) Callview.faceSplit().toFloat() else 0f,
-        if (large) Callview.faceNeon().toInt() else 0, Callview.faceHue().toInt(), if (large) Callview.faceMotion().toInt() else 0)
+    return FaceLook(who, round, Callview.faceEdge(who), Callview.faceNoise(who).toInt(), if (large) Callview.faceSplit(who).toFloat() else 0f,
+        if (large) Callview.faceNeon(who).toInt() else 0, Callview.faceHue(who).toInt(), if (large) Callview.faceMotion(who).toInt() else 0)
 }
 
 /** A picture's colours apart, by points: its three lights, the one to the
  *  left, the one staying, the one to the right, each red, green, blue. */
-class SplitLights(val by: Float) {
-    val lights = (0 until 3).map { i -> Color((0 until 3).map { Callview.faceSplitColour(i.toLong(), it.toLong()).toFloat() }.let { Color(it[0], it[1], it[2]) }.value) }
+class SplitLights(val who: String, val by: Float) {
+    val lights = (0 until 3).map { i -> Color((0 until 3).map { Callview.faceSplitColour(who, i.toLong(), it.toLong()).toFloat() }.let { Color(it[0], it[1], it[2]) }.value) }
 }
 
 val LocalSplit = compositionLocalOf<SplitLights?> { null }
 
-/** In black and white points (FillingImage). */
-val LocalNoise = compositionLocalOf { false }
+/** In black and white points so large, 0: not (FillingImage). */
+val LocalNoise = compositionLocalOf { 0 }
 
 /** The neon's room outside the picture, all around. */
 private val glowMargin = 14.dp
@@ -103,7 +105,7 @@ fun FaceShaped(look: FaceLook, modifier: Modifier = Modifier, content: @Composab
                 drawImage(it, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), blendMode = BlendMode.DstIn)
             }
         }
-        CompositionLocalProvider(LocalNoise provides look.noise, LocalSplit provides if (look.split > 0) SplitLights(look.split) else null) {
+        CompositionLocalProvider(LocalNoise provides look.noise, LocalSplit provides if (look.split > 0) SplitLights(look.who, look.split) else null) {
             Box(Modifier.matchParentSize().then(shaped), content = content)
         }
     }
@@ -140,7 +142,7 @@ private object FaceImage {
         val m = (margin * w / outer.width).roundToInt()
         val key = "glow|${look.edge}|${w}x$h|$round|${look.neon}|${look.hue}"
         val img = (if (at == 0.0) kept.get(key) else null)
-            ?: bitmap(Callview.faceGlow(look.edge, w.toLong(), h.toLong(), m.toLong(), round.toLong(), look.hue.toLong(), look.neon.toLong(), at), w, h)
+            ?: bitmap(Callview.faceGlow(look.who, look.edge, w.toLong(), h.toLong(), m.toLong(), round.toLong(), look.hue.toLong(), look.neon.toLong(), at), w, h)
                 ?.also { if (at == 0.0) kept.put(key, it) }
             ?: return null
         return Pair(img, margin.roundToInt())
@@ -159,9 +161,9 @@ fun bitmap(rgba: ByteArray?, w: Int, h: Int): ImageBitmap? {
  *  each of its points, and a point's side. */
 private class Noised(val w: Int, val h: Int, val image: ImageBitmap, val dot: Int) {
     companion object {
-        fun of(image: ImageBitmap, w: Int, h: Int): Noised? {
+        fun of(image: ImageBitmap, w: Int, h: Int, noise: Int): Noised? {
             if (w <= 0 || h <= 0) return null
-            val dot = max(1, Callview.faceNoiseDot(w.toLong(), h.toLong()).toInt())
+            val dot = max(1, Callview.faceNoiseDot(w.toLong(), h.toLong(), noise.toLong()).toInt())
             val cols = (w + dot - 1) / dot
             val rows = (h + dot - 1) / dot
             val b = Bitmap.createBitmap(cols, rows, Bitmap.Config.ARGB_8888)
@@ -184,13 +186,13 @@ private class Noised(val w: Int, val h: Int, val image: ImageBitmap, val dot: In
 fun FillingImage(picture: ImageBitmap, modifier: Modifier = Modifier, smooth: Boolean = true) {
     val split = LocalSplit.current
     val noise = LocalNoise.current
-    val quality = if (smooth && !noise) FilterQuality.Medium else FilterQuality.None
-    val made = remember(picture) { arrayOfNulls<Noised>(1) } // drawn again as large: not made again
+    val quality = if (smooth && noise == 0) FilterQuality.Medium else FilterQuality.None
+    val made = remember(picture, noise) { arrayOfNulls<Noised>(1) } // drawn again as large: not made again
     Canvas(modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
-        val noised = if (!noise) null else {
+        val noised = if (noise == 0) null else {
             val w = size.width.roundToInt()
             val h = size.height.roundToInt()
-            made[0]?.takeIf { it.w == w && it.h == h } ?: Noised.of(picture, w, h)?.also { made[0] = it }
+            made[0]?.takeIf { it.w == w && it.h == h } ?: Noised.of(picture, w, h, noise)?.also { made[0] = it }
         }
         val image = noised?.image ?: picture
         val k = noised?.dot?.toFloat() ?: max(size.width / image.width, size.height / image.height)
@@ -222,7 +224,7 @@ private fun DrawScope.fill(image: ImageBitmap, at: Offset, size: Size, filter: C
 @Composable
 fun Initials(text: String?, letters: Float) {
     val split = LocalSplit.current
-    if (split == null && !LocalNoise.current) {
+    if (split == null && LocalNoise.current == 0) {
         Box(Modifier.fillMaxSize().background(Grey), contentAlignment = Alignment.Center) {
             if (!text.isNullOrEmpty()) Text(text, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = letters.sp, maxLines = 1)
             else Icon(Icons.Filled.Person, null, Modifier.fillMaxSize(0.45f), tint = Color.White)
@@ -279,29 +281,40 @@ object CardPhoto {
     }
 }
 
-/** A person's picture in a row: in shape (a part's, at the left), else in
- *  the face's (a circle of the phone's contacts while none is chosen). */
+/** Keep a fixed sidebar slot, with its original corners until a style is chosen. */
 @Composable
-fun AvatarView(a: MenuItem.Avatar, side: Dp, shape: androidx.compose.ui.graphics.Shape?) {
-    val look = faceLook(Callview.faceRound(100).toInt())
-    val ratio = Callview.faceRatio(1.0).toFloat()
-    val w = if (shape != null) side else side * min(1f, ratio)
-    val h = if (shape != null) side else w / ratio
+fun AvatarView(a: MenuItem.Avatar, side: Dp, sidebar: Boolean = false) {
+    val round = Callview.faceRound(a.uid, if (sidebar) -1L else 100L).toInt()
+    val look = faceLook(a.uid, round.takeIf { it >= 0 })
+    val ratio = Callview.faceRatio(a.uid, 1.0).toFloat()
+    val w = side * min(1f, ratio)
+    val h = w / ratio
     val px = with(LocalDensity.current) { Pair(w.roundToPx(), h.roundToPx()) }
     val photo = remember(a.uid, a.tag, px) { CardPhoto.of(a, px.first, px.second) }
-    val inner: @Composable BoxScope.() -> Unit = {
-        if (photo != null) FillingImage(photo) else Initials(a.initials, 14f)
+    Box(if (sidebar) Modifier.size(side) else Modifier, contentAlignment = Alignment.Center) {
+        FaceShaped(look, Modifier.size(w, h)) {
+            if (photo != null) FillingImage(photo) else Initials(a.initials, 14f)
+        }
     }
-    if (shape != null) CompositionLocalProvider(LocalNoise provides look.noise) { Box(Modifier.size(w, h).clip(shape), content = inner) }
-    else FaceShaped(look, Modifier.size(w, h), inner)
 }
 
 /** The portrait on a contact's card: in the face's shape, at most 240 wide;
  *  busy (another picture being put): a spinner over it. */
 @Composable
 fun PictureView(a: MenuItem.Avatar?, busy: Boolean = false) {
-    val look = faceLook(Callview.faceRound(100).toInt(), large = true)
-    val ratio = Callview.faceRatio(1.0).toFloat()
+    if (a?.uid == "pairing:qr") {
+        val code = remember(a.tag) {
+            Menus.photo(a.uid, a.tag ?: "")?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+        }
+        if (code != null) androidx.compose.foundation.Image(
+            bitmap = code, contentDescription = "QR", modifier = Modifier.size(288.dp),
+            filterQuality = FilterQuality.None
+        )
+        return
+    }
+    val who = a?.uid ?: ""
+    val look = faceLook(who, Callview.faceRound(who, 100).toInt(), large = true)
+    val ratio = Callview.faceRatio(who, 1.0).toFloat()
     val w = 240.dp * min(1f, ratio)
     val h = w / ratio
     val px = with(LocalDensity.current) { Pair(w.roundToPx() * 2, h.roundToPx() * 2) }
@@ -320,9 +333,9 @@ fun PictureView(a: MenuItem.Avatar?, busy: Boolean = false) {
  *  yet, or no camera: the snow, as in a call. */
 @Composable
 fun OwnVideo(whole: Boolean) {
-    val ratio = if (whole) 1f else Callview.faceRatio(1.0).toFloat()
-    val round = Callview.faceRound(-1).toInt() // -1: none chosen, the list's own corners
-    val look = faceLook(if (whole || round < 0) null else round, large = true)
+    val ratio = if (whole) 1f else Callview.faceRatio("", 1.0).toFloat()
+    val round = Callview.faceRound("", -1).toInt() // -1: none chosen, the list's own corners
+    val look = faceLook("", if (whole || round < 0) null else round, large = true)
     var frame by remember { mutableStateOf<ImageBitmap?>(null) }
     DisposableEffect(Unit) {
         val main = Handler(Looper.getMainLooper())

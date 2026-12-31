@@ -1,6 +1,7 @@
 package model
 
 import (
+	"github.com/svanichkin/say/look"
 	"reflect"
 	"strings"
 	"testing"
@@ -14,7 +15,7 @@ import (
 // stop at each pane's top (the last one where the chat's bottom is the
 // screen's).
 func TestLayoutCall(t *testing.T) {
-	l := LayoutCall(300, 844, 200, 8, false)
+	l := LayoutCall(300, 844, 200, 8, false, look.FaceNow())
 	if want := []int{0}; !reflect.DeepEqual(l.Stops, want) {
 		t.Fatalf("all fit: stops %v, want %v", l.Stops, want)
 	}
@@ -22,7 +23,7 @@ func TestLayoutCall(t *testing.T) {
 		t.Fatalf("all fit: chat %+v, height %d", c, l.Length)
 	}
 
-	l = LayoutCall(300, 667, 200, 8, false)
+	l = LayoutCall(300, 667, 200, 8, false, look.FaceNow())
 	if c := l.Panes[Chat-1]; c.H != 667-300-8 {
 		t.Fatalf("scrolled: chat %+v", c)
 	}
@@ -33,7 +34,7 @@ func TestLayoutCall(t *testing.T) {
 		t.Fatalf("the last stop shows the chat to the screen's bottom: height %d", l.Length)
 	}
 
-	l = LayoutCall(844, 300, 260, 8, false) // on its side: across, sideways
+	l = LayoutCall(844, 300, 260, 8, false, look.FaceNow()) // on its side: across, sideways
 	if !l.Across || l.Panes[Peer-1] != (Rect{308, 0, 300, 300}) {
 		t.Fatalf("on its side: across %v, the peer's %+v", l.Across, l.Panes[Peer-1])
 	}
@@ -41,7 +42,7 @@ func TestLayoutCall(t *testing.T) {
 		t.Fatalf("on its side: stops %v, want %v", l.Stops, want)
 	}
 
-	l = LayoutCall(250, 700, 500, 8, false) // narrow: a stop a pane
+	l = LayoutCall(250, 700, 500, 8, false, look.FaceNow()) // narrow: a stop a pane
 	if want := []int{0, 258, 516}; !reflect.DeepEqual(l.Stops, want) {
 		t.Fatalf("narrow: stops %v, want %v", l.Stops, want)
 	}

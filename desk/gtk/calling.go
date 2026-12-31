@@ -31,7 +31,8 @@ var calling struct {
 	choose  [3]widget // decline, ghost, accept
 	card    *image.RGBA
 	round   int
-	faced   string // whose face it shows, in which shape
+	who     *api.Avatar // whose picture it is
+	faced   string      // whose face it shows, in which shape
 	ticking bool
 }
 
@@ -155,8 +156,9 @@ func sayCalling(who api.Peer, address, head, more string) {
 		show(calling.words[i], s != "")
 	}
 	setTitle(model.PeerName(who))
-	if key := fmt.Sprint(who.Avatar, paint.ShapeNow(), scale()); key != calling.faced {
+	if key := fmt.Sprint(who.Avatar, paint.ShapeNow(who.Avatar), scale()); key != calling.faced {
 		calling.faced = key
+		calling.who = who.Avatar
 		calling.card, calling.round = paint.CardFace(who.Avatar, px(paint.PictureSide))
 		wearCalling()
 	}
@@ -164,7 +166,7 @@ func sayCalling(who api.Peer, address, head, more string) {
 
 func wearCalling() {
 	if calling.card != nil {
-		wear(calling.face, calling.card, calling.round)
+		wear(calling.face, calling.card, paint.FaceOf(calling.who), calling.round)
 		sized(calling.face, -1, 96) // as large as there is room for
 	}
 }

@@ -27,13 +27,46 @@ name and your contact card. In ghost mode they learn only your address.
 ## Contacts
 
 Say reads your address book (with your permission) to show the people you
-can call. It stays on your device and is never sent anywhere. A contact card
-of your own is sent only to the people you call, and not in ghost mode.
+can call. When you enable contact sync in **Settings → Sync**, Say shares
+your profile and contacts with Say addresses between linked devices over
+Yggdrasil. This includes notes, photos, birthdays and Say settings on the
+cards. Other address book entries, phone numbers and email addresses are
+excluded. Removing a device stops direct sync with it and leaves existing
+copies on that device.
+
+Linked devices share their display names, system types and available OS
+versions in the signed device list. The list records when a device joined.
+Renaming a device in Say updates the list on your other linked devices.
+
+You can choose which data to exchange with a linked device. These rules
+apply to the direct connection. Other linked devices or a shared address
+book may still carry the same changes.
+
+On iPhone and Mac builds with iCloud support, Say links devices automatically. Say uses Apple's
+iCloud Key-Value Store to publish each device's public Say key, platform,
+last activity time and whether it has an existing group. Devices on the
+same Apple Account verify their addresses over Yggdrasil before linking.
+This lets them exchange the enabled data without a QR code.
+To stop direct sync with an already linked device, remove it separately.
+
+On supported Apple builds, the three sync switches follow your Apple
+Account through iCloud Key-Value Store. Say also uses it for enabled
+appearance and voice preferences, including voice names and effects.
+Say excludes recordings, contacts and private keys from this store.
+Turning off a switch leaves existing copies in place. Changes received
+through iCloud may reach other linked devices through YggSync.
+
+Contacts stored in an iCloud address book follow your system Contacts
+settings, independently of Say.
+
+During calls Say shares your own card according to your privacy settings.
+Ghost mode disables this exchange during calls.
 
 ## Camera and microphone
 
-Say uses the camera and the microphone only during a call, and only to send
-your video and voice to the person you are calling.
+Say uses the camera and microphone for calls. It also uses the camera for
+previews, contact photos and scanning an invitation. QR codes are read on
+your device. Say sends no camera frames to a server for recognition.
 
 ## Waking a phone for a call
 

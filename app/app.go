@@ -200,8 +200,8 @@ func openSession(opts *AppOptions, hidden func() bool, attachScreen bool) (s *Se
 	menus.SetSounds(&tones.Caller{}) // what the caller hears: the ring, the fail sound
 	ui.SetMenuSound(tones.Menu)      // the menus' sounds, over whatever plays
 	look.KeepFace(strings.TrimSuffix(opts.ConfigPath, filepath.Ext(opts.ConfigPath)) + "-face.json")
-	menus.SetAppearance(model.FaceItems) // the shape people are shown in, in Внешность
-	menus.SetClipboard(clip.System{})    // what the menu copies: the system's clipboard
+	model.OfferFaces()                // the shape people are shown in, in Внешность
+	menus.SetClipboard(clip.System{}) // what the menu copies: the system's clipboard
 	ui.SetHomePreview(ui.LookPreview(hidden))
 	s.closes = append(s.closes, func() { ui.SetHomePreview(nil) })
 

@@ -23,23 +23,25 @@ type CallMargins struct {
 	Shown                        int
 	Top                          int
 	Ratio                        float64 // a view's width to its height (0: 1, a square)
+	PeerRatio                    float64 // the peer's, in a shape of their own (0: as Ratio)
 }
 
-// view is the rows of a view cols wide, in its shape.
-func (m CallMargins) view(cols int) float64 {
-	if m.Ratio > 0 {
-		return float64(cols) * CellWidthToHeight / m.Ratio
+// ratios are our view's shape and the peer's.
+func (m CallMargins) ratios() (self, peer float64) {
+	if self = m.Ratio; self <= 0 {
+		self = 1
 	}
-	return float64(cols) * CellWidthToHeight
+	if peer = m.PeerRatio; peer <= 0 {
+		peer = self
+	}
+	return self, peer
 }
 
-// across is the columns of a view rows tall, in its shape.
-func (m CallMargins) across(rows int) int {
-	if m.Ratio > 0 {
-		return int(float64(rows) / CellWidthToHeight * m.Ratio)
-	}
-	return int(float64(rows) / CellWidthToHeight)
-}
+// rowsOf is the rows of a view cols wide, in its shape.
+func rowsOf(cols int, ratio float64) float64 { return float64(cols) * CellWidthToHeight / ratio }
+
+// colsOf is the columns of a view rows tall, in its shape.
+func colsOf(rows int, ratio float64) int { return int(float64(rows) / CellWidthToHeight * ratio) }
 
 // WindowCall is Say's window's (a computer's, a tablet's): the views side
 // by side, the chat across under them.
@@ -65,7 +67,8 @@ type CallPlaces struct {
 const chatLeast = 5
 
 // CallLayout lays a call screen of cols x rows cells out with the margins
-// m: the views squares, or as m.Ratio says (as near as cells go), the chat
+// m: the views squares, or as m.Ratio and m.PeerRatio say (as near as cells
+// go; as wide as one another, side by side their captions on one row), the chat
 // in the rows left.
 // The views are side by side, the chat across under them; on a screen so
 // narrow and tall that they go one under the other at its full width, with
@@ -103,15 +106,18 @@ func sideLayout(cols, rows int, m CallMargins) (CallPlaces, bool) {
 	if m.MaxRows > 0 {
 		paneRows = min(paneRows, m.MaxRows)
 	}
-	paneRows = min(paneRows, int(math.Round(m.view(paneCols))))
-	if paneRows < 1 || paneCols < 1 {
+	self, peer := m.ratios()
+	selfRows := min(paneRows, int(math.Round(rowsOf(paneCols, self))))
+	peerRows := min(paneRows, int(math.Round(rowsOf(paneCols, peer))))
+	paneRows = max(selfRows, peerRows)
+	if min(selfRows, peerRows) < 1 || paneCols < 1 {
 		return p, false
 	}
 	// The panes centred: an odd column left over goes between them.
 	gap := m.Gap + (width-m.Gap-2*paneCols)&1
 	top, left := m.Border+1, m.Side+1+max(0, (width-(2*paneCols+gap))/2)
-	p.Self = Rect{Row: top, Col: left, Cols: paneCols, Rows: paneRows}
-	p.Peer = Rect{Row: top, Col: left + paneCols + gap, Cols: paneCols, Rows: paneRows}
+	p.Self = Rect{Row: top + paneRows - selfRows, Col: left, Cols: paneCols, Rows: selfRows}
+	p.Peer = Rect{Row: top + paneRows - peerRows, Col: left + paneCols + gap, Cols: paneCols, Rows: peerRows}
 	caption := top + paneRows + frame
 	p.Captions = [2]Rect{under(p.Self, caption), under(p.Peer, caption)}
 	p.Ping = Rect{Row: caption, Col: left + paneCols, Cols: gap, Rows: 1}
@@ -128,15 +134,19 @@ func columnLayout(cols, rows int, m CallMargins) (CallPlaces, bool) {
 	if m.MaxCols > 0 {
 		width = min(width, m.MaxCols)
 	}
-	vrows := int(math.Round(m.view(width)))
-	if m.MaxRows > 0 && vrows > m.MaxRows {
-		vrows = m.MaxRows
-		width = m.across(vrows)
+	self, peer := m.ratios()
+	high := func(ratio float64) int { return int(math.Round(rowsOf(width, ratio))) }
+	if least := min(self, peer); m.MaxRows > 0 && high(least) > m.MaxRows {
+		width = colsOf(m.MaxRows, least)
 	}
-	if width < 1 || vrows < 1 {
+	views := [2]int{high(self), high(peer)}
+	if m.MaxRows > 0 {
+		views = [2]int{min(views[0], m.MaxRows), min(views[1], m.MaxRows)}
+	}
+	if width < 1 || min(views[0], views[1]) < 1 {
 		return CallPlaces{}, false
 	}
-	p := column(m.Border+1, (cols-width)/2+1, width, vrows, m.Separator, m.frame())
+	p := column(m.Border+1, (cols-width)/2+1, width, views, m.Separator, m.frame())
 	p.Chat.Rows = rows - m.Border - m.frame() - p.Chat.Row + 1
 	return p, p.Chat.Rows >= chatLeast
 }
@@ -152,17 +162,17 @@ func (m CallMargins) frame() int {
 // under is a row as wide as r.
 func under(r Rect, row int) Rect { return Rect{Row: row, Col: r.Col, Cols: r.Cols, Rows: 1} }
 
-// column puts the views cols x rows one under the other from top, left:
+// column puts the views, cols wide, each its rows high, one under the other from top, left:
 // each with its caption under its frame (frame rows), the route and the
 // ping on the row between; the chat as wide under them, separator rows from
 // the last caption, its rows still to be set.
-func column(top, left, cols, rows, separator, frame int) CallPlaces {
+func column(top, left, cols int, views [2]int, separator, frame int) CallPlaces {
 	p := CallPlaces{Stacked: true}
-	p.Self = Rect{Row: top, Col: left, Cols: cols, Rows: rows}
-	p.Captions[0] = under(p.Self, top+rows+frame)
+	p.Self = Rect{Row: top, Col: left, Cols: cols, Rows: views[0]}
+	p.Captions[0] = under(p.Self, top+views[0]+frame)
 	p.Ping = under(p.Self, p.Captions[0].Row+1)
-	p.Peer = Rect{Row: p.Ping.Row + 1 + frame, Col: left, Cols: cols, Rows: rows}
-	p.Captions[1] = under(p.Peer, p.Peer.Row+rows+frame)
+	p.Peer = Rect{Row: p.Ping.Row + 1 + frame, Col: left, Cols: cols, Rows: views[1]}
+	p.Captions[1] = under(p.Peer, p.Peer.Row+views[1]+frame)
 	p.Chat = Rect{Row: p.Captions[1].Row + 1 + separator, Col: left, Cols: cols}
 	return p
 }
@@ -176,12 +186,21 @@ func phoneLayout(cols, rows int, m CallMargins) (CallPlaces, bool) {
 	above := max(m.Border, m.Top)
 	width, room := cols-2*m.Side, rows-above-m.Border
 	around := 3*frame + 3 // the views' frames between, their captions, the ping
-	vrows := min(int(math.Round(m.view(width))), (room-around)/2)
-	width = min(width, m.across(vrows))
-	if width < 1 || vrows < 1 {
+	self, peer := m.ratios()
+	views := [2]int{int(math.Round(rowsOf(width, self))), int(math.Round(rowsOf(width, peer)))}
+	if self == peer {
+		views[0] = min(views[0], (room-around)/2)
+		views[1] = views[0]
+		width = min(width, colsOf(views[0], self))
+	} else if views[0]+views[1] > room-around { // as wide as both of them go under one another
+		width = min(width, int(float64(room-around)/(rowsOf(1, self)+rowsOf(1, peer))))
+		views[0] = int(rowsOf(width, self))
+		views[1] = min(int(rowsOf(width, peer)), room-around-views[0])
+	}
+	if width < 1 || min(views[0], views[1]) < 1 {
 		return CallPlaces{}, false
 	}
-	used := 2*vrows + around
+	used := views[0] + views[1] + around
 	square := int(float64(width) * CellWidthToHeight)
 	chatRows := min(square, room-used-m.Separator-frame)
 	top := above + 1
@@ -190,7 +209,7 @@ func phoneLayout(cols, rows int, m CallMargins) (CallPlaces, bool) {
 	} else {
 		top += max(0, (room-used-m.Separator-chatRows-frame)/2)
 	}
-	p := column(top, (cols-width)/2+1, width, vrows, m.Separator, frame)
+	p := column(top, (cols-width)/2+1, width, views, m.Separator, frame)
 	p.Chat.Rows = chatRows
 	return p, true
 }

@@ -21,6 +21,11 @@ The same call in a terminal, the video drawn in text cells:
 
 - **No server, no account.** Give someone your address and they can call
   you. Your contacts are your system's address book or a folder of vCards.
+- **[Sync your devices](docs/contacts.md#syncing-your-devices).** Open
+  **Settings → Sync → +** to link a device with a one-time QR code or
+  text code. Choose whether to share Say contacts and your profile,
+  appearance, and voice settings. Other address book entries stay out of
+  Say sync.
 - **Ghost mode.** A call that gives the other side nothing of you but your
   address: your voice replaced, your eyes or your face covered, no direct
   link and so no IP address, no contact card, no computer name, no version.

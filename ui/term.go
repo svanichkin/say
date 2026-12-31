@@ -817,9 +817,10 @@ func renderChatScreen(cv *canvas, cols, rows int) bool {
 	var canvas *hudCanvas
 	if termHUD {
 		canvas = newHUDCanvas()
-		_, round := look.FaceShape(1, 0)
 		pane := func(in hud.Rect, remote, menu bool) {
-			round, edge, shine := round, look.PictureEdge(), look.PictureShine()
+			face := faceAt(remote)
+			_, round := face.Shape(1, 0)
+			edge, shine := face.Edge(), face.Shine()
 			if menu { // its frame round the items
 				edge, shine = look.Edge{}, look.Shine{}
 			}
@@ -1112,7 +1113,7 @@ func writeVideoCaption(cv *canvas, at hud.Rect, caption string, remote bool) (sp
 // api.FreezeAfter, it shows animated noise and, after testCardDelay, the
 // TV test card, labelled NO SIGNAL. It reports whether the pane has no signal.
 func writeChatPane(cv *canvas, frame *codec.TextFrame, updatedAt time.Time, frameType, label string, now time.Time, slot hud.Rect) bool {
-	_, round := look.FaceShape(1, 0)
+	_, round := faceAt(frameType == remoteFrameType).Shape(1, 0)
 	return writeVideo(cv, frame, updatedAt, frameType, label, now, slot, round, false)
 }
 
@@ -1121,6 +1122,8 @@ func writeChatPane(cv *canvas, frame *codec.TextFrame, updatedAt time.Time, fram
 // video cut to them; a frame in characters stays as it is, the video is cut).
 func writeVideo(cv *canvas, frame *codec.TextFrame, updatedAt time.Time, frameType, label string, now time.Time, slot hud.Rect, round int, whole bool) bool {
 	top, left := slot.Row, slot.Col
+	remote := frameType == remoteFrameType
+	face := faceAt(remote)
 	idle := frame == nil || (!updatedAt.IsZero() && now.Sub(updatedAt) > api.FreezeAfter)
 	card := false // the TV's test card, not the snow with the person's picture
 	if idle {
@@ -1133,9 +1136,9 @@ func writeVideo(cv *canvas, frame *codec.TextFrame, updatedAt time.Time, frameTy
 			frame = testCardTextFrame(cols, rows)
 		case pixelMode: // the window: a TV's snow, the person's picture on it
 			frame = staticPixelFrame(cols, rows, now)
-			drawPortrait(frame.Pixels, portraitOf(frameType == remoteFrameType, frame.Pixels.W, frame.Pixels.H))
+			drawPortrait(frame.Pixels, face, portraitOf(remote, frame.Pixels.W, frame.Pixels.H))
 		default:
-			frame = portraitTextFrame(cols, rows, portraitOf(frameType == remoteFrameType, cols*4, rows*8))
+			frame = portraitTextFrame(cols, rows, face, portraitOf(remote, cols*4, rows*8))
 		}
 	} else {
 		updateIdlePatternSlot(frameType, false, now)
@@ -1143,12 +1146,12 @@ func writeVideo(cv *canvas, frame *codec.TextFrame, updatedAt time.Time, frameTy
 	edge, shine := look.Edge{}, look.Shine{}
 	// Fade the entire composite, including the snow behind an idle portrait.
 	if !whole {
-		edge, shine = look.PictureEdge(), look.PictureShine()
+		edge, shine = face.Edge(), face.Shine()
 	}
 	cut := !gfxHUD || shine.Neon > 0 // a neon's frame goes round the form and cuts nothing
 	if pixelMode {
 		// The window draws the frame itself, fitted to the pane.
-		writePixelPane(cv, frame, slot, frameType == remoteFrameType, round, edge, shine, false, 0, nil)
+		writePixelPane(cv, frame, slot, remote, round, edge, shine, false, 0, nil)
 	} else if frame != nil && frame.Cols == slot.Cols && frame.Rows == slot.Rows {
 		writeTextFrameRegion(cv, dressCells(frame, suitNow(edge, shine, round, cut)), top, left, 0, 0, frame.Cols, frame.Rows)
 	} else {
@@ -1170,7 +1173,7 @@ func writeVideo(cv *canvas, frame *codec.TextFrame, updatedAt time.Time, frameTy
 		// card), under it.
 		at := slot.Rows / 2
 		if !card {
-			_, ph := portraitSize(slot.Cols*4, slot.Rows*8)
+			_, ph := portraitSize(face, slot.Cols*4, slot.Rows*8)
 			at = slot.Rows/2 + (ph/8+1)/2 + 1 // the picture's height in rows (a cell 4 x 8)
 		}
 		writeLabelAt(cv, label, top, left, slot.Cols, slot.Rows, at)
@@ -1740,11 +1743,12 @@ func CallRows(cols, shown int) int {
 // a terminal's with frames or without), for hud.CallLayout.
 func callMargins() hud.CallMargins {
 	ratio, _ := look.FaceShape(1, 0)
+	peer, _ := faceAt(true).Shape(1, 0)
 	if stackedCall.Load() {
 		m := hud.WindowCall // the window's, whatever its shape
-		m.Stacked, m.Shown, m.Ratio, m.Top = true, int(shownRows.Load()), ratio, int(coveredRows.Load())
+		m.Stacked, m.Shown, m.Ratio, m.PeerRatio, m.Top = true, int(shownRows.Load()), ratio, peer, int(coveredRows.Load())
 		return m
 	}
-	return hud.CallMargins{Border: termBorder, Side: termSide, Gap: termGap, Separator: termSeparator, Framed: framed(), Ratio: ratio,
+	return hud.CallMargins{Border: termBorder, Side: termSide, Gap: termGap, Separator: termSeparator, Framed: framed(), Ratio: ratio, PeerRatio: peer,
 		MaxCols: codec.MaxFrameCols, MaxRows: codec.MaxFrameRows}
 }

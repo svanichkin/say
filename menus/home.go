@@ -36,6 +36,9 @@ type homeApp struct {
 	*app.App
 	devices deviceKeys
 
+	pairLink     string
+	showPairCode bool
+
 	wallOver chan struct{} // closed once the first start's steps are done (noteWall)
 	wallOnce sync.Once
 
@@ -100,10 +103,12 @@ func (a *homeApp) newDraft(form string) func() {
 // which is on (shown false: none offered now); SetLook, the one chosen;
 // Settings, the screen's own items in the settings, after it.
 type screenHooks struct {
-	Look       func() (classic, shown bool)
-	SetLook    func(classic bool)
-	Settings   func() []menu.Item
-	Appearance func() []menu.Item // the screen's own in Внешность (the shape of faces), before ghost mode's
+	Look     func() (classic, shown bool)
+	SetLook  func(classic bool)
+	Settings func() []menu.Item
+	// Appearance: the screen's own in Внешность (the shape of faces), before
+	// ghost mode's (who ""), and in a contact's, head over each column.
+	Appearance func(who string, head ...menu.Item) []menu.Item
 }
 
 // SetHooks gives the menu the screen's hooks.
@@ -188,6 +193,9 @@ func (a *homeApp) PersonAt(host string) (name, label string, av *menu.Avatar) {
 
 // paste is an address pasted on the home screen: it is called.
 func (a *homeApp) Paste(s string) {
+	if a.openPair(s) {
+		return
+	}
 	d, err := contacts.ParseDevice(s) // the address, in Braille too
 	if err != nil {
 		return
@@ -277,6 +285,9 @@ func (a *homeApp) dialedNow() string {
 
 // dialTyped calls the address typed on the home screen.
 func (a *homeApp) dialTyped(v string) {
+	if a.openPair(v) {
+		return
+	}
 	a.mu.Lock()
 	a.dialed = "" // the link's address: used
 	a.mu.Unlock()
@@ -401,8 +412,8 @@ func (a *homeApp) myMenu() []menu.Item {
 
 // personMenu: the person's card: their names and nickname (fields, each
 // written as it is left), then, set apart, a call to all their devices at
-// once or one in ghost mode (our own card: to our other devices), then,
-// set apart, their
+// once or one in ghost mode (our own card: to our other devices), how they
+// are shown (personLookItem), then, set apart, their
 // devices by their labels
 // (a green ● answering, a red one not, a grey one being asked or this
 // device), each
@@ -427,6 +438,9 @@ func (a *homeApp) personMenu(uid string) []menu.Item {
 		name("middle", p.Middle, lang.HomeMiddle, "", func(p *contacts.Person, v string) { p.Middle = v }),
 		name("nick", p.Nick, lang.HomeNick, "name", func(p *contacts.Person, v string) { p.Nick = v }),
 		name("about", p.About, lang.HomeAbout, "", func(p *contacts.Person, v string) { p.About = v }),
+	}
+	if it, ok := a.personLookItem(p); ok {
+		items = append(items, it)
 	}
 	if len(p.Devices) > 0 { // a call to all their devices at once (on our own card: to our others, not this one)
 		off := len(a.Callable(uid)) == 0
@@ -833,6 +847,7 @@ func (a *homeApp) settingsMenu() []menu.Item {
 			return a.privacySections(true)
 		}},
 		{Key: "device", Text: lang.T(lang.HomeDevice), Inline: true, Open: a.thisDeviceMenu},
+		{Key: "sync", Text: lang.T(lang.SyncTitle), Open: a.syncMenu},
 		a.interfaceItem(),
 		a.appearanceItem(),
 		a.voiceItem(),
@@ -857,7 +872,7 @@ func (a *homeApp) appearanceItem() menu.Item {
 		a.mu.Unlock()
 		var items []menu.Item
 		if h.Appearance != nil {
-			items = h.Appearance()
+			items = h.Appearance("")
 		}
 		ghost := menu.Item{Key: "ghost", Text: lang.T(lang.FaceGhost), Open: func() []menu.Item {
 			return append(a.ghostLookItems(), menu.BackItem(), menu.CloseItem())

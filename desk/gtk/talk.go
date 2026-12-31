@@ -225,13 +225,13 @@ func startTalk() {
 		if talk.tick%snowRate == 0 {
 			tellFigures()
 		}
-		every := 1
-		if look.PictureEdge().On() { // no snow: the face, moving as its shape does, or still
-			if every = 3; look.PictureShine().Motion == 0 {
-				return true
-			}
-		}
 		for i := range talk.views {
+			every := 1
+			if f := shownAs(i); f.Edge().On() { // no snow: the face, moving as its shape does, or still
+				if every = 3; f.Shine().Motion == 0 {
+					continue
+				}
+			}
 			frames.Lock()
 			none := frames.px[i] == nil
 			frames.Unlock()
@@ -323,7 +323,7 @@ func placeTalk() {
 		return
 	}
 	const pad, gap = 12, 12
-	l := model.LayoutCall(talk.w-2*pad, talk.h-2*pad, min(talk.w, talk.h)/3, gap, true)
+	l := model.LayoutCall(talk.w-2*pad, talk.h-2*pad, min(talk.w, talk.h)/3, gap, true, talk.c.PeerFace())
 	for i := range talk.views {
 		r := l.Panes[i]
 		r.X, r.Y = r.X+pad, r.Y+pad
@@ -390,15 +390,16 @@ func drawView(i int) {
 	if r.W <= 0 || r.H <= 0 || !talk.on || !win.shown {
 		return
 	}
-	_, round := look.FaceShape(1, 0)
-	s := look.PictureShine()
+	face := shownAs(i)
+	_, round := face.Shape(1, 0)
+	s := face.Shine()
 	frames.Lock()
 	var frame *image.RGBA
 	if fw, fh := frames.w[i], frames.h[i]; frames.px[i] != nil && fw > 0 && fh > 0 {
 		frame = &image.RGBA{Pix: slices.Clone(frames.px[i]), Stride: fw * 4, Rect: image.Rect(0, 0, fw, fh)}
 	}
 	frames.Unlock()
-	worn := look.PictureEdge().On() || s != look.Shine{}
+	worn := face.Edge().On() || s != look.Shine{}
 	at := r
 	if !worn {
 		fit(w, C.GTK_CONTENT_FIT_COVER)
@@ -423,11 +424,19 @@ func drawView(i int) {
 			m, glow = int(paint.GlowRound*k), paint.GlowRound
 		}
 		fit(w, C.GTK_CONTENT_FIT_FILL)
-		picture(w, paint.Dressed(frame, round, m, nil))
+		picture(w, paint.Dressed(frame, face, round, m, nil))
 		at = model.Rect{X: r.X - glow, Y: r.Y - glow, W: r.W + 2*glow, H: r.H + 2*glow}
 	}
 	classIf(w, !worn, []string{"say-view0", "say-view1"}[i])
 	C.gtk_fixed_move(talk.fixed, sized(w, at.W, at.H), C.double(at.X), C.double(at.Y))
+}
+
+// shownAs is how who view i is of is shown: the peer, or us.
+func shownAs(i int) look.Face {
+	if i == 1 {
+		return talk.c.PeerFace()
+	}
+	return look.FaceNow()
 }
 
 // viewed is whose picture view i shows with no video: the peer's (ours: the figure).

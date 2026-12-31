@@ -95,14 +95,15 @@ func drawRows(lines []model.PageLine) {
 		}
 		wnd.shape = like
 	}
-	pictures := false
+	moving := false
 	for i, l := range lines {
 		fillRow(&wnd.rows[i], l)
-		pictures = pictures || wnd.rows[i].kind == model.RowPicture
+		r := &wnd.rows[i]
+		moving = moving || r.kind == model.RowPicture && r.face.face.Shine().Motion > 0
 	}
 	placeTabs()
 	placeRows()
-	shineOn(wnd.pane, pictures)
+	shineOn(wnd.pane, moving)
 }
 
 func makeRow(i int, kind model.RowKind, l model.PageLine) row {
@@ -203,14 +204,14 @@ func fillRow(r *row, l model.PageLine) {
 	case model.RowLink, model.RowCheck, model.RowLabel:
 		r.text = shown
 		setText(r.ctl, r.text) // what a screen reader says
-		if it.Avatar != nil && (r.icon == 0 || !model.SameFace(was, it) || r.shape != paint.ShapeNow()) {
+		if it.Avatar != nil && (r.icon == 0 || !model.SameFace(was, it) || r.shape != paint.ShapeNow(it.Avatar)) {
 			if r.icon != 0 {
 				call(pDestroyIcon, r.icon)
 			}
 			img := paint.RowFace(it.Avatar, px(42, wnd.dpi), px(14, wnd.dpi))
 			r.iw, r.ih = img.Rect.Dx(), img.Rect.Dy()
 			r.icon = iconOf(img)
-			r.shape = paint.ShapeNow()
+			r.shape = paint.ShapeNow(it.Avatar)
 			r.shown = "" // drawn again with it
 		}
 		if r.shown != r.text || !reflect.DeepEqual(was, it) {
@@ -285,10 +286,10 @@ func fillRow(r *row, l model.PageLine) {
 		}
 		setText(r.value, it.Field.Value+it.Field.Suffix)
 	case model.RowPicture:
-		if r.face.img == nil || !model.SameFace(was, it) || r.shape != paint.ShapeNow() {
+		if r.face.img == nil || !model.SameFace(was, it) || r.shape != paint.ShapeNow(it.Avatar) {
 			r.face = cardFace(it.Avatar)
 			r.iw, r.ih = r.face.size()
-			r.shape = paint.ShapeNow()
+			r.shape = paint.ShapeNow(it.Avatar)
 			invalidate(r.ctl)
 		}
 		if r.face.turns = it.Busy; it.Busy != was.Busy {

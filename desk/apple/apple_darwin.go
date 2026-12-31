@@ -339,11 +339,14 @@ func init() {
 		"api.CallAddress": func(a arguments) answer {
 			return acts(func() error { return actions.Current().DialAddress(a.text(0), a.int(1), a.on(2)) })
 		},
-		"menus.GhostMode": func(arguments) answer { return value(menus.GhostMode()) },
-		"menus.Walled":    func(arguments) answer { return value(menus.Walled()) },
-		"api.HangUp":      func(arguments) answer { return does(actions.Current().HangUp) },
-		"menus.Photo":     func(a arguments) answer { return answer{bytes: menus.Photo(a.text(0), a.text(1))} },
-		"api.Noise":       func(a arguments) answer { return answer{bytes: api.Noise(a.int(0), a.int(1))} },
+		"menus.GhostMode":          func(arguments) answer { return value(menus.GhostMode()) },
+		"menus.Walled":             func(arguments) answer { return value(menus.Walled()) },
+		"api.HangUp":               func(arguments) answer { return does(actions.Current().HangUp) },
+		"menus.PairingHint":        func(arguments) answer { return value(menus.PairingHint()) },
+		"menus.PairingCameraError": func(arguments) answer { return value(menus.PairingCameraError()) },
+		"menus.PairingCode":        func(a arguments) answer { return value(menus.PairingCode(a.text(0))) },
+		"menus.Photo":              func(a arguments) answer { return answer{bytes: menus.Photo(a.text(0), a.text(1))} },
+		"api.Noise":                func(a arguments) answer { return answer{bytes: api.Noise(a.int(0), a.int(1))} },
 
 		"menu.edit": func(a arguments) answer {
 			var keys []string
@@ -489,13 +492,14 @@ func init() {
 
 		"callview.Send":            func(arguments) answer { return does(callview.Send) },
 		"callview.SendFile":        func(a arguments) answer { return value(callview.SendFile(a.text(0))) },
-		"callview.FaceRatio":       func(a arguments) answer { return value(callview.FaceRatio(a.num(0))) },
-		"callview.FaceRound":       func(a arguments) answer { return value(callview.FaceRound(a.int(0))) },
-		"callview.FaceEdge":        func(arguments) answer { return value(callview.FaceEdge()) },
-		"callview.FaceNeon":        func(arguments) answer { return value(callview.FaceNeon()) },
-		"callview.FaceSplitColour": func(a arguments) answer { return value(callview.FaceSplitColour(a.int(0), a.int(1))) },
-		"callview.FaceNoise":       func(arguments) answer { return value(callview.FaceNoise()) },
-		"callview.FaceNoiseDot":    func(a arguments) answer { return value(callview.FaceNoiseDot(a.int(0), a.int(1))) },
+		"callview.FaceRatio":       func(a arguments) answer { return value(callview.FaceRatio(a.text(0), a.num(1))) },
+		"callview.FaceRound":       func(a arguments) answer { return value(callview.FaceRound(a.text(0), a.int(1))) },
+		"callview.FaceAll":         func(a arguments) answer { return value(callview.FaceAll(a.text(0))) },
+		"callview.FaceEdge":        func(a arguments) answer { return value(callview.FaceEdge(a.text(0))) },
+		"callview.FaceNeon":        func(a arguments) answer { return value(callview.FaceNeon(a.text(0))) },
+		"callview.FaceSplitColour": func(a arguments) answer { return value(callview.FaceSplitColour(a.text(0), a.int(1), a.int(2))) },
+		"callview.FaceNoise":       func(a arguments) answer { return value(callview.FaceNoise(a.text(0))) },
+		"callview.FaceNoiseDot":    func(a arguments) answer { return value(callview.FaceNoiseDot(a.int(0), a.int(1), a.int(2))) },
 		"callview.FaceNoised": func(a arguments) answer { // the picture where it lies: too large for the arguments
 			w, h := a.int(1), a.int(2)
 			if w <= 0 || h <= 0 {
@@ -503,14 +507,14 @@ func init() {
 			}
 			return answer{bytes: callview.FaceNoised(C.GoBytes(C.appleAt(C.longlong(a.int(0))), C.int(w*h*4)), w, h)}
 		},
-		"callview.FaceSplit":  func(arguments) answer { return value(callview.FaceSplit()) },
-		"callview.FaceHue":    func(arguments) answer { return value(callview.FaceHue()) },
-		"callview.FaceMotion": func(arguments) answer { return value(callview.FaceMotion()) },
+		"callview.FaceSplit":  func(a arguments) answer { return value(callview.FaceSplit(a.text(0))) },
+		"callview.FaceHue":    func(a arguments) answer { return value(callview.FaceHue(a.text(0))) },
+		"callview.FaceMotion": func(a arguments) answer { return value(callview.FaceMotion(a.text(0))) },
 		"callview.FaceMask": func(a arguments) answer {
 			return answer{bytes: callview.FaceMask(a.text(0), a.int(1), a.int(2), a.int(3), a.num(4))}
 		},
 		"callview.FaceGlow": func(a arguments) answer {
-			return answer{bytes: callview.FaceGlow(a.text(0), a.int(1), a.int(2), a.int(3), a.int(4), a.int(5), a.int(6), a.num(7))}
+			return answer{bytes: callview.FaceGlow(a.text(0), a.text(1), a.int(2), a.int(3), a.int(4), a.int(5), a.int(6), a.int(7), a.num(8))}
 		},
 		"callview.AttachPhoto":    func(arguments) answer { return value(callview.AttachPhoto()) },
 		"callview.AttachFile":     func(arguments) answer { return value(callview.AttachFile()) },

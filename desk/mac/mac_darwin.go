@@ -307,7 +307,7 @@ func deskGlowPixels(dst unsafe.Pointer, w, h, margin, round C.int, edge *C.char,
 //export deskNoisePixels
 func deskNoisePixels(pix unsafe.Pointer, w, h C.int) {
 	img := &image.RGBA{Pix: unsafe.Slice((*byte)(pix), 4*int(w)*int(h)), Stride: 4 * int(w), Rect: image.Rect(0, 0, int(w), int(h))}
-	copy(img.Pix, look.Noised(img, int(w), int(h)).Pix)
+	copy(img.Pix, look.Noised(img, int(w), int(h), look.PictureShine().Noise).Pix)
 }
 
 //export deskSplitPixels

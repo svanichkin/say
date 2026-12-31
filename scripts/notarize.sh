@@ -23,11 +23,18 @@ zip="$(cd "$(dirname "$app")" && pwd)/Say-macos.zip"
 id=${SAY_SIGN_ID:-$(security find-identity -v -p codesigning | awk '/Developer ID Application/ { print $2; exit }')}
 [ -n "$id" ] || { echo "no Developer ID Application identity in the keychain" >&2; exit 1; }
 
+entitlements=scripts/say.entitlements
+if [ -n "${SAY_KVS_PROFILE:-}" ]; then
+    . scripts/mac-kvs.sh
+    entitlements=$(mktemp)
+    trap 'rm -f "$entitlements"' EXIT
+    prepare_kvs "$app" "$SAY_KVS_PROFILE" "$entitlements"
+fi
 for lib in "$app"/Contents/Frameworks/*.dylib; do
 	[ ! -f "$lib" ] || codesign --force --timestamp --options runtime --sign "$id" "$lib"
 done
 codesign --force --timestamp --options runtime \
-	--entitlements scripts/say.entitlements \
+	--entitlements "$entitlements" \
 	--identifier io.github.svanichkin.say \
 	--sign "$id" "$app"
 codesign --verify --strict --deep "$app"

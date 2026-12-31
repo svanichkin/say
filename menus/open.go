@@ -19,6 +19,9 @@ import (
 // address in the Call tab's field with that tab shown, ready to call (the
 // address, for a look with a field of its own: OpenURL's).
 func (a *homeApp) OpenLink(link string) (contacts.Device, bool, error) {
+	if a.openPair(link) {
+		return contacts.Device{}, true, nil
+	}
 	d, err := contacts.ParseDevice(link) // the address in Braille too
 	if err != nil {
 		return contacts.Device{}, false, err

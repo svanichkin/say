@@ -12,7 +12,6 @@ import (
 
 	"github.com/svanichkin/say/desk/model"
 	"github.com/svanichkin/say/lang"
-	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/saycore/api"
 )
 
@@ -242,7 +241,7 @@ func callScreen() {
 	} else {
 		call(pKillTimer, talk.panel, snowTimer)
 	}
-	shineOn(talk.panel, !talking) // the face's; a view's moves with its frames or its snow
+	shineOn(talk.panel, !talking && talk.facePic.face.Shine().Motion > 0) // the face's; a view's moves with its frames or its snow
 	for _, w := range []hwnd{talk.views[0], talk.views[1], talk.chat, talk.line, talk.send, talk.attach} {
 		show(w, talking)
 	}
@@ -370,7 +369,7 @@ func placeCall() {
 		return
 	}
 	pad, gap := px(12, wnd.dpi), px(12, wnd.dpi)
-	l := model.LayoutCall(w-2*pad, h-2*pad, min(w, h)/3, gap, true)
+	l := model.LayoutCall(w-2*pad, h-2*pad, min(w, h)/3, gap, true, talk.c.PeerFace())
 	for i, v := range talk.views {
 		r := l.Panes[i]
 		move(v, pad+r.X, pad+r.Y, r.W, r.H)
@@ -491,19 +490,16 @@ func callProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 		}
 		// the call being dialled: where it is; over: the menu
 		if wp == snowTimer { // a view with no video: its snow moves
-			every := 1
-			if look.PictureEdge().On() { // no snow: the face, moving as its shape does, or still
-				if look.PictureShine().Motion == 0 {
-					return 0, true
-				}
-				every = 3
-			}
-			if talk.tick++; talk.tick%every != 0 {
-				return 0, true
-			}
+			talk.tick++
 			frames.Lock()
 			for i, p := range frames.px {
-				if p == nil {
+				every := 1
+				if f := shownAs(i); f.Edge().On() { // no snow: the face, moving as its shape does, or still
+					if every = 3; f.Shine().Motion == 0 {
+						continue
+					}
+				}
+				if p == nil && talk.tick%every == 0 {
 					invalidate(talk.views[i])
 				}
 			}
@@ -567,12 +563,13 @@ func callProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 // setFace shows a's face over who the call is with (made again only for
 // another face, or another shape).
 func setFace(a *api.Avatar) {
-	key := fmt.Sprint(a, paint.ShapeNow(), wnd.dpi)
+	key := fmt.Sprint(a, paint.ShapeNow(a), wnd.dpi)
 	if key == talk.faced {
 		return
 	}
 	talk.faced = key
 	talk.facePic = cardFace(a)
+	shineOn(talk.panel, talk.facePic.face.Shine().Motion > 0)
 	_, talk.faceH = talk.facePic.size()
 	invalidate(talk.face)
 	placeCall()

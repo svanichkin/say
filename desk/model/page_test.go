@@ -95,3 +95,26 @@ func TestCard(t *testing.T) {
 		t.Errorf("edited: %s", got)
 	}
 }
+
+func TestSyncHeadings(t *testing.T) {
+	c := Column{Items: []menus.Item{
+		{Role: menus.RoleSection, Text: "Devices"}, {Key: "self", Text: "Mac"},
+		{Role: menus.RoleSection, Text: "Sync"}, {Key: "cards", State: "on"}, {Key: "voice", State: "off"},
+		{Role: menus.RoleSection, Text: "Link"}, {Key: "qr", Does: true},
+	}}
+	lines := Page(c, menus.Item{})
+	if len(lines) != 4 || lines[0].Head != "Devices" || lines[1].Head != "Sync" || lines[2].Head != "" || lines[3].Head != "Link" {
+		t.Fatalf("%+v", lines)
+	}
+}
+
+func TestDirectDeviceRow(t *testing.T) {
+	it := menus.Item{Key: "device:phone", Text: "phone", Opens: true, Direct: true}
+	if OpensFurther(it) || rowOf(PageLine{Item: it}) != RowLink {
+		t.Fatal("device must open from the row without an extra button")
+	}
+	it.Direct = false
+	if !OpensFurther(it) {
+		t.Fatal("ordinary submenus should keep the button")
+	}
+}

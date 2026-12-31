@@ -153,9 +153,9 @@ func (g *game) drawPanes(dst *ebiten.Image, panes []cells.Pane) {
 		if sc, ok := currentScan(); ok {
 			as.scan, as.at = g.scanImage(sc), image.Pt(int(fx+0.5), int(fy+0.5))
 		}
-		if as.shine.Noise { // the first of its effects; the effect's pattern would only blur it
-			f, pixels = pi.inNoise(box), false
-			as.shine.Noise, as.scan = false, nil
+		if as.shine.Noise > 0 { // the first of its effects; the effect's pattern would only blur it
+			f, pixels = pi.inNoise(box, as.shine.Noise), false
+			as.shine.Noise, as.scan = 0, nil
 		}
 		f, neon := pi.put(f, pi.frame, as, box, g.ch)
 		// The image's own pixels to the frame's cells (a picture in pixels
@@ -176,8 +176,8 @@ func (g *game) drawPanes(dst *ebiten.Image, panes []cells.Pane) {
 	}
 }
 
-// inNoise is the pane's picture in blue noise, as large as it is shown.
-func (pi *paneImage) inNoise(box image.Point) *ebiten.Image {
+// inNoise is the pane's picture in blue noise of size, as large as it is shown.
+func (pi *paneImage) inNoise(box image.Point, size int) *ebiten.Image {
 	if pi.noised != nil && pi.noised.Bounds().Size() != box {
 		pi.noised.Deallocate()
 		pi.noised = nil
@@ -185,11 +185,11 @@ func (pi *paneImage) inNoise(box image.Point) *ebiten.Image {
 	if pi.noised == nil {
 		pi.noised, pi.noisy = newLayer(max(1, box.X), max(1, box.Y)), 0
 	}
-	if pi.noisy != pi.frame {
+	if pi.noisy != pi.frame || pi.dotted != size {
 		b := pi.img.Bounds()
 		src := &image.RGBA{Pix: pi.pix, Stride: b.Dx() * 4, Rect: image.Rect(0, 0, b.Dx(), b.Dy())}
-		pi.noised.WritePixels(look.Noised(src, max(1, box.X), max(1, box.Y)).Pix)
-		pi.noisy = pi.frame
+		pi.noised.WritePixels(look.Noised(src, max(1, box.X), max(1, box.Y), size).Pix)
+		pi.noisy, pi.dotted = pi.frame, size
 	}
 	return pi.noised
 }
@@ -551,7 +551,7 @@ func (g *game) frameImage(p cells.Pane, tint color.RGBA) (img *ebiten.Image, vw,
 		pi = &paneImage{img: im, pix: make([]byte, w*h*4), pixels: pixels}
 		r.paneImgs[key] = pi
 	}
-	if noise := p.Shine.Noise; pi.frame != p.Frame || noise && pi.byGPU {
+	if noise := p.Shine.Noise > 0; pi.frame != p.Frame || noise && pi.byGPU {
 		pi.byGPU, pi.noisy = false, 0
 		switch {
 		case pixels && !noise && drawGPU(g.in, pi, f.Pixels, tint):

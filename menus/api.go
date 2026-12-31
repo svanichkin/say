@@ -33,6 +33,7 @@ func StartMenu() error {
 	if menuApp == nil || menuApp.App != d {
 		menuApp = over(d)
 		menuApp.SetHooks(menuHooks)
+		sharePreferencesLocked()
 	}
 	menuMu.Unlock()
 	changed() // the screens shown before the menu was made build it now
@@ -113,17 +114,18 @@ type MenuEvents interface {
 // A switch's states (Item.State), and what an item does, for the app's
 // sign of it (Item.Act); what it is on a page of its own (Item.Role).
 const (
-	SwitchOn  = menu.On
-	SwitchOff = menu.Off
-	ActAdd    = menu.ActAdd    // makes a new one
-	ActDelete = menu.ActDelete // deletes (its Confirm after a first press)
-	ActShare  = menu.ActShare  // gives our card away (MenuShare, or copied)
-	ActCopy   = menu.ActCopy   // copies (a device's address)
-	ActSave   = menu.ActSave   // keeps what was made (its words are there)
-	RoleHello = menu.RoleHello // a welcome's name (Item.Role)
-	RoleTitle = menu.RoleTitle // a page's own name
-	RoleWords = menu.RoleWords // what is said under it
-	RoleNext  = menu.RoleNext  // the page's one button
+	SwitchOn    = menu.On
+	SwitchOff   = menu.Off
+	ActAdd      = menu.ActAdd    // makes a new one
+	ActDelete   = menu.ActDelete // deletes (its Confirm after a first press)
+	ActShare    = menu.ActShare  // gives our card away (MenuShare, or copied)
+	ActCopy     = menu.ActCopy   // copies (a device's address)
+	ActSave     = menu.ActSave   // keeps what was made (its words are there)
+	RoleSection = menu.RoleSection
+	RoleHello   = menu.RoleHello // a welcome's name (Item.Role)
+	RoleTitle   = menu.RoleTitle // a page's own name
+	RoleWords   = menu.RoleWords // what is said under it
+	RoleNext    = menu.RoleNext  // the page's one button
 )
 
 // Item is how an item goes to the app (Menu): its key and text, what it is
@@ -142,6 +144,7 @@ type Item struct {
 	State    string      `json:"state,omitempty"`  // a switch: "on" or "off"
 	Act      string      `json:"act,omitempty"`    // what one without words does: "add", "delete", "share", "copy"; or "save": the app's sign for it
 	Opens    bool        `json:"opens,omitempty"`  // Menu(its path) is its column
+	Direct   bool        `json:"direct,omitempty"`
 	Leaf     bool        `json:"leaf,omitempty"`   // opened: only entered (MenuEnter), nothing to show
 	Does     bool        `json:"does,omitempty"`   // MenuDo does something
 	About    bool        `json:"about,omitempty"`  // Does is what it is for, its column tells about it (menu.Item.About)
@@ -234,7 +237,7 @@ func inlineOf(it menu.Item) (kind string, items, more []menu.Item) {
 	var col, choices []menu.Item
 	choice, ticked := true, 0
 	for _, c := range it.Open() {
-		if c.Back || c.Close {
+		if c.Back || c.Close || c.Picture { // the picture stands over the page already
 			continue
 		}
 		col = append(col, c)
@@ -546,7 +549,7 @@ func find(col []menu.Item, key string) (menu.Item, bool) {
 
 func itemOf(it menu.Item) Item {
 	out := Item{Key: it.ID(), FrameKey: it.FrameKey, Text: it.Text, Start: it.Start, Bottom: it.Bottom, Tick: it.Tick,
-		Online: it.Online, Offline: it.Offline, Asking: it.Asking, State: it.State, Act: it.Act, Opens: it.Open != nil, Leaf: it.Leaf,
+		Online: it.Online, Offline: it.Offline, Asking: it.Asking, State: it.State, Act: it.Act, Opens: it.Open != nil, Leaf: it.Leaf, Direct: it.Direct,
 		Does: it.Do != nil, About: it.About && it.Do != nil && it.Open != nil, Camera: it.Camera, Whole: it.Whole, Hovers: it.Hover != nil, Flash: it.Flash,
 		Danger: it.Danger, Confirm: it.Confirm, Off: it.Off, Busy: it.Busy, Back: it.Back, Close: it.Close, CloseTo: it.CloseTo,
 		Need: it.Need, Filled: it.Filled, Apart: it.Apart, View: it.View, Icon: it.Icon, Short: it.Short, Picture: it.Picture, Share: it.Share != nil || it.Link != nil,

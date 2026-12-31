@@ -20,6 +20,9 @@ type Caption struct {
 	FPS   string `json:"fps"`
 	Audio string `json:"audio,omitempty"`
 	Video string `json:"video,omitempty"`
+	// Off tells that our microphone is off, while we speak all the same (as
+	// the system hears it); Line reads it then.
+	Off string `json:"off,omitempty"`
 }
 
 func captionOf(f api.Figures, peer bool) Caption {

@@ -3,22 +3,26 @@ package look
 import "time"
 
 // Shine is what a large picture has besides its shape's edge: in blue noise
-// or not (Noised: before the rest; the small ones too), its colours
+// (its points so many pixels large, 0: not in it; Noised: before the rest; the small ones too), its colours
 // moved apart (Split of 100; by which hue), its outline as a neon tube (of
 // 100 bright; its hue), and how fast its edge and its neon move. It travels
 // with a picture as its Edge does.
 type Shine struct {
 	Split, SplitHue, Neon, Hue, Motion int
-	Noise                              bool
+	Noise                              int
 }
 
 // PictureShine is the one shown; what does nothing is left out.
-func PictureShine() (s Shine) {
-	f := FaceNow()
+func PictureShine() Shine { return FaceNow().Shine() }
+
+// Shine is PictureShine of f.
+func (f Face) Shine() (s Shine) {
 	if !f.Chosen {
 		return s
 	}
-	s.Noise = f.Noise
+	if f.Noise {
+		s.Noise = 1 + (f.NoiseSize+NoiseStep/2)/NoiseStep
+	}
 	if f.Split > 0 {
 		s.Split, s.SplitHue = f.Split, f.SplitHue
 	}

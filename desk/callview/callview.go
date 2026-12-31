@@ -77,9 +77,9 @@ type rect struct {
 // right and the screen scrolls sideways, "length": all of them along the
 // way they stand, "stops": the scroll's resting offsets, one: no scroll}.
 func Layout(w, h, chatMin, gap int, pair bool) string {
-	l := model.LayoutCall(w, h, chatMin, gap, pair)
-	if look.FaceNow().Chosen { // the peer sends what is shown
-		api.SetViewShape(l.Panes[0].W, l.Panes[0].H)
+	l := model.LayoutCall(w, h, chatMin, gap, pair, the().PeerFace())
+	if the().PeerFace().Chosen { // the peer sends what is shown
+		api.SetViewShape(l.Panes[1].W, l.Panes[1].H)
 	}
 	mu.Lock()
 	layout = l
@@ -189,26 +189,32 @@ func SendFile(path string) bool { return the().SendFile(path) }
 
 // FaceRatio is the shape people are shown in (Settings → Face shape), the
 // width to the height; FaceRound how round its corners are, 0 to 100: own
-// and ownRound, the place's, until one is chosen.
-func FaceRatio(own float64) float64 {
-	r, _ := look.FaceShape(own, 0)
+// and ownRound, the place's, until one is chosen. who, here and below: the
+// person shown (their avatar's uid), who may have a look of their own; "":
+// as everyone, us too.
+func FaceRatio(who string, own float64) float64 {
+	r, _ := look.FaceOf(who).Shape(own, 0)
 	return r
 }
 
-func FaceRound(ownRound int) int {
-	_, r := look.FaceShape(1, ownRound)
+func FaceRound(who string, ownRound int) int {
+	_, r := look.FaceOf(who).Shape(1, ownRound)
 	return r
 }
+
+// FaceAll is all of how who is shown, as text: another, and a picture is
+// drawn again.
+func FaceAll(who string) string { return marshal(look.FaceOf(who)) }
 
 // FaceEdge is the mask of the shape people are shown in ("": none needed, its
 // rectangle's round corners alone), as FaceMask takes it (look.Edge.Key).
-func FaceEdge() string { return look.PictureEdge().Key() }
+func FaceEdge(who string) string { return look.FaceOf(who).Edge().Key() }
 
 // FaceNeon is how bright the shape's neon outline is, 0 (none) to 100;
 // FaceHue its hue in degrees; FaceMotion how fast it and the edge move, 0
 // (still) to 100.
-func FaceNeon() int {
-	if f := look.FaceNow(); f.Chosen {
+func FaceNeon(who string) int {
+	if f := look.FaceOf(who); f.Chosen {
 		return f.Neon
 	}
 	return 0
@@ -216,16 +222,17 @@ func FaceNeon() int {
 
 // FaceSplitColour is the part of a light (0: the one moved to the left, 1:
 // the one staying, 2: to the right) in colour (0 red, 1 green, 2 blue), 0 to 1.
-func FaceSplitColour(light, colour int) float64 {
-	return look.SplitColours(look.FaceNow().SplitHue)[light][colour]
+func FaceSplitColour(who string, light, colour int) float64 {
+	return look.SplitColours(look.FaceOf(who).SplitHue)[light][colour]
 }
 
-// FaceNoise: people are shown in blue noise, black and white, their video too.
-func FaceNoise() bool { return look.PictureShine().Noise }
+// FaceNoise is how large the points of the blue noise people are shown in,
+// their video too, are chosen (0: not in it).
+func FaceNoise(who string) int { return look.FaceOf(who).Shine().Noise }
 
-// FaceNoiseDot is how many pixels, each way, a point of a picture shown w by
-// h pixels is.
-func FaceNoiseDot(w, h int) int { return look.NoiseDot(w, h) }
+// FaceNoiseDot is how many pixels, each way, a point so large (size:
+// FaceNoise) of a picture shown w by h pixels is.
+func FaceNoiseDot(w, h, size int) int { return look.NoiseDot(w, h, size) }
 
 // FaceNoised is a picture (RGBA, w by h, a pixel for each point) in blue noise.
 func FaceNoised(rgba []byte, w, h int) []byte {
@@ -236,10 +243,10 @@ func FaceNoised(rgba []byte, w, h int) []byte {
 }
 
 // FaceSplit is how far apart the picture's colours are, in points.
-func FaceSplit() float64 { return float64(look.FaceNow().Split) * look.SplitMost / 100 }
+func FaceSplit(who string) float64 { return float64(look.FaceOf(who).Split) * look.SplitMost / 100 }
 
-func FaceHue() int    { return look.FaceNow().Hue }
-func FaceMotion() int { return look.FaceNow().Motion }
+func FaceHue(who string) int    { return look.FaceOf(who).Hue }
+func FaceMotion(who string) int { return look.FaceOf(who).Motion }
 
 // FaceMask is the mask of edge (FaceEdge) for a picture w by h, its corners
 // round of 100 round: white RGBA, premultiplied. at: where its motion is
@@ -257,12 +264,12 @@ func FaceMask(edge string, w, h, round int, at float64) []byte {
 // margin larger on each side (look.Edge.Glow); it moves as the shape chosen
 // does (its Move and Force, as its brightness and hue are the shape's), its
 // edge needing no mask ("") too.
-func FaceGlow(edge string, w, h, margin, round, hue, power int, at float64) []byte {
+func FaceGlow(who, edge string, w, h, margin, round, hue, power int, at float64) []byte {
 	if w <= 2*margin || h <= 2*margin {
 		return nil
 	}
 	pix := make([]byte, w*h*4)
-	e, chosen := look.EdgeOf(edge), look.PictureEdge()
+	e, chosen := look.EdgeOf(edge), look.FaceOf(who).Edge()
 	e.Move, e.Force = chosen.Move, chosen.Force
 	e.Glow(pix, w, h, margin, round, hue, power, at)
 	return pix

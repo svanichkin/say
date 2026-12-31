@@ -135,7 +135,7 @@ func writeMenu(cv *canvas, slot hud.Rect, col []menus.Item, cur int, accent [3]i
 		if sepRow > 0 {
 			divider = sepRow - top + 1
 		}
-		_, round := look.FaceShape(1, 0) // the view's shape, as with the video
+		_, round := faceAt(peer).Shape(1, 0) // the view's shape, as with the video
 		writePixelPane(cv, nil, slot, peer, round, look.Edge{}, look.Shine{}, true, divider, layout.homeDashRows(col, first-top+1))
 	}
 	blank := strings.Repeat(" ", slot.Cols)

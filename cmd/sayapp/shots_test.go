@@ -214,7 +214,7 @@ func TestShots(t *testing.T) {
 	}
 	ui.HomeGo("contacts", "p:JORDAN", "dev:0")
 	shot("device", low)
-	menus.SetAppearance(model.FaceItems)
+	model.OfferFaces()
 	shape("wide", look.Face{Form: look.FormWide, Round: 45})
 	shape("circle", look.Face{Round: 100})
 	shape("neon", look.Face{Form: look.FormHexagon, Round: 20, Fade: 35, Curve: look.CurveDots, Grain: 12, Split: 60, SplitHue: 120, Neon: 80, Hue: 190})

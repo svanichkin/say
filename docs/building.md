@@ -78,6 +78,36 @@ notary's API key into the keychain:
 xcrun notarytool store-credentials say-notary --key AuthKey_<ID>.p8 --key-id <ID> --issuer <issuer ID>
 ```
 
+### Optional iCloud preferences
+
+The iOS target and the Mac app share the Key-Value Store
+`9T562547W8.ru.at.say`. The iOS entitlements come from
+`mobile/ios/project.yml`. A Mac build can use iCloud when
+built with a matching Mac provisioning profile for
+`io.github.svanichkin.say` and the key-value store entitlement.
+
+```sh
+SAY_DEV_ID="Apple Development: …" SAY_KVS_PROFILE="/path/to/Say.provisionprofile" make app
+```
+
+For notarization, use a Developer ID profile and its signing identity for
+both signing steps (`SAY_DEV_ID` and `SAY_SIGN_ID`). Keep profiles outside
+the repository. Check the signed apps with `codesign -d --entitlements -`.
+The value for `com.apple.developer.ubiquity-kvstore-identifier` must match
+on both platforms.
+
+To test iCloud settings, use the same Apple Account on both devices.
+In **Settings → Sync**, enable Appearance and disable Voice. Check that
+both switches propagate. Change the shape on one device and check it on
+the other. Voice changes should stay local until Voice is enabled.
+Changes propagate on Apple's schedule.
+
+To test automatic linking separately, open Say on two fresh devices on the
+same Apple Account, with Yggdrasil online and no outstanding invitation.
+Leave the three sync switches off. The other device should appear
+under Linked Devices on each side once iCloud delivers both public records.
+Removing a device should prevent automatic rejoining with that key.
+
 ## Releases
 
 A tag `v*.*.*` runs `.github/workflows/go.yml`: the tests of `check.sh`, then

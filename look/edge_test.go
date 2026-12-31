@@ -181,7 +181,7 @@ func TestShine(t *testing.T) {
 		t.Fatalf("all on: %+v", s)
 	}
 	SetFace(Face{Form: FormSquare, Noise: true})
-	if n := PictureShine(); n != (Shine{Noise: true}) {
+	if n := PictureShine(); n != (Shine{Noise: 1}) {
 		t.Errorf("in blue noise: %+v", n)
 	}
 	if s.By(240) != SplitMost || s.By(480) != 2*SplitMost || s.By(1) != 1 || (Shine{}).By(480) != 0 {

@@ -78,7 +78,7 @@ func TestMyCard(t *testing.T) {
 	if ticked != "Sergey" {
 		t.Fatalf("our card in the list: %q", ticked)
 	}
-	if got := keysOf(a.settingsMenu()); got != "profile contacts privacy device interface look voices diag < x" {
+	if got := keysOf(a.settingsMenu()); got != "profile contacts privacy device sync interface look voices diag < x" {
 		t.Fatalf("the settings: %s", got)
 	}
 	cs := a.contactsSettingsMenu()

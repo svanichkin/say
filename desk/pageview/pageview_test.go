@@ -264,3 +264,33 @@ func TestWall(t *testing.T) {
 		t.Fatal("the steps left")
 	}
 }
+
+func TestSyncPlus(t *testing.T) {
+	start(t)
+	shown(t, 800)
+	Tab("settings")
+	shown(t, 800)
+	Part("sync")
+	s := shown(t, 800)
+	pg := s.Pages[len(s.Pages)-1]
+	for i, l := range pg.Lines {
+		if l.Item.Act != menus.ActAdd {
+			continue
+		}
+		if l.Kind != "bar" || l.Item.Text != "" {
+			t.Fatal("not a toolbar plus")
+		}
+		Press(pg.Place, i)
+		s = shown(t, 800)
+		if len(s.Pages) != 2 || s.Pages[1].Title == "" || At() != `["settings","sync","+"]` {
+			t.Fatalf("plus opened %s: %+v", At(), s.Pages)
+		}
+		Back()
+		shown(t, 800)
+		if At() != `["settings","sync"]` {
+			t.Fatal("back", At())
+		}
+		return
+	}
+	t.Fatal("missing +")
+}

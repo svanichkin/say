@@ -150,6 +150,18 @@ struct PageLine: Identifiable {
     let id: String
 }
 
+/// A sync update can change the style while the contact and photo stay identical.
+/// Only invalidate visible portraits when the face settings actually change.
+final class FaceUpdates: ObservableObject {
+    static let shared = FaceUpdates()
+    @Published private var current = ""
+
+    func refresh() {
+        let next = CallviewFaceAll("")
+        if current != next { current = next }
+    }
+}
+
 /// The menu: the model's screen and what it tells, the clipboard.
 final class SayMenu: NSObject, ObservableObject, PageviewEventsProtocol, MenusClipboardProtocol {
     static let shared = SayMenu()
@@ -245,6 +257,7 @@ final class SayMenu: NSObject, ObservableObject, PageviewEventsProtocol, MenusCl
 
     /// The screen asked again (the main thread's).
     func refresh() {
+        FaceUpdates.shared.refresh()
         let w = MenusWalled()
         if w != walled { walled = w }
         guard width > 0, let data = PageviewScreen(width).data(using: .utf8),
@@ -659,7 +672,6 @@ struct PartButton: View {
         HStack(spacing: 8) {
             if let avatar = part.avatar {
                 AvatarView(avatar: avatar, sidebar: true).fixedSize()
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             } else {
                 Image(systemName: Signs.of(part.icon)).frame(width: AvatarView.sidebarSide)
             }
@@ -838,8 +850,12 @@ struct LineRow: View {
         Group {
             switch line.kind {
             case "picture": // the person's picture: it opens its column (choose another, take one, delete)
-                Button(action: press) { PictureView(avatar: item.avatar, busy: item.busy == true).padding(.horizontal, 24) }
-                    .buttonStyle(.plain)
+                if let a = item.avatar, a.uid == "pairing:qr" {
+                    PairingImage(tag: a.tag ?? "")
+                } else {
+                    Button(action: press) { PictureView(avatar: item.avatar, busy: item.busy == true).padding(.horizontal, 24) }
+                        .buttonStyle(.plain)
+                }
             case "check":
                 SwitchLine(title: line.text, on: Binding(get: { item.state == "on" }, set: { _ in press() }))
             case "field":
@@ -868,10 +884,26 @@ struct LineRow: View {
                     }
                 }
             case "act": // its words, the button doing it: sharing, choosing a file, copying
-                HStack(spacing: 8) {
-                    Text(line.text).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                    Spacer(minLength: 8)
-                    RowIconButton(icon: actSign, busy: item.busy == true, action: press)
+                if item.field?.choose == "pairing" {
+                    Button(action: press) {
+                        HStack {
+                            Text(line.text)
+                            Spacer()
+                            Image(systemName: actSign)
+                        }
+                        .contentShape(Rectangle())
+                    }.rowButton()
+                } else {
+                    HStack(spacing: 8) {
+                        if item.key == "pair-code" {
+                            Text(line.text).font(.system(.body, design: .monospaced))
+                                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        } else {
+                            Text(line.text).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                        }
+                        Spacer(minLength: 8)
+                        RowIconButton(icon: actSign, busy: item.busy == true, action: press)
+                    }
                 }
             case "menu":
                 HStack(spacing: 8) {
@@ -926,6 +958,7 @@ struct LineRow: View {
     /// An act's button: sharing, a folder chosen, a picture, copied (a tick for a moment), copying.
     private var actSign: String {
         if item.share == true { return "square.and.arrow.up" }
+        if item.field?.choose == "pairing" { return "qrcode.viewfinder" }
         if item.field?.choose == "folder" { return "folder.badge.gearshape" }
         if item.field?.choose == "contact" { return "person.crop.circle.badge.plus" }
         if item.field?.choose == "settings" { return "gearshape" }
@@ -1290,8 +1323,9 @@ struct DialTab: View {
 /// middle square. No frames yet, or no camera: the snow, as in a call.
 struct OwnVideo: View {
     let whole: Bool
-    var ratio = CGFloat(CallviewFaceRatio(1)) // kept as it is drawn: another, drawn again
-    var round = CallviewFaceRound(-1) // -1: none chosen, the list's own corners
+    @ObservedObject private var style = FaceUpdates.shared
+    private var ratio: CGFloat { CGFloat(CallviewFaceRatio("", 1)) }
+    private var round: Int { CallviewFaceRound("", -1) } // -1: none chosen, the list's own corners
     @StateObject private var video = OwnFrames()
 
     var body: some View {
@@ -1355,20 +1389,23 @@ struct FaceClip: Shape {
 extension View {
     /// In the face's shape (Settings → Внешность; round: its corners, nil: a
     /// list's own), its edges fading as chosen, in blue noise. large: with its
-    /// colours moved apart, the shape's neon and motion too (a picture in a row stays still, with none).
+    /// colours moved apart, the shape's neon and motion too. Small portraits keep the effects still.
     /// All read here, as the view is built: a modifier's own reading is not
-    /// redone while its inputs stay the same.
-    func faceShape(round: Int?, large: Bool = false) -> some View {
-        let split = large ? CallviewFaceSplit() : 0
-        return modifier(FaceShaped(round: round, edge: CallviewFaceEdge(), noise: CallviewFaceNoise(), split: split > 0 ? SplitLights(by: split, lights: SplitLights.now()) : nil, neon: large ? CallviewFaceNeon() : 0,
-                            hue: CallviewFaceHue(), motion: large ? CallviewFaceMotion() : 0))
+    /// redone while its inputs stay the same. who: the person shown (their
+    /// avatar's uid), who may have a look of their own; "": as everyone.
+    func faceShape(of who: String = "", round: Int?, large: Bool = false, stillEffects: Bool = false) -> some View {
+        let effects = large || stillEffects
+        let split = effects ? CallviewFaceSplit(who) : 0
+        return modifier(FaceShaped(who: who, round: round, edge: CallviewFaceEdge(who), noise: CallviewFaceNoise(who), split: split > 0 ? SplitLights(by: split, lights: SplitLights.now(who)) : nil, neon: effects ? CallviewFaceNeon(who) : 0,
+                            hue: CallviewFaceHue(who), motion: large ? CallviewFaceMotion(who) : 0))
     }
 }
 
 struct FaceShaped: ViewModifier {
+    let who: String
     let round: Int?
     let edge: String // the shape's edge as the core names it; empty: a plain rectangle's, its corners round
-    let noise: Bool // in black and white points (FillingImage does it)
+    let noise: Int // in black and white points so large, 0: not (FillingImage does it)
     let split: SplitLights? // its colours moved apart (FillingImage, Initials do it)
     let neon, hue, motion: Int
     private static let began = Date()
@@ -1397,7 +1434,7 @@ struct FaceShaped: ViewModifier {
         }
         .overlay {
             if neon > 0 {
-                FaceImage(edge: edge, round: round, at: at, neon: neon, hue: hue)
+                FaceImage(who: who, edge: edge, round: round, at: at, neon: neon, hue: hue)
                     .padding(-FaceImage.margin) // it shines outside the picture too
                     .allowsHitTesting(false)
             }
@@ -1419,8 +1456,8 @@ struct SplitLights: Equatable {
     let by: CGFloat
     let lights: [[CGFloat]]
 
-    static func now() -> [[CGFloat]] {
-        (0..<3).map { i in (0..<3).map { CGFloat(CallviewFaceSplitColour(i, $0)) } }
+    static func now(_ who: String) -> [[CGFloat]] {
+        (0..<3).map { i in (0..<3).map { CGFloat(CallviewFaceSplitColour(who, i, $0)) } }
     }
 
     /// The image, shown filling size, with its colours apart: a little
@@ -1453,10 +1490,10 @@ struct SplitLights: Equatable {
 }
 
 private struct SplitKey: EnvironmentKey { static let defaultValue: SplitLights? = nil }
-private struct NoiseKey: EnvironmentKey { static let defaultValue = false }
+private struct NoiseKey: EnvironmentKey { static let defaultValue = 0 }
 
 extension EnvironmentValues {
-    var noise: Bool {
+    var noise: Int {
         get { self[NoiseKey.self] }
         set { self[NoiseKey.self] = newValue }
     }
@@ -1471,6 +1508,7 @@ extension EnvironmentValues {
 private struct NoisedImage: View {
     let image: CGImage
     let size: CGSize
+    let noise: Int // the points' size: another, and they are made anew
     var split: SplitLights?
 
     var body: some View {
@@ -1488,7 +1526,7 @@ private struct NoisedImage: View {
     private var made: (CGImage, CGFloat)? {
         let pw = Int((size.width * Platform.scale).rounded()), ph = Int((size.height * Platform.scale).rounded())
         guard pw > 0, ph > 0 else { return nil }
-        let dot = max(1, CallviewFaceNoiseDot(pw, ph))
+        let dot = max(1, CallviewFaceNoiseDot(pw, ph, noise))
         let w = (pw + dot - 1) / dot, h = (ph + dot - 1) / dot
         guard let c = Self.layer(w, h) else { return nil }
         let k = max(CGFloat(w) / CGFloat(image.width), CGFloat(h) / CGFloat(image.height))
@@ -1527,8 +1565,8 @@ struct FillingImage: View {
     @Environment(\.noise) private var noise
 
     var body: some View {
-        if noise {
-            GeometryReader { g in NoisedImage(image: image, size: g.size, split: split) }
+        if noise > 0 {
+            GeometryReader { g in NoisedImage(image: image, size: g.size, noise: noise, split: split) }
         } else if let split {
             GeometryReader { g in
                 filling(split.of(image, filling: g.size)).frame(width: g.size.width, height: g.size.height).clipped()
@@ -1553,7 +1591,7 @@ struct Initials: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        if split != nil || noise {
+        if split != nil || noise > 0 {
             GeometryReader { g in
                 if let image = drawn(g.size) { FillingImage(image: image) } else { plain }
             }
@@ -1585,6 +1623,7 @@ struct Initials: View {
 /// A shape's mask, or its neon outline (neon > 0: margin wider all around),
 /// as the core draws it (look.Edge): small, kept while still, and stretched.
 struct FaceImage: View {
+    var who = "" // whose neon it is: how it moves
     let edge: String
     let round: Int
     let at: Double
@@ -1610,7 +1649,7 @@ struct FaceImage: View {
         let w = max(1, Int((size.width * k).rounded())), h = max(1, Int((size.height * k).rounded()))
         let key = "\(edge)|\(w)x\(h)|\(round)|\(neon)|\(hue)" as NSString
         if at == 0, let k = Self.kept.object(forKey: key) { return k.image }
-        let bytes = neon > 0 ? CallviewFaceGlow(edge, w, h, Int((Self.margin * k).rounded()), round, hue, neon, at)
+        let bytes = neon > 0 ? CallviewFaceGlow(who, edge, w, h, Int((Self.margin * k).rounded()), round, hue, neon, at)
             : CallviewFaceMask(edge, w, h, round, at)
         guard let bytes, bytes.count == w * h * 4, let provider = CGDataProvider(data: bytes as CFData),
               let image = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,
@@ -1657,19 +1696,30 @@ enum CardPhoto {
 /// circle, as the phone's contacts), a gap above and below: their card's,
 /// else their initials on grey.
 struct AvatarView: View {
+    @ObservedObject private var style = FaceUpdates.shared
     let avatar: MenuItem.Avatar
     var sidebar = false
+    private let look: String // kept as it is drawn: another, drawn again
     static let sidebarSide = Platform.partSide
-    private var ratio: CGFloat { CGFloat(CallviewFaceRatio(1)) }
-    private var width: CGFloat { sidebar ? Self.sidebarSide : 42 * min(1, ratio) } // in a square of 42
-    private var height: CGFloat { sidebar ? Self.sidebarSide : width / ratio }
+    private var ratio: CGFloat { CGFloat(CallviewFaceRatio(avatar.uid, 1)) }
+
+    init(avatar: MenuItem.Avatar, sidebar: Bool = false) {
+        self.avatar = avatar
+        self.sidebar = sidebar
+        look = CallviewFaceAll(avatar.uid)
+    }
+
+    private var side: CGFloat { sidebar ? Self.sidebarSide : 42 }
+    private var width: CGFloat { side * min(1, ratio) }
+    private var height: CGFloat { width / ratio }
 
     var body: some View {
+        let round = CallviewFaceRound(avatar.uid, sidebar ? -1 : 100)
+        let shaped = picture.faceShape(of: avatar.uid, round: round < 0 ? nil : round, stillEffects: true)
         if sidebar {
-            picture.environment(\.noise, CallviewFaceNoise())
+            shaped.frame(width: side, height: side)
         } else {
-            picture.faceShape(round: CallviewFaceRound(100))
-                .padding(.vertical, (34 - height) / 2)
+            shaped.padding(.vertical, (34 - height) / 2)
         }
     }
 
@@ -1678,8 +1728,7 @@ struct AvatarView: View {
             if let image = photo {
                 FillingImage(image: image)
             } else {
-                Rectangle().fill(Color.grey3)
-                    .overlay(Text(avatar.initials ?? "").font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.white))
+                Initials(text: avatar.initials, letters: min(14, width * 0.45), figure: height * 0.45)
             }
         }
         .frame(width: width, height: height)
@@ -1693,10 +1742,18 @@ struct AvatarView: View {
 struct PictureView: View {
     let avatar: MenuItem.Avatar?
     var busy = false // another picture being put: the system's spinner over it
-    var ratio = CGFloat(CallviewFaceRatio(1))
-    var round = CallviewFaceRound(100)
+    @ObservedObject private var style = FaceUpdates.shared
+    private var ratio: CGFloat { CGFloat(CallviewFaceRatio(avatar?.uid ?? "", 1)) }
+    private var round: Int { CallviewFaceRound(avatar?.uid ?? "", 100) }
+    private let look: String
     static let side: CGFloat = 240 // the most it takes: about the width of a phone held upright over φ
     static let px = side * 3
+
+    init(avatar: MenuItem.Avatar?, busy: Bool = false) {
+        self.avatar = avatar
+        self.busy = busy
+        look = CallviewFaceAll(avatar?.uid ?? "")
+    }
 
     var body: some View {
         Group {
@@ -1717,7 +1774,7 @@ struct PictureView: View {
                 }
             }
         }
-        .faceShape(round: round, large: true)
+        .faceShape(of: avatar?.uid ?? "", round: round, large: true)
         .frame(maxWidth: Self.side * min(1, ratio)) // in a square of side; not the list's width: a phone on its side has a wide one
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
@@ -1766,7 +1823,24 @@ struct ChooseFile: ViewModifier {
     let done: (String?) -> Void
 
     func body(content: Content) -> some View {
-        if kind == "contact" {
+        if kind == "pairing" {
+            #if os(iOS)
+            content.fullScreenCover(isPresented: $asked) {
+                PairingScanner { result in
+                    asked = false
+                    done(result)
+                }
+            }
+            #else
+            content.sheet(isPresented: $asked) {
+                MacPairingScanner { result in
+                    asked = false
+                    done(result)
+                }
+                .interactiveDismissDisabled()
+            }
+            #endif
+        } else if kind == "contact" {
             content.modifier(ChooseContact(asked: $asked, done: done))
         } else if kind == "settings" {
             // Why first (the access refused can be given only there), then the
@@ -1982,3 +2056,29 @@ struct Shared: Identifiable {
     let item: NSObject
 }
 
+
+/// A pairing code bypasses all portrait processing, including the face mask.
+private struct PairingImage: View {
+    let tag: String
+    @State private var code: CGImage?
+
+    var body: some View {
+        Group {
+            if let code {
+                Image(decorative: code, scale: 1)
+                    .renderingMode(.original)
+                    .resizable().interpolation(.none)
+                    .aspectRatio(1, contentMode: .fit)
+            }
+        }
+        .frame(maxWidth: 300)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
+        .task(id: tag) {
+            code = nil
+            guard let data = MenusPhoto("pairing:qr", tag),
+                  let source = CGImageSourceCreateWithData(data as CFData, nil) else { return }
+            code = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        }
+    }
+}

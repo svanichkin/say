@@ -3,9 +3,11 @@ package paint
 import (
 	"image"
 	"image/color"
+	"image/draw"
 	"math"
 
 	"github.com/svanichkin/say/look"
+	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/say/photo"
 	"github.com/svanichkin/saycore/api"
 )
@@ -37,32 +39,50 @@ type Shape struct {
 	shine look.Shine
 }
 
-// ShapeNow is the one chosen now.
-func ShapeNow() Shape {
-	ratio, round := look.FaceShape(1, 100)
-	return Shape{ratio, round, look.PictureEdge(), look.PictureShine()}
+// FaceOf is how the person with that picture is shown (nil: as everyone).
+func FaceOf(a *api.Avatar) look.Face {
+	if a == nil {
+		return look.FaceNow()
+	}
+	if a.UID == menus.PairingQR {
+		return look.Face{Chosen: true, Form: look.FormSquare}
+	}
+	return look.FaceOf(a.UID)
+}
+
+// ShapeNow is the one chosen now for a.
+func ShapeNow(a *api.Avatar) Shape {
+	f := FaceOf(a)
+	ratio, round := f.Shape(1, 100)
+	return Shape{ratio, round, f.Edge(), f.Shine()}
 }
 
 // RowFace is a face in a page's row, in a square of side, in the shape people
 // are shown in, letters its initials' height.
 func RowFace(a *api.Avatar, side, letters int) *image.RGBA {
-	ratio, round := look.FaceShape(1, 100)
+	ratio, round := FaceOf(a).Shape(1, 100)
 	w, h := look.FaceIn(float64(side), ratio)
 	return Face(a, int(w), int(h), round, letters, 0)
 }
 
-// ListFace is a face in the list at the left: a square whatever the shape.
+// ListFace keeps a fixed slot, centring the chosen shape inside it.
 func ListFace(a *api.Avatar, side, letters int) *image.RGBA {
-	img := Face(a, side, side, -1, letters, 0)
-	inNoise(img)
-	Cut(img, 28)
-	return img
+	ratio, round := FaceOf(a).Shape(1, 28)
+	w, h := look.FaceIn(float64(side), ratio)
+	img := Face(a, int(w), int(h), round, letters, 0)
+	if img.Rect.Dx() == side && img.Rect.Dy() == side {
+		return img
+	}
+	slot := image.NewRGBA(image.Rect(0, 0, side, side))
+	offset := image.Pt((side-img.Rect.Dx())/2, (side-img.Rect.Dy())/2)
+	draw.Draw(slot, img.Rect.Add(offset), img, image.Point{}, draw.Src)
+	return slot
 }
 
 // CardFace is a card's picture, not cut yet (Dressed), in a square of
 // side in the shape people are shown in, and how round it is; with no initials, the figure.
 func CardFace(a *api.Avatar, side int) (*image.RGBA, int) {
-	ratio, round := look.FaceShape(1, 100)
+	ratio, round := FaceOf(a).Shape(1, 100)
 	w, h := look.FaceIn(float64(side), ratio)
 	return Face(a, int(w), int(h), -1, int(h)*35/100, int(h)*45/100), round
 }
@@ -70,14 +90,14 @@ func CardFace(a *api.Avatar, side int) (*image.RGBA, int) {
 // portrait is the face of who a call is with: as large as size whatever its
 // shape (the Mac's Portrait); no one: the figure.
 func portrait(a *api.Avatar, size int) *image.RGBA {
-	k := portraitKey{size: size, shape: ShapeNow()}
+	k := portraitKey{size: size, shape: ShapeNow(a)}
 	if a != nil {
 		k.a = *a
 	}
 	if img, ok := portraits[k]; ok {
 		return img // drawn with each frame of the snow: made once
 	}
-	ratio, round := look.FaceShape(1, 100)
+	ratio, round := FaceOf(a).Shape(1, 100)
 	q := math.Sqrt(ratio)
 	img := Face(a, int(float64(size)*q), int(float64(size)/q), round, size*2/5, size*9/20)
 	if len(portraits) >= 16 {
@@ -95,10 +115,10 @@ type portraitKey struct {
 
 var portraits = map[portraitKey]*image.RGBA{} // the UI thread's
 
-// inNoise puts img (opaque) in blue noise, where people are shown so.
-func inNoise(img *image.RGBA) {
-	if look.PictureShine().Noise {
-		copy(img.Pix, look.Noised(img, img.Rect.Dx(), img.Rect.Dy()).Pix)
+// inNoise puts img (opaque) in blue noise, where one shown as f is.
+func inNoise(img *image.RGBA, f look.Face) {
+	if n := f.Shine().Noise; n > 0 {
+		copy(img.Pix, look.Noised(img, img.Rect.Dx(), img.Rect.Dy(), n).Pix)
 	}
 }
 
@@ -130,8 +150,9 @@ func Face(a *api.Avatar, w, h, round, letters, figure int) *image.RGBA {
 		}
 	}
 	if round >= 0 {
-		inNoise(img)
-		if edge := look.PictureEdge(); edge.On() {
+		f := FaceOf(a)
+		inNoise(img, f)
+		if edge := f.Edge(); edge.On() {
 			edge.Each(w, h, round, func(x, y int, a byte) { img.Pix[img.PixOffset(x, y)+3] = a })
 		} else {
 			Cut(img, round)
@@ -144,7 +165,7 @@ func Face(a *api.Avatar, w, h, round, letters, figure int) *image.RGBA {
 // who it is of in the middle of the snow, half as large; with an edge of the
 // shape's, the face filling it: the view is cut to it, once.
 func NoVideo(a *api.Avatar, w, h int) *image.RGBA {
-	if look.PictureEdge().On() {
+	if FaceOf(a).Edge().On() {
 		k := filledKey{w: w, h: h}
 		if a != nil {
 			k.a = *a

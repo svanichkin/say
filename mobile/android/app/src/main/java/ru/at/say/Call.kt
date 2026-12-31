@@ -330,7 +330,8 @@ fun CallView() {
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(pad.dp)) {
         val w = maxWidth.value.toInt()
         val h = maxHeight.value.toInt()
-        val l = remember(w, h, wide, Callview.faceRatio(1.0), Callview.faceRound(0)) {
+        val other = CallModel.who?.avatar?.uid ?: "" // the peer may have a look of their own
+        val l = remember(w, h, wide, Callview.faceRatio("", 1.0), Callview.faceRatio(other, 1.0)) {
             CallLayout(JSONObject(Callview.layout(w.toLong(), h.toLong(), ((if (wide) min(w, h) else max(w, h)) / 3).toLong(), pad.toLong(), wide)))
         }
         val most = with(density) { (l.length - (if (l.across) w else h)).coerceAtLeast(0).dp.toPx() }
@@ -352,9 +353,9 @@ fun CallView() {
                 onDragStarted = { from = offset.value },
                 onDragStopped = { offset.animateTo(px(Callview.snap(dp(from).toLong(), dp(offset.value).toLong()).toInt()).coerceIn(0f, most)) })) {
             val o = offset.value.roundToInt()
-            val glows = Callview.faceNeon() > 0 // the neon shines past the card: not cut to it then
-            Pane(l.panes[0], glows, if (l.across) -o else 0, if (l.across) 0 else -o) { VideoCard(peer = false) }
-            Pane(l.panes[1], glows, if (l.across) -o else 0, if (l.across) 0 else -o) { VideoCard(peer = true) }
+            fun glows(who: String) = Callview.faceNeon(who) > 0 // the neon shines past the card: not cut to it then
+            Pane(l.panes[0], glows(""), if (l.across) -o else 0, if (l.across) 0 else -o) { VideoCard(peer = false) }
+            Pane(l.panes[1], glows(other), if (l.across) -o else 0, if (l.across) 0 else -o) { VideoCard(peer = true) }
             Pane(l.panes[2], false, if (l.across) -o else 0, if (l.across) 0 else -o) { ChatCard { editing = it } }
         }
     }
@@ -394,8 +395,9 @@ fun VideoCard(peer: Boolean) {
     LaunchedEffect(info) { while (info) { delay(1000); tick++ } }
     @Suppress("UNUSED_EXPRESSION") CallModel.version
     @Suppress("UNUSED_EXPRESSION") tick
+    val shown = if (peer) CallModel.who?.avatar?.uid ?: "" else "" // whose look
     val on = Callview.on(if (peer) Api.CallVideo else Api.CallCamera)
-    FaceShaped(faceLook(Callview.faceRound(0).toInt(), large = true), Modifier.fillMaxSize()) {
+    FaceShaped(faceLook(shown, Callview.faceRound(shown, 0).toInt(), large = true), Modifier.fillMaxSize()) {
         Picture(peer, on)
     }
     BoxWithConstraints(Modifier.fillMaxSize().padding(10.dp), contentAlignment = Alignment.CenterEnd) {
@@ -460,7 +462,7 @@ private fun Picture(peer: Boolean, on: Boolean) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         when {
             on && frame != null -> FillingImage(frame)
-            Callview.faceEdge().isNotEmpty() -> PortraitImage(who)
+            Callview.faceEdge(who?.avatar?.uid ?: "").isNotEmpty() -> PortraitImage(who)
             else -> {
                 Snow()
                 BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -475,8 +477,9 @@ private fun Picture(peer: Boolean, on: Boolean) {
  *  its shape: their card's, else their initials, else a figure. */
 @Composable
 private fun Portrait(who: Who?, size: Dp) {
-    val ratio = sqrt(Callview.faceRatio(1.0).toFloat())
-    FaceShaped(faceLook(Callview.faceRound(100).toInt()), Modifier.size(size * ratio, size / ratio)) { PortraitImage(who) }
+    val shown = who?.avatar?.uid ?: ""
+    val ratio = sqrt(Callview.faceRatio(shown, 1.0).toFloat())
+    FaceShaped(faceLook(shown, Callview.faceRound(shown, 100).toInt()), Modifier.size(size * ratio, size / ratio)) { PortraitImage(who) }
 }
 
 /** Its picture filling its place, cut to its middle. */

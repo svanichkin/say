@@ -235,7 +235,7 @@ func drawParts(cs []model.Column) {
 	for i, it := range items {
 		now[i] = navPart{it.Key, model.ItemName(it)}
 		if it.Avatar != nil {
-			now[i].look += fmt.Sprint(*it.Avatar)
+			now[i].look += fmt.Sprint(*it.Avatar, paint.ShapeNow(it.Avatar))
 		}
 	}
 	same := nav.of == nav.way.Tab && len(now) == len(nav.parts)

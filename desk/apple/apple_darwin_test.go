@@ -38,7 +38,7 @@ func TestEveryQuestionHasItsAnswer(t *testing.T) {
 }
 
 func TestAsk(t *testing.T) {
-	if js, _ := ask("callview.FaceRatio", "[1.5]"); js != `{"v":1.5}` {
+	if js, _ := ask("callview.FaceRatio", `["",1.5]`); js != `{"v":1.5}` {
 		t.Errorf("a value: %s", js)
 	}
 	if js, _ := ask("menus.OpenCard", `["/nothing/card.vcf"]`); js == "{}" {

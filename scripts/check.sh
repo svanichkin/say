@@ -42,11 +42,11 @@ if [ -n "$vetout" ]; then
 fi
 step "tests" go test -count=1 "${pkgs[@]}"
 # The menus (menus: Say's, over the core's data) know the core through
-# api and its data packages alone (the address book, ghost mode's voices,
+# api and its data packages alone (the address book, linked devices, synced preferences, ghost mode's voices,
 # the devices, the frames, the face finder, core/app): no screen, nothing of the network's.
 # internal/...: say's own layer under them all (the calls' commands, the
 # media's sinks), a client of the core through api as they are.
-menusout=$(go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}}' ./menus/... 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|contacts|ghost|face|device|codec|core/app)|say/(lang|internal/[a-z]+|menus(/[a-z]+)?)):?$')
+menusout=$(go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}}' ./menus/... 2>/dev/null | tr ' ' '\n' | grep -E 'svanichkin/say(core)?/' | grep -vE 'svanichkin/(saycore/(api|contacts|mine|prefs|ghost|face|device|codec|core/app)|say/(lang|internal/[a-z]+|menus(/[a-z]+)?)):?$')
 if [ -n "$menusout" ]; then
 	echo "✗ boundary: the menus reach $menusout"
 	failed=1

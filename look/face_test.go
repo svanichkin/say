@@ -80,3 +80,32 @@ func TestTryFace(t *testing.T) {
 		t.Fatal("chosen, then left: not shown")
 	}
 }
+
+func TestSyncFacePreference(t *testing.T) {
+	defer KeepFace("")
+	dir := t.TempDir()
+	KeepFace(filepath.Join(dir, "from"))
+	p := FacePreference()
+	if _, at, _ := p.Read(); !at.IsZero() {
+		t.Fatal("default advertised")
+	}
+	SetFace(Face{Form: FormWide, Round: 58, Neon: 80})
+	want := FaceChosen()
+	TryFace(Face{Form: FormSquare})
+	data, at, err := p.Read()
+	if err != nil || at.IsZero() {
+		t.Fatal(at, err)
+	}
+	path := filepath.Join(dir, "to")
+	KeepFace(path)
+	if err := p.Apply(data, at); err != nil {
+		t.Fatal(err)
+	}
+	KeepFace(path)
+	if FaceChosen() != want {
+		t.Fatal("preview or wrong face synced")
+	}
+	if p.Apply([]byte(`{"chosen":true,"round":-2}`), at) == nil || FaceChosen() != want {
+		t.Fatal("invalid face accepted")
+	}
+}

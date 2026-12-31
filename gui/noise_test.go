@@ -26,7 +26,7 @@ func TestNoiseOverVideo(t *testing.T) {
 	}, font, 8, 16)
 	s := NewScreen(60, 30)
 	base := newSoftRenderer(font, 8, 16)
-	plain := func(noise bool) (grey int, sp *softPane) {
+	plain := func(noise int) (grey int, sp *softPane) {
 		g := cells.New(60, 30)
 		g.MarkPane(cells.Pane{Row: 3, Col: 6, Cols: 40, Rows: 20, Frame: 1, Shine: look.Shine{Noise: noise}})
 		s.Set(g)
@@ -41,13 +41,13 @@ func TestNoiseOverVideo(t *testing.T) {
 		}
 		return grey, sp
 	}
-	if grey, _ := plain(false); grey == 0 {
+	if grey, _ := plain(0); grey == 0 {
 		t.Fatal("black and white already")
 	}
-	if grey, sp := plain(true); grey != 0 || sp.vw != sp.place.Dx() || sp.vh != sp.place.Dy() {
+	if grey, sp := plain(2); grey != 0 || sp.vw != sp.place.Dx() || sp.vh != sp.place.Dy() {
 		t.Fatalf("%d pixels neither black nor white; %d x %d in %v", grey, sp.vw, sp.vh, sp.place)
 	}
-	if grey, _ := plain(false); grey == 0 {
+	if grey, _ := plain(0); grey == 0 {
 		t.Fatal("still in blue noise")
 	}
 }

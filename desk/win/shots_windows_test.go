@@ -38,7 +38,7 @@ func TestShots(t *testing.T) {
 	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: welcomedConf(t), Contacts: people, Port: 7777}); err != nil {
 		t.Fatal(err)
 	}
-	menus.SetAppearance(model.FaceItems)
+	model.OfferFaces()
 	if err := menus.StartMenu(); err != nil {
 		t.Fatal(err)
 	}

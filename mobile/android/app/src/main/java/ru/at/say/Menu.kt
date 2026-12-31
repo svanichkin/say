@@ -481,7 +481,7 @@ private fun PartButton(part: MenuScreenData.Part, on: Boolean, click: () -> Unit
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val a = part.avatar
             if (a != null) {
-                AvatarView(a, side = 40.dp, shape = RoundedCornerShape(8.dp))
+                AvatarView(a, side = 40.dp, sidebar = true)
             } else {
                 Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Icon(sign(part.icon), null) }
             }
@@ -742,7 +742,7 @@ private fun RowScope.Label(l: MenuScreenData.Line) {
     val item = l.item
     if (item.hasDot) Dot(item)
     Text(l.text, Modifier.weight(1f), color = if (item.danger) MaterialTheme.colorScheme.error else LocalContentColor.current)
-    item.avatar?.let { AvatarView(it, side = 40.dp, shape = null) }
+    item.avatar?.let { AvatarView(it, side = 40.dp) }
     if (item.tick || item.state == "on" || item.act == "save") Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary)
 }
 

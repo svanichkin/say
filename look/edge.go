@@ -84,8 +84,10 @@ type Edge struct {
 
 // PictureEdge is the edge chosen (none until a shape is). What does not
 // show in it is left out: a slider of another form or effect changes nothing.
-func PictureEdge() Edge {
-	f := FaceNow()
+func PictureEdge() Edge { return FaceNow().Edge() }
+
+// Edge is PictureEdge of f.
+func (f Face) Edge() Edge {
 	if !f.Chosen {
 		return Edge{}
 	}

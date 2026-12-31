@@ -67,6 +67,7 @@ targets:
       path: Say/Say.entitlements
       properties:
         aps-environment: development
+        com.apple.developer.ubiquity-kvstore-identifier: '$(TeamIdentifierPrefix)ru.at.say'
   # The App Store's screenshots: a UI test that goes through the app as a
   # person would and keeps what the screen shows (TEST_RUNNER_SHOTS_DIR).
   # Never in the app.

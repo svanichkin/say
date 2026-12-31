@@ -42,6 +42,7 @@ final class CallScreenModel: NSObject, ObservableObject, CallviewEventsProtocol 
         var fps: String
         var audio: String?
         var video: String?
+        var off: String? // our microphone is off, and we speak
     }
     struct Ping: Decodable {
         var path: String?
@@ -53,6 +54,7 @@ final class CallScreenModel: NSObject, ObservableObject, CallviewEventsProtocol 
         var host: String
         var avatar: MenuItem.Avatar?
 
+        var uid: String { avatar?.uid ?? "" } // whose look (faceShape(of:)); "": as everyone
         var displayName: String {
             let person = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let title = person.isEmpty ? host : person
@@ -210,14 +212,16 @@ struct CallingButton: View {
 struct Portrait: View {
     let who: CallScreenModel.Who?
     let size: CGFloat
-    var ratio = CGFloat(CallviewFaceRatio(1))
-    var round = CallviewFaceRound(100)
+    @ObservedObject private var style = FaceUpdates.shared
+    private var ratio: CGFloat { CGFloat(CallviewFaceRatio(who?.uid ?? "", 1)) }
+    private var round: Int { CallviewFaceRound(who?.uid ?? "", 100) }
+
     private var width: CGFloat { size * ratio.squareRoot() }
     private var height: CGFloat { size / ratio.squareRoot() }
 
     var body: some View {
         PortraitImage(who: who, width: width, height: height)
-            .faceShape(round: round)
+            .faceShape(of: who?.uid ?? "", round: round)
     }
 }
 
@@ -349,8 +353,8 @@ struct CallView: View {
             let size = l.across ? CGSize(width: CGFloat(l.length), height: h) : CGSize(width: w, height: CGFloat(l.length))
             SnapScroll(size: CGSize(width: size.width + 2 * Self.pad, height: size.height + 2 * Self.pad), across: l.across, stops: l.stops.map { CGFloat($0) }, toEnd: editing) {
                 ZStack(alignment: .topLeading) {
-                    card(l.panes[0], cut: !glows) { VideoCard(pane: CallviewSelf) }
-                    card(l.panes[1], cut: !glows) { VideoCard(pane: CallviewPeer) }
+                    card(l.panes[0], cut: !glows(nil)) { VideoCard(pane: CallviewSelf) }
+                    card(l.panes[1], cut: !glows(CallScreenModel.shared.who)) { VideoCard(pane: CallviewPeer) }
                     card(l.panes[2], cut: true) { ChatCard(editing: $editing) }
                 }
                 .frame(width: size.width, height: size.height, alignment: .topLeading) // the cards where the core put them
@@ -371,7 +375,7 @@ struct CallView: View {
     }
 
     /// The views' neon outline shines past their edges: not cut to the card then (the picture has its own shape).
-    private var glows: Bool { CallviewFaceNeon() > 0 }
+    private func glows(_ who: CallScreenModel.Who?) -> Bool { CallviewFaceNeon(who?.uid ?? "") > 0 }
 
     private func card<V: View>(_ r: CallScreenModel.Layout.Rect, cut: Bool, @ViewBuilder _ v: () -> V) -> some View {
         v()
@@ -386,14 +390,16 @@ struct CallView: View {
 /// switches as round buttons (ours: the camera, the microphone, ghost mode
 /// and the end of the call; the peer's: its video and its sound).
 struct VideoCard: View {
+    @ObservedObject private var style = FaceUpdates.shared
     let pane: Int
     @ObservedObject var model = CallScreenModel.shared
 
     private var peer: Bool { pane == CallviewPeer }
+    private var shown: String { peer ? model.who?.uid ?? "" : "" } // whose look: the peer may have their own
 
     var body: some View {
         Picture(peer: peer, who: model.who, on: CallviewOn(peer ? ApiCallVideo : ApiCallCamera))
-        .faceShape(round: CallviewFaceRound(0), large: true) // the picture alone: the buttons over it stay whole
+        .faceShape(of: shown, round: CallviewFaceRound(shown, 0), large: true) // the picture alone: the buttons over it stay whole
         // A scaled-to-fill picture can extend over the other card's buttons even when clipped.
         .allowsHitTesting(false)
         .overlay {
@@ -407,7 +413,8 @@ struct VideoCard: View {
                 let n: CGFloat = peer ? 3 : 5, gap: CGFloat = 10
                 let s = max(24, min(52, (g.size.height - 2 * gap - (n - 1) * gap) / n))
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    let c = info ? model.caption(peer: peer) : nil
+                    let now = info || !peer ? model.caption(peer: peer) : nil
+                    let c = info ? now : nil
                     let p = info ? model.ping : nil
                     VStack(alignment: .trailing, spacing: gap) {
                         row([p?.path ?? "", p?.latency ?? ""].filter { !$0.isEmpty }.joined(separator: " ")) {
@@ -418,7 +425,7 @@ struct VideoCard: View {
                             row(c?.audio) { Switch(key: ApiCallSound, on: "speaker.wave.2.fill", off: "speaker.slash.fill", size: s) }
                         } else {
                             row(c?.fps, c?.video) { Switch(key: ApiCallCamera, on: "video.fill", off: "video.slash.fill", size: s) }
-                            row(c?.audio) { Switch(key: ApiCallMic, on: "mic.fill", off: "mic.slash.fill", size: s) }
+                            row(now?.off ?? c?.audio) { Switch(key: ApiCallMic, on: "mic.fill", off: "mic.slash.fill", size: s) }
                             RoundButton(icon: "shield.lefthalf.filled", look: CallviewOn(ApiCallGhost) ? .lit : .plain, size: s) {
                                 CallviewTurn(ApiCallGhost)
                             }
@@ -488,7 +495,7 @@ struct Picture: View {
             .overlay {
                 if on, let image = peer ? frames.peer : frames.me {
                     FillingImage(image: image)
-                } else if !CallviewFaceEdge().isEmpty {
+                } else if !CallviewFaceEdge(peer ? who?.uid ?? "" : "").isEmpty {
                     GeometryReader { g in
                         PortraitImage(who: peer ? who : nil, width: g.size.width, height: g.size.height)
                     }

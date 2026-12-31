@@ -17,20 +17,20 @@ func TestCallPortraitEdges(t *testing.T) {
 	for _, form := range []string{look.FormSquare, look.FormWide, look.FormTall} {
 		for _, fade := range []int{50, 100} {
 			look.SetFace(look.Face{Form: form, Fade: fade})
-			if w, h := portraitSize(160, 100); w != 160 || h != 100 {
+			if w, h := portraitSize(look.FaceNow(), 160, 100); w != 160 || h != 100 {
 				t.Fatalf("soft portrait %dx%d, form %s fade %d", w, h, form, fade)
 			}
 		}
 	}
 	look.SetFace(look.Face{Fade: 100})
 	p := &codec.Pixels{W: 160, H: 100, Y: make([]byte, 16000), Cb: make([]byte, 16000), Cr: make([]byte, 16000)}
-	drawPortrait(p, nil)
+	drawPortrait(p, look.FaceNow(), nil)
 	edge, inside, centre := p.Y[50*160], p.Y[50*160+20], p.Y[50*160+80]
 	if !(edge < inside && inside < centre) {
 		t.Fatalf("expected a gradual fade, got %d %d %d", edge, inside, centre)
 	}
 	look.SetFace(look.Face{})
-	if w, h := portraitSize(160, 100); w != 50 || h != 50 {
+	if w, h := portraitSize(look.FaceNow(), 160, 100); w != 50 || h != 50 {
 		t.Fatalf("sharp portrait %dx%d", w, h)
 	}
 }

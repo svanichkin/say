@@ -49,9 +49,23 @@ func pageLines(c Column, from menus.Item) []PageLine {
 		return ls
 	}
 	var ls []PageLine
+	var heading string
 	for i := 0; i < len(c.Items); i++ {
 		it := c.Items[i]
 		if it.Back || it.Close {
+			continue
+		}
+		if it.Role == menus.RoleSection {
+			heading = it.Text
+			continue
+		}
+		if heading != "" {
+			lines := inPlace(it, c.Keys)
+			if len(lines) > 0 {
+				lines[0].Head, lines[0].Apart = heading, true
+				heading = ""
+			}
+			ls = append(ls, lines...)
 			continue
 		}
 		if n := chosenAndOpened(c.Items[i:]); n > 0 { // the voices

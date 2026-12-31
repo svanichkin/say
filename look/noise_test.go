@@ -22,11 +22,11 @@ func grey(w, h int, light func(x, y int) byte) *image.RGBA {
 func TestNoised(t *testing.T) {
 	for _, size := range [][2]int{{480, 480}, {84, 84}, {1001, 733}, {5, 3}} {
 		w, h := size[0], size[1]
-		out := Noised(grey(352, 288, func(x, _ int) byte { return byte(x * 255 / 351) }), w, h)
+		out := Noised(grey(352, 288, func(x, _ int) byte { return byte(x * 255 / 351) }), w, h, 3)
 		if out.Rect != image.Rect(0, 0, w, h) {
 			t.Fatalf("%v: %v", size, out.Rect)
 		}
-		dot := NoiseDot(w, h)
+		dot := NoiseDot(w, h, 3)
 		var white [2]int
 		for y := range h {
 			for x := range w {
@@ -44,8 +44,11 @@ func TestNoised(t *testing.T) {
 			t.Errorf("%v: white %v", size, white)
 		}
 	}
-	if d := NoiseDot(480, 480); d != 3 {
-		t.Errorf("a card's picture: %d pixels to a point", d)
+	if a, b := NoiseDot(480, 480, 2), NoiseDot(480, 297, 2); a != 2 || b != 2 {
+		t.Errorf("points of %d in a square, of %d in a rectangle", a, b)
+	}
+	if d := NoiseDot(84, 84, 6); d != 1 {
+		t.Errorf("a small picture: points of %d", d)
 	}
 }
 
@@ -70,6 +73,6 @@ func TestNoiseThresholds(t *testing.T) {
 func BenchmarkNoised(b *testing.B) {
 	src := grey(640, 480, func(x, y int) byte { return byte(x + y) })
 	for b.Loop() {
-		Noised(src, 1600, 1200)
+		Noised(src, 1600, 1200, 3)
 	}
 }

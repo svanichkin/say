@@ -13,14 +13,14 @@ import (
 	"github.com/svanichkin/saycore/codec"
 )
 
-// portraitSize is the size of the portrait put on a picture w x h
+// portraitSize is the size of the portrait of one shown as face put on a picture w x h
 // (drawPortrait). Soft edges use the entire pane. A sharp portrait sits
 // in the middle of the snow, half the shorter side.
-func portraitSize(w, h int) (pw, ph int) {
-	if look.PictureEdge().On() {
+func portraitSize(face look.Face, w, h int) (pw, ph int) {
+	if face.Edge().On() {
 		return w, h
 	}
-	ratio, _ := look.FaceShape(1, 100)
+	ratio, _ := face.Shape(1, 100)
 	side := float64(min(w, h)) / 2
 	return int(side * math.Sqrt(ratio)), int(side / math.Sqrt(ratio)) // as large whatever its shape
 }
@@ -28,13 +28,13 @@ func portraitSize(w, h int) (pw, ph int) {
 // drawPortrait puts a person's picture in the middle of p (a pane with no
 // video: its snow), as large as portraitSize: img (nil: a figure's outline,
 // as a contact without a picture has), its edge smooth.
-func drawPortrait(p *codec.Pixels, img image.Image) {
+func drawPortrait(p *codec.Pixels, face look.Face, img image.Image) {
 	if p == nil {
 		return
 	}
-	_, round := look.FaceShape(1, 100)
-	w, h := portraitSize(p.W, p.H)
-	faceIn(p, img, w, h, round, look.PictureEdge(), figure)
+	_, round := face.Shape(1, 100)
+	w, h := portraitSize(face, p.W, p.H)
+	faceIn(p, img, w, h, round, face.Edge(), figure)
 }
 
 // faceIn puts img w x h in the middle of p, its corners round of 100 round,
@@ -119,12 +119,12 @@ func pictureTextFrame(cols, rows int, img image.Image, tall int, s suit, back, f
 
 // PortraitTextFrame is the no-signal noise with a person's picture
 // (drawPortrait) in the terminal's cells, as the noise alone is.
-func portraitTextFrame(cols, rows int, img image.Image) *codec.TextFrame {
+func portraitTextFrame(cols, rows int, face look.Face, img image.Image) *codec.TextFrame {
 	if cols <= 0 || rows <= 0 {
 		return nil
 	}
 	p := api.NoisePixels(cols*4, rows*8)
-	drawPortrait(p, img)
+	drawPortrait(p, face, img)
 	return cellsOf(p, cols, rows)
 }
 

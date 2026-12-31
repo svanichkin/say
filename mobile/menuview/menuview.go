@@ -59,9 +59,9 @@ func Start(dir string, events Events) {
 	mu.Unlock()
 	menus.SetLook(func() (bool, bool) { return Classic(), true }, setSkin)
 	look.KeepFace(filepath.Join(dir, "face.json"))
-	menus.SetAppearance(model.FaceItems) // the shape people are shown in: Settings → Внешность
-	sayapi.SetGhostColour(look.Self)     // ghost mode's cover in our colour: Say's accent
-	menus.SetSounds(&tones.Caller{})     // what the caller hears: Say's ring, its fail sound
+	model.OfferFaces()               // the shape people are shown in: Settings → Внешность
+	sayapi.SetGhostColour(look.Self) // ghost mode's cover in our colour: Say's accent
+	menus.SetSounds(&tones.Caller{}) // what the caller hears: Say's ring, its fail sound
 }
 
 // Sound plays the menu's sound name (an item's Sound; "open", "back",

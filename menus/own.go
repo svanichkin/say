@@ -2,6 +2,7 @@ package menus
 
 import (
 	"github.com/svanichkin/saycore/api"
+	"slices"
 	"strconv"
 
 	"github.com/svanichkin/say/menus/menu"
@@ -43,13 +44,14 @@ type Slide struct {
 }
 
 // SetAppearance puts the app's own items in Settings → Внешность, before
-// ghost mode's (the shape people are shown in); nil: none.
-func SetAppearance(items func() []Own) {
+// ghost mode's (the shape people are shown in: who ""), and in Внешность of
+// each contact's card (who: their UID), the contact's picture over them; nil: none.
+func SetAppearance(items func(who string) []Own) {
 	menuMu.Lock()
 	defer menuMu.Unlock()
 	menuHooks.Appearance = nil
 	if items != nil {
-		menuHooks.Appearance = func() []menu.Item { return ownItems(items()) }
+		menuHooks.Appearance = func(who string, head ...menu.Item) []menu.Item { return ownItems(items(who), head...) }
 	}
 	if menuApp != nil {
 		menuApp.SetHooks(menuHooks)
@@ -70,8 +72,9 @@ func SetSettings(items func() []Own) {
 	}
 }
 
-func ownItems(own []Own) []menu.Item {
-	var out []menu.Item
+// ownItems are own as the menu's, head over them and over every column they open.
+func ownItems(own []Own, head ...menu.Item) []menu.Item {
+	out := slices.Clone(head)
 	for _, o := range own {
 		it := menu.Item{Key: o.Key, Text: o.Text, Tick: o.Tick, Start: o.Start, Apart: o.Apart, Name: o.Name, Inline: o.InPlace,
 			Hover: o.Hover, Unhover: o.Unhover}
@@ -79,7 +82,7 @@ func ownItems(own []Own) []menu.Item {
 			it.Do = func() { o.Do(); menu.Refresh() }
 		}
 		if o.Open != nil {
-			it.Open = func() []menu.Item { return append(ownItems(o.Open()), menu.BackItem(), menu.CloseItem()) }
+			it.Open = func() []menu.Item { return append(ownItems(o.Open(), head...), menu.BackItem(), menu.CloseItem()) }
 		}
 		if o.Toggle {
 			it.State = menu.SwitchOf(o.On)

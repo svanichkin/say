@@ -67,6 +67,53 @@ programs (FSEvents or kqueue on macOS, inotify on Linux,
 ReadDirectoryChangesW on Windows, the address book's own notices); on Plan 9
 it rereads only after its own writes.
 
+## Syncing your devices
+
+Choose **Settings → Sync** to turn **Say contacts and Me**, **Appearance**
+and **Voice** on or off. Select a linked device to see its details and
+limit what that pair exchanges. A change can still reach a device via
+another linked device or a shared address book.
+
+On supported Apple builds, devices using the same iCloud account discover
+one another automatically. Say prefers iCloud for appearance and voice
+settings when available. Other pairs use YggSync. The three switches also
+sync through iCloud. System Contacts follows its own account settings.
+
+To link devices manually, open **Settings → Sync → +** on both.
+
+1. On the device whose profile you want to keep, select **Show QR code**
+   or **Show code**. The invitation expires after ten minutes.
+2. On the other device, select **Scan QR code** with the iPhone camera or
+   the Mac system interface. Alternatively, copy the 52-character code
+   and paste it into **Enter code**. Spaces and hyphens are optional.
+3. Confirm the address, then verify the requesting device on the first
+   screen and approve it. Only approve a request you initiated.
+   When contact sync is enabled, the joining device adopts the first
+   device’s profile. Each device keeps its own address book.
+
+Say keeps a signed list of linked devices beside its settings. Adding an
+address to your own contact card cannot grant access. In **Settings → Sync**,
+select a device and confirm **Delete** to revoke access. Other linked
+devices learn about the removal when they reconnect. Existing copies remain.
+
+When Say is running on both devices, YggSync exchanges cards directly over
+Yggdrasil on TCP port 7778. Windows vCard files can sync with macOS Contacts
+or another folder. Two system address books skip direct card sync to avoid
+duplicating cloud contacts. A system contact forwarded via a folder does
+not create a new entry in another system book.
+
+Say shares your profile and cards with Say addresses, including names,
+nicknames, birthdays, notes, pictures, appearance and ghost settings.
+Other contacts, phone numbers, email addresses, call history and privacy
+preferences stay out of this exchange.
+
+Edits made offline travel when the devices reconnect. If both edit the
+same card independently, YggSync keeps the newer version of the whole
+card. The time an offline edit was first detected can decide which wins.
+A card larger than 1 MiB encoded, including its photo, cannot sync.
+Removing a Say contact also removes it on your other devices. In the
+system book the person stays, with the Say links removed.
+
 ## Changing a card
 
 In the system look a person's card, and each of their devices, is shown as

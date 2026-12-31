@@ -96,6 +96,7 @@ type paneImage struct {
 	byGPU  bool          // the GPU drew it last: pix is not it
 	noised *ebiten.Image // it in blue noise, as large as shown (inNoise)
 	noisy  uint64        // the frame noised is of
+	dotted int           // and the noise's size (Shine.Noise)
 }
 
 // free lets the pane's images go.
@@ -603,7 +604,7 @@ func (g *game) drawAvatars(dst *ebiten.Image, panes []cells.Pane) {
 		b := avatarBox(a, g.cw, g.ch, g.ox, g.oy)
 		margin := g.ch // the neon's
 		as := suit{edge: a.Edge, round: a.Round, shine: a.Shine, whole: true}
-		as.shine.Noise = false          // it is made so (avatarPicture)
+		as.shine.Noise = 0              // it is made so (avatarPicture)
 		if as.shine != (look.Shine{}) { // whole: cut as it is dressed
 			a.Edge, a.Round, a.Shine = look.Edge{}, 0, look.Shine{Noise: a.Shine.Noise}
 		}

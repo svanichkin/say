@@ -2,10 +2,12 @@ package look
 
 import (
 	"encoding/json"
+	"github.com/svanichkin/saycore/prefs"
 	"log"
 	"os"
 	"slices"
 	"sync"
+	"time"
 )
 
 // Face is the shape people are shown in, chosen in the settings: their
@@ -37,8 +39,10 @@ type Face struct {
 	// all, 50: as they always moved, to 100).
 	Move  string `json:"move"`
 	Force int    `json:"force"`
-	// In black and white points, the video too (Noised).
-	Noise bool `json:"noise,omitempty"`
+	// In black and white points, the video too (Noised), and how large they
+	// are, 0 to 100 (NoiseStep).
+	Noise     bool `json:"noise"`
+	NoiseSize int  `json:"noiseSize"`
 }
 
 // SplitMost is how far, in points, a picture's colours move at most.
@@ -51,14 +55,14 @@ const (
 )
 
 // faceFirst is what the settings start from.
-var faceFirst = Face{Form: FormSquare, Points: 5, Deep: 50, Curve: CurveLinear, Grain: 30, Scatter: 60, Hue: 190, Move: MoveBand, Force: 50}
+var faceFirst = Face{Form: FormSquare, Points: 5, Deep: 50, Curve: CurveLinear, Grain: 30, Scatter: 60, Hue: 190, Move: MoveBand, Force: 50, NoiseSize: NoiseStep}
 
 // fit brings f into its bounds.
 func (f Face) fit() Face {
 	if !slices.Contains(Forms, f.Form) {
 		f.Form = FormSquare
 	}
-	for _, v := range []*int{&f.Round, &f.Deep, &f.Fade, &f.Grain, &f.Scatter, &f.Split, &f.Neon, &f.Motion, &f.Force} {
+	for _, v := range []*int{&f.Round, &f.Deep, &f.Fade, &f.Grain, &f.Scatter, &f.Split, &f.Neon, &f.Motion, &f.Force, &f.NoiseSize} {
 		*v = min(max(0, *v), 100)
 	}
 	f.Points = min(max(MinPoints, f.Points), MaxPoints)
@@ -98,8 +102,10 @@ func faceOf(data []byte) (Face, error) {
 
 var face struct {
 	sync.Mutex
+	at    time.Time
 	f     Face
-	tried *Face // shown in f's place (TryFace; nil: none)
+	tried *Face  // shown in f's place (TryFace; nil: none), of
+	of    string // this person ("": the one of all)
 	path  string
 }
 
@@ -110,10 +116,14 @@ func init() { face.f = faceFirst }
 func KeepFace(path string) {
 	face.Lock()
 	defer face.Unlock()
+	face.at = time.Time{}
 	face.path, face.f, face.tried = path, faceFirst, nil
 	if data, err := os.ReadFile(path); err == nil {
 		if f, err := faceOf(data); err == nil {
 			face.f = f
+			if info, err := os.Stat(path); err == nil && f.Chosen {
+				face.at = info.ModTime()
+			}
 		}
 	}
 }
@@ -122,7 +132,7 @@ func KeepFace(path string) {
 func FaceNow() Face {
 	face.Lock()
 	defer face.Unlock()
-	if face.tried != nil {
+	if face.tried != nil && face.of == "" {
 		return *face.tried
 	}
 	return face.f
@@ -137,48 +147,68 @@ func FaceChosen() Face {
 
 // TryFace shows f without choosing it (the cursor on it in a menu), until
 // EndTry of it, another tried or one chosen.
-func TryFace(f Face) {
-	f = f.fit()
-	f.Chosen = true
-	face.Lock()
-	defer face.Unlock()
-	if face.tried = &f; f == face.f {
-		face.tried = nil
-	}
-}
+func TryFace(f Face) { TryFaceOf("", f) }
 
 // EndTry shows the shape chosen again, if f is the one tried.
-func EndTry(f Face) {
-	f = f.fit()
-	f.Chosen = true
-	face.Lock()
-	defer face.Unlock()
-	if face.tried != nil && *face.tried == f {
-		face.tried = nil
-	}
-}
+func EndTry(f Face) { EndTryOf("", f) }
 
 // SetFace chooses the shape.
 func SetFace(f Face) {
+	prefs.Lock.Lock()
+	defer prefs.Lock.Unlock()
 	f = f.fit()
 	f.Chosen = true
-	face.Lock()
-	defer face.Unlock()
-	face.f, face.tried = f, nil
-	if face.path == "" {
+	if err := saveFace(f, time.Now()); err != nil {
+		log.Printf("[look] the face's shape: %v", err)
 		return
 	}
-	data, _ := json.Marshal(f)
-	if err := os.WriteFile(face.path, data, 0o644); err != nil {
-		log.Printf("[look] the face's shape: %v", err)
+	prefs.Changed()
+}
+
+func saveFace(f Face, at time.Time) error {
+	face.Lock()
+	defer face.Unlock()
+	if face.path != "" {
+		data, _ := json.Marshal(f)
+		tmp := face.path + ".tmp"
+		if err := os.WriteFile(tmp, data, 0644); err != nil {
+			return err
+		}
+		if err := os.Chtimes(tmp, at, at); err != nil {
+			return err
+		}
+		if err := os.Rename(tmp, face.path); err != nil {
+			return err
+		}
 	}
+	face.f, face.tried, face.at = f, nil, at
+	return nil
+}
+
+func FacePreference() prefs.Group {
+	return prefs.Group{Read: func() ([]byte, time.Time, error) {
+		face.Lock()
+		defer face.Unlock()
+		data, err := json.Marshal(face.f)
+		return data, face.at, err
+	}, Apply: func(data []byte, at time.Time) error {
+		var f Face
+		if json.Unmarshal(data, &f) != nil || !f.Chosen || f.fit() != f {
+			return os.ErrInvalid
+		}
+		return saveFace(f, at)
+	}}
 }
 
 // FaceShape is the shape a person is shown in: its width to its height, and
 // how round its corners are (0 to 100). own and ownRound are the place's,
 // until one is chosen.
 func FaceShape(own float64, ownRound int) (ratio float64, round int) {
-	f := FaceNow()
+	return FaceNow().Shape(own, ownRound)
+}
+
+// Shape is FaceShape of f.
+func (f Face) Shape(own float64, ownRound int) (ratio float64, round int) {
 	if !f.Chosen {
 		return own, ownRound
 	}

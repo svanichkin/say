@@ -417,9 +417,9 @@ func (r *row) fill(l model.PageLine) {
 			classIf(r.dot, it.Offline, "say-gone")
 		}
 		show(r.face, it.Avatar != nil)
-		if it.Avatar != nil && (!model.SameFace(was, it) || r.shape != paint.ShapeNow()) {
+		if it.Avatar != nil && (!model.SameFace(was, it) || r.shape != paint.ShapeNow(it.Avatar)) {
 			img := paint.RowFace(it.Avatar, px(listFace), px(14))
-			r.shape = paint.ShapeNow()
+			r.shape = paint.ShapeNow(it.Avatar)
 			sized(r.face, img.Rect.Dx()/scale(), img.Rect.Dy()/scale())
 			picture(r.face, multiplied(img))
 		}
@@ -492,10 +492,10 @@ func (r *row) fill(l model.PageLine) {
 			C.gtk_button_set_label(button(b), str(name))
 		}
 	case model.RowPicture:
-		if r.card == nil || !model.SameFace(was, it) || r.shape != paint.ShapeNow() {
+		if r.card == nil || !model.SameFace(was, it) || r.shape != paint.ShapeNow(it.Avatar) {
 			r.card, r.round = paint.CardFace(it.Avatar, px(paint.PictureSide))
-			r.shape = paint.ShapeNow()
-			wear(r.face, r.card, r.round)
+			r.shape = paint.ShapeNow(it.Avatar)
+			wear(r.face, r.card, paint.FaceOf(it.Avatar), r.round)
 		}
 		show(r.turn, it.Busy)
 		C.gtk_spinner_set_spinning((*C.GtkSpinner)(ptr(r.turn)), b2c(it.Busy))
@@ -525,34 +525,36 @@ func (r *row) fill(l model.PageLine) {
 	enable(r.w, !it.Off)
 }
 
-// wear shows picture img (opaque, left as it is) in w with the effects, its
+// wear shows picture img (opaque, left as it is) of one shown as f in w with the effects, its
 // corners round of 100, the neon outside it.
-func wear(w widget, img *image.RGBA, round int) {
+func wear(w widget, img *image.RGBA, f look.Face, round int) {
 	k := scale()
 	m := 0
-	if look.PictureShine().Neon > 0 {
+	if f.Shine().Neon > 0 {
 		m = paint.GlowRound * k
 	}
 	copied := *img
 	copied.Pix = slices.Clone(img.Pix)
-	out := paint.Dressed(&copied, round, m, nil)
+	out := paint.Dressed(&copied, f, round, m, nil)
 	sized(w, out.Rect.Dx()/k, out.Rect.Dy()/k)
 	picture(w, out)
 }
 
 // shine moves the edges and the neons of the pictures shown.
 func shine() bool {
-	if !win.shown || look.PictureShine().Motion == 0 {
+	if !win.shown {
 		return true
 	}
 	if talk.dial || talk.ring != nil {
-		wearCalling()
+		if paint.FaceOf(calling.who).Shine().Motion > 0 {
+			wearCalling()
+		}
 		return true
 	}
 	if !talk.on && !joining.on {
 		for _, r := range page.rows {
-			if r.kind == model.RowPicture && r.card != nil {
-				wear(r.face, r.card, r.round)
+			if r.kind == model.RowPicture && r.card != nil && paint.FaceOf(r.line.Item.Avatar).Shine().Motion > 0 {
+				wear(r.face, r.card, paint.FaceOf(r.line.Item.Avatar), r.round)
 			}
 		}
 	}
@@ -603,7 +605,7 @@ func drawOwn() {
 		picture(page.own, multiplied(img))
 		return
 	}
-	wear(page.own, img, round)
+	wear(page.own, img, look.FaceNow(), round)
 }
 
 // The first column's field (an address to call) is a page of its own, as the

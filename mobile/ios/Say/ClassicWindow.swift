@@ -79,6 +79,12 @@ struct ClassicWindow: View {
             Button(CallviewAttachFile()) { pickFile = true }
         }
         .modifier(AttachPickers(photo: $pickPhoto, file: $pickFile, send: { WindowChosen($0) }))
+        .fullScreenCover(isPresented: $asks.scanning) {
+            PairingScanner { result in
+                asks.scanning = false
+                WindowChosen(result ?? "")
+            }
+        }
         .modifier(ChooseImage(asked: $asks.picture) { WindowChosen($0 ?? "") }) // a person's picture
     }
 }
@@ -87,12 +93,14 @@ struct ClassicWindow: View {
 final class WindowAsks: NSObject, ObservableObject, WindowEventsProtocol {
     @Published var typing = false
     @Published var attaching = false // any file, to send in the chat
+    @Published var scanning = false
     @Published var picture = false   // a picture (a person's)
 
     func keyboard(_ up: Bool) { DispatchQueue.main.async { self.typing = up } }
     func choose(_ kind: String?) {
         DispatchQueue.main.async {
-            if kind == "image" { self.picture = true } else { self.attaching = true }
+            if kind == "pairing" { self.scanning = true }
+            else if kind == "image" { self.picture = true } else { self.attaching = true }
         }
     }
 }

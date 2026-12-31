@@ -12,7 +12,7 @@ import (
 // faceGroupItems are the items of FaceItems' group key, as the face chosen is.
 func faceGroupItems(t *testing.T, key string) []menus.Own {
 	t.Helper()
-	for _, g := range FaceItems() {
+	for _, g := range FaceItems("") {
 		if g.Key == key {
 			return g.Open()
 		}
@@ -62,7 +62,7 @@ func TestFaceGroups(t *testing.T) {
 	}
 	groups = append(groups, "noise")
 	var got []string
-	for _, g := range FaceItems() {
+	for _, g := range FaceItems("") {
 		got = append(got, g.Key)
 	}
 	if !slices.Equal(got, groups) {
@@ -139,18 +139,83 @@ func TestFaceMoves(t *testing.T) {
 	}
 }
 
-// Голубой шум is a switch among the face's groups.
+// Голубой шум opens to its switch and, on, to its points' size.
 func TestFaceNoise(t *testing.T) {
 	was := look.FaceChosen()
 	defer look.SetFace(was)
-	noise := func() menus.Own {
-		items := FaceItems()
-		return items[slices.IndexFunc(items, func(o menus.Own) bool { return o.Key == "noise" })]
+	noise := func() []menus.Own {
+		items := FaceItems("")
+		return items[slices.IndexFunc(items, func(o menus.Own) bool { return o.Key == "noise" })].Open()
 	}
 	for _, want := range []bool{!was.Noise, was.Noise} {
-		noise().Do()
-		if it := noise(); !it.Toggle || it.On != want || look.PictureShine().Noise != want {
-			t.Errorf("not turned: %+v, want %v", it, want)
+		noise()[0].Do()
+		its := noise()
+		if !its[0].Toggle || its[0].On != want || (look.PictureShine().Noise > 0) != want || (len(its) == 2) != want {
+			t.Errorf("not turned: %+v, want %v", its, want)
+		}
+		if want {
+			for v, dot := range map[int]int{0: 1, 40: 3, 100: 6} {
+				if its[1].Slide.Set(v); look.PictureShine().Noise != dot {
+					t.Errorf("%d%%: points of %d, want %d", v, look.PictureShine().Noise, dot)
+				}
+			}
+		}
+	}
+}
+
+// A contact's own: what is chosen there is theirs alone, tried on them
+// alone; the last item, while they have any, takes it off.
+func TestPersonFace(t *testing.T) {
+	look.KeepFace("")
+	kept := map[string][]byte{}
+	look.People(func(who string) []byte { return kept[who] }, func(who string, own []byte) { kept[who] = own })
+	defer func() { look.People(nil, nil); look.KeepFace("") }()
+	find := func(of []menus.Own, key string) menus.Own {
+		t.Helper()
+		i := slices.IndexFunc(of, func(o menus.Own) bool { return o.Key == key })
+		if i < 0 {
+			t.Fatalf("no %s", key)
+		}
+		return of[i]
+	}
+	star := func() menus.Own {
+		return find(find(find(FaceItems("BOB"), "shape").Open(), "form").Open(), look.FormStar)
+	}
+	star().Hover()
+	if look.FaceOf("BOB").Form != look.FormStar || look.FaceNow().Form == look.FormStar {
+		t.Fatal("not tried on them alone")
+	}
+	star().Do()
+	find(find(FaceItems("BOB"), "fade").Open(), "fade").Slide.Set(35)
+	if f := look.FaceOf("BOB"); f.Form != look.FormStar || f.Fade != 35 || look.FaceNow().Fade != 0 || look.FaceNow().Chosen {
+		t.Fatalf("chosen: %+v, everyone's %+v", f, look.FaceNow())
+	}
+	find(FaceItems("BOB"), "asAll").Do()
+	for _, it := range FaceItems("BOB") {
+		if it.Key == "asAll" {
+			t.Fatal("still offered")
+		}
+	}
+	if look.FaceOf("BOB") != look.FaceNow() {
+		t.Fatal("not as everyone")
+	}
+}
+
+// The peer's view is in their own shape, ours in everyone's; both fit.
+func TestLayoutPeerShape(t *testing.T) {
+	look.KeepFace("")
+	peer := look.Face{Chosen: true, Form: look.FormTall}
+	for _, c := range []struct {
+		w, h int
+		pair bool
+	}{{1100, 800, true}, {390, 844, false}, {844, 390, false}} {
+		l := LayoutCall(c.w, c.h, min(c.w, c.h)/3, 12, c.pair, peer)
+		ours, theirs := l.Panes[0], l.Panes[1]
+		if ours.W-ours.H > 1 || ours.H-ours.W > 1 || float64(theirs.H) < 1.5*float64(theirs.W) {
+			t.Errorf("%+v: ours %+v, theirs %+v", c, ours, theirs)
+		}
+		if c.pair && (theirs.X < ours.X+ours.W+12 || l.Panes[2].Y < max(ours.Y+ours.H, theirs.Y+theirs.H)+12 || l.Panes[2].Y+l.Panes[2].H > c.h) {
+			t.Errorf("%+v: over one another: %+v", c, l.Panes)
 		}
 	}
 }

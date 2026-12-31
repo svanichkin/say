@@ -68,6 +68,9 @@ func ApiCallAddress(_ addr: String?, _ way: Int, _ inGhost: Bool, _ e: NSErrorPo
 func MenusGhostMode() -> String { Go.ask("menus.GhostMode").string }
 func MenusWalled() -> Bool { Go.ask("menus.Walled").bool }
 func ApiHangUp() { Go.ask("api.HangUp") }
+func MenusPairingHint() -> String { Go.ask("menus.PairingHint").string }
+func MenusPairingCameraError() -> String { Go.ask("menus.PairingCameraError").string }
+func MenusPairingCode(_ s: String) -> Bool { Go.ask("menus.PairingCode", s).bool }
 func MenusPhoto(_ uid: String?, _ tag: String?) -> Data? { Go.ask("menus.Photo", uid ?? "", tag ?? "").data }
 func ApiNoise(_ w: Int, _ h: Int) -> Data? { Go.ask("api.Noise", w, h).data }
 
@@ -168,23 +171,24 @@ func CallviewPlaceholder() -> String { Go.ask("callview.Placeholder").string }
 func CallviewSetInput(_ s: String?) { Go.ask("callview.SetInput", s ?? "") }
 func CallviewSend() { Go.ask("callview.Send") }
 @discardableResult func CallviewSendFile(_ path: String?) -> Bool { Go.ask("callview.SendFile", path ?? "").bool }
-func CallviewFaceRatio(_ own: Double) -> Double { Go.ask("callview.FaceRatio", own).double }
-func CallviewFaceRound(_ own: Int) -> Int { Go.ask("callview.FaceRound", own).int }
-func CallviewFaceEdge() -> String { Go.ask("callview.FaceEdge").string }
-func CallviewFaceNeon() -> Int { Go.ask("callview.FaceNeon").int }
-func CallviewFaceSplitColour(_ light: Int, _ colour: Int) -> Double { Go.ask("callview.FaceSplitColour", light, colour).double }
-func CallviewFaceNoise() -> Bool { Go.ask("callview.FaceNoise").bool }
-func CallviewFaceNoiseDot(_ w: Int, _ h: Int) -> Int { Go.ask("callview.FaceNoiseDot", w, h).int }
+func CallviewFaceRatio(_ who: String?, _ own: Double) -> Double { Go.ask("callview.FaceRatio", who ?? "", own).double }
+func CallviewFaceRound(_ who: String?, _ own: Int) -> Int { Go.ask("callview.FaceRound", who ?? "", own).int }
+func CallviewFaceAll(_ who: String?) -> String { Go.ask("callview.FaceAll", who ?? "").string }
+func CallviewFaceEdge(_ who: String?) -> String { Go.ask("callview.FaceEdge", who ?? "").string }
+func CallviewFaceNeon(_ who: String?) -> Int { Go.ask("callview.FaceNeon", who ?? "").int }
+func CallviewFaceSplitColour(_ who: String?, _ light: Int, _ colour: Int) -> Double { Go.ask("callview.FaceSplitColour", who ?? "", light, colour).double }
+func CallviewFaceNoise(_ who: String?) -> Int { Go.ask("callview.FaceNoise", who ?? "").int }
+func CallviewFaceNoiseDot(_ w: Int, _ h: Int, _ size: Int) -> Int { Go.ask("callview.FaceNoiseDot", w, h, size).int }
 func CallviewFaceNoised(_ rgba: Data?, _ w: Int, _ h: Int) -> Data? {
     guard let rgba, rgba.count >= w * h * 4 else { return nil }
     return rgba.withUnsafeBytes { Go.ask("callview.FaceNoised", Int(bitPattern: $0.baseAddress), w, h).data }
 }
-func CallviewFaceSplit() -> Double { Go.ask("callview.FaceSplit").double }
-func CallviewFaceHue() -> Int { Go.ask("callview.FaceHue").int }
-func CallviewFaceMotion() -> Int { Go.ask("callview.FaceMotion").int }
+func CallviewFaceSplit(_ who: String?) -> Double { Go.ask("callview.FaceSplit", who ?? "").double }
+func CallviewFaceHue(_ who: String?) -> Int { Go.ask("callview.FaceHue", who ?? "").int }
+func CallviewFaceMotion(_ who: String?) -> Int { Go.ask("callview.FaceMotion", who ?? "").int }
 func CallviewFaceMask(_ edge: String?, _ w: Int, _ h: Int, _ round: Int, _ at: Double) -> Data? { Go.ask("callview.FaceMask", edge ?? "", w, h, round, at).data }
-func CallviewFaceGlow(_ edge: String?, _ w: Int, _ h: Int, _ margin: Int, _ round: Int, _ hue: Int, _ power: Int, _ at: Double) -> Data? {
-    Go.ask("callview.FaceGlow", edge ?? "", w, h, margin, round, hue, power, at).data
+func CallviewFaceGlow(_ who: String?, _ edge: String?, _ w: Int, _ h: Int, _ margin: Int, _ round: Int, _ hue: Int, _ power: Int, _ at: Double) -> Data? {
+    Go.ask("callview.FaceGlow", who ?? "", edge ?? "", w, h, margin, round, hue, power, at).data
 }
 func CallviewAttachPhoto() -> String { Go.ask("callview.AttachPhoto").string }
 func CallviewAttachFile() -> String { Go.ask("callview.AttachFile").string }

@@ -51,7 +51,8 @@ func NewCall() *Call { return NewCallWithChanges(nil) }
 // NewCallWithChanges installs the callback before the first chat event.
 func NewCallWithChanges(changed func()) *Call {
 	c := &Call{Changed: changed}
-	c.stop = api.WatchChat(chatEvents{c}).Stop
+	chat, switches := api.WatchChat(chatEvents{c}), api.OnSwitches(c.changed)
+	c.stop = func() { chat.Stop(); switches() }
 	return c
 }
 
@@ -186,7 +187,14 @@ func (c *Call) Turn(key string) {
 func (c *Call) On(key string) bool { return actions.CallMedia().On(key) }
 
 // Caption is what stands under a view now.
-func (c *Call) Caption(peer bool) Caption { return captionOf(api.FiguresOf(peer), peer) }
+func (c *Call) Caption(peer bool) Caption {
+	out := captionOf(api.FiguresOf(peer), peer)
+	if !peer && api.MicMutedSpeech() {
+		out.Off = lang.T(lang.MicOff)
+		out.Line = out.Off
+	}
+	return out
+}
 
 // Ping is the peer's route and the time there and back now.
 func (c *Call) Ping() Ping { return pingOf(api.PeerPath(), api.PeerLatency()) }
@@ -396,18 +404,35 @@ type Layout struct {
 	Stops  []int   // the scroll's resting offsets; one: no scroll
 }
 
+// PeerFace is how who the call is with is shown (a look of their own, on
+// their card, or as everyone).
+func (c *Call) PeerFace() look.Face {
+	if a := c.Peer().Avatar; a != nil {
+		return look.FaceOf(a.UID)
+	}
+	return look.FaceNow()
+}
+
 // LayoutCall lays a call's panes out on a screen w x h: each view in the
 // shape people are shown in (look.FaceShape; its own: a square, as a window's
-// views are, at most), the chat at least chatMin long, gap between them.
+// views are, at most), the peer's in peer's, the chat at least chatMin long,
+// gap between them.
 // pair: a tablet's, as Say's window: the views side by side
 // on top, the chat across both under them, one screen.
-func LayoutCall(w, h, chatMin, gap int, pair bool) Layout {
-	ratio, _ := look.FaceShape(1, 0)
+func LayoutCall(w, h, chatMin, gap int, pair bool, peer look.Face) Layout {
+	ours, _ := look.FaceShape(1, 0)
+	theirs, _ := peer.Shape(1, 0)
 	if pair {
-		video := min((w-gap)/2, int(float64(h-gap-chatMin)*ratio))
-		left, tall := (w-2*video-gap)/2, int(float64(video)/ratio)
+		var wide, tall [2]int
+		for i, ratio := range []float64{ours, theirs} {
+			wide[i] = min((w-gap)/2, int(float64(h-gap-chatMin)*ratio))
+			tall[i] = int(float64(wide[i]) / ratio)
+		}
+		all, most := wide[0]+gap+wide[1], max(tall[0], tall[1])
+		left := (w - all) / 2
 		return Layout{
-			Panes:  [3]Rect{{left, 0, video, tall}, {left + video + gap, 0, video, tall}, {left, tall + gap, 2*video + gap, h - tall - gap}},
+			Panes: [3]Rect{{left, (most - tall[0]) / 2, wide[0], tall[0]},
+				{left + wide[0] + gap, (most - tall[1]) / 2, wide[1], tall[1]}, {left, most + gap, all, h - most - gap}},
 			Length: h,
 			Stops:  []int{0},
 		}
@@ -417,19 +442,22 @@ func LayoutCall(w, h, chatMin, gap int, pair bool) Layout {
 	if l.Across {
 		long, cross = w, h
 	}
-	video := int(float64(cross) / ratio) // a view along the way they stand
-	if l.Across {
-		video = min(int(float64(cross)*ratio), long)
+	view := func(ratio float64) int { // along the way they stand
+		if l.Across {
+			return min(int(float64(cross)*ratio), long)
+		}
+		return int(float64(cross) / ratio)
 	}
-	chat := long - 2*video - 2*gap
+	self, other := view(ours), view(theirs)
+	chat := long - self - other - 2*gap
 	if chat < chatMin { // no room for all: one view leaves
-		chat = long - video - gap
+		chat = long - other - gap
 		if chat < chatMin { // nor for a view and the chat: a pane a screen
 			chat = long
 		}
 	}
 	at := 0
-	for i, n := range []int{video, video, chat} {
+	for i, n := range []int{self, other, chat} {
 		l.Panes[i] = Rect{0, at, cross, n}
 		if l.Across {
 			l.Panes[i] = Rect{at, 0, n, cross}
@@ -438,7 +466,7 @@ func LayoutCall(w, h, chatMin, gap int, pair bool) Layout {
 	}
 	l.Length = at - gap
 	last := max(0, l.Length-long)
-	for _, at := range []int{0, video + gap, 2 * (video + gap)} {
+	for _, at := range []int{0, self + gap, self + other + 2*gap} {
 		stop := min(at, last)
 		if n := len(l.Stops); n == 0 || l.Stops[n-1] != stop {
 			l.Stops = append(l.Stops, stop)

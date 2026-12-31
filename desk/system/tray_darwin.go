@@ -35,14 +35,13 @@ type worn struct {
 	Edge     string  `json:"edge,omitempty"`
 	Split    float64 `json:"split,omitempty"`
 	SplitHue int     `json:"splitHue,omitempty"`
-	Noise    bool    `json:"noise,omitempty"`
+	Noise    int     `json:"noise,omitempty"`
 	Neon     int     `json:"neon,omitempty"`
 	Hue      int     `json:"hue,omitempty"`
 }
 
-func wornNow() worn {
-	f := look.FaceNow()
-	return worn{Edge: look.PictureEdge().Key(), Split: float64(f.Split) * look.SplitMost / 100, SplitHue: f.SplitHue, Noise: f.Noise, Neon: f.Neon, Hue: f.Hue}
+func wornBy(f look.Face) worn {
+	return worn{Edge: f.Edge().Key(), Split: float64(f.Split) * look.SplitMost / 100, SplitHue: f.SplitHue, Noise: f.Shine().Noise, Neon: f.Neon, Hue: f.Hue}
 }
 
 // row is an item as the native list takes it: its text, its mark and the
@@ -149,18 +148,22 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 			m.Turn()
 		}
 		if a := it.Avatar; a != nil {
+			face := look.FaceOf(a.UID)
 			w, h := float64(avatarPt), float64(avatarPt)
 			if it.Picture {
 				r.Text, r.Picture = "", true
-				r.Ratio, r.Round = look.FaceShape(1, 100)
-				r.worn = wornNow()
+				r.Ratio, r.Round = face.Shape(1, 100)
+				r.worn = wornBy(face)
 				w, h = picturePt, picturePt/r.Ratio
 			}
 			pw, ph := int(w*scale+0.5), int(h*scale+0.5)
 			key := a.UID + "/" + a.Tag + "/" + strconv.Itoa(pw) + "x" + strconv.Itoa(ph)
-			noise := !it.Picture && look.PictureShine().Noise // the large one is put in it with its other effects (deskFace)
-			if noise {
-				key += "/noise"
+			noise := 0
+			if !it.Picture { // the large one is put in it with its other effects (deskFace)
+				noise = face.Shine().Noise
+			}
+			if noise > 0 {
+				key += "/noise" + strconv.Itoa(noise)
 			}
 			if a.Tag != "" {
 				r.Photo, r.PhotoKey = photoPNG(a, key, pw, ph, noise), key
@@ -194,7 +197,7 @@ func (view) Show(m *model.Menu, scale, room float64, place bool) {
 	pw, ph, px, want, ok := m.Picture()
 	out.Video = want
 	if out.Ratio, out.Round = 352.0/288, -1; !m.Whole() { // whole: a picture is taken from it
-		out.worn = wornNow()
+		out.worn = wornBy(look.FaceNow())
 		out.Ratio, out.Round = look.FaceShape(out.Ratio, -1)
 	}
 	var pic *image.RGBA
@@ -233,9 +236,9 @@ var photos struct {
 	png map[string][]byte // by key: made once (each Show would make it again: the wheel's steps)
 }
 
-// photoPNG is the avatar's picture w x h as PNG, in blue noise or not (nil:
+// photoPNG is the avatar's picture w x h as PNG, in blue noise (Shine.Noise) or not (nil:
 // none, or not to be had now: asked for again the next time).
-func photoPNG(a *api.Avatar, key string, w, h int, noise bool) []byte {
+func photoPNG(a *api.Avatar, key string, w, h int, noise int) []byte {
 	photos.Lock()
 	b, ok := photos.png[key]
 	photos.Unlock()
@@ -243,8 +246,8 @@ func photoPNG(a *api.Avatar, key string, w, h int, noise bool) []byte {
 		return b
 	}
 	if img := photo.Of(a, w, h); img != nil {
-		if rgba, ok := img.(*image.RGBA); ok && noise {
-			img = look.Noised(rgba, w, h)
+		if rgba, ok := img.(*image.RGBA); ok && noise > 0 {
+			img = look.Noised(rgba, w, h, noise)
 		}
 		var buf bytes.Buffer
 		if png.Encode(&buf, img) == nil {

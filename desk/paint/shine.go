@@ -103,20 +103,20 @@ func Stretched(img *image.RGBA, w, h int) *image.RGBA {
 	return out
 }
 
-// Dressed is picture img (opaque, changed in place) with the
+// Dressed is picture img (opaque, changed in place) of one shown as f, with the
 // effects, its corners round of 100, over what is behind it: opaque, m
 // larger on each side (0 with no neon). behind gives the colours there, from the
 // larger picture's top left; nil: the picture is clear there, its alpha
 // multiplied in.
-func Dressed(img *image.RGBA, round, m int, behind func(x, y int) color.RGBA) *image.RGBA {
-	s := look.PictureShine()
+func Dressed(img *image.RGBA, f look.Face, round, m int, behind func(x, y int) color.RGBA) *image.RGBA {
+	s := f.Shine()
 	w, h := img.Rect.Dx(), img.Rect.Dy()
-	if s.Noise {
-		img = look.Noised(img, w, h)
+	if s.Noise > 0 {
+		img = look.Noised(img, w, h, s.Noise)
 	}
 	look.Split(img.Pix, w, h, s.By(w), s.SplitHue)
 	at := s.At(time.Now())
-	edge := look.PictureEdge()
+	edge := f.Edge()
 	still := at
 	if !edge.On() {
 		still = 0 // round corners do not move

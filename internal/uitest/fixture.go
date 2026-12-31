@@ -69,7 +69,7 @@ func Setup(t *testing.T) {
 	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: filepath.Join(conf, "say.json"), Contacts: dir, Port: 7777}); err != nil {
 		t.Fatal(err)
 	}
-	menus.SetAppearance(model.FaceItems)
+	model.OfferFaces()
 	if err := menus.StartMenu(); err != nil {
 		t.Fatal(err)
 	}

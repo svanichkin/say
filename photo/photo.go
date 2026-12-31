@@ -46,7 +46,13 @@ func FromBytes(uid, tag string, w, h int, data func() []byte) image.Image {
 		return img
 	}
 	if src, _, err := image.Decode(bytes.NewReader(data())); err == nil {
-		img = cut(src, w, h)
+		if uid == menus.PairingQR {
+			dst := image.NewRGBA(image.Rect(0, 0, w, h))
+			draw.NearestNeighbor.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
+			img = dst
+		} else {
+			img = cut(src, w, h)
+		}
 	}
 	if img == nil {
 		return nil

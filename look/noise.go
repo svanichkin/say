@@ -8,22 +8,28 @@ import (
 )
 
 // The blue noise of Settings → Appearance (Face.Noise): a picture, or a
-// video's frame, in black and white points as fine as the invitation's face
-// has them (menus/dots). Only what is shown: what is sent and kept stays as
+// video's frame, in black and white points, as large as chosen
+// (Face.NoiseSize). Only what is shown: what is sent and kept stays as
 // it is.
 
 const (
-	noiseAcross = 160 // points across a picture
-	noiseMost   = 3   // and at most so many pixels to a point: a large video has more of them
-	noiseTile   = 64  // the thresholds repeat after so many points
+	noiseFewest = 80 // at least so many points across a picture: a small one has them finer than chosen
+	noiseTile   = 64 // the thresholds repeat after so many points
 )
 
-// NoiseDot is how many pixels, each way, a point of a picture shown w by h
-// pixels is.
-func NoiseDot(w, h int) int { return max(1, min(min(w, h)/noiseAcross, noiseMost)) }
+// NoiseStep is how much of Face.NoiseSize makes a point a pixel larger: from
+// one pixel (0) to six (100).
+const NoiseStep = 20
 
-// Noised is src (opaque) in blue noise, w by h pixels, as it is shown.
-func Noised(src *image.RGBA, w, h int) *image.RGBA { return NoisedBy(src, w, h, NoiseDot(w, h)) }
+// NoiseDot is how many pixels, each way, a point of size (Shine.Noise) is in
+// a picture shown w by h pixels: the same in every shape.
+func NoiseDot(w, h, size int) int { return max(1, min(min(w, h)/noiseFewest, size)) }
+
+// Noised is src (opaque) in blue noise with points of size, w by h pixels,
+// as it is shown.
+func Noised(src *image.RGBA, w, h, size int) *image.RGBA {
+	return NoisedBy(src, w, h, NoiseDot(w, h, size))
+}
 
 // NoisedBy is Noised with points of dot pixels.
 func NoisedBy(src *image.RGBA, w, h, dot int) *image.RGBA {

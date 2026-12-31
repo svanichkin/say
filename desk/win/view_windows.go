@@ -178,14 +178,15 @@ func placeSwitches(i, w, h int) {
 func drawView(w hwnd, i int) bool {
 	vw, vh := clientSize(w)
 	s := &sheets[i]
-	m := shineRound()
+	face := shownAs(i)
+	m := shineRound(face)
 	if vw <= 0 || vh <= 0 || talk.c == nil || !s.sized(vw+2*m, vh+2*m) {
 		return false
 	}
 	shone[i] = m
-	_, round := look.FaceShape(1, 0)
-	if shines() {
-		drawShining(s.dc, w, i, vw, vh, round)
+	_, round := face.Shape(1, 0)
+	if shines(face) {
+		drawShining(s.dc, w, i, vw, vh, face, round)
 	} else {
 		frames.Lock()
 		fw, fh, pix := frames.w[i], frames.h[i], frames.px[i]
@@ -196,11 +197,11 @@ func drawView(w hwnd, i int) bool {
 		if pix == nil {
 			drawImage(s.dc, paint.NoVideo(viewed(i), vw, vh), 0, 0)
 		}
-		fadeVideo(s.dc, w, vw, vh, round)
+		fadeVideo(s.dc, w, face.Edge(), vw, vh, round)
 	}
 	if m == 0 { // the card's corners; a neon's outline goes past them
 		least := px(cardRound, wnd.dpi)
-		if !look.PictureEdge().On() {
+		if !face.Edge().On() {
 			least = max(least, min(vw, vh)*round/200)
 		}
 		s.cornered(least, groundAt(w))
@@ -210,6 +211,14 @@ func drawView(w hwnd, i int) bool {
 	}
 	call(pGdiFlush)
 	return true
+}
+
+// shownAs is how who view i is of is shown: the peer, or us.
+func shownAs(i int) look.Face {
+	if i == 1 {
+		return talk.c.PeerFace()
+	}
+	return look.FaceNow()
 }
 
 // viewed is whose picture view i shows with no video: the peer's (ours: the figure).
@@ -261,7 +270,7 @@ func stretch(dc uintptr, pix []byte, fw, fh, w, h int) {
 
 // drawShining draws view i (w, vw x vh) with the effects, its neon shining
 // past it on each side (shone).
-func drawShining(dc uintptr, w hwnd, i, vw, vh, round int) {
+func drawShining(dc uintptr, w hwnd, i, vw, vh int, face look.Face, round int) {
 	var img *image.RGBA
 	frames.Lock()
 	if fw, fh, pix := frames.w[i], frames.h[i], frames.px[i]; pix != nil && fw > 0 && fh > 0 {
@@ -275,7 +284,7 @@ func drawShining(dc uintptr, w hwnd, i, vw, vh, round int) {
 	behind := groundAt(w)
 	at, ours, s := placed[w], placed[talk.views[0]], &sheets[0]
 	dx, dy := int(at.Left-ours.Left)-m+shone[0], int(at.Top-ours.Top)-m+shone[0] // in our view's sheet
-	drawImage(dc, paint.Dressed(img, round, m, func(x, y int) color.RGBA {
+	drawImage(dc, paint.Dressed(img, face, round, m, func(x, y int) color.RGBA {
 		if i == 1 && x < m {
 			if ox, oy := x+dx, y+dy; s.bmp != 0 && ox >= 0 && oy >= 0 && ox < s.w && oy < s.h {
 				p := s.pix[(oy*s.w+ox)*4:]

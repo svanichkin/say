@@ -119,5 +119,14 @@ id=${SAY_DEV_ID:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/
 for lib in "$app"/Contents/Frameworks/*.dylib; do
 	[ ! -f "$lib" ] || codesign --force --timestamp=none --sign "${id:--}" "$lib"
 done
-codesign --force --timestamp=none --sign "${id:--}" --identifier io.github.svanichkin.say "$app"
+# Optional profile matching SAY_DEV_ID for iCloud Key-Value storage.
+set --
+if [ -n "${SAY_KVS_PROFILE:-}" ]; then
+    . "$(dirname "$0")/mac-kvs.sh"
+    entitlements=$(mktemp)
+    trap 'rm -f "$entitlements"' EXIT
+    SAY_ENTITLEMENTS_PATH="$(dirname "$0")/say.entitlements" prepare_kvs "$app" "$SAY_KVS_PROFILE" "$entitlements"
+    set -- --entitlements "$entitlements"
+fi
+codesign --force --timestamp=none --sign "${id:--}" --identifier io.github.svanichkin.say "$@" "$app"
 echo "$app"

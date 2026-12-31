@@ -246,8 +246,7 @@ type videoEdge struct {
 
 var videoEdges = map[hwnd]videoEdge{}
 
-func fadeVideo(dc, view hwnd, w, h, round int) {
-	edge := look.PictureEdge()
+func fadeVideo(dc, view hwnd, edge look.Edge, w, h, round int) {
 	if w <= 0 || h <= 0 || !edge.On() {
 		return
 	}
