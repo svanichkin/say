@@ -10,6 +10,7 @@
   "SyncByQR": "Bir martalik QR kod orqali ulash",
   "SyncByCode": "Bir martalik kod orqali ulash",
   "SyncCopyCode": "Kodni nusxalash",
+  "SyncShareCode": "Kodni ulashish",
   "SyncInvalidCode": "Kod noto‘g‘ri. Boshqa qurilmadagi barcha 13 guruhni tekshiring.",
   "SyncEntry": "Kodni kiritish",
   "SyncRenewals": "Yangilanishni kutayotgan ruxsatnomalar · %d",

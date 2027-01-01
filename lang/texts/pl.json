@@ -10,6 +10,7 @@
   "SyncByQR": "Połącz za pomocą jednorazowego kodu QR",
   "SyncByCode": "Połącz za pomocą jednorazowego kodu",
   "SyncCopyCode": "Kopiuj kod",
+  "SyncShareCode": "Udostępnij kod",
   "SyncInvalidCode": "Nieprawidłowy kod. Sprawdź wszystkie 13 grup na drugim urządzeniu.",
   "SyncEntry": "Wpisz kod",
   "SyncRenewals": "Przepustki do odnowienia · %d",

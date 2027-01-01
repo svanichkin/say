@@ -3,6 +3,7 @@ package menus
 import (
 	"net/url"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -415,31 +416,48 @@ func (a *homeApp) inviteLinkMenu(id string) []menu.Item {
 	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
-// Enter starts a fresh draft. Opening the term or limit picker keeps it.
+// Use the saved name when updating limits on an existing invitation.
 func (a *homeApp) editInviteItem(in contacts.InvitationInfo) menu.Item {
 	return menu.Item{Key: "edit", Text: lang.T(lang.InviteEdit), Direct: true,
-		Enter: func() {
-			a.mu.Lock()
-			a.invEdit = &inviteDraft{id: in.ID, name: in.Name, limit: in.Limit, lifetime: in.Lifetime}
-			a.mu.Unlock()
-		},
 		Open: func() []menu.Item {
-			a.mu.Lock()
-			d := a.invEdit
-			a.mu.Unlock()
-			if d == nil || d.id != in.ID {
-				return []menu.Item{menu.BackItem(), menu.CloseItem()}
-			}
-			return a.inviteForm(d, menu.Item{Key: "inv:save", Text: lang.T(lang.HomePhotoSave), Act: menu.ActSave, Apart: true, Do: func() {
-				name, limit, lifetime := d.get()
-				if err := a.Store().UpdateInvitation(d.id, name, limit, lifetime); err != nil {
-					menu.Get().Flash("inv:save", lang.T(lang.InviteFailed))
-					return
+			d := &inviteDraft{id: in.ID, name: in.Name, limit: in.Limit, lifetime: in.Lifetime, used: in.Count}
+			actions := a.inviteShareItems(in.ID)
+			for i := range actions {
+				it := &actions[i]
+				switch it.Key {
+				case "share":
+					it.Act = menu.ActShare
+				case "copy":
+					it.Act = menu.ActCopy
+				case "show-qr":
+					it.Act = menu.ActQR
+				default:
+					continue
 				}
-				menu.Get().GoTo(a.callPath("invite"))
-				menu.Refresh()
-			}})
+				it.Name, it.Text, it.Bottom = it.Text, "", true
+			}
+			return a.inviteForm(d, append(actions, a.deleteInviteItem(in.ID))...)
 		}}
+}
+
+func (a *homeApp) deleteInviteItem(id string) menu.Item {
+	return deleteItem(func() {
+		if err := a.Store().DeleteInvitation(id); err != nil {
+			menu.Get().Flash("del", lang.T(lang.InviteFailed))
+			return
+		}
+		menu.Get().GoTo(a.callPath("invite"))
+	})
+}
+
+func (a *homeApp) saveInviteEdit(d *inviteDraft, key string) {
+	if d.id == "" {
+		return
+	}
+	name, limit, lifetime := d.get()
+	if err := a.Store().UpdateInvitation(d.id, name, limit, lifetime); err != nil {
+		menu.Get().Flash(key, lang.T(lang.InviteFailed))
+	}
 }
 
 func (a *homeApp) disableInvite(id string) menu.Item {
@@ -456,12 +474,13 @@ func (a *homeApp) disableInvite(id string) menu.Item {
 // inviteDraft is the link being made (+): its name, how many it may bring
 // (0: no limit), how long it lasts (0: for good).
 type inviteDraft struct {
-	mu         sync.Mutex
-	id         string
-	name       string
-	limit      int
-	lifetime   time.Duration
-	configured bool // an explicit choice, including "no limit"
+	mu       sync.Mutex
+	id       string
+	name     string
+	limit    int
+	used     int
+	lifetime time.Duration
+	classic  bool
 }
 
 func (a *homeApp) inviteDraft() *inviteDraft { return &a.invForm }
@@ -470,7 +489,7 @@ func (a *homeApp) inviteDraft() *inviteDraft { return &a.invForm }
 func (a *homeApp) newInviteDraft() {
 	d := a.inviteDraft()
 	d.mu.Lock()
-	d.name, d.limit, d.lifetime, d.configured = "", 0, 0, false
+	d.name, d.limit, d.lifetime = "", 0, 0
 	d.mu.Unlock()
 }
 
@@ -522,23 +541,25 @@ func invitePeopleName(n int) string {
 // many people it may bring (no limits at first), and «Создать».
 func (a *homeApp) newInviteMenu() []menu.Item {
 	d := a.inviteDraft()
-	return a.inviteForm(d, menu.Item{Key: "inv:create", Text: lang.T(lang.InviteCreate), Act: menu.ActSave, Apart: true, Do: func() { a.createInvite(d) }})
+	name, _, _ := d.get()
+	field := menu.Item{Key: "inv:name", Field: &menu.Field{Value: name, Placeholder: lang.T(lang.InviteName), Live: true, Set: func(v string) {
+		if utf8.RuneCountInString(v) > inviteMaxName {
+			v = string([]rune(v)[:inviteMaxName])
+		}
+		d.mu.Lock()
+		d.name = v
+		d.mu.Unlock()
+	}}}
+	create := menu.Item{Key: "inv:create", Text: lang.T(lang.InviteCreate), Act: menu.ActSave, Apart: true, Do: func() { a.createInvite(d) }}
+	return append([]menu.Item{field}, a.inviteForm(d, create)...)
 }
 
 func (a *homeApp) inviteForm(d *inviteDraft, actions ...menu.Item) []menu.Item {
-	name, limit, lifetime := d.get()
+	_, limit, lifetime := d.get()
 	items := []menu.Item{
-		{Key: "inv:name", Field: &menu.Field{Value: name, Placeholder: lang.T(lang.InviteName), Live: true, Set: func(v string) {
-			if utf8.RuneCountInString(v) > inviteMaxName {
-				v = string([]rune(v)[:inviteMaxName])
-			}
-			d.mu.Lock()
-			d.name = v
-			d.mu.Unlock()
-		}}},
 		{Key: "inv:term", Text: lang.T(lang.InviteTerm) + " " + inviteTermName(lifetime), Name: lang.T(lang.InviteTerm), Inline: true,
 			Open: func() []menu.Item { return a.inviteTermMenu(d) }},
-		{Key: "inv:people", Text: lang.T(lang.InvitePeople) + " " + invitePeopleName(limit), Name: lang.T(lang.InvitePeople),
+		{Key: "inv:people", Text: lang.T(lang.InvitePeople) + " " + invitePeopleName(limit), Name: lang.T(lang.InvitePeople), Inline: d.id != "" && !d.classic,
 			Open: func() []menu.Item { return a.invitePeopleMenu(d) }},
 	}
 	items = append(items, actions...)
@@ -550,14 +571,15 @@ func (a *homeApp) inviteTermMenu(d *inviteDraft) []menu.Item {
 	_, _, at := d.get()
 	var items []menu.Item
 	for _, t := range inviteTerms {
-		if d.id == "" && t.k == lang.InviteTwoDays {
+		if d.id == "" && !d.classic && t.k == lang.InviteTwoDays {
 			continue
 		}
 		t := t
 		items = append(items, menu.Item{Key: "t:" + t.d.String(), Text: lang.T(t.k), Tick: t.d == at, Start: t.d == at, Do: func() {
 			d.mu.Lock()
-			d.lifetime, d.configured = t.d, true
+			d.lifetime = t.d
 			d.mu.Unlock()
+			a.saveInviteEdit(d, "inv:term")
 			menu.Refresh()
 		}})
 	}
@@ -570,17 +592,29 @@ func (a *homeApp) invitePeopleMenu(d *inviteDraft) []menu.Item {
 	_, at, _ := d.get()
 	var items []menu.Item
 	own := true
-	for _, n := range invitePeople {
+	limits := invitePeople
+	if d.id != "" && !d.classic && !slices.Contains(limits, at) {
+		limits = append(slices.Clone(limits), at)
+		slices.Sort(limits)
+	}
+	for _, n := range limits {
+		if d.id != "" && n != 0 && n <= d.used {
+			continue
+		}
 		n := n
 		if n == at {
 			own = false
 		}
 		items = append(items, menu.Item{Key: "n:" + strconv.Itoa(n), Text: invitePeopleName(n), Tick: n == at, Start: n == at, Do: func() {
 			d.mu.Lock()
-			d.limit, d.configured = n, true
+			d.limit = n
 			d.mu.Unlock()
+			a.saveInviteEdit(d, "inv:people")
 			menu.Refresh()
 		}})
+	}
+	if d.id != "" && !d.classic {
+		return append(items, menu.BackItem(), menu.CloseItem())
 	}
 	value := ""
 	if own {
@@ -601,8 +635,9 @@ func (a *homeApp) invitePeopleMenu(d *inviteDraft) []menu.Item {
 			return
 		}
 		d.mu.Lock()
-		d.limit, d.configured = n, true
+		d.limit = n
 		d.mu.Unlock()
+		a.saveInviteEdit(d, "n:own")
 		go menu.Refresh() // the tick (the menu's lock may be held here)
 	}}})
 	return append(items, menu.BackItem(), menu.CloseItem())
@@ -677,6 +712,11 @@ func InviteCards() []InviteCard {
 	return cards
 }
 
+const (
+	defaultInviteLifetime = 48 * time.Hour
+	defaultInviteLimit    = 1
+)
+
 // ChangeInvitation operates on one row. The one-tap invitation is for one
 // person. Existing custom links retain their original lifetime and limit.
 func ChangeInvitation(key string, create bool) bool {
@@ -685,7 +725,7 @@ func ChangeInvitation(key string, create bool) bool {
 		return false
 	}
 	if create {
-		_, err = a.Store().CreateInvitation("", 1, 48*time.Hour)
+		_, err = a.Store().CreateInvitation("", defaultInviteLimit, defaultInviteLifetime)
 	} else {
 		id, ok := strings.CutPrefix(key, "l:")
 		if !ok || id == "" {

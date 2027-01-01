@@ -10,6 +10,7 @@
   "SyncByQR": "Susieti vienkartiniu QR kodu",
   "SyncByCode": "Susieti vienkartiniu kodu",
   "SyncCopyCode": "Kopijuoti kodą",
+  "SyncShareCode": "Bendrinti kodą",
   "SyncInvalidCode": "Neteisingas kodas. Patikrinkite visas 13 grupių kitame įrenginyje.",
   "SyncEntry": "Įvesti kodą",
   "SyncRenewals": "Atnaujinimo laukiantys leidimai · %d",

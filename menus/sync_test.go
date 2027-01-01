@@ -195,7 +195,7 @@ func TestAddDeviceChoices(t *testing.T) {
 		t.Fatal("classic pairing order", got)
 	}
 	copyAction := item(t, options(), "copy-code")
-	if !copyAction.Bottom || copyAction.Act != menu.ActCopy || copyAction.Text != "" || copyAction.Icon != "" || copyAction.Do == nil {
+	if !copyAction.Bottom || copyAction.Act != menu.ActCopy || copyAction.Text != "" || copyAction.Icon != "" || copyAction.Do == nil || copyAction.Link != nil {
 		t.Fatal("expected a single footer copy sign")
 	}
 	clip := new(pairClipboard)
@@ -277,10 +277,21 @@ func TestAddDeviceChoices(t *testing.T) {
 		t.Fatal("QR still active after Back")
 	}
 	code := item(t, options(), "copy-code")
-	if code.Open != nil || code.Do == nil || code.Icon != "copy" || code.Flash != lang.T(lang.HomeCopied) || c.Status().Link != "" {
+	if code.Open != nil || code.Do == nil || code.Link == nil || code.Icon != "copy" || code.Flash != lang.T(lang.HomeCopied) || c.Status().Link != "" {
 		t.Fatal("expected inline copy without creating an invitation on render")
 	}
+	clip.link = "untouched"
+	shared := code.Link()
+	if shared == "" || mine.InvitationFromCode(shared) != c.Status().Link || clip.link != "untouched" {
+		t.Fatal("sharing should hand off only the code and leave the clipboard alone")
+	}
+	if item(t, options(), "copy-code").Link() != shared {
+		t.Fatal("sharing again invalidated the code")
+	}
 	code.Do()
+	if clip.link != shared {
+		t.Fatal("clipboard fallback changed the shared code")
+	}
 	link := c.Status().Link
 	if link == "" || qr == link || mine.InvitationFromCode(clip.link) != link {
 		t.Fatal("invalid copied code")

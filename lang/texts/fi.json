@@ -10,6 +10,7 @@
   "SyncByQR": "Yhdistä kertakäyttöisellä QR-koodilla",
   "SyncByCode": "Yhdistä kertakäyttöisellä koodilla",
   "SyncCopyCode": "Kopioi koodi",
+  "SyncShareCode": "Jaa koodi",
   "SyncInvalidCode": "Virheellinen koodi. Tarkista kaikki 13 ryhmää toisesta laitteesta.",
   "SyncEntry": "Syötä koodi",
   "SyncRenewals": "Uusimista odottavat luvat · %d",

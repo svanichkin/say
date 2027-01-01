@@ -10,6 +10,7 @@
   "SyncByQR": "ワンタイムQRコードでリンク",
   "SyncByCode": "ワンタイムコードでリンク",
   "SyncCopyCode": "コードをコピー",
+  "SyncShareCode": "コードを共有",
   "SyncInvalidCode": "コードが無効です。もう一方の端末で13組すべてを確認してください。",
   "SyncEntry": "コードを入力",
   "SyncRenewals": "更新待ちのパス · %d",

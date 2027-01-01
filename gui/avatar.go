@@ -50,14 +50,22 @@ func avatarPicture(in Input, a cells.Avatar, w, h, ch int) *image.RGBA {
 	}
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	if a.PaneQR {
-		// The cell grid can leave a rectangular pane. Extend only the
-		// white margin so the modules remain square and sharp.
-		draw.Draw(img, img.Rect, image.White, image.Point{}, draw.Src)
+		// Invert only the classic pane copy. Native screens share the source.
+		draw.Draw(img, img.Rect, image.Black, image.Point{}, draw.Src)
 		side := min(w, h)
 		if in.Photo != nil {
 			if qr := in.Photo(a.Key, side, side); qr != nil {
 				at := image.Pt((w-side)/2, (h-side)/2)
-				draw.Draw(img, image.Rect(0, 0, side, side).Add(at), qr, qr.Bounds().Min, draw.Src)
+				square := image.Rect(0, 0, side, side).Add(at)
+				draw.Draw(img, square, qr, qr.Bounds().Min, draw.Src)
+				for y := square.Min.Y; y < square.Max.Y; y++ {
+					i := img.PixOffset(square.Min.X, y)
+					row := img.Pix[i : i+4*side]
+					for x := 0; x < len(row); x += 4 {
+						v := 255 - row[x]
+						row[x], row[x+1], row[x+2] = v, v, v
+					}
+				}
 			}
 		}
 		return img

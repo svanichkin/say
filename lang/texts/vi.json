@@ -10,6 +10,7 @@
   "SyncByQR": "Liên kết bằng mã QR dùng một lần",
   "SyncByCode": "Liên kết bằng mã dùng một lần",
   "SyncCopyCode": "Sao chép mã",
+  "SyncShareCode": "Chia sẻ mã",
   "SyncInvalidCode": "Mã không hợp lệ. Kiểm tra cả 13 nhóm trên thiết bị kia.",
   "SyncEntry": "Nhập mã",
   "SyncRenewals": "Thẻ chờ gia hạn · %d",

@@ -22,8 +22,8 @@ func TestPaneQR(t *testing.T) {
 		return image.Black
 	}}
 	pic := avatarPicture(in, a, box.Dx(), box.Dy(), 16)
-	if pic.RGBAAt(0, 3).R != 255 || pic.RGBAAt(0, 4).R != 0 || pic.RGBAAt(183, 187).R != 0 || pic.RGBAAt(183, 188).R != 255 {
-		t.Fatal("expected a centred square with white margins")
+	if pic.RGBAAt(0, 3).R != 0 || pic.RGBAAt(0, 4).R != 255 || pic.RGBAAt(183, 187).R != 255 || pic.RGBAAt(183, 188).R != 0 {
+		t.Fatal("expected a centred square with black margins")
 	}
 }
 
@@ -31,11 +31,26 @@ func TestPaneQRReachesFrame(t *testing.T) {
 	g := cells.New(40, 24)
 	g.MarkMenu(cells.Pane{Row: 5, Col: 8, Rows: 11, Cols: 23})
 	g.MarkAvatar(cells.Avatar{PaneQR: true, Row: 5, Col: 8, Rows: 11, Cols: 23, Ratio: 1})
-	pic, err := Shot(g, 40, 24, 8, 16, Input{}, true)
+	w, err := NewSoftWindow(Input{Photo: func(string, int, int) image.Image { return image.Black }}, 40, 24, 8, 16, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, y := range []int{5*16 - 4, 16*16 + 4} {
+	w.Screen.Set(g)
+	pic, _ := w.Draw()
+	var layers sceneLayers
+	layers.update(w.px, w.base, true, true)
+	for _, p := range w.px.panes {
+		for _, y := range []int{5*16 - 8, 16*16 + 7} {
+			for x := 8 * 8; x < 31*8; x++ {
+				got := layers.ground.Pixels[3*(y*w.px.w+x)+1]
+				want := p.dotMask.AlphaAt(x-p.dotBox.Min.X, y-p.dotBox.Min.Y).A
+				if got != want {
+					t.Fatalf("GPU clip (%d,%d) = %d, want %d", x, y, got, want)
+				}
+			}
+		}
+	}
+	for _, y := range []int{5*16 - 4, 16*16 + 3} {
 		if c := pic.RGBAAt(150, y); c.G < 240 {
 			t.Fatalf("unfilled QR margin at y=%d: %v", y, c)
 		}

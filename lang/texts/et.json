@@ -10,6 +10,7 @@
   "SyncByQR": "Seo ühekordse QR-koodiga",
   "SyncByCode": "Seo ühekordse koodiga",
   "SyncCopyCode": "Kopeeri kood",
+  "SyncShareCode": "Jaga koodi",
   "SyncInvalidCode": "Vigane kood. Kontrolli kõiki 13 rühma teises seadmes.",
   "SyncEntry": "Sisesta kood",
   "SyncRenewals": "Uuendamist ootavad pääsmed · %d",

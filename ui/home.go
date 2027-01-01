@@ -677,7 +677,7 @@ func (layout *homeLayout) drawQR(cv *canvas, col homeColumn, tag string, x, w, r
 	span := homeSpan(picture, w)
 	layout.homeMenuFrame(cv, []menus.Item{picture}, 0, x, x+w-1, row, top, bottom, cv.g.Cols, style, tint, layout.frameSeed(col))
 	if pixelMode {
-		// The QR already has its own white border. Use all the cells of
+		// The QR includes its quiet zone. Use all the cells of
 		// the dedicated pane without changing the menu or its hit areas.
 		cv.g.MarkAvatar(cells.Avatar{PaneQR: true, Key: photoKey(picture.Avatar), Ratio: 1,
 			Row: row - 1, Col: x + cv.shift - 1 - homePadCols(), Cols: w + 2*homePadCols(), Rows: span})

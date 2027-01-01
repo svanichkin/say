@@ -10,6 +10,7 @@
   "SyncByQR": "Birdəfəlik QR kodla əlaqələndir",
   "SyncByCode": "Birdəfəlik kodla əlaqələndir",
   "SyncCopyCode": "Kodu kopyala",
+  "SyncShareCode": "Kodu paylaş",
   "SyncInvalidCode": "Kod yanlışdır. Digər cihazdakı 13 qrupu yoxlayın.",
   "SyncEntry": "Kodu daxil et",
   "SyncRenewals": "Yenilənmə gözləyən icazələr · %d",

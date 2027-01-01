@@ -10,6 +10,7 @@
   "SyncByQR": "Tautkan dengan kode QR sekali pakai",
   "SyncByCode": "Tautkan dengan kode sekali pakai",
   "SyncCopyCode": "Salin kode",
+  "SyncShareCode": "Bagikan kode",
   "SyncInvalidCode": "Kode tidak valid. Periksa semua 13 kelompok di perangkat lain.",
   "SyncEntry": "Masukkan kode",
   "SyncRenewals": "Izin menunggu pembaruan · %d",

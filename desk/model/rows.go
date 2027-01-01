@@ -94,7 +94,7 @@ func rowOf(l PageLine) RowKind {
 		return RowPicture
 	case it.InPlace == "menu":
 		return RowMenu
-	case it.Field != nil && it.Field.Choose != "", it.Icon == "copy" && it.Does:
+	case it.Field != nil && it.Field.Choose != "", it.Icon == "copy" && it.Does, it.Key == "copy-code" && it.Share:
 		return RowAct
 	case Slides(it):
 		return RowSlider

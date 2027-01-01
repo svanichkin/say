@@ -10,6 +10,7 @@
   "SyncByQR": "Koppelen met een eenmalige QR-code",
   "SyncByCode": "Koppelen met een eenmalige code",
   "SyncCopyCode": "Code kopiëren",
+  "SyncShareCode": "Code delen",
   "SyncInvalidCode": "Ongeldige code. Controleer alle 13 groepen op het andere apparaat.",
   "SyncEntry": "Code invoeren",
   "SyncRenewals": "Passen in afwachting van verlenging · %d",

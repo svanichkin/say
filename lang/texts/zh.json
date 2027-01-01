@@ -10,6 +10,7 @@
   "SyncByQR": "使用一次性二维码关联",
   "SyncByCode": "使用一次性代码关联",
   "SyncCopyCode": "复制代码",
+  "SyncShareCode": "分享代码",
   "SyncInvalidCode": "代码无效。请核对另一台设备上的全部 13 组字符。",
   "SyncEntry": "输入代码",
   "SyncRenewals": "待更新的通行证 · %d",

@@ -1,7 +1,6 @@
 package menus
 
 import (
-	"strings"
 	"time"
 
 	"github.com/svanichkin/say/lang"
@@ -19,31 +18,41 @@ func (a *homeApp) classicInvites() []menu.Item {
 			Open: func() []menu.Item { return a.classicInviteActions(in) }})
 	}
 	if !a.noOneCalls() {
-		rows = append(rows, menu.Item{Key: "+", Act: menu.ActAdd, Bottom: true, Open: a.classicInviteForm, Enter: a.newInviteDraft, Leave: a.saveClassicInvite})
+		rows = append(rows, menu.Item{Key: "+", Act: menu.ActAdd, Bottom: true, Open: a.classicInviteForm, Enter: a.startClassicInvite, Leave: a.endClassicInvite})
 	} else if len(rows) == 0 {
 		rows = append(rows, menu.Item{Key: "nobody", Text: lang.T(lang.InvitePaused)})
 	}
 	return append(rows, menu.BackItem(), menu.CloseItem())
 }
 
-// The list owns the only +. Previewing the form
-// never commits it. Only leaving the form itself consumes its draft.
+// Open also builds hover previews. Only Enter issues a link.
 func (a *homeApp) classicInviteForm() []menu.Item {
-	return a.inviteForm(a.inviteDraft())
+	a.mu.Lock()
+	d := a.classicEdit
+	a.mu.Unlock()
+	if d == nil {
+		d = &inviteDraft{classic: true, limit: defaultInviteLimit, lifetime: defaultInviteLifetime}
+	}
+	return a.inviteForm(d)
 }
 
-func (a *homeApp) saveClassicInvite() {
-	d := a.inviteDraft()
-	d.mu.Lock()
-	name, limit, lifetime, configured := strings.TrimSpace(d.name), d.limit, d.lifetime, d.configured
-	d.name, d.limit, d.lifetime, d.configured = "", 0, 0, false
-	d.mu.Unlock()
-	if name == "" && !configured {
+func (a *homeApp) startClassicInvite() {
+	id, err := a.Store().CreateInvitation("", defaultInviteLimit, defaultInviteLifetime)
+	if err != nil {
+		menu.Get().GoTo(a.callPath("invite"))
+		menu.Get().Flash("+", lang.T(lang.InviteFailed))
 		return
 	}
-	if _, err := a.Store().CreateInvitation(name, limit, lifetime); err != nil {
-		menu.Get().Flash("+", lang.T(lang.InviteFailed))
-	}
+	a.mu.Lock()
+	a.classicEdit = &inviteDraft{id: id, classic: true, limit: defaultInviteLimit, lifetime: defaultInviteLifetime}
+	a.mu.Unlock()
+	menu.Refresh()
+}
+
+func (a *homeApp) endClassicInvite() {
+	a.mu.Lock()
+	a.classicEdit = nil
+	a.mu.Unlock()
 }
 
 func classicInviteTitle(in contacts.InvitationInfo, name string, now time.Time) string {
@@ -93,11 +102,5 @@ func (a *homeApp) classicInviteActions(in contacts.InvitationInfo) []menu.Item {
 		rows = append(rows, menu.Item{Key: "term", Text: lang.T(lang.InviteExpires, in.Expires.Local().Format("02.01 15:04"))})
 	}
 	rows = append(rows, footer...)
-	return append(rows, deleteItem(func() {
-		if err := a.Store().DeleteInvitation(in.ID); err != nil {
-			menu.Get().Flash("del", lang.T(lang.InviteFailed))
-			return
-		}
-		menu.Get().GoTo(a.callPath("invite"))
-	}), menu.BackItem(), menu.CloseItem())
+	return append(rows, a.deleteInviteItem(in.ID), menu.BackItem(), menu.CloseItem())
 }

@@ -539,7 +539,7 @@ func TestDisabledInvitationCard(t *testing.T) {
 }
 
 func TestEditInvitation(t *testing.T) {
-	start(t)
+	e := start(t)
 	shown(t, 800)
 	Tab("call")
 	shown(t, 800)
@@ -562,36 +562,77 @@ func TestEditInvitation(t *testing.T) {
 		return s.Pages[1]
 	}
 	p := open()
-	if len(p.Lines) != 4 || p.Lines[0].Kind != "field" || p.Lines[1].Kind != "choice" || !p.Lines[2].Further || p.Lines[3].Kind != "link" {
-		t.Fatalf("editor rows: %s", keysOf(p.Lines, func(l line) string { return l.Kind }))
-	}
-	if got := keysOf(p.Lines, func(l line) string { return l.Item.Key }); got != "inv:name inv:term inv:people inv:save" {
+	if got := keysOf(p.Lines, func(l line) string { return l.Item.Key }); got != "inv:term inv:people share copy show-qr del" {
 		t.Fatal(got)
 	}
-	Set(p.Place, 0, "discard", true)
+	if p.Lines[0].Kind != "choice" || p.Lines[1].Kind != "choice" || p.Lines[1].Further != p.Lines[0].Further {
+		t.Fatalf("editor rows: %s", keysOf(p.Lines, func(l line) string { return l.Kind }))
+	}
+	if len(p.Lines[0].Choices) < 4 || p.Lines[0].Choices[p.Lines[0].Ticked].Text != lang.T(lang.InviteTwoDays) || p.Lines[1].Choices[p.Lines[1].Ticked].Key != "n:1" {
+		t.Fatal("wrong defaults")
+	}
+	for i, act := range []string{menus.ActShare, menus.ActCopy, menus.ActQR} {
+		button := p.Lines[i+2]
+		if button.Kind != "bar" || button.Item.Act != act || button.Item.Text != "" || button.Item.Name == "" {
+			t.Fatalf("missing toolbar action %s", act)
+		}
+	}
+	del := p.Lines[5]
+	if del.Kind != "bar" || del.Item.Act != menus.ActDelete || !del.Item.Danger || del.Item.Confirm == "" || del.Item.Text != "" {
+		t.Fatal("missing toolbar delete")
+	}
+	Choose(p.Place, 0, 1)
+	Choose(p.Place, 1, 2)
+	links := app.Store().Invitations()
+	if len(links) != 1 || links[0].Name != "" || links[0].Lifetime != time.Hour || links[0].Limit != 2 || len(shown(t, 800).Pages) != 2 {
+		t.Fatalf("autosave: %+v", links)
+	}
 	Back()
-	if len(shown(t, 800).Pages) != 1 || app.Store().Invitations()[0].Name != "" {
-		t.Fatal("back saved changes")
+	if pg := shown(t, 800).Pages; len(pg) != 1 || pg[0].Invitation.Links[0].Key != key {
+		t.Fatal("back to list")
 	}
 	p = open()
-	if p.Lines[0].Item.Field.Value != "" || len(p.Lines[1].Choices) < 4 || p.Lines[1].Choices[p.Lines[1].Ticked].Text != lang.T(lang.InviteTwoDays) {
-		t.Fatalf("default term: %s / %d choices", p.Lines[1].Text, len(p.Lines[1].Choices))
+	if p.Lines[0].Ticked != 1 || p.Lines[1].Ticked != 2 {
+		t.Fatal("reopen")
 	}
-	Set(p.Place, 0, "Friends", false)
-	Choose(p.Place, 1, 1)
-	Further(p.Place, 2)
-	s := shown(t, 800)
-	if len(s.Pages) != 3 {
-		t.Fatalf("limit pages %d", len(s.Pages))
+	clip := make(clipboard, 2)
+	menus.SetClipboard(clip)
+	defer menus.SetClipboard(nil)
+	pass := contacts.PassText(app.Store().InvitationSecret(strings.TrimPrefix(key, "l:")))
+	Press(p.Place, 2)
+	var shared string
+	select {
+	case shared = <-e.shared:
+		if pass == "" || !strings.Contains(shared, pass) {
+			t.Fatal("wrong invitation shared")
+		}
+	case <-clip:
+		t.Fatal("share copied")
+	case <-time.After(2 * time.Second):
+		t.Fatal("no share sheet")
 	}
-	Press(s.Pages[2].Place, 2)
-	Back()
-	p = shown(t, 800).Pages[1]
 	Press(p.Place, 3)
-	s = shown(t, 800)
-	links := app.Store().Invitations()
-	if len(s.Pages) != 1 || s.Pages[0].Invitation == nil || len(links) != 1 || links[0].Name != "Friends" || links[0].Lifetime != time.Hour || links[0].Limit != 2 || s.Pages[0].Invitation.Links[0].Key != key {
-		t.Fatalf("saved: %d pages %+v", len(s.Pages), links)
+	select {
+	case copied := <-clip:
+		if copied != shared {
+			t.Fatal("copy and share differ")
+		}
+	case <-e.shared:
+		t.Fatal("copy opened sheet")
+	case <-time.After(2 * time.Second):
+		t.Fatal("no copy")
+	}
+	Press(p.Place, 4)
+	if pages := shown(t, 800).Pages; len(pages) != 3 || pages[2].Title != lang.T(lang.SyncShowQR) {
+		t.Fatal("QR from editor")
+	}
+	Back()
+	if pages := shown(t, 800).Pages; len(pages) != 2 || pages[1].Place != p.Place {
+		t.Fatal("return from QR")
+	}
+	Confirm(p.Place, 5)
+	if len(app.Store().Invitations()) != 0 || len(shown(t, 800).Pages) != 1 {
+		t.Fatal("delete from editor")
 	}
 }
 

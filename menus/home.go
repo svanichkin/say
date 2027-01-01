@@ -34,10 +34,10 @@ import (
 // changes).
 type homeApp struct {
 	*app.App
-	devices   deviceKeys
-	invForm   inviteDraft
-	invEdit   *inviteDraft
-	invExpiry inviteExpiry
+	devices     deviceKeys
+	invForm     inviteDraft
+	classicEdit *inviteDraft
+	invExpiry   inviteExpiry
 
 	pairLink    string
 	pairPreview pairingPreview

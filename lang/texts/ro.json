@@ -10,6 +10,7 @@
   "SyncByQR": "Conectează cu un cod QR de unică folosință",
   "SyncByCode": "Conectează cu un cod de unică folosință",
   "SyncCopyCode": "Copiază codul",
+  "SyncShareCode": "Distribuie codul",
   "SyncInvalidCode": "Cod incorect. Verifică toate cele 13 grupuri pe celălalt dispozitiv.",
   "SyncEntry": "Introdu codul",
   "SyncRenewals": "Permise în așteptarea reînnoirii · %d",

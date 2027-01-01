@@ -321,3 +321,43 @@ func TestPrivacyExceptions(t *testing.T) {
 		}
 	}
 }
+
+func TestPrivacyOnlySavedContacts(t *testing.T) {
+	dir := t.TempDir()
+	writeCard(t, filepath.Join(dir, "bob.vcf"), "BEGIN:VCARD\nVERSION:3.0\nUID:BOB\nFN:Bob\nN:;Bob;;;\nURL;TYPE=Mac:say://[201::1]\nURL;TYPE=Phone:say://[201::2]\nEND:VCARD\n")
+	a := newHome(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
+	eventually(t, "Bob read", func() bool { return len(a.Store().Snapshot().People) == 1 })
+	const unknown = "202::2"
+	if _, err := contacts.WriteCall(a.Store().HistoryDir(), contacts.Call{Peer: unknown, From: unknown, To: "200::1", At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	for _, sec := range contacts.PrivSections {
+		r := contacts.Rule{Mode: contacts.ModeContacts, Never: []string{contacts.Addressed(unknown)}, Always: []string{"BOB"}}
+		if err := a.Store().SetPrivacy(sec, r); err != nil {
+			t.Fatal(err)
+		}
+		group := itemByKey(t, a.privacyMenu(sec, true), "exceptions")
+		if group.Text != lang.T(lang.PrivExceptions)+" 1" {
+			t.Fatal(sec, group.Text)
+		}
+		for _, list := range []string{"never", "always"} {
+			item := itemByKey(t, group.Open(), list)
+			rows := item.Open()
+			if got := keysOf(rows); got != "find p:BOB < x" || rows[1].Tick != (list == "always") {
+				t.Fatal(sec, list, got)
+			}
+			rows[0].Field.Set(unknown)
+			if got := keysOf(item.Open()); got != "find < x" {
+				t.Fatal(sec, list, got)
+			}
+			item.Leave()
+		}
+		itemByKey(t, a.apartMenu(sec, "always"), "p:BOB").Do()
+		if got := itemByKey(t, a.privacyMenu(sec, true), "exceptions").Text; got != lang.T(lang.PrivExceptions) {
+			t.Fatal(sec, got)
+		}
+		if saved := a.Store().Privacy(sec); len(saved.Never) != 1 || saved.Never[0] != contacts.Addressed(unknown) {
+			t.Fatal("lost existing restriction")
+		}
+	}
+}

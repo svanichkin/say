@@ -205,6 +205,7 @@ const (
 	ActAdd    = "add"    // makes a new one (a person, a device, a voice)
 	ActDelete = "delete" // deletes: Danger, its Confirm after a first press
 	ActShare  = "share"  // gives our card away (Item.Share; its Do copies the file)
+	ActQR     = "qrcode" // opens a QR page
 	ActCopy   = "copy"   // copies what its column is about (a device's address)
 	ActSave   = "save"   // keeps what was made (a picture taken)
 )

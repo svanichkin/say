@@ -239,21 +239,19 @@ func TestClassicInvitations(t *testing.T) {
 	if add.Act != menu.ActAdd || add.Text != "" || !add.Bottom || add.Apart {
 		t.Fatal("expected footer plus")
 	}
+	if keysOf(add.Open()) != "inv:term inv:people < x" || len(a.Store().Invitations()) != 0 {
+		t.Fatal("preview changed the list")
+	}
 	add.Enter()
+	created := a.Store().Invitations()
+	if len(created) != 1 || created[0].Limit != 1 || created[0].Lifetime != 48*time.Hour || keysOf(root.Open()) != inviteKey(created[0].ID)+" + < x" {
+		t.Fatal("missing new invitation in list")
+	}
 	form := add.Open()
-	if keysOf(form) != "inv:name inv:term inv:people < x" || add.Leave == nil {
-		t.Fatal("new invitation must finish like a new contact")
-	}
-	add.Leave()
-	if len(a.Store().Invitations()) != 0 {
-		t.Fatal("empty draft created an invitation")
-	}
-	add.Enter()
-	form = add.Open()
 	item(t, item(t, form, "inv:term").Open(), "t:1h0m0s").Do()
 	item(t, item(t, form, "inv:people").Open(), "n:5").Do()
-	if len(a.Store().Invitations()) != 0 {
-		t.Fatal("changing options issued a link")
+	if got := a.Store().Invitations(); len(got) != 1 || got[0].ID != created[0].ID || got[0].Limit != 5 || got[0].Lifetime != time.Hour {
+		t.Fatal("options did not update the same link")
 	}
 	add.Leave()
 	add.Leave()
@@ -309,5 +307,29 @@ func TestClassicInvitations(t *testing.T) {
 	}
 	if got := keysOf(item(t, root.Open(), inviteKey(id)).Open()); got != "count del < x" {
 		t.Fatal(got)
+	}
+}
+
+func TestEditInvitationCustomLimit(t *testing.T) {
+	a := newHome(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
+	id, err := a.Store().CreateInvitation("Friends", 37, 24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := a.Store().Invitations()[0]
+	in.Count = 2
+	form := a.editInviteItem(in).Open()
+	noItem(t, form, "inv:name")
+	limits := item(t, form, "inv:people")
+	kind, choices, more := inlineOf(limits)
+	if kind != "choice" || len(more) != 0 || !item(t, choices, "n:37").Tick {
+		t.Fatal("custom limit missing from picker")
+	}
+	for _, key := range []string{"n:1", "n:2", "n:own"} {
+		noItem(t, choices, key)
+	}
+	item(t, choices, "n:0").Do()
+	if got := a.Store().Invitations()[0]; got.ID != id || got.Limit != 0 || got.Name != "Friends" || !got.Expires.Equal(in.Expires) {
+		t.Fatal("unexpected change to invitation")
 	}
 }

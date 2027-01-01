@@ -22,6 +22,7 @@ const (
 	SyncByQR            Key = "SyncByQR"
 	SyncByCode          Key = "SyncByCode"
 	SyncCopyCode        Key = "SyncCopyCode"
+	SyncShareCode       Key = "SyncShareCode"
 	SyncInvalidCode     Key = "SyncInvalidCode"
 	SyncEntry           Key = "SyncEntry"
 	SyncRenewals        Key = "SyncRenewals"

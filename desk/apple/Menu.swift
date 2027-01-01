@@ -405,6 +405,7 @@ enum Signs {
         case "delete": return "trash"
         case "share": return "square.and.arrow.up"
         case "copy": return "doc.on.doc"
+        case "qrcode": return "qrcode"
         case "edit": return "pencil"
         case "done", "save": return "checkmark"
         default: return nil
@@ -751,8 +752,15 @@ struct PageScreen: View {
                     let copied = item.act == "copy" && item.flash != nil && l.line.text == item.flash
                     Button(role: item.danger == true ? .destructive : nil) {
                         if item.danger == true { deleting = l } else { menu.act { PageviewPress(place, l.at) } }
-                    } label: { Image(systemName: copied ? "checkmark" : Signs.bar(item.act) ?? "") }
-                    .disabled(item.off == true)
+                    } label: {
+                        let icon = Image(systemName: copied ? "checkmark" : Signs.bar(item.act) ?? "")
+                        if let name = item.name {
+                            icon.accessibilityLabel(Text(name)).help(name)
+                        } else {
+                            icon
+                        }
+                    }
+                    .disabled(item.off == true || item.busy == true)
                 }
             }
         }
@@ -2215,7 +2223,8 @@ private struct InvitationView: View {
                             }
                             Spacer(minLength: 4)
                             if link.active {
-                                actions(link)
+                                RowIconButton(icon: "ellipsis") { run(link.key, "edit") }
+                                    .accessibilityLabel(data.edit)
                             } else {
                                 RowIconButton(icon: "trash") { deleting = link }
                                     .accessibilityLabel(data.delete)
@@ -2252,19 +2261,6 @@ private struct InvitationView: View {
         else if seconds > 3600 { interval = DateComponents(hour: Int(ceil(seconds / 3600))) }
         else { interval = DateComponents(minute: Int(ceil(seconds / 60))) }
         return data.expires.replacingOccurrences(of: "%@", with: formatter.localizedString(from: interval))
-    }
-
-    private func actions(_ link: InvitationPage.Link) -> some View {
-        Menu {
-            Button { run(link.key, "copy") } label: { Label(data.copy, systemImage: "doc.on.doc") }.disabled(data.busy)
-            Button { run(link.key, "share") } label: { Label(data.share, systemImage: "square.and.arrow.up") }.disabled(data.busy)
-            Button { run(link.key, "show-qr") } label: { Label(data.qr, systemImage: "qrcode") }
-            Button { run(link.key, "edit") } label: { Label(data.edit, systemImage: "pencil") }
-            Divider()
-            Button(role: .destructive) { deleting = link } label: { Label(data.delete, systemImage: "trash") }
-        } label: { Image(systemName: "ellipsis").imageScale(.medium).frame(width: 20, height: 18) }
-        .menuStyle(.button).buttonStyle(.bordered).menuIndicator(.hidden).fixedSize()
-        .accessibilityLabel(link.title)
     }
 
     private func run(_ key: String, _ action: String) {

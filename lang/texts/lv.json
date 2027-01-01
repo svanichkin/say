@@ -10,6 +10,7 @@
   "SyncByQR": "Saistīt ar vienreizēju QR kodu",
   "SyncByCode": "Saistīt ar vienreizēju kodu",
   "SyncCopyCode": "Kopēt kodu",
+  "SyncShareCode": "Kopīgot kodu",
   "SyncInvalidCode": "Nederīgs kods. Pārbaudiet visas 13 grupas otrā ierīcē.",
   "SyncEntry": "Ievadīt kodu",
   "SyncRenewals": "Atjaunojamās caurlaides · %d",

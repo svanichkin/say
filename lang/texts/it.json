@@ -10,6 +10,7 @@
   "SyncByQR": "Collega con un codice QR monouso",
   "SyncByCode": "Collega con un codice monouso",
   "SyncCopyCode": "Copia codice",
+  "SyncShareCode": "Condividi codice",
   "SyncInvalidCode": "Codice non valido. Controlla tutti i 13 gruppi sull’altro dispositivo.",
   "SyncEntry": "Inserisci codice",
   "SyncRenewals": "Pass in attesa di rinnovo · %d",

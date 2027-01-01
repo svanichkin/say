@@ -8,6 +8,7 @@ package model
 import (
 	"encoding/json"
 	"github.com/svanichkin/say/internal/uiprobe"
+	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/menus"
 	"slices"
 	"strings"
@@ -288,6 +289,8 @@ func Sign(it menus.Item) string {
 		return "✎"
 	case it.Act == ActDone:
 		return "✓"
+	case it.Act == menus.ActQR:
+		return "▦"
 	case it.Act == menus.ActShare, it.Act == menus.ActCopy:
 		return Copy
 	}
@@ -1057,6 +1060,17 @@ func (e events) Dialled() {
 // Remove page headings before calculating cursor positions and dividers.
 // The items belong to this column, decoded from its own menu response.
 func (m *Menu) visibleItems(items []menus.Item) []menus.Item {
+	// A pairing code has one action. Only advertise sharing when the
+	// current window can hand the code to a system share sheet.
+	for i := range items {
+		it := &items[i]
+		if it.Key == "copy-code" && it.Share {
+			it.Share = !m.classic && m.share != nil
+			if it.Share {
+				it.Icon, it.Text, it.Flash = "share", lang.T(lang.SyncShareCode), ""
+			}
+		}
+	}
 	if !m.classic {
 		return items
 	}

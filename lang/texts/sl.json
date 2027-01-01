@@ -10,6 +10,7 @@
   "SyncByQR": "Poveži z enkratno kodo QR",
   "SyncByCode": "Poveži z enkratno kodo",
   "SyncCopyCode": "Kopiraj kodo",
+  "SyncShareCode": "Deli kodo",
   "SyncInvalidCode": "Neveljavna koda. Preverite vseh 13 skupin v drugi napravi.",
   "SyncEntry": "Vnesi kodo",
   "SyncRenewals": "Prepustnice za obnovo · %d",

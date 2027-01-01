@@ -10,6 +10,7 @@
   "SyncByQR": "使用一次性 QR 碼連結",
   "SyncByCode": "使用一次性代碼連結",
   "SyncCopyCode": "複製代碼",
+  "SyncShareCode": "分享代碼",
   "SyncInvalidCode": "代碼無效。請核對另一台裝置上的全部 13 組字元。",
   "SyncEntry": "輸入代碼",
   "SyncRenewals": "待更新的通行證 · %d",

@@ -370,23 +370,25 @@ func (a *homeApp) privacyMenu(sec string, apart bool) []menu.Item {
 		return append(items, menu.BackItem(), menu.CloseItem())
 	}
 	// Skip the extra choice when the rule has only one direction.
+	neverCount, alwaysCount := a.exceptionCounts(r)
 	var exceptions menu.Item
 	switch {
 	case r.HasNever() && r.HasAlways():
 		exceptions = menu.Item{Key: "exceptions", Open: func() []menu.Item {
 			r := a.Store().Privacy(sec)
+			neverCount, alwaysCount := a.exceptionCounts(r)
 			never, always := apartNames(sec)
 			return []menu.Item{
-				a.apartItem(sec, "never", never, len(r.Never)),
-				a.apartItem(sec, "always", always, len(r.Always)),
+				a.apartItem(sec, "never", never, neverCount),
+				a.apartItem(sec, "always", always, alwaysCount),
 				menu.BackItem(), menu.CloseItem(),
 			}
 		}}
-		labelExceptions(&exceptions, lang.PrivExceptions, len(r.Never)+len(r.Always))
+		labelExceptions(&exceptions, lang.PrivExceptions, neverCount+alwaysCount)
 	case r.HasNever():
-		exceptions = a.apartItem(sec, "never", lang.PrivExceptions, len(r.Never))
+		exceptions = a.apartItem(sec, "never", lang.PrivExceptions, neverCount)
 	default:
-		exceptions = a.apartItem(sec, "always", lang.PrivExceptions, len(r.Always))
+		exceptions = a.apartItem(sec, "always", lang.PrivExceptions, alwaysCount)
 	}
 	exceptions.Apart = true
 	items = append(items, exceptions)
@@ -418,10 +420,31 @@ func (a *homeApp) apartItem(sec, list string, name lang.Key, n int) menu.Item {
 	return it
 }
 
-// apartMenu is the people to put apart: the book's, then those who called
-// and are not in it, a name searched for narrowing them; each ticked
-// while it is in the list, a press putting it in or taking it out (out of
-// the other list too: one person in one).
+// Count only selectable contacts. Stored address rules still apply to calls.
+func (a *homeApp) exceptionCounts(r contacts.Rule) (never, always int) {
+	if len(r.Never)+len(r.Always) == 0 {
+		return 0, 0
+	}
+	selected := make(map[string]bool, len(r.Never)+len(r.Always))
+	for _, id := range r.Always {
+		selected[id] = true
+	}
+	for _, id := range r.Never {
+		selected[id] = false
+	}
+	for _, p := range a.Store().Snapshot().People {
+		if allow, ok := selected[p.UID]; ok {
+			if allow {
+				always++
+			} else {
+				never++
+			}
+		}
+	}
+	return never, always
+}
+
+// Exceptions are selected by contact, regardless of how many devices called.
 func (a *homeApp) apartMenu(sec, list string) []menu.Item {
 	sn := a.Store().Snapshot()
 	r := a.Store().Privacy(sec)
@@ -454,19 +477,6 @@ func (a *homeApp) apartMenu(sec, list string) []menu.Item {
 			continue
 		}
 		items = append(items, menu.Item{Key: "p:" + p.UID, Text: name, Avatar: avatar(p), Tick: slices.Contains(in, p.UID), Do: toggle(p.UID)})
-	}
-	seen := map[string]bool{}
-	for _, c := range a.History() {
-		host := strings.Trim(c.Peer, "[]")
-		if host == "" || seen[host] {
-			continue
-		}
-		seen[host] = true
-		if name, _, _ := a.Store().PersonOf(host); name != "" || !nameHas(host, find) {
-			continue // in the book: above
-		}
-		who := contacts.Addressed(host)
-		items = append(items, menu.Item{Key: "a:" + host, Text: host, Tick: slices.Contains(in, who), Do: toggle(who)})
 	}
 	return append(items, menu.BackItem(), menu.CloseItem())
 }

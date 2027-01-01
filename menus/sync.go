@@ -172,7 +172,7 @@ func (a *homeApp) pairingOptions(c *mine.Circle, canScan bool) []menu.Item {
 			a.pairingQRPage(c),
 			menu.Item{Key: "code-title", Role: menu.RoleSection, Apart: true, Text: lang.T(lang.SyncByCode)},
 		)
-		copyCode := a.copyPairingCode(c)
+		copyCode := a.pairingCodeAction(c)
 		entry := menu.Item{Key: "enter-code", Field: &menu.Field{
 			Placeholder: lang.T(lang.SyncEntry), Typed: true,
 			Preview: func(code string) {
@@ -199,9 +199,9 @@ func (a *homeApp) checkPairCode(code string) {
 	}
 }
 
-// Repeated copies keep the same invitation until it expires or is used.
-func (a *homeApp) copyPairingCode(c *mine.Circle) menu.Item {
-	return menu.Item{Key: "copy-code", Text: lang.T(lang.SyncCopyCode), Icon: "copy", Flash: lang.T(lang.HomeCopied), Do: func() {
+// Resolve only on activation. Copy and share reuse the current invitation.
+func (a *homeApp) pairingCodeAction(c *mine.Circle) menu.Item {
+	code := func() string {
 		a.pairPreview.Lock()
 		a.pairPreview.tag = ""
 		link := c.Status().Link
@@ -210,13 +210,21 @@ func (a *homeApp) copyPairingCode(c *mine.Circle) menu.Item {
 			link = c.Status().Link
 		}
 		a.pairPreview.Unlock()
-		code := mine.InvitationCode(link)
-		if code == "" {
+		text := mine.InvitationCode(link)
+		if text == "" {
 			menu.Get().Flash("copy-code", lang.T(lang.SyncFailed))
-			return
 		}
-		menu.Copy(code)
+		return text
+	}
+	it := menu.Item{Key: "copy-code", Text: lang.T(lang.SyncCopyCode), Icon: "copy", Flash: lang.T(lang.HomeCopied), Do: func() {
+		if text := code(); text != "" {
+			menu.Copy(text)
+		}
 	}}
+	if !a.classicLook() {
+		it.Link = code
+	}
+	return it
 }
 
 // Moving focus away revokes only a link made for this preview.

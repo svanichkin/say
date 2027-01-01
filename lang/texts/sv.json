@@ -10,6 +10,7 @@
   "SyncByQR": "Länka med en engångs-QR-kod",
   "SyncByCode": "Länka med en engångskod",
   "SyncCopyCode": "Kopiera kod",
+  "SyncShareCode": "Dela kod",
   "SyncInvalidCode": "Ogiltig kod. Kontrollera alla 13 grupper på den andra enheten.",
   "SyncEntry": "Ange kod",
   "SyncRenewals": "Pass som väntar på förnyelse · %d",

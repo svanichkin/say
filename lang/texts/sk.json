@@ -10,6 +10,7 @@
   "SyncByQR": "Prepojiť jednorazovým QR kódom",
   "SyncByCode": "Prepojiť jednorazovým kódom",
   "SyncCopyCode": "Kopírovať kód",
+  "SyncShareCode": "Zdieľať kód",
   "SyncInvalidCode": "Neplatný kód. Skontrolujte všetkých 13 skupín na druhom zariadení.",
   "SyncEntry": "Zadať kód",
   "SyncRenewals": "Preukazy čakajúce na obnovenie · %d",

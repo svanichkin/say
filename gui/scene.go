@@ -37,10 +37,16 @@ func (l *sceneLayers) update(s *softPixels, base *softRenderer, full, text bool)
 		}
 		step, row, size := dotGrid(s.cw)
 		for _, p := range s.panes {
-			r := p.bounds.Intersect(all)
+			// Menu pictures can fill both half rows beyond the text grid.
+			// Clip those pixels to the same inner contour as the software path.
+			mask, bounds := p.mask, p.bounds
+			if p.p.Menu && p.dotMask != nil {
+				mask, bounds = p.dotMask, p.dotBox
+			}
+			r := bounds.Intersect(all)
 			for y := r.Min.Y; y < r.Max.Y; y++ {
 				for x := r.Min.X; x < r.Max.X; x++ {
-					ground[3*(y*w+x)+1] = p.mask.AlphaAt(x-p.bounds.Min.X, y-p.bounds.Min.Y).A
+					ground[3*(y*w+x)+1] = mask.AlphaAt(x-bounds.Min.X, y-bounds.Min.Y).A
 				}
 			}
 			if p.dotMask == nil {

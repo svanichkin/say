@@ -10,6 +10,7 @@
   "SyncByQR": "Link with a one-time QR code",
   "SyncByCode": "Link with a one-time code",
   "SyncCopyCode": "Copy code",
+  "SyncShareCode": "Share code",
   "SyncInvalidCode": "Invalid code. Check all 13 groups against the other device.",
   "SyncEntry": "Enter code",
   "SyncRenewals": "Passes awaiting renewal · %d",

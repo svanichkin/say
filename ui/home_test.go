@@ -258,96 +258,38 @@ func welcomedConf(t *testing.T) string {
 func TestClassicInvitationEditor(t *testing.T) {
 	startMenu(t)
 	m := homeModel()
-	if !m.Open([]string{"invite", "+"}, true) {
-		t.Fatal("opening invitation form")
+	if !m.Open([]string{"invite"}, true) || len(menus.InviteCards()) != 0 {
+		t.Fatal("opening invitation list")
 	}
+	m.Enter()
 	old := pixelMode
 	pixelMode = true
 	defer func() { pixelMode = old }()
-	check := func(want string) {
-		t.Helper()
-		layout := readHomeLayout(m)
-		col := layout.stack[len(layout.stack)-1]
-		if col.items[0].Key != "inv:name" {
-			t.Fatal("wrong field")
-		}
-		line, _ := layout.homeLine(col.items[0], col.cur == 0, true, [3]int{})
-		if !strings.Contains(line, want) || (want != lang.T(lang.InviteName) && strings.Contains(line, lang.T(lang.InviteName))) {
-			t.Fatalf("name row %q, want %q (selection %d)", line, want, col.cur)
-		}
-	}
-	hint := lang.T(lang.InviteName)
-	check(hint)
-	m.Click(0)
-	if it, ok := homeCurrent(m); !ok || it.Key != "inv:name" {
-		t.Fatal("click left the name field")
-	}
-	homeKey('Я')
-	check("Я")
-	homeKey(keys.Down)
-	check("Я")
-	homeKey(keys.Up)
-	check("Я")
-	homePaste("на")
-	check("Яна")
-	m.Choose(1)
-	check("Яна")
-	m.Choose(0)
-	for range 3 {
-		homeKey(0x7f)
-	}
-	check(hint)
-	homeKey('\r')
-	check(hint)
-	m.Choose(0)
-	homePaste("Друзья")
-	m.Choose(3)
-	check("Друзья")
 	layout := readHomeLayout(m)
 	form := layout.stack[len(layout.stack)-1]
-	if homeChoices(form.items) || len(form.items) != 5 || !form.items[3].Back || !form.items[4].Close {
-		t.Fatal("new invitation must have only back and close below the line")
+	if homeChoices(form.items) || len(form.items) != 4 || form.items[0].Key != "inv:term" || form.items[1].Key != "inv:people" || !form.items[2].Back || !form.items[3].Close {
+		t.Fatal("expected term and limit above back and close")
 	}
-	if len(menus.InviteCards()) != 0 {
-		t.Fatal("draft saved before leaving")
+	if it, ok := homeCurrent(m); !ok || it.Key != "inv:term" {
+		t.Fatal("duration should be selected first")
 	}
-	m.Enter()
-	if !slices.Equal(m.Navigation().Path, []string{"invite"}) {
-		t.Fatal("did not return to list")
-	}
+	list := layout.stack[len(layout.stack)-2]
 	cards := menus.InviteCards()
-	if len(cards) != 1 || cards[0].Title != "Друзья" {
-		t.Fatalf("created invitations: %+v", cards)
+	if len(cards) != 1 || list.items[0].Key != cards[0].Key {
+		t.Fatalf("invitation missing from left column: %+v, first row %s", cards, list.items[0].Key)
 	}
 	m.Enter()
-	check(hint)
-	m.Back()
-	if len(menus.InviteCards()) != 1 {
-		t.Fatal("empty draft saved on back")
+	if it, ok := homeCurrent(m); !ok || it.Key != "t:48h0m0s" {
+		t.Fatal("expected two days")
 	}
-	m.Enter()
-	homePaste("Семья")
-	m.Back()
-	if cards := menus.InviteCards(); len(cards) != 2 || cards[0].Title != "Семья" {
-		t.Fatal("last edit lost on back")
-	}
-	m.Enter()
-	m.Choose(1)
-	m.Enter()
-	if it, ok := homeCurrent(m); !ok || it.Key != "t:0s" {
-		t.Fatal("expected unlimited lifetime")
-	}
+	m.Choose(0)
 	m.Enter()
 	if len(m.Navigation().Path) == 3 {
 		m.Back()
 	}
-	if len(menus.InviteCards()) != 2 {
-		t.Fatal("leaving the picker saved the draft")
-	}
-	m.Choose(4)
-	m.Enter()
-	if len(menus.InviteCards()) != 3 {
-		t.Fatal("explicit unlimited choice lost on close")
+	m.Back()
+	if got := menus.InviteCards(); len(got) != 1 || got[0].Key != cards[0].Key || got[0].Expires != 0 {
+		t.Fatalf("edit or back changed invitation identity or lost lifetime: %+v", got)
 	}
 }
 

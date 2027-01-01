@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/menus"
 )
 
@@ -137,5 +138,25 @@ func TestPairingControls(t *testing.T) {
 	}}
 	if lines := Page(c, menus.Item{}); len(lines) != 1 || lines[0].Item.Key != "qr" {
 		t.Fatalf("unexpected QR page: %+v", lines)
+	}
+}
+
+func TestPairingShareAvailability(t *testing.T) {
+	m := new(Menu)
+	row := func() menus.Item {
+		return m.visibleItems([]menus.Item{{Key: "copy-code", Text: lang.T(lang.SyncCopyCode), Flash: lang.T(lang.HomeCopied), Icon: "copy", Does: true, Share: true}})[0]
+	}
+	copyRow := row()
+	if copyRow.Share || copyRow.Icon != "copy" || copyRow.Text != lang.T(lang.SyncCopyCode) || copyRow.Flash == "" || rowOf(PageLine{Item: copyRow}) != RowAct {
+		t.Fatal("missing clipboard fallback")
+	}
+	m.SetShare(func(string) {})
+	shareRow := row()
+	if !shareRow.Share || shareRow.Text != lang.T(lang.SyncShareCode) || shareRow.Icon != "share" || shareRow.Flash != "" || rowOf(PageLine{Item: shareRow}) != RowAct || OpensFurther(shareRow) {
+		t.Fatal("expected inline system share without a copied flash")
+	}
+	m.SetShare(nil)
+	if row().Share {
+		t.Fatal("stale share action")
 	}
 }

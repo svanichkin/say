@@ -10,6 +10,7 @@
   "SyncByQR": "Összekapcsolás egyszer használatos QR-kóddal",
   "SyncByCode": "Összekapcsolás egyszer használatos kóddal",
   "SyncCopyCode": "Kód másolása",
+  "SyncShareCode": "Kód megosztása",
   "SyncInvalidCode": "Érvénytelen kód. Ellenőrizd mind a 13 csoportot a másik eszközön.",
   "SyncEntry": "Kód megadása",
   "SyncRenewals": "Megújításra váró engedélyek · %d",

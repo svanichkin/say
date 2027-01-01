@@ -119,8 +119,9 @@ const (
 	ActAdd      = menu.ActAdd    // makes a new one
 	ActDelete   = menu.ActDelete // deletes (its Confirm after a first press)
 	ActShare    = menu.ActShare  // gives our card away (MenuShare, or copied)
-	ActCopy     = menu.ActCopy   // copies (a device's address)
-	ActSave     = menu.ActSave   // keeps what was made (its words are there)
+	ActQR       = menu.ActQR
+	ActCopy     = menu.ActCopy // copies (a device's address)
+	ActSave     = menu.ActSave // keeps what was made (its words are there)
 	RoleSection = menu.RoleSection
 	RoleHello   = menu.RoleHello // a welcome's name (Item.Role)
 	RoleTitle   = menu.RoleTitle // a page's own name

@@ -539,6 +539,7 @@ private fun barSign(act: String?): ImageVector? = when (act) {
     "delete" -> Icons.Outlined.Delete
     "share" -> Icons.Outlined.Share
     "copy" -> Icons.Outlined.ContentCopy
+    "qrcode" -> Icons.Outlined.QrCode
     "edit" -> Icons.Outlined.Edit
     "done" -> Icons.Filled.Check
     else -> null
@@ -558,8 +559,9 @@ private fun PageView(s: MenuScreenData, page: MenuScreenData.Page, back: (() -> 
     Page(page.title, back, actions = if (bar.isEmpty()) null else ({
         bar.forEach { l ->
             val copied = l.item.act == "copy" && l.item.flash != null && l.text == l.item.flash
-            IconButton({ if (l.item.danger) deleting = l else Pageview.press(page.place, l.at.toLong()) }) {
-                Icon(if (copied) Icons.Filled.Check else barSign(l.item.act)!!, null,
+            IconButton({ if (l.item.danger) deleting = l else Pageview.press(page.place, l.at.toLong()) },
+                enabled = !l.item.off && !l.item.busy) {
+                Icon(if (copied) Icons.Filled.Check else barSign(l.item.act)!!, l.item.name,
                     tint = if (l.item.danger) MaterialTheme.colorScheme.error else LocalContentColor.current)
             }
         }

@@ -18,6 +18,18 @@ relationship with the recipient, independent of the invitation used to meet.
   leaves no permanent address exception. The current implementation uses a
   link with optional time and people limits.
 
+## Editing on macOS and iOS
+
+In the system interface, the ellipsis beside an active invitation opens
+its editor. The editor opens with duration and guest limit dropdowns.
+Existing names are preserved. An existing custom limit stays available, and a
+finite limit must exceed the number already admitted.
+
+Changes are saved automatically. Editing the name or guest limit preserves
+the original expiry. Choosing a different duration starts it at the time
+of the change. The navigation bar groups Share, Copy and QR with Delete. The trash button
+in the navigation bar asks for confirmation before deleting the link.
+
 ## Device addresses
 
 Share, Copy and QR use the same ordered list of Say addresses. The issuing

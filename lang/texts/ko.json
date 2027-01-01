@@ -10,6 +10,7 @@
   "SyncByQR": "일회용 QR 코드로 연결",
   "SyncByCode": "일회용 코드로 연결",
   "SyncCopyCode": "코드 복사",
+  "SyncShareCode": "코드 공유",
   "SyncInvalidCode": "코드가 올바르지 않습니다. 다른 기기에서 13개 그룹을 모두 확인하세요.",
   "SyncEntry": "코드 입력",
   "SyncRenewals": "갱신 대기 중인 이용권 · %d",

@@ -10,6 +10,7 @@
   "SyncByQR": "Vincular com um código QR de uso único",
   "SyncByCode": "Vincular com um código de uso único",
   "SyncCopyCode": "Copiar código",
+  "SyncShareCode": "Partilhar código",
   "SyncInvalidCode": "Código inválido. Confira os 13 grupos no outro dispositivo.",
   "SyncEntry": "Inserir código",
   "SyncRenewals": "Passes a aguardar renovação · %d",

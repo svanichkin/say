@@ -10,6 +10,7 @@
   "SyncByQR": "Koble til med en engangs-QR-kode",
   "SyncByCode": "Koble til med en engangskode",
   "SyncCopyCode": "Kopier kode",
+  "SyncShareCode": "Del kode",
   "SyncInvalidCode": "Ugyldig kode. Sjekk alle 13 gruppene på den andre enheten.",
   "SyncEntry": "Skriv inn kode",
   "SyncRenewals": "Adgangspass til fornyelse · %d",
