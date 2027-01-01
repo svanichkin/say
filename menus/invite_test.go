@@ -1,6 +1,8 @@
 package menus
 
 import (
+	"bytes"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -109,5 +111,67 @@ func TestInviteName(t *testing.T) {
 	}
 	if l := a.inviteLink(); !strings.HasSuffix(l, brailleText("Ann Bell")) {
 		t.Errorf("no nickname: %s", l)
+	}
+}
+
+func TestInviteQR(t *testing.T) {
+	a := newHome(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
+	uid, err := a.Store().CreateMe("", func(p *contacts.Person) {
+		p.Given = "Сергей"
+		p.Devices = []contacts.Device{{Host: "200::1", Port: 7778}}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Store().SetDisplay(contacts.ShowGivenFamily)
+	a.inviteItem().Enter()
+	items := a.inviteMenu()
+	qr := inviteQR(t, items)
+	if !qr.Picture || qr.Avatar == nil || qr.Avatar.UID != MenuQR || items[0].Key != "share" {
+		t.Fatal("missing invitation or QR")
+	}
+	link := a.invitation(true)
+	decoded, err := url.PathUnescape(link)
+	if err != nil || decoded != items[0].Link() || len(link) != utf8.RuneCountInString(link) || PairingCode(link) {
+		t.Fatalf("unexpected QR link %q", link)
+	}
+	tag := qr.Avatar.Tag
+	if !bytes.Equal(a.qrPicture(tag), qrPNG(link)) || len(a.qrPicture(tag)) == 0 || a.qrPicture(qrTag(link)) != nil {
+		t.Fatal("wrong QR image or mixed up with pairing")
+	}
+	if _, err := a.Store().CreateMe(uid, func(p *contacts.Person) { p.Given = strings.Repeat("Я", 200) }); err != nil {
+		t.Fatal(err)
+	}
+	if a.qrPicture(tag) != nil || len(a.invitation(true)) > 205+len(url.PathEscape(contacts.PassText(a.Store().Invitation()))) || len(a.qrPicture(inviteQR(t, a.inviteMenu()).Avatar.Tag)) == 0 {
+		t.Fatal("stale or oversized QR")
+	}
+}
+
+func TestInviteShareDoesNotSwitchOnDisable(t *testing.T) {
+	a := newHome(filepath.Join(t.TempDir(), "conf.json"), t.TempDir(), "200::1", 7777)
+	a.inviteItem().Enter()
+	id, err := a.Store().CreateInvitation("Masha", 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := a.inviteMenu()
+	give := item(t, items, "share").Link
+	tag := inviteQR(t, items).Avatar.Tag
+	if link := give(); !strings.Contains(link, contacts.PassText(a.Store().InvitationSecret(id))) {
+		t.Fatal("wrong link selected")
+	}
+	if err := a.Store().DisableInvitation(id); err != nil {
+		t.Fatal(err)
+	}
+	if give() != "" || len(a.qrPicture(tag)) != 0 {
+		t.Fatal("stale action shared a different link")
+	}
+	for _, it := range a.inviteMenu() {
+		if it.Key == "share" || it.Key == "show-qr" || it.Key == "copy" {
+			t.Fatal("silently selected an older link")
+		}
+	}
+	if len(a.Store().Invitations()) != 2 {
+		t.Fatal("unexpected replacement")
 	}
 }

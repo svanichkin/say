@@ -643,7 +643,12 @@ static NSFont *deskFont(void) { return [NSFont menuFontOfSize:0]; }
 			[text set];
 			deskTurning(NSMakePoint(NSMaxX(r) - 15, NSMidY(r)), 5.5, 1.5);
 		} else if (ic.length > 0) { // a call's icon at the row's right, the text's colour
-			NSString *name = [ic isEqualToString:@"ghost"] ? @"shield.lefthalf.filled" : [ic isEqualToString:@"video"] ? @"video.fill" : [ic isEqualToString:@"copy"] ? @"doc.on.doc" : [ic isEqualToString:@"trash"] ? @"trash" : [ic isEqualToString:@"share"] ? @"square.and.arrow.up" : @"phone.fill";
+			NSString *name = @{
+				@"ghost": @"shield.lefthalf.filled", @"video": @"video.fill",
+				@"copy": @"doc.on.doc", @"copy-link": @"doc.on.doc",
+				@"trash": @"trash", @"share": @"square.and.arrow.up",
+				@"qrcode": @"qrcode", @"add-link": @"plus.circle", @"links": @"list.bullet"
+			}[ic] ?: @"phone.fill";
 			NSImage *sym = [[NSImage imageWithSystemSymbolName:name accessibilityDescription:nil]
 				imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithPointSize:13 weight:NSFontWeightRegular]];
 			NSImage *tinted = [NSImage imageWithSize:sym.size flipped:NO drawingHandler:^BOOL(NSRect rect) {

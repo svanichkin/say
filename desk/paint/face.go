@@ -44,7 +44,7 @@ func FaceOf(a *api.Avatar) look.Face {
 	if a == nil {
 		return look.FaceNow()
 	}
-	if a.UID == menus.PairingQR {
+	if a.UID == menus.MenuQR {
 		return look.Face{Chosen: true, Form: look.FormSquare}
 	}
 	return look.FaceOf(a.UID)

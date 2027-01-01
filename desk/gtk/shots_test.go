@@ -71,7 +71,7 @@ func TestShots(t *testing.T) {
 	wait(func() { model.JoinOver(); askJoining() })
 	was := shape.FaceNow()
 	defer shape.SetFace(was)
-	for i, at := range [][]string{{"contacts"}, {"contacts", "BOB"}, {"contacts", "+"}, {"dial"}, {"settings"}, {"settings", "interface"}, {"settings", "device"}, {"settings", "contacts"}, {"settings", "diag"}} {
+	for i, at := range [][]string{{"contacts"}, {"contacts", "BOB"}, {"contacts", "me"}, {"dial"}, {"settings"}, {"settings", "interface"}, {"settings", "device"}, {"settings", "contacts"}, {"settings", "diag"}} {
 		wait(func() {
 			if len(at) == 2 && at[1] == "BOB" {
 				m.Open(at[:1], false)

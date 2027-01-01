@@ -1,9 +1,11 @@
 <!DOCTYPE html>
 <!--
   The invitation's page, opened from Say's "Invite a friend"
-  (menus/invite.go): #<address><name><smiley>. The address in Braille
+  (menus/invite.go): #<address>[<pass>]<name>[,<address>…]<smiley>. The address in Braille
   patterns as Say's Braille link has it (opened as say://<it>, Say reads
-  it): 16, and ".", 2 more where it has a port of its own. The name a
+  it): 16, and ".", 2 more where it has a port of its own. The pass, for one
+  person starts with ⣿ followed by 16 Braille bytes. The app receives it as
+  say:<address>~<pass>[,<address>…] for compatibility. The name a
   pattern a byte of its UTF-8. The smiley carries the face, a byte an
   invisible variation selector after it (face.js draws it); a link that lost
   it on its way is good without. What is after the # stays in the browser;
@@ -62,23 +64,36 @@
   // iPhone, iPad and Mac: from the App Store, one app for all three.
   var store = "https://apps.apple.com/app/id6844020626";
 
-  // What the link carries: <address><name><smiley> (escaped or not).
+  // What the link carries: <address>[<pass>]<name>[,<address>…]<smiley> (escaped or not).
   var frag = location.hash.slice(1);
   try { frag = decodeURIComponent(frag); } catch (e) {}
-  var parts = /^([\u2800-\u28ff]{16}(?:\.[\u2800-\u28ff]{2})?)([\u2800-\u28ff]*)(.*)$/su.exec(frag) || ["", "", "", ""];
-  var a = parts[1], name = "", photo = [];
+  var parts = /^([\u2800-\u28ff]{16}(?:\.[\u2800-\u28ff]{2})?)(\u28ff[\u2800-\u28ff]{16}|~[A-Za-z0-9_-]{22})?([\u2800-\u28ff]*)(.*)$/su.exec(frag) || ["", "", "", "", ""];
+  var a = parts[1], pass = parts[2] || "", name = "", photo = [];
+  var more = /^(?:,[\u2800-\u28ff]{16}(?:\.[\u2800-\u28ff]{2})?)*(?=🙂|$)/u.exec(parts[4]);
+  var extra = more ? more[0] : "";
+  // Read, the pass leaves the address bar: not kept in the browser's
+  // history, nor carried where it syncs that.
+  if (pass) {
+    try { history.replaceState(null, "", location.href.split("#")[0] + "#" + a + parts[3] + parts[4]); } catch (e) {}
+    // Older apps expect the original base64url form in the private say: URL.
+    if (pass[0] === "\u28ff") {
+      var bytes = Array.from(pass.slice(1), c => String.fromCharCode(c.charCodeAt(0) - 0x2800)).join("");
+      pass = "~" + btoa(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+  }
   try {
-    name = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(parts[2], function (c) { return c.charCodeAt(0) - 0x2800; })).trim().slice(0, 120);
+    name = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(parts[3], function (c) { return c.charCodeAt(0) - 0x2800; })).trim().slice(0, 120);
   } catch (e) {}
   // The 256 variation selectors, a byte each: U+FE00… 16, U+E0100… 240.
-  for (var ch of parts[3]) {
+  for (var ch of parts[4]) {
     var c = ch.codePointAt(0);
     if (c >= 0xfe00 && c <= 0xfe0f) photo.push(c - 0xfe00);
     else if (c >= 0xe0100 && c <= 0xe01ef) photo.push(c - 0xe0100 + 16);
   }
   // say: and the address, no //: Chrome blocks say:// with the Braille
-  // (its host percent-encoded) and leaves about:blank#blocked.
-  var link = a ? "say:" + a : "";
+  // (its host percent-encoded) and leaves about:blank#blocked. The pass
+  // after it, for Say alone: the address shown is without it.
+  var link = a ? "say:" + a + pass + extra : "";
 
   // The device it is opened on: its system, not its processor (a Mac's
   // browser does not tell it): Apple's from the App Store, the others one
@@ -113,7 +128,7 @@
     $("download").href = dev ? dev.href : latest;
     if (link) {
       $("noApp").textContent = T("InviteNoApp", "Not installed yet?");
-      $("addr").textContent = a;
+      $("addr").textContent = (a + extra).split(",").join(" · ");
       $("call").textContent = T("InviteCallButton", "Call");
       $("callBtn").href = link;
       $("callBtn").hidden = $("noApp").hidden = $("addr").hidden = false;
@@ -156,7 +171,7 @@
       .catch(function () {});
   }
 
-  // Say there: it opens at once, the address in its Call tab. Not on an
+  // Say opens the address or device list in its Call tab. Not on an
   // iPhone or iPad: Safari would say the address is not valid without it.
   if (link && !(dev && dev.ios)) setTimeout(function () { location.href = link; }, 300);
 })();

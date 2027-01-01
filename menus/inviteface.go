@@ -40,10 +40,10 @@ type inviteFace struct {
 // facePhoto is a picture by its avatar's uid and tag ("": none).
 type facePhoto struct{ uid, tag string }
 
-// faceOf is the picture the invitation shows: our card's, unless no one may
-// see it.
+// Anyone can forward an invitation. Include only a fully public picture.
 func (a *homeApp) faceOf(me *contacts.Person) facePhoto {
-	if me == nil || me.PhotoTag() == "" || a.Store().Privacy(contacts.PrivPhoto).Mode == contacts.ModeNobody {
+	rule := a.Store().Privacy(contacts.PrivPhoto)
+	if me == nil || me.PhotoTag() == "" || rule.Mode != contacts.ModeAll || len(rule.Never) != 0 {
 		return facePhoto{}
 	}
 	return facePhoto{me.UID, me.PhotoTag()}

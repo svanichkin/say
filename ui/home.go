@@ -52,11 +52,12 @@ var home struct {
 	shown  bool
 	clicks []homeClickArea
 
-	drawn    []string // the path of the column drawn last in the middle (nil: none yet)
-	drawnW   int      // its width: the slide
-	animFrom int      // the columns' offset as the slide began (cells)
-	animAt   time.Time
-	anim     *time.Timer
+	drawn      []string // the path of the column drawn last in the middle (nil: none yet)
+	drawnW     int      // its width: the slide
+	drawnShift int      // horizontal adjustment of the previous column
+	animFrom   int      // the columns' offset as the slide began (cells)
+	animAt     time.Time
+	anim       *time.Timer
 }
 
 // homeLayout contains the columns and edit state for one rendering. The
@@ -68,6 +69,8 @@ type homeLayout struct {
 	edit    string // what is typed
 	cursor  int
 
+	menuShift     int // leave room for the QR preview on a narrow screen
+	mediaWidth    int // fitted to the grid before the column slides into view
 	next          *homeColumn
 	camera, whole bool
 	from          int
@@ -80,7 +83,7 @@ type homeLayout struct {
 // (SetChooseFile, before).
 func StartHome(quit func()) {
 	uiprobe.Home.Inc()
-	m := model.NewMenu(nil)
+	m := model.NewClassicMenu()
 	m.Changed = RequestRedraw
 	m.Show = ShowHome
 	m.Sound = playMenuSound
@@ -306,6 +309,31 @@ func homePaste(s string) {
 	}
 }
 
+// Only the pairing menu keeps the rows fixed for pointer selection.
+// Hovering never enters a column or triggers its action.
+func hoverPairing(col, row int) {
+	home.Lock()
+	m := home.m
+	level := len(home.drawn)
+	i := -1
+	if home.shown && m != nil && slices.Equal(home.drawn, []string{"settings", "sync", "+"}) {
+		for _, hit := range home.clicks {
+			if hit.level == level && hit.row == row && col >= hit.c0 && col <= hit.c1 {
+				i = hit.item
+				break
+			}
+		}
+	}
+	home.Unlock()
+	if i < 0 {
+		return
+	}
+	cs := m.Columns()
+	if len(cs) == level+1 && inlinePairing(cs[level].Items) {
+		m.Choose(i)
+	}
+}
+
 // homeClick is a click while the home screen is shown: an item in the
 // middle is chosen and done, one to the left goes back to its column, one
 // to the right opens the chosen item at it; elsewhere, a field typed in is
@@ -440,11 +468,12 @@ func homeSlideLocked(layout *homeLayout) {
 	if was := home.drawn; was != nil {
 		switch {
 		case len(top.keys) == len(was)+1 && slices.Equal(top.keys[:len(was)], was):
-			startAnimLocked(home.drawnW/2 + homeGap() + w/2)
+			startAnimLocked(home.drawnW - home.drawnW/2 + homeGap() + w/2 + home.drawnShift - layout.menuShift)
 		case len(was) == len(top.keys)+1 && slices.Equal(was[:len(top.keys)], top.keys):
-			startAnimLocked(-(w/2 + homeGap() + home.drawnW/2))
+			startAnimLocked(-(w - w/2 + homeGap() + home.drawnW/2) + home.drawnShift - layout.menuShift)
 		}
 	}
+	home.drawnShift = layout.menuShift
 	home.drawn, home.drawnW = append([]string{}, top.keys...), w
 }
 
@@ -552,6 +581,120 @@ func homePadRows() int { return 0 }
 // and lines, a space each side of the arrow between them (│ → │).
 func homeGap() int { return 5 + 2*homePadCols() }
 
+// Size the QR once from the space next to its parent, even when open.
+// Both sides of the slide must use the same square and navigation rows.
+func (layout *homeLayout) fitMedia(cols, rows int) {
+	if len(layout.stack) == 0 {
+		return
+	}
+	layout.mediaWidth, layout.menuShift = 0, 0
+	level := len(layout.stack) - 1
+	items := layout.stack[level].items
+	preview := layout.next != nil && (qrColumn(layout.next.items) || inviteTag(layout.next.items) != "")
+	if preview {
+		items = layout.next.items
+		level++
+	} else if !qrColumn(items) && inviteTag(items) == "" {
+		return
+	}
+	picture := items[0]
+	available := rows - 2*termBorder - (len(items) - 1)
+	if tag := inviteTag(items); tag != "" {
+		picture = invitePicture(tag)
+		available = rows - 2*termBorder - layout.homeSlot(items, len(items)-1) - 1 - inviteGap
+	}
+	width := min(41, cols-2*(termSide+homePadCols()))
+	if !pixelMode {
+		available -= 3 // two frame lines and the divider
+		width = min(61, cols-2*(termSide+homePadCols()+1))
+	}
+	if level > 0 {
+		parent := layout.homeColumnWidth(layout.stack[level-1].items)
+		margin := termSide + homePadCols()
+		left := (cols+1)/2 - parent/2
+		room := cols - margin + 1 - parent - homeGap()
+		// Keep the parent centred whenever possible. If the columns cannot
+		// fit side by side, keep the full-size code accessible on Enter.
+		if room-margin-1 < 9 {
+			if preview {
+				layout.next = nil
+				return
+			}
+		} else {
+			width = min(width, max(17, room-left), room-margin-1)
+			if preview {
+				layout.menuShift = min(0, room-left-width)
+			}
+		}
+	}
+	if width%2 == 0 {
+		width--
+	}
+	for width > 1 && homeSpan(picture, width) > available {
+		width -= 2
+	}
+	layout.mediaWidth = max(1, width)
+}
+
+const inviteGap = 3 // two frame edges and a blank row, as for the camera
+
+func inviteTag(items []menus.Item) string {
+	for _, it := range items {
+		if it.QRTag != "" && !it.HoverQR {
+			return it.QRTag
+		}
+	}
+	return ""
+}
+
+func invitePicture(tag string) menus.Item {
+	return menus.Item{Picture: true, Avatar: &api.Avatar{UID: menus.MenuQR, Tag: tag}}
+}
+
+// The QR determines the selection row for the whole path, including
+// when the column is still a preview. Never reset it between columns.
+func (layout *homeLayout) mediaMid(col homeColumn, top, bottom int) (int, bool) {
+	extra := 0
+	if tag := inviteTag(col.items); tag != "" {
+		extra = homeSpan(invitePicture(tag), layout.mediaWidth) + inviteGap
+	} else if !qrColumn(col.items) {
+		return 0, false
+	}
+	height := extra + layout.homeSlot(col.items, len(col.items)-1) + 1
+	first := top + max(0, (bottom-top+1-height)/2) + extra
+	return first + layout.homeSlot(col.items, col.cur), true
+}
+
+func (layout *homeLayout) drawInviteQR(cv *canvas, col homeColumn, tag string, left, width, mid, top, bottom int, style ink, tint [3]int) {
+	w := layout.mediaWidth
+	x := left + (width-w)/2
+	row := mid - layout.homeSlot(col.items, col.cur) - inviteGap - homeSpan(invitePicture(tag), w)
+	layout.drawQR(cv, col, tag, x, w, row, top, bottom, style, tint)
+}
+
+func (layout *homeLayout) drawQR(cv *canvas, col homeColumn, tag string, x, w, row, top, bottom int, style ink, tint [3]int) {
+	picture := invitePicture(tag)
+	span := homeSpan(picture, w)
+	layout.homeMenuFrame(cv, []menus.Item{picture}, 0, x, x+w-1, row, top, bottom, cv.g.Cols, style, tint, layout.frameSeed(col))
+	if pixelMode {
+		// The QR already has its own white border. Use all the cells of
+		// the dedicated pane without changing the menu or its hit areas.
+		cv.g.MarkAvatar(cells.Avatar{PaneQR: true, Key: photoKey(picture.Avatar), Ratio: 1,
+			Row: row - 1, Col: x + cv.shift - 1 - homePadCols(), Cols: w + 2*homePadCols(), Rows: span})
+		return
+	}
+	writeHomePicture(cv, picture, row, x, w, span, top, bottom, cv.g.Cols, tint, nil)
+}
+
+// Keep the pairing controls stationary while the highlighted row changes.
+func inlinePairing(items []menus.Item) bool {
+	return slices.ContainsFunc(items, func(it menus.Item) bool { return it.HoverQR || it.Camera && !it.Opens && !it.Off })
+}
+
+func qrColumn(items []menus.Item) bool {
+	return len(items) > 0 && items[0].Picture && items[0].Avatar != nil && items[0].Avatar.UID == menus.MenuQR
+}
+
 // renderHomeScreen draws the menu.
 func renderHomeScreen(cv *canvas, cols, rows int) {
 	home.Lock()
@@ -559,6 +702,7 @@ func renderHomeScreen(cv *canvas, cols, rows int) {
 	statusClickClearAreas()
 
 	layout := readHomeLayout(home.m)
+	layout.fitMedia(cols, rows)
 	homeSlideLocked(&layout)
 	layout.from, layout.at = home.animFrom, home.animAt
 	home.clicks = layout.draw(cv, time.Now())
@@ -627,8 +771,31 @@ func (layout *homeLayout) draw(cv *canvas, now time.Time) []homeClickArea {
 	// The middle column, centred; our camera's picture over it, both
 	// centred then.
 	width := layout.homeColumnWidth(cur.items)
+	media := cur
+	if layout.next != nil {
+		media = *layout.next
+	}
+	if m, ok := layout.mediaMid(media, top, bottom); ok {
+		mid = m
+	}
+	centre += layout.menuShift
 	left := centre - width/2
-	if layout.camera {
+	activeInvite := inviteTag(cur.items)
+	if activeInvite != "" {
+		layout.drawInviteQR(cv, cur, activeInvite, left, width, mid, top, bottom, homeFg(tint), tint)
+	}
+	pairing := inlinePairing(cur.items)
+	if pairing {
+		if cc, cr, w, first, ok := layout.pairingPlace(cur.items, width, top, bottom); ok {
+			mid = first + layout.homeSlot(cur.items, cur.cur)
+			if chosen.Camera && !chosen.Off {
+				writeHomeCam(cv, first, left+width/2, cc, cr, cols, 0, true, now)
+			} else if chosen.HoverQR && chosen.QRTag != "" && !chosen.Off {
+				row := first - inviteGap - homeSpan(invitePicture(chosen.QRTag), w)
+				layout.drawQR(cv, cur, chosen.QRTag, left+(width-w)/2, w, row, top, bottom, homeFg(tint), tint)
+			}
+		}
+	} else if layout.camera {
 		ratio, round := homeCamShape(layout.whole)
 		if cc, cr, under, m, ok := layout.homeCamPlace(cur.items, cur.cur, width, top, bottom, ratio); ok {
 			mid = m
@@ -669,11 +836,19 @@ func (layout *homeLayout) draw(cv *canvas, now time.Time) []homeClickArea {
 		if cx, ok := homeChoiceX(it, left); ok && homeChoices(cur.items) && !homeAvatarOn(it) {
 			x = cx // a column of choices: the names in line under the marks
 		}
+		// Validation may blink the row, but never hide its input or hint.
+		if cur.gone[i] && model.Types(it) {
+			style = homeFg(look.Red)
+			if i == cur.cur {
+				style = homeChosen(look.Red)
+				block = style
+			}
+		}
 		if i == cur.cur {
 			drawBlock(left-homePadCols(), left+width-1+homePadCols(), block)
 		}
-		if cur.gone[i] {
-			continue // to fill, blinking: gone this moment
+		if cur.gone[i] && !model.Types(it) {
+			continue
 		}
 		homePut(cv, row, x, cols, text, style)
 		putTick(cv, it, text, row, x, cols, style, i == cur.cur)
@@ -698,7 +873,11 @@ func (layout *homeLayout) draw(cv *canvas, now time.Time) []homeClickArea {
 			}
 			homePut(cv, row, left+width-1, cols, ">", ic)
 		}
-		clicks = append(clicks, homeClickArea{row, max(1, x) + cv.shift, x + hud.TextWidth(text) - 1 + cv.shift, level, i})
+		if pairing {
+			clicks = append(clicks, homeClickArea{row, left - homePadCols() + cv.shift, left + width - 1 + homePadCols() + cv.shift, level, i})
+		} else {
+			clicks = append(clicks, homeClickArea{row, max(1, x) + cv.shift, x + hud.TextWidth(text) - 1 + cv.shift, level, i})
+		}
 	}
 	middle := [2]int{left, left + width - 1}
 	// Each frame in its chosen line's block's colour: the middle one's the
@@ -774,6 +953,9 @@ func (layout *homeLayout) draw(cv *canvas, now time.Time) []homeClickArea {
 		next := *layout.next
 		w := layout.homeColumnWidth(next.items)
 		bl := left + width + homeGap()
+		if tag := inviteTag(next.items); tag != "" {
+			layout.drawInviteQR(cv, next, tag, bl, w, mid, top, bottom, homeFaint(), homeFaintColour)
+		}
 		drawFrame(next.items, next.cur, bl, bl+w-1, homeFaint(), homeFaintColour, layout.frameSeed(next))
 		for i, it := range next.items {
 			row := mid + layout.homeSlot(next.items, i) - layout.homeSlot(next.items, next.cur)
@@ -786,6 +968,11 @@ func (layout *homeLayout) draw(cv *canvas, now time.Time) []homeClickArea {
 				}
 				if bl+w-1 <= cols {
 					writeHomePicture(cv, it, row, bl, w, span, top, bottom, cols, homeFaintColour, plate)
+					if qrColumn(next.items) {
+						for k := range span {
+							clicks = append(clicks, homeClickArea{row + k, bl + cv.shift, bl + w - 1 + cv.shift, level + 1, i})
+						}
+					}
 				}
 				continue
 			}
@@ -849,7 +1036,7 @@ func (layout homeLayout) homeMenuFrame(cv *canvas, items []menus.Item, cur, l, r
 	}
 	fs := frameLinesOf(seed, false, false)
 	first := mid - layout.homeSlot(items, cur)
-	last := first + layout.homeSlot(items, n-1) + homeSpan(items[n-1], -1) - 1
+	last := first + layout.homeSlot(items, n-1) + homeSpan(items[n-1], r-l+1) - 1
 	// The frame round the items and their padding.
 	l, r, first, last = l-homePadCols(), r+homePadCols(), first-homePadRows(), last+homePadRows()
 	w := max(0, r-l+1)
@@ -958,6 +1145,14 @@ func putTick(cv *canvas, it menus.Item, text string, row, x, cols int, style ink
 }
 
 func homeTextPlain(it menus.Item) string {
+	// A footer icon is the entire row. Use the same glyph for layout,
+	// drawing and pointer hits, including in neighbouring columns.
+	if it.Bottom && it.Icon != "" && it.Text == "" {
+		if pixelMode {
+			return homeIconRunes[it.Icon]
+		}
+		return homeTermIcons[it.Icon]
+	}
 	if model.Slides(it) && ansiColors() {
 		return model.SlideReads(it, "-", "o") // an old terminal's font
 	}
@@ -968,18 +1163,25 @@ func homeTextPlain(it menus.Item) string {
 }
 
 // homeLine is an item's text and style: chosen in the middle column it is
-// on its block (homePlate). A field chosen there shows what is typed and
-// the chat's blinking cursor, no placeholder.
+// on its block (homePlate). Keep the hint alongside the cursor until the
+// first character is entered. It never becomes part of the edit buffer.
 func (layout homeLayout) homeLine(it menus.Item, chosen, middle bool, tint [3]int) (string, ink) {
 	text := homeText(it)
-	if chosen && middle && model.Types(it) && !(homeChooses(it) && !layout.editing) { // no placeholder: what is typed and the cursor
-		value := it.Field.Value + it.Field.Suffix
+	if chosen && middle && model.Types(it) && !(homeChooses(it) && !layout.editing) {
+		style := homeChosen(homePlate(it, tint))
+		value := it.Field.Value
 		if layout.editing {
-			runes := []rune(layout.edit)
-			cursor := min(len(runes), max(0, layout.cursor))
-			return string(runes[:cursor]) + inputCursor() + string(runes[cursor:]), homeChosen(homePlate(it, tint))
+			value = layout.edit
 		}
-		return value + inputCursor(), homeChosen(homePlate(it, tint))
+		if value == "" && it.Field.Placeholder != "" {
+			return inputCursor() + it.Field.Placeholder, style
+		}
+		if layout.editing {
+			runes := []rune(value)
+			cursor := min(len(runes), max(0, layout.cursor))
+			return string(runes[:cursor]) + inputCursor() + string(runes[cursor:]), style
+		}
+		return value + it.Field.Suffix + inputCursor(), style
 	}
 	if chosen && middle {
 		return text, homeChosen(homePlate(it, tint)) // on its block: where the others are
@@ -1022,8 +1224,14 @@ func homePlate(it menus.Item, tint [3]int) [3]int {
 
 // homeColumnWidth is the widest item of a column (the padding is round it).
 func (layout homeLayout) homeColumnWidth(items []menus.Item) int {
+	if layout.mediaWidth > 0 && qrColumn(items) {
+		return layout.mediaWidth
+	}
 	w := 0
 	for _, it := range items {
+		if it.QRTag != "" && !it.HoverQR {
+			w = max(w, layout.mediaWidth)
+		}
 		if it.Picture {
 			continue // as wide as the others make the column
 		}
@@ -1036,6 +1244,9 @@ func (layout homeLayout) homeColumnWidth(items []menus.Item) int {
 	for _, it := range items {
 		if model.Types(it) { // a field's cursor, chosen
 			w = max(w, hud.TextWidth(homeText(it))+1)
+			if it.Tick || layout.editing && layout.edit == "" {
+				w = max(w, hud.TextWidth(it.Field.Placeholder)+1)
+			}
 		}
 	}
 	if layout.editing {

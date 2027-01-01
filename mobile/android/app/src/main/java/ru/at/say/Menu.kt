@@ -709,7 +709,9 @@ private fun LineRow(place: String, l: MenuScreenData.Line) {
                         Label(l)
                     }
                     RowIcon(if (item.about) Icons.Outlined.Info else Icons.Filled.MoreHoriz) { Pageview.further(place, at) }
-                } else Box(Modifier.clickable(enabled = !item.off, onClick = press)) { Behind(l.blink) { Label(l) } }
+                } else Box(Modifier.clickable(enabled = !item.off && !item.busy, onClick = press)) {
+                    Behind(l.blink) { Label(l) }
+                }
                 "title" -> // the page's own name: the joining screen's type (Join.kt)
                     Text(l.text, Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
                 "words" -> // what is said under it
@@ -741,7 +743,23 @@ private fun Next(text: String, off: Boolean, press: () -> Unit) {
 private fun RowScope.Label(l: MenuScreenData.Line) {
     val item = l.item
     if (item.hasDot) Dot(item)
-    Text(l.text, Modifier.weight(1f), color = if (item.danger) MaterialTheme.colorScheme.error else LocalContentColor.current)
+    val icon = when (item.icon) {
+        "share" -> Icons.Outlined.Share
+        "copy-link" -> if (l.text == item.flash) Icons.Filled.Check else Icons.Outlined.ContentCopy
+        "qrcode" -> Icons.Outlined.QrCode
+        "add-link" -> Icons.Outlined.AddCircleOutline
+        "links" -> Icons.Outlined.Link
+        else -> null
+    }
+    Text(l.text, Modifier.weight(1f).then(if (icon != null) Modifier.padding(vertical = 5.dp) else Modifier),
+        fontWeight = if (item.icon == "share") androidx.compose.ui.text.font.FontWeight.SemiBold else null,
+        color = if (item.danger) MaterialTheme.colorScheme.error else LocalContentColor.current)
+    if (item.busy) {
+        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+    } else if (icon != null) {
+        Icon(icon, null, Modifier.size(22.dp),
+            tint = if (item.share) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     item.avatar?.let { AvatarView(it, side = 40.dp) }
     if (item.tick || item.state == "on" || item.act == "save") Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary)
 }
@@ -883,21 +901,34 @@ private fun FieldRow(place: String, l: MenuScreenData.Line) {
     val request = remember { FocusRequester() }
     val set by rememberUpdatedState(f.value)
     fun keep() { if (!f.submit && text != set) Pageview.setField(l.path, text, true) }
-    Behind(l.blink) {
-        PlainInput(text, { t ->
-            text = t
-            if (!f.submit && (f.typed || f.live && t.isNotEmpty())) Pageview.setField(l.path, t, false)
-            else if (!f.submit) Pageview.typing(l.path, t) // given before its page is left: a form not filled asked about
-        }, f.placeholder ?: "", Modifier.weight(1f).focusRequester(request).onFocusChanged {
-            if (focused && !it.isFocused) { keep(); editing = false }
-            focused = it.isFocused
-            if (focused) editing = true // typed in, not words, while its value comes with each letter
-        }, KeyboardOptions(autoCorrectEnabled = false, imeAction = if (f.submit) ImeAction.Go else ImeAction.Done),
-            KeyboardActions(onAny = {
-                Pageview.setField(l.path, text, true)
-                if (f.submit) text = ""
-                editing = false
-            }))
+    val pairing = l.item.key == "enter-code"
+    fun submit() {
+        Pageview.setField(l.path, text, true)
+        if (f.submit && !pairing) text = ""
+        editing = false
+    }
+    Column {
+        Behind(l.blink) {
+            PlainInput(text, { t ->
+                text = t
+                if (!f.submit && (f.typed || f.live && t.isNotEmpty())) Pageview.setField(l.path, t, false)
+                else if (!f.submit) Pageview.typing(l.path, t) // given before its page is left: a form not filled asked about
+            }, f.placeholder ?: "", Modifier.weight(1f).focusRequester(request).onFocusChanged {
+                if (focused && !it.isFocused) { keep(); editing = false }
+                focused = it.isFocused
+                if (focused) editing = true // typed in, not words, while its value comes with each letter
+            }, KeyboardOptions(autoCorrectEnabled = false, imeAction = if (f.submit) ImeAction.Go else ImeAction.Done),
+                KeyboardActions(onAny = { submit() }))
+        }
+        if (pairing) {
+            if (l.text.isNotEmpty() && l.text != f.placeholder) {
+                Text(l.text, Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error)
+            }
+            Button(onClick = { submit() }, enabled = text.isNotBlank(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Text(l.item.name.orEmpty())
+            }
+        }
     }
     if (editing) LaunchedEffect(Unit) { request.requestFocus() }
     DisposableEffect(place, l.item.key) { onDispose { keep() } }

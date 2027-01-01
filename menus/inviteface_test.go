@@ -106,6 +106,30 @@ func TestOwnPictureWaitsForFace(t *testing.T) {
 	}
 }
 
+// Classic invitations now have one action page per link.
+func openClassicLink(t *testing.T, m *model.Menu) {
+	t.Helper()
+	if len(menus.InviteCards()) == 0 && !menus.ChangeInvitation("", true) {
+		t.Fatal("cannot create invitation")
+	}
+	cards := menus.InviteCards()
+	if len(cards) != 1 || !m.Open([]string{"invite", cards[0].Key}, true) {
+		t.Fatal("cannot open invitation")
+	}
+}
+
+func classicCopyIndex(t *testing.T, m *model.Menu) int {
+	t.Helper()
+	cs := m.Columns()
+	for i, it := range cs[len(cs)-1].Items {
+		if it.Key == "copy" && it.Bottom && it.Act == menus.ActCopy && !it.Share {
+			return i
+		}
+	}
+	t.Fatal("missing copy action")
+	return -1
+}
+
 // «Поделиться адресом» pressed: busy while our face is made, a press then
 // nothing; made, the link is shared (or copied) with it. Made once, the
 // next press gives it at once. The page left meanwhile: nothing shared.
@@ -125,14 +149,19 @@ func TestShareWaitsForFace(t *testing.T) {
 	}
 	photo(1)
 
-	m := model.NewMenu(nil)
+	m := model.NewClassicMenu()
 	defer m.Stop()
 	shared := make(chan string, 4)
 	m.SetShare(func(what string) { shared <- what })
-	m.Open([]string{"invite"}, true)
+	openClassicLink(t, m)
 	busy := func() bool {
 		cs := m.Columns()
-		return cs[len(cs)-1].Items[0].Busy
+		for _, it := range cs[len(cs)-1].Items {
+			if it.Key == "copy" {
+				return it.Busy
+			}
+		}
+		return false
 	}
 	face := func(c chan string) {
 		t.Helper()
@@ -168,6 +197,13 @@ func TestShareWaitsForFace(t *testing.T) {
 		t.Fatalf("made %d times", made.Load())
 	}
 
+	c := make(copied, 4)
+	defer menus.SetClipboard(nil)
+	menus.SetClipboard(c)
+	m.Click(classicCopyIndex(t, m))
+	face(c)
+	none("copy opened the share sheet", shared)
+
 	photo(5) // another picture, the page left meanwhile
 	m.Click(0)
 	until(t, "not busy", busy)
@@ -176,14 +212,13 @@ func TestShareWaitsForFace(t *testing.T) {
 	none("shared, its page left", shared)
 
 	photo(7) // a screen without the system's sharing
-	c := make(copied, 4)
-	defer menus.SetClipboard(nil)
-	menus.SetClipboard(c)
 	m.SetShare(nil)
-	m.Open([]string{"invite"}, true)
-	m.Click(0)
+	openClassicLink(t, m)
+	index := classicCopyIndex(t, m)
+	m.Click(index)
 	until(t, "not busy", busy)
-	if text, _ := m.Shown(1, m.Columns()[1].Items[0]); strings.TrimSpace(text) != m.Columns()[1].Items[0].Text {
+	cs := m.Columns()
+	if text, _ := m.Shown(len(cs)-1, cs[len(cs)-1].Items[index]); strings.TrimSpace(text) != model.Copy {
 		t.Fatalf("copied already: %q", text)
 	}
 	ready <- struct{}{}
@@ -204,11 +239,11 @@ func TestPictureNotGivenForNow(t *testing.T) {
 		}
 		return []byte{1, 2, 3}
 	})()
-	m := model.NewMenu(nil)
+	m := model.NewClassicMenu()
 	defer m.Stop()
 	shared := make(chan string, 4)
 	m.SetShare(func(what string) { shared <- what })
-	m.Open([]string{"invite"}, true)
+	openClassicLink(t, m)
 	n := byte(0)
 	share := func(first int32, want int32) {
 		t.Helper()
@@ -278,13 +313,13 @@ func TestFaceFromCard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := model.NewMenu(nil)
+	m := model.NewClassicMenu()
 	defer m.Stop()
 	shared := make(chan string, 4)
 	m.SetShare(func(what string) { shared <- what })
 	share := func() {
 		t.Helper()
-		m.Open([]string{"invite"}, true)
+		openClassicLink(t, m)
 		m.Click(0)
 		select {
 		case <-shared:

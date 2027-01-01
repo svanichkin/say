@@ -98,6 +98,8 @@ type Item struct {
 	// (a person's card's first: their picture), the plate behind it as any
 	// item's; Text is what it is named where it is not drawn.
 	Picture bool
+	QRTag   string // invitation image shown above this action’s column
+	HoverQR bool   // display the QR only while this row is selected
 	// Role: what the item is on a page of its own of a system look's, the
 	// first start's (RoleHello, RoleTitle, RoleWords, RoleNext; "": a line as
 	// any other). Say's own look shows it a line all the same.

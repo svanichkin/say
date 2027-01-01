@@ -64,6 +64,8 @@ cat > "$app/Contents/Info.plist" <<EOF
 	<string>public.app-category.social-networking</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Say finds nearby devices for direct calls and syncs linked devices even without internet access.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Say shows your camera to the person you call.</string>
 	<key>NSMicrophoneUsageDescription</key>
@@ -97,11 +99,13 @@ cat > "$app/Contents/Info.plist" <<EOF
 EOF
 
 cat > "$app/Contents/Resources/en.lproj/InfoPlist.strings" <<'EOF'
+"NSLocalNetworkUsageDescription" = "Say finds nearby devices for direct calls and syncs linked devices even without internet access.";
 "NSCameraUsageDescription" = "Say shows your camera to the person you call.";
 "NSMicrophoneUsageDescription" = "Say sends your voice to the person you call.";
 "NSContactsUsageDescription" = "Say lists the people you call and keeps their Say addresses on their cards.";
 EOF
 cat > "$app/Contents/Resources/ru.lproj/InfoPlist.strings" <<'EOF'
+"NSLocalNetworkUsageDescription" = "Say находит устройства рядом для прямых звонков и синхронизирует привязанные устройства даже без интернета.";
 "NSCameraUsageDescription" = "Say показывает вашу камеру тому, с кем вы говорите.";
 "NSMicrophoneUsageDescription" = "Say передаёт ваш голос тому, с кем вы говорите.";
 "NSContactsUsageDescription" = "Say показывает, кому можно позвонить, и хранит их адреса Say в их карточках.";

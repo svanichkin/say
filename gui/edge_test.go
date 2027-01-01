@@ -4,9 +4,43 @@ import (
 	"github.com/svanichkin/say/cells"
 	"github.com/svanichkin/say/look"
 	"github.com/svanichkin/saycore/codec"
+	"image"
 	"image/color"
 	"testing"
 )
+
+func TestPaneQR(t *testing.T) {
+	a := cells.Avatar{PaneQR: true, Row: 3, Col: 2, Cols: 23, Rows: 11, Ratio: 1, Key: "qr"}
+	box := avatarBox(a, 8, 16, 1, 2)
+	if box != image.Rect(17, 42, 201, 234) {
+		t.Fatal(box)
+	}
+	in := Input{Photo: func(key string, w, h int) image.Image {
+		if key != "qr" || w != 184 || h != 184 {
+			t.Fatal(key, w, h)
+		}
+		return image.Black
+	}}
+	pic := avatarPicture(in, a, box.Dx(), box.Dy(), 16)
+	if pic.RGBAAt(0, 3).R != 255 || pic.RGBAAt(0, 4).R != 0 || pic.RGBAAt(183, 187).R != 0 || pic.RGBAAt(183, 188).R != 255 {
+		t.Fatal("expected a centred square with white margins")
+	}
+}
+
+func TestPaneQRReachesFrame(t *testing.T) {
+	g := cells.New(40, 24)
+	g.MarkMenu(cells.Pane{Row: 5, Col: 8, Rows: 11, Cols: 23})
+	g.MarkAvatar(cells.Avatar{PaneQR: true, Row: 5, Col: 8, Rows: 11, Cols: 23, Ratio: 1})
+	pic, err := Shot(g, 40, 24, 8, 16, Input{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, y := range []int{5*16 - 4, 16*16 + 4} {
+		if c := pic.RGBAAt(150, y); c.G < 240 {
+			t.Fatalf("unfilled QR margin at y=%d: %v", y, c)
+		}
+	}
+}
 
 func TestAvatarEdge(t *testing.T) {
 	a := cells.Avatar{Colour: color.RGBA{255, 255, 255, 255}, Edge: look.Edge{Fade: 100}}

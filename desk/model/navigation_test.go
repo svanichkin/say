@@ -9,14 +9,14 @@ import (
 )
 
 func TestNavigationRoundTrip(t *testing.T) {
-	startMenu(t, t.TempDir())
+	startLooks(t)
 	a := NewMenu(nil)
-	a.Go([]string{"contacts", "+"})
-	at(t, a, "given")
+	a.Go([]string{"contacts", "p:BOB"})
+	at(t, a, "middle")
 	a.Paste("А🙂я")
 	nav := a.Navigation()
 	a.Stop()
-	if !nav.Editing || !nav.Dirty || nav.Cursor != 3 || nav.Selected != "given" || nav.Text != "А🙂я" {
+	if !nav.Editing || !nav.Dirty || nav.Cursor != 3 || nav.Selected != "middle" || nav.Text != "А🙂я" {
 		t.Fatalf("first view: %+v", nav)
 	}
 	nav.Cursor = 2

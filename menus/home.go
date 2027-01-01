@@ -34,25 +34,21 @@ import (
 // changes).
 type homeApp struct {
 	*app.App
-	devices deviceKeys
+	devices   deviceKeys
+	invForm   inviteDraft
+	invEdit   *inviteDraft
+	invExpiry inviteExpiry
 
-	pairLink     string
-	showPairCode bool
+	pairLink    string
+	pairPreview pairingPreview
 
 	wallOver chan struct{} // closed once the first start's steps are done (noteWall)
 	wallOnce sync.Once
 
-	mu     sync.Mutex
-	typed  *contacts.Device // an address typed or pasted, its call's mode being chosen (home_call.go)
-	dialed string           // an address a say: link gave, in the Call tab's field until it is called (OpenLink)
-	// previewed: a device's address being typed (its field's Preview), the
-	// links shown from it until it is set or given up; host the device's
-	// as it is on the card.
-	previewed struct {
-		uid, host string
-		d         contacts.Device
-	}
-
+	mu      sync.Mutex
+	service *serviceResult
+	typed   []contacts.Device  // pending call targets from a pasted address or invitation
+	dialed  string             // an address a say: link gave, in the Call tab's field until it is called (OpenLink)
 	browsed map[string]dirList // the folder and file choosers' folders, read once while open
 
 	hooks screenHooks // the screen's own (SetHooks)
@@ -196,11 +192,11 @@ func (a *homeApp) Paste(s string) {
 	if a.openPair(s) {
 		return
 	}
-	d, err := contacts.ParseDevice(s) // the address, in Braille too
+	devices, err := a.takeInvite(s) // the address, in Braille too; an invitation's pass kept
 	if err != nil {
 		return
 	}
-	a.chooseMode(d)
+	a.chooseMode(devices, s)
 }
 
 // ---- the menu ----
@@ -242,12 +238,16 @@ const callTab = "call"
 // calls, the invitation.
 func (a *homeApp) callItems() []menu.Item {
 	items := []menu.Item{
-		{Key: "dial", Short: lang.T(lang.HomeDialTab), Field: &menu.Field{Placeholder: lang.T(lang.HomeDial), Value: a.dialedNow(), Submit: a.dialTyped}},
+		{Key: "dial", Short: lang.T(lang.HomeDialTab), Field: &menu.Field{Placeholder: lang.T(lang.HomeDial), Value: a.dialedNow(), Preview: a.editAddress, Submit: a.dialTyped}},
 	}
 	if it, ok := a.typedItem(); ok {
 		items = append(items, it)
 	}
-	return append(items, a.historyItem(), a.inviteItem())
+	invite := a.inviteItem()
+	if a.classicLook() {
+		invite.Open, invite.Enter = a.classicInvites, nil
+	}
+	return append(items, a.historyItem(), invite)
 }
 
 // callMenu is a system look's Call tab: its parts at the left.
@@ -291,15 +291,15 @@ func (a *homeApp) dialTyped(v string) {
 	a.mu.Lock()
 	a.dialed = "" // the link's address: used
 	a.mu.Unlock()
-	d, err := contacts.ParseDevice(v) // the address, in Braille too
+	devices, err := a.takeInvite(v) // the address, in Braille too; an invitation's pass kept
 	if err != nil {
 		menu.Get().Blink("dial")
 		return
 	}
-	a.chooseMode(d)
+	a.chooseMode(devices, v)
 }
 
-// contactsMenu: our card first, set apart from the people, add one.
+// contactsMenu: our card first, set apart from the people.
 func (a *homeApp) contactsMenu() []menu.Item {
 	sn := a.Store().Snapshot()
 	items := []menu.Item{{Key: "me", Text: myName(sn), Open: a.myMenu, Avatar: avatar(sn.Me)}}
@@ -314,7 +314,6 @@ func (a *homeApp) contactsMenu() []menu.Item {
 		items = append(items, menu.Item{Key: "pending", Text: lang.T(lang.HomePending) + " " + strconv.Itoa(n), Open: a.pendingMenu})
 	}
 	return append(items,
-		a.addPersonItem(),
 		menu.BackItem(), menu.CloseItem())
 }
 
@@ -410,15 +409,8 @@ func (a *homeApp) myMenu() []menu.Item {
 	return a.personMenu(sn.Me.UID)
 }
 
-// personMenu: the person's card: their names and nickname (fields, each
-// written as it is left), then, set apart, a call to all their devices at
-// once or one in ghost mode (our own card: to our other devices), how they
-// are shown (personLookItem), then, set apart, their
-// devices by their labels
-// (a green ● answering, a red one not, a grey one being asked or this
-// device), each
-// opening to its own column (deviceMenu); under the line + adds a device
-// (newDeviceMenu), 🗑 takes the person out of Say (not our own card).
+// personMenu edits the card. Calls target all callable devices, while
+// each device row opens a separate card for that device alone.
 func (a *homeApp) personMenu(uid string) []menu.Item {
 	sn := a.Store().Snapshot()
 	p := sn.ByUID(uid)
@@ -442,6 +434,7 @@ func (a *homeApp) personMenu(uid string) []menu.Item {
 	if it, ok := a.personLookItem(p); ok {
 		items = append(items, it)
 	}
+	var calls []menu.Item
 	if len(p.Devices) > 0 { // a call to all their devices at once (on our own card: to our others, not this one)
 		off := len(a.Callable(uid)) == 0
 		last := app.Video
@@ -454,15 +447,14 @@ func (a *homeApp) personMenu(uid string) []menu.Item {
 		// call at first); none to call, the device called last.
 		ghostTo := func(on bool) { a.SetPersonGhost(uid, on) }
 		ways := wayItems(last, a.PersonGhost(uid), !off, off, func(w app.Way) { actions.Current().Dial(func() { a.CallPerson(uid, w) }) }, ghostTo)
-		ways[0].Apart = true
-		items = append(items, ways...)
+		items, calls = cardWays(items, ways, a.classicLook())
 	}
 	keys := a.devices.keys(p)
 	for i, d := range p.Devices {
 		key := keys[i]
 		it := menu.Item{Key: key, Text: labelText(d), Apart: i == 0,
 			Open: func() []menu.Item { return a.deviceMenu(uid, key) }}
-		it.Start = d.Host == sn.LastHost[uid]
+		it.Start = (len(calls) == 0 || calls[0].Off) && d.Host == sn.LastHost[uid]
 		items = append(items, it)
 	}
 	if sn.Me != nil && uid == sn.Me.UID { // our card given away: the names, the nickname, the picture, the Say addresses, nothing else
@@ -483,7 +475,7 @@ func (a *homeApp) personMenu(uid string) []menu.Item {
 		}
 		items = append(items, share)
 	}
-	items = append(items, a.addDeviceItem(uid))
+	items = append(items, calls...)
 	if sn.Me == nil || uid != sn.Me.UID { // 🗑: the person out of Say (our own card stays: it would be made again at the next start)
 		items = append(items, deleteItem(func() {
 			if err := a.Store().Remove(uid); err != nil {
@@ -495,12 +487,7 @@ func (a *homeApp) personMenu(uid string) []menu.Item {
 	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
-// deviceMenu: the person's device: its label (a field), its address (a
-// field; this device's is not edited: it is this Say's own), the lines
-// copying its links (linkItems), then, set apart, a call to it or one in
-// ghost mode (to one not there: grey, Enter blinks; this device: none); 🗑
-// takes it off the card (pressed twice), back to the person; an address
-// erased or not one changes nothing.
+// Device addresses come from the card. Only the label can be edited.
 func (a *homeApp) deviceMenu(uid, key string) []menu.Item {
 	sn := a.Store().Snapshot()
 	p := sn.ByUID(uid)
@@ -515,24 +502,6 @@ func (a *homeApp) deviceMenu(uid, key string) []menu.Item {
 	here := d.Host == sn.Self
 	update := a.updater(uid)
 	host := d.Host
-	setDevice := func(f func(d *contacts.Device)) {
-		next := host
-		_, err := a.Store().Update(uid, func(p *contacts.Person) {
-			for k := range p.Devices {
-				if p.Devices[k].Host == host {
-					f(&p.Devices[k])
-					next = p.Devices[k].Host
-					return
-				}
-			}
-		})
-		if err != nil {
-			log.Printf("[contacts] %v", err)
-			return
-		}
-		a.devices.moved(uid, host, next)
-		host = next
-	}
 	remove := func() { // the device goes, back to the person
 		update(func(p *contacts.Person) {
 			kept := p.Devices[:0]
@@ -546,22 +515,32 @@ func (a *homeApp) deviceMenu(uid, key string) []menu.Item {
 		menu.Get().BackTo("given")
 	}
 	items := []menu.Item{{Key: "label", Field: &menu.Field{Value: d.Label, Placeholder: lang.T(lang.HomeLabel), Card: true, Set: func(v string) {
-		setDevice(func(d *contacts.Device) { d.Label = v })
-	}}}}
-	if !here { // the address edited (a system look: only while the card is)
-		items = append(items, menu.Item{Key: "addr", View: "edit", Field: &menu.Field{Value: d.Shown(), Placeholder: lang.T(lang.HomeAddress), Card: true, Set: func(v string) {
-			a.preview(uid, host, "")
-			if h, port, err := contacts.ParseAddr(v); err == nil { // [address]:port, the port where not 7777
-				setDevice(func(d *contacts.Device) { d.Host, d.Port = h, port })
+		update(func(p *contacts.Person) {
+			for i := range p.Devices {
+				if p.Devices[i].Host == host {
+					p.Devices[i].Label = v
+					return
+				}
 			}
-		}, Preview: func(v string) { a.preview(uid, host, v) }}})
+		})
+	}}}}
+	classic := a.classicLook()
+	if !classic {
+		items = append(items, linkItems(d)...)
+	} else if !here {
+		items = append(items, menu.Item{Key: "addr", Text: d.Shown()})
 	}
-	items = append(items, linkItems(a.previewOf(uid, d))...)
+	var calls []menu.Item
 	if !here { // this device is not called: no calls, no −
 		off := !a.CanCall(d.Host) // off the network ourselves: not called, its label chosen as it opens
 		ways := wayItems(a.LastWay(d.Host), a.Ghost(d.Host), !off, off, func(w app.Way) { actions.Current().Dial(func() { a.Call(d, w) }) }, func(on bool) { a.SetGhost(d.Host, on) })
-		ways[0].Apart = true
-		items = append(items, ways...)
+		items, calls = cardWays(items, ways, classic)
+	}
+	if classic {
+		items = append(items, menu.Item{Key: "copy", Act: menu.ActCopy, Bottom: true, Flash: lang.T(lang.HomeCopied), Do: func() { menu.Copy(d.Link()) }})
+		items = append(items, calls...)
+	}
+	if !here {
 		items = append(items, deleteItem(remove))
 	}
 	return append(items, menu.BackItem(), menu.CloseItem())
@@ -571,8 +550,7 @@ func (a *homeApp) deviceMenu(uid, key string) []menu.Item {
 // each line giving its link to the system's sharing (Link), or copying it
 // where there is none: say://[address]:port, and the same in Braille
 // (contacts.Device.Link, BrailleLink); a block of their own, shown while a
-// card is read (a system look's: its fields edited, the address field
-// instead).
+// card is read. Editing the label hides both links.
 func linkItems(d contacts.Device) []menu.Item {
 	d.Label = ""
 	link, braille := d.Link(), d.BrailleLink()
@@ -581,29 +559,6 @@ func linkItems(d contacts.Device) []menu.Item {
 		{Key: "link", Text: d.Shown(), Icon: "copy", View: "read", Apart: true, Flash: lang.T(lang.HomeCopied), Do: func() { menu.Copy(link) }, Link: func() string { return link }},
 		{Key: "braille", Text: strings.TrimPrefix(braille, "say://"), Icon: "copy", View: "read", Flash: lang.T(lang.HomeCopied), Do: func() { menu.Copy(braille) }, Link: func() string { return braille }},
 	}
-}
-
-// preview keeps the address being typed for the device at host on uid's
-// card (v not an address, or "": none), its links shown from it.
-func (a *homeApp) preview(uid, host, v string) {
-	a.mu.Lock()
-	a.previewed.uid, a.previewed.host, a.previewed.d = "", "", contacts.Device{}
-	if d, err := contacts.ParseDevice(v); err == nil && v != "" {
-		a.previewed.uid, a.previewed.host, a.previewed.d = uid, host, d
-	}
-	a.mu.Unlock()
-	go menu.Refresh() // the links (the menu's lock may be held here)
-}
-
-// previewOf is the device d of uid's card as its address is being typed
-// (preview), else as it is.
-func (a *homeApp) previewOf(uid string, d contacts.Device) contacts.Device {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if p := a.previewed; p.uid == uid && p.host == d.Host {
-		d.Host, d.Port = p.d.Host, p.d.Port
-	}
-	return d
 }
 
 // updater writes changes to a card.
@@ -628,13 +583,13 @@ type draft struct {
 	family   string
 	middle   string
 	nick     string
-	about    string             // what we tell of ourselves (About)
-	birthday string             // contacts.ParseBirthday's
-	photo    []byte             // the picture chosen (JPEG; nil: none)
-	face     []byte             // its face, as our card keeps it (cardFace; nil: none)
-	devs     []*contacts.Device // a new person's devices
-	from     *contacts.Person   // the system's book's card it was filled in from (nil: none)
-	fromPic  []byte             // its picture, as put on the form
+	about    string           // what we tell of ourselves (About)
+	birthday string           // contacts.ParseBirthday's
+	photo    []byte           // the picture chosen (JPEG; nil: none)
+	face     []byte           // its face, as our card keeps it (cardFace; nil: none)
+	label    string           // device from an answered call
+	from     *contacts.Person // the system's book's card it was filled in from (nil: none)
+	fromPic  []byte           // its picture, as put on the form
 }
 
 // card puts the draft on the card made of it.
@@ -679,26 +634,9 @@ func (a *homeApp) draftField(need, key string, v *string, ph lang.Key, commit fu
 	}}}
 }
 
-// newPersonMenu adds a person: their picture, names, then each device as a pair of
-// fields, its label and its address, one pair always empty at the end (an
-// address typed in it: another comes); an address erased takes its pair
-// away. Nothing is written until the form is left (savePerson): then,
-// with a name and an address, the card is made.
-func (a *homeApp) newPersonMenu() []menu.Item {
+// A new contact from history keeps the peer of the answered call.
+func (a *homeApp) newPersonMenu(d contacts.Device) []menu.Item {
 	dr := a.draftFor("person")
-	a.mu.Lock()
-	if n := len(dr.devs); n == 0 || dr.devs[n-1].Host != "" {
-		dr.devs = append(dr.devs, &contacts.Device{Port: contacts.DefaultPort}) // the pair to fill
-	}
-	devs := append([]*contacts.Device(nil), dr.devs...)
-	labels, addrs := make([]string, len(devs)), make([]string, len(devs))
-	for i, d := range devs {
-		labels[i] = d.Label
-		if d.Host != "" {
-			addrs[i] = d.Shown()
-		}
-	}
-	a.mu.Unlock()
 	given := a.draftField("name", "given", &dr.given, lang.HomeGiven, nil)
 	given.Start = true // typed at once, the picture above it
 	items := []menu.Item{
@@ -708,128 +646,23 @@ func (a *homeApp) newPersonMenu() []menu.Item {
 		a.draftField("", "middle", &dr.middle, lang.HomeMiddle, nil),
 		a.draftField("name", "nick", &dr.nick, lang.HomeNick, nil),
 	}
-	for i, d := range devs {
-		d, n := d, strconv.Itoa(i)
-		items = append(items,
-			menu.Item{Key: "label:" + n, Apart: true, Field: &menu.Field{Value: labels[i], Placeholder: lang.T(lang.HomeLabel), Set: func(v string) {
-				a.mu.Lock()
-				d.Label = v
-				a.mu.Unlock()
-			}}},
-			menu.Item{Key: "addr:" + n, Field: &menu.Field{Value: addrs[i], Placeholder: lang.T(lang.HomeAddress), Need: "addr", Live: true, Set: func(v string) {
-				h, port, err := contacts.ParseAddr(v)
-				if v != "" && err != nil {
-					return
-				}
-				a.mu.Lock()
-				if v == "" { // erased: the pair goes (the last, empty one stays)
-					var kept []*contacts.Device
-					for _, x := range dr.devs {
-						if x != d {
-							kept = append(kept, x)
-						}
-					}
-					dr.devs = kept
-				} else {
-					d.Host, d.Port = h, port
-				}
-				a.mu.Unlock()
-				go menu.Refresh() // another pair, or one fewer (the menu's lock may be held here)
-			}}})
-	}
-	return append(items, menu.BackItem(), menu.CloseItem())
+	label := a.draftField("", "label", &dr.label, lang.HomeLabel, nil)
+	label.Apart = true
+	return append(items, label, menu.Item{Key: "addr", Text: d.Shown()}, menu.BackItem(), menu.CloseItem())
 }
 
-// addDeviceItem is + on a card: a new device of the person (newDeviceMenu).
-func (a *homeApp) addDeviceItem(uid string) menu.Item {
-	form := "device:" + uid
-	return menu.Item{Key: "+", Act: menu.ActAdd, Bottom: true, Open: func() []menu.Item { return a.newDeviceMenu(form) },
-		Enter: a.newDraft(form), Leave: func() { a.saveDevice(uid, form) }}
-}
-
-// newDeviceMenu adds a device to a card: its label and its address (one
-// needed), as the new person's form's pair. Nothing is written until the
-// form is left (saveDevice).
-func (a *homeApp) newDeviceMenu(form string) []menu.Item {
-	dr := a.draftFor(form)
-	a.mu.Lock()
-	if len(dr.devs) == 0 {
-		dr.devs = append(dr.devs, &contacts.Device{Port: contacts.DefaultPort})
-	}
-	d := dr.devs[0]
-	label, addr := d.Label, ""
-	if d.Host != "" {
-		addr = d.Shown()
-	}
-	a.mu.Unlock()
-	return []menu.Item{
-		{Key: "label", Start: true, Field: &menu.Field{Value: label, Placeholder: lang.T(lang.HomeLabel), Set: func(v string) {
-			a.mu.Lock()
-			d.Label = v
-			a.mu.Unlock()
-		}}},
-		{Key: "addr", Field: &menu.Field{Value: addr, Placeholder: lang.T(lang.HomeAddress), Need: "addr", Set: func(v string) {
-			h, port, err := contacts.ParseAddr(v)
-			if v != "" && err != nil {
-				return
-			}
-			a.mu.Lock()
-			d.Host, d.Port = h, port
-			a.mu.Unlock()
-		}}},
-		menu.BackItem(), menu.CloseItem(),
-	}
-}
-
-// saveDevice is leaving the new device's form: with an address the device
-// is put on the card (one already on it is not put twice), else nothing is.
-// (The menu's lock is held: no menu calls.)
-func (a *homeApp) saveDevice(uid, form string) {
-	a.mu.Lock()
-	dr := a.drafts[form]
-	delete(a.drafts, form)
-	var d contacts.Device
-	if dr != nil && len(dr.devs) > 0 {
-		d = *dr.devs[0]
-	}
-	a.mu.Unlock()
-	if d.Host == "" {
-		return
-	}
-	if _, err := a.Store().Update(uid, func(p *contacts.Person) {
-		for _, x := range p.Devices {
-			if x.Host == d.Host {
-				return
-			}
-		}
-		p.Devices = append(p.Devices, d)
-	}); err != nil {
-		log.Printf("[contacts] new device: %v", err)
-	}
-}
-
-// savePerson is leaving the new person's form: with a name and an address
-// the card is made, else nothing is; the form starts afresh next time.
-// (The menu's lock is held: no menu calls.)
-func (a *homeApp) savePerson() {
+func (a *homeApp) savePerson(d contacts.Device) {
 	a.mu.Lock()
 	dr := a.drafts["person"]
 	delete(a.drafts, "person")
-	var devs []contacts.Device
-	if dr != nil {
-		for _, d := range dr.devs {
-			if d.Host != "" {
-				devs = append(devs, *d)
-			}
-		}
-	}
 	a.mu.Unlock()
-	if dr == nil || !dr.named() || len(devs) == 0 {
+	if dr == nil || !dr.named() || d.Host == "" {
 		return
 	}
 	if _, err := a.Store().Update("", func(p *contacts.Person) {
 		dr.card(p)
-		p.Devices = devs
+		d.Label = dr.label
+		p.Devices = []contacts.Device{d}
 	}); err != nil {
 		log.Printf("[contacts] new person: %v", err)
 	}
@@ -1078,12 +911,6 @@ func (a *homeApp) useFolder(dir string) {
 // displayItem: how people are named in the list.
 func (a *homeApp) displayItem() menu.Item {
 	return menu.Item{Key: "display", Text: lang.T(lang.HomeDisplay) + " " + lang.T(displayName[a.Store().Snapshot().Display]), Name: lang.T(lang.HomeDisplay), Inline: true, Open: a.displayMenu}
-}
-
-// addPersonItem is + under the line: a new person's form (the contacts,
-// the cards to edit).
-func (a *homeApp) addPersonItem() menu.Item {
-	return menu.Item{Key: "+", Act: menu.ActAdd, Bottom: true, Open: a.newPersonMenu, Enter: a.newDraft("person"), Leave: a.savePerson}
 }
 
 // displayMenu is the ways to name people, the one chosen ticked; each shown

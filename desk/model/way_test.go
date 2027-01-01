@@ -10,6 +10,7 @@ import (
 
 	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/saycore/api"
+	"github.com/svanichkin/saycore/contacts"
 	"github.com/svanichkin/saycore/core"
 )
 
@@ -37,8 +38,8 @@ func TestWayOneColumn(t *testing.T) {
 		t.Fatalf("narrowed: the page not kept: list %v, back %v", s.List, s.Back)
 	}
 	w.ChooseTab("contacts")
-	if s := w.Now(true); !s.List || !w.Plus() {
-		t.Fatalf("narrowed: another tab's page, not its parts (or no +: %v)", w.Plus())
+	if s := w.Now(true); !s.List || w.Plus() {
+		t.Fatalf("narrowed: another tab's page, not its parts (or unexpected +: %v)", w.Plus())
 	}
 	w.ChoosePart(w.Part)
 	if w.Now(true); w.Plus() {
@@ -119,6 +120,11 @@ func TestWayCallTab(t *testing.T) {
 		t.Fatalf("the Call tab's parts: %v", keys)
 	}
 	w.ChoosePart("invite")
+	if lines := w.Now(true).Lines; len(lines) == 0 || lines[0].Item.Key != "copy" || lines[0].Item.Share {
+		t.Fatalf("without system sharing: %+v", lines)
+	}
+	m.SetShare(func(string) {})
+	m.refresh()
 	s = w.Now(true)
 	if s.Kind == PageDial || len(s.Lines) == 0 || s.Lines[0].Item.Key != "share" || !s.Lines[0].Item.Share {
 		t.Fatalf("the invitation's page: %+v", s.Lines)
@@ -178,12 +184,16 @@ func TestWayWentIn(t *testing.T) {
 	}
 }
 
-// A new contact's form with a name typed and no address: back asks (Ask);
-// kept, it stays; given up, it is left; nothing typed, left unasked.
+// A label alone cannot save a new contact from history.
 func TestWayAsksBeforeLosing(t *testing.T) {
 	core.LoadPrefs("", false, false)
-	startMenu(t, t.TempDir())
+	dir := t.TempDir()
+	if _, err := contacts.WriteCall(filepath.Join(dir, "history"), contacts.Call{Peer: "201::5", Answered: true, At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	startMenu(t, dir)
 	m := NewMenu(nil)
+	defer m.Stop()
 	w := NewWay(m)
 	asked, give := 0, false
 	w.Ask = func(yes func()) {
@@ -192,19 +202,32 @@ func TestWayAsksBeforeLosing(t *testing.T) {
 			yes()
 		}
 	}
-	w.ChooseTab("contacts")
+	menus.SetLook(func() (bool, bool) { return false, true }, func(bool) {})
+	t.Cleanup(func() { menus.SetLook(nil, nil) })
+	m.refresh()
+	w.ChooseTab("call")
 	w.Now(true)
-	w.Another()
+	w.ChoosePart("history")
+	openContact := func() {
+		for _, l := range w.Now(true).Lines {
+			if l.Item.About {
+				w.Open(l)
+				return
+			}
+		}
+		t.Fatal("missing answered call")
+	}
+	openContact()
 	depth := len(m.Columns())
 	if m.Unfinished() {
 		t.Fatal("nothing typed: unfinished")
 	}
-	m.SetField(append(m.Columns()[depth-1].Keys, "given"), "Ann", false)
+	m.SetField(append(m.Columns()[depth-1].Keys, "label"), "phone", false)
 	for end := time.Now().Add(time.Second); !m.Unfinished() && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
-		m.refresh() // the name heard
+		m.refresh() // the label heard
 	}
 	if !m.Unfinished() {
-		t.Fatal("a name, no address: not unfinished")
+		t.Fatal("a label, no name: not unfinished")
 	}
 	w.Back()
 	if asked != 1 || len(m.Columns()) != depth {
@@ -215,7 +238,7 @@ func TestWayAsksBeforeLosing(t *testing.T) {
 	if asked != 2 || len(m.Columns()) >= depth {
 		t.Fatalf("given up: asked %d, columns %d (was %d)", asked, len(m.Columns()), depth)
 	}
-	w.Another()
+	openContact()
 	w.Back()
 	if asked != 2 || len(m.Columns()) >= depth {
 		t.Fatalf("nothing typed: asked %d, columns %d", asked, len(m.Columns()))

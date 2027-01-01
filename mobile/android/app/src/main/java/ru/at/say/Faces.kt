@@ -302,7 +302,7 @@ fun AvatarView(a: MenuItem.Avatar, side: Dp, sidebar: Boolean = false) {
  *  busy (another picture being put): a spinner over it. */
 @Composable
 fun PictureView(a: MenuItem.Avatar?, busy: Boolean = false) {
-    if (a?.uid == "pairing:qr") {
+    if (a?.uid == "menu:qr") {
         val code = remember(a.tag) {
             Menus.photo(a.uid, a.tag ?: "")?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
         }

@@ -16,6 +16,11 @@ import (
 // avatarBox is where an avatar's picture goes in pixels, cells cw x ch from
 // ox, oy.
 func avatarBox(a cells.Avatar, cw, ch, ox, oy int) image.Rectangle {
+	if a.PaneQR {
+		// Match hud.ContentFrameOf, including half a row on either side.
+		x, y := ox+a.Col*cw, oy+a.Row*ch-ch/2
+		return image.Rect(x, y, x+a.Cols*cw, y+(a.Rows+1)*ch)
+	}
 	if a.Rows > 1 { // in the middle of its cells, half a row's gap above and below
 		w := min(float64(a.Cols*cw), float64((a.Rows-1)*ch)*a.Ratio)
 		pw, ph := int(w), int(w/a.Ratio)
@@ -44,6 +49,19 @@ func avatarPicture(in Input, a cells.Avatar, w, h, ch int) *image.RGBA {
 		ch = max(ch, h/3)
 	}
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	if a.PaneQR {
+		// The cell grid can leave a rectangular pane. Extend only the
+		// white margin so the modules remain square and sharp.
+		draw.Draw(img, img.Rect, image.White, image.Point{}, draw.Src)
+		side := min(w, h)
+		if in.Photo != nil {
+			if qr := in.Photo(a.Key, side, side); qr != nil {
+				at := image.Pt((w-side)/2, (h-side)/2)
+				draw.Draw(img, image.Rect(0, 0, side, side).Add(at), qr, qr.Bounds().Min, draw.Src)
+			}
+		}
+		return img
+	}
 	var pic image.Image
 	if a.Key != "" && in.Photo != nil {
 		pic = in.Photo(a.Key, w, h)

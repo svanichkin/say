@@ -224,7 +224,7 @@ final class Calls: NSObject, ApiEventsProtocol, CXProviderDelegate {
         c.iconTemplateImageData = UIImage(named: "CallIcon")?.pngData() // the button to Say on the call's screen
         return CXProvider(configuration: c)
     }()
-    private var current: UUID?   // the call CallKit shows
+    private(set) var current: UUID?   // the call CallKit shows
     private var woke: (id: UUID, host: String)? // the call the wake showed already with who calls
     private var talking = false  // its sound runs
     private var muted = false    // CallKit's mute, as it was last told
@@ -299,6 +299,30 @@ final class Calls: NSObject, ApiEventsProtocol, CXProviderDelegate {
         CoreLog.shared.log("[CallKit] wake from [\(peer.host)]\(peer.name == nil ? ", not in contacts" : "")")
         report(who: name, handle: Self.systemHandle(peer.host) ?? handle(name, peer: peer), then: then)
         if let id = current { woke = (id, peer.host) }
+    }
+
+    // PushKit still requires a report. Keep stale pushes out of current
+    // and never end an unrelated call already on the screen.
+    func staleWake(then: @escaping () -> Void) {
+        let id = current ?? UUID()
+        let transient = current == nil
+        let update = Self.update()
+        update.remoteHandle = CXHandle(type: .generic, value: "Say")
+        provider.reportNewIncomingCall(with: id, update: update) { err in
+            if transient && err == nil {
+                self.provider.reportCall(with: id, endedAt: Date(), reason: .remoteEnded)
+            }
+            then()
+        }
+    }
+
+    func watchWake(_ token: String) {
+        guard let id = current, noCall != nil else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let self, self.current == id, self.noCall != nil, !self.talking else { return }
+            if ApiWakeEnded(token) { self.ended(.remoteEnded) }
+            else { self.watchWake(token) }
+        }
     }
 
     private func waitForCall(_ id: UUID) {
@@ -696,7 +720,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate, PKPushRegistryDelegate
         let note = payload.dictionaryPayload["say"] as? String ?? ""
         let said = ApiWakePeer(Core.keyFile.path, Core.contactsDir.path, note, &err)
         let peer = said.data(using: .utf8).flatMap { try? JSONDecoder().decode(CallScreenModel.Who.self, from: $0) }
-        Calls.shared.reportWake(peer, then: completion)
+        if said == "-" {
+            Calls.shared.staleWake(then: completion)
+            return
+        }
+        let idle = Calls.shared.current == nil
+        Calls.shared.reportWake(peer?.host.isEmpty == true ? nil : peer, then: completion)
+        if idle, let raw = said.data(using: .utf8),
+           let fields = try? JSONSerialization.jsonObject(with: raw) as? [String: Any],
+           let token = fields["wake"] as? String {
+            Calls.shared.watchWake(token)
+        }
         Core.shared.start()
     }
 }

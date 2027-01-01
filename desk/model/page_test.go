@@ -73,11 +73,10 @@ func TestCard(t *testing.T) {
 	if ls := card(lines()[1:], false); len(ls) != 2 {
 		t.Errorf("no card's field, and a button: %+v", ls)
 	}
-	// A device's: its address field while edited, its links while read.
+	// A device's: only its label can be edited.
 	device := func() []PageLine {
 		return []PageLine{
 			{Item: menus.Item{Key: "label", Field: &menus.Field{Value: "phone", Card: true}}},
-			{Item: menus.Item{Key: "addr", View: "edit", Field: &menus.Field{Value: "201::2", Card: true}}},
 			{Item: menus.Item{Key: "link", View: "read", Icon: "copy", Does: true}},
 			{Item: menus.Item{Key: "braille", View: "read", Icon: "copy", Does: true}},
 		}
@@ -91,7 +90,7 @@ func TestCard(t *testing.T) {
 	if got := keys(card(device(), false)); got != "label link braille edit " {
 		t.Errorf("read: %s", got)
 	}
-	if got := keys(card(device(), true)); got != "label addr done " {
+	if got := keys(card(device(), true)); got != "label done " {
 		t.Errorf("edited: %s", got)
 	}
 }
@@ -108,13 +107,35 @@ func TestSyncHeadings(t *testing.T) {
 	}
 }
 
-func TestDirectDeviceRow(t *testing.T) {
-	it := menus.Item{Key: "device:phone", Text: "phone", Opens: true, Direct: true}
-	if OpensFurther(it) || rowOf(PageLine{Item: it}) != RowLink {
-		t.Fatal("device must open from the row without an extra button")
+func TestSyncNavigationButtons(t *testing.T) {
+	for _, key := range []string{"device:phone", "scan", "invite"} {
+		it := menus.Item{Key: key, Opens: true}
+		if key == "scan" {
+			it.Icon = "scan-qr"
+		}
+		if !OpensFurther(it) || rowOf(PageLine{Item: it}) != RowLink {
+			t.Fatalf("%s needs a separate navigation button", key)
+		}
+		// Pressing the label must return without accessing the menu.
+		new(Way).Press(PageLine{Item: it})
+		it.Direct = true
+		if OpensFurther(it) {
+			t.Fatal("direct rows should not have an extra button")
+		}
 	}
-	it.Direct = false
-	if !OpensFurther(it) {
-		t.Fatal("ordinary submenus should keep the button")
+}
+
+func TestPairingControls(t *testing.T) {
+	copyCode := menus.Item{Key: "copy-code", Icon: "copy", Does: true}
+	if rowOf(PageLine{Item: copyCode}) != RowAct || OpensFurther(copyCode) {
+		t.Fatal("copy should be an inline action")
+	}
+	c := Column{Keys: []string{"settings", "sync", "+", "invite"}, Items: []menus.Item{
+		{Key: "qr", Picture: true},
+		{Key: "<", Back: true},
+		{Key: "x", Close: true},
+	}}
+	if lines := Page(c, menus.Item{}); len(lines) != 1 || lines[0].Item.Key != "qr" {
+		t.Fatalf("unexpected QR page: %+v", lines)
 	}
 }

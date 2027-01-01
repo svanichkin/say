@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/svanichkin/saycore/contacts"
 )
 
 func bob(a *homeApp) portrait { return a.cardPortrait(a.Store().Snapshot().ByUID("BOB")) }
@@ -26,25 +28,24 @@ func TestPhotoOfNewCard(t *testing.T) {
 	png.Encode(f, image.NewRGBA(image.Rect(0, 0, 40, 30)))
 	f.Close()
 
-	plus := item(t, a.contactsMenu(), "+")
-	plus.Enter()
-	item(t, plus.Open(), "given").Field.Set("Anna")
-	first := plus.Open()[0]
+	entry := a.callLine(contacts.Call{Peer: "201::5", Answered: true}, time.Now())
+	entry.Enter()
+	item(t, entry.Open(), "given").Field.Set("Anna")
+	first := entry.Open()[0]
 	if !first.Picture || first.Avatar.Tag != "" || first.Avatar.Initials != "A" {
 		t.Fatalf("the form's picture: %+v %+v", first, first.Avatar)
 	}
 	first.Open()[0].Field.Submit(file)
-	first = plus.Open()[0]
+	first = entry.Open()[0]
 	if first.Avatar.Tag == "" || len(Photo(first.Avatar.UID, first.Avatar.Tag)) == 0 {
 		t.Fatalf("the picture chosen not shown: %+v", first.Avatar)
 	}
 	item(t, first.Open(), "del").Do()
-	if first = plus.Open()[0]; first.Avatar.Tag != "" {
+	if first = entry.Open()[0]; first.Avatar.Tag != "" {
 		t.Fatal("the picture taken off still shown")
 	}
 	first.Open()[0].Field.Submit(file)
-	item(t, plus.Open(), "addr:0").Field.Set("[201::5]")
-	plus.Leave()
+	entry.Leave()
 	if ps := a.Store().Snapshot().People; len(ps) != 1 || ps[0].PhotoTag() == "" || len(a.Store().Photo(ps[0].UID)) == 0 {
 		t.Fatalf("the card made without its picture: %+v", ps)
 	}

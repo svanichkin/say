@@ -75,17 +75,21 @@ limit what that pair exchanges. A change can still reach a device via
 another linked device or a shared address book.
 
 On supported Apple builds, devices using the same iCloud account discover
-one another automatically. Say prefers iCloud for appearance and voice
-settings when available. Other pairs use YggSync. The three switches also
-sync through iCloud. System Contacts follows its own account settings.
+one another automatically. Say uses iCloud for enabled appearance and voice
+settings and the three switches. YggSync also carries appearance and voice
+changes between linked devices. The newer value wins whichever path delivers
+it first. With **Local network** enabled on both devices, YggSync can work
+over Wi-Fi without internet while Say is running. System Contacts follows
+its own account settings.
 
 To link devices manually, open **Settings → Sync → +** on both.
 
 1. On the device whose profile you want to keep, select **Show QR code**
-   or **Show code**. The invitation expires after ten minutes.
+   or **Copy code**. The invitation expires after ten minutes.
 2. On the other device, select **Scan QR code** with the iPhone camera or
-   the Mac system interface. Alternatively, copy the 52-character code
-   and paste it into **Enter code**. Spaces and hyphens are optional.
+   the Mac system interface. Alternatively, paste the copied 52-character code
+   into **Enter code**. Spaces and hyphens are optional.
+   Say checks the code as soon as you type or paste the last character.
 3. Confirm the address, then verify the requesting device on the first
    screen and approve it. Only approve a request you initiated.
    When contact sync is enabled, the joining device adopts the first
@@ -146,15 +150,22 @@ takes it off any other.
 In a call Say sends your card; its photo goes to everyone, or with **Show my
 photo → To my contacts** only to those in your book (**Settings → Profile**).
 
-A device's column (yours, a contact's, Settings →
-Device) has two lines giving its address and port away, each copied by Enter
-or its ⧉: its link, `say://[200:abcd::1]:7001` (the port only where it is not
-7777), and the same in Braille patterns, `say://⠜⡏⠚⣽⡺⠒⡋⣞⡫⣽⡿⣪⢇⠍⠤⢷` (16 of them;
-another port: a dot and two more), the address shown without brackets unless
-the port is another. In the system looks a card's device shows its label and
-these two lines; the card's pencil shows its label and address as fields
-instead. In the classic look all four are there, the two copied lines under a
-dashed line, and they follow the address as it is typed. **Share** (⧉,
+In the classic interface, the phone and video icons below the device list
+call all available devices on the card. On your own card, these icons sit
+after the copy action and call your other devices.
+
+Open a device on a contact card to see its label
+and address once. The ghost mode switch applies to both types of calls.
+Below the line, ⧉ copies the device link, 📞 starts a voice call and 📽 starts
+a video call. For this device, only its label appears above the line. You can
+still copy its address using ⧉ below the line.
+
+In the system interface and in **Settings → Device**, the two link rows
+offer the ordinary address and its Braille form. The ordinary link includes
+the port when it differs from 7777, e.g. `say://[200:abcd::1]:7001`. In the
+system interface the device card’s pencil lets you edit its label.
+
+**Share** (⧉,
 the system's share button where there is one) gives your card away as a
 `.vcf` with your names, nickname, picture and Say addresses only, nothing
 else of the card; where nothing can share, the file is copied. A `say:` link
@@ -179,20 +190,17 @@ the same way (`say://face/…`). Say sends neither to anyone.
 
 ## Adding, editing and deleting
 
-- `+` in **Contacts** makes a person: names, a nickname, and under them a
-  device's label and address. Typing an address in the last pair adds an empty
-  pair under it for another device; erasing an address takes its pair away.
-  Nothing is written while the form is open. Leaving it makes the card, if it
-  has a name and an address; otherwise the empty fields blink the first time.
-  In the system look (a Mac, a phone, Windows, Linux) ✓ waits for them, and
-  leaving with something typed asks **Leave without saving?**
-- A person opens to their card: the names and the nickname are fields, each
-  saved as you leave it; each device opens to its label and address, fields
-  too. `+` under the person adds a device: its label and address, put on the
-  card as you leave, if it has an address. `🗑` under the person deletes
-  them, `🗑` under a device removes it.
-- Erasing a device's address changes nothing: `🗑` removes it. `🗑` asks
-  twice: the first press turns it into **Delete forever**.
+- Use **Invite a friend** to share an invitation. You can also confirm a
+  received card. After an answered call without a card, open the history
+  entry and enter a first name, last name or nickname to save the contact.
+  The device address comes from the call. For an unanswered call with no
+  card, you can call back.
+- Edit names, nicknames and device labels on the card. Device addresses
+  come from the other person's card. To link your own devices, use
+  **Settings → Synchronization**. To enter an address manually, use
+  **Call an address**.
+- Use 🗑 on the device to remove it or on the person to remove the contact.
+  Press again to confirm.
 - Deleting a person deletes a card Say made. A card made elsewhere (the
   system's book, a folder shared with other programs) loses only its Say
   addresses. Your own card has no `🗑`.

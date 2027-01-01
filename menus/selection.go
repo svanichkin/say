@@ -40,15 +40,3 @@ func (k *deviceKeys) keys(p *contacts.Person) []string {
 	}
 	return keys
 }
-
-// Carry the key over only when the address was edited explicitly. A
-// replacement device with the same label must not inherit an open editor.
-func (k *deviceKeys) moved(uid, from, to string) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	hosts := k.cards[uid].hosts
-	if key := hosts[from]; key != "" && from != to {
-		delete(hosts, from)
-		hosts[to] = key
-	}
-}

@@ -1,6 +1,7 @@
 # Say documentation
 
 - [Menus and keys](menus.md): the home screen and how every menu works
+- [Классический интерфейс Say](classic-ui.md) — правила UI/UX, примеры полей и проверка изменений
 - [Calls](calls.md): dialling, answering, the call view, its menus, chat and files
 - [Contacts](contacts.md): the address book or a vCard folder, your card, cards
   sent in a call

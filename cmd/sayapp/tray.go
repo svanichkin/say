@@ -265,7 +265,7 @@ func (a *trayApp) opened(d *desk.Desk, s string, file bool) {
 		_, err = menus.OpenURL(s)
 	}
 	if err != nil {
-		log.Printf("[desk] %q not opened: %v", s, err)
+		log.Printf("[desk] %q not opened: %v", menus.WithoutPass(s), err) // an invitation's pass not in the log
 	}
 }
 

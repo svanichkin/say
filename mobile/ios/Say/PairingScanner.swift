@@ -5,6 +5,7 @@ import Api
 /// Camera metadata stays on the phone. Only a Say pairing link is returned
 /// to the menu, where the user still has to confirm it.
 struct PairingScanner: View {
+    var embedded = false
     let done: (String?) -> Void
     @State private var camera = AVCaptureDevice.authorizationStatus(for: .video)
     @State private var unavailable = false
@@ -19,12 +20,14 @@ struct PairingScanner: View {
                     .ignoresSafeArea()
             }
             VStack(spacing: 24) {
-                HStack {
-                    Spacer()
-                    Button { finish(nil) } label: {
-                        Image(systemName: "xmark.circle.fill").font(.title).padding(10)
+                if !embedded {
+                    HStack {
+                        Spacer()
+                        Button { finish(nil) } label: {
+                            Image(systemName: "xmark.circle.fill").font(.title).padding(10)
+                        }
+                        .accessibilityLabel(CallviewSettingsCancel())
                     }
-                    .accessibilityLabel(CallviewSettingsCancel())
                 }
                 Spacer()
                 if camera == .denied || camera == .restricted || unavailable {

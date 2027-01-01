@@ -1,6 +1,8 @@
 package menus
 
 import (
+	"strconv"
+
 	"github.com/svanichkin/say/internal/actions"
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/menus/menu"
@@ -29,24 +31,50 @@ func wayItems(last app.Way, inGhost, start, off bool, call func(app.Way), ghostT
 	}
 }
 
+// cardWays keeps the ghost switch in the card and returns the two
+// classic call icons for placement after any copy action.
+func cardWays(items, ways []menu.Item, classic bool) (body, footer []menu.Item) {
+	if !classic {
+		ways[0].Apart = true
+		return append(items, ways...), nil
+	}
+	for _, it := range ways {
+		if it.State != "" {
+			items = append(items, it)
+			continue
+		}
+		it.Name, it.Text, it.Bottom = it.Text, "", true
+		footer = append(footer, it)
+	}
+	return items, footer
+}
+
 // callModeMenu is the column of the ways to call d.
 func (a *homeApp) callModeMenu(d contacts.Device) []menu.Item {
+	items := a.serviceItems(d)
 	// once a way is chosen, the address typed is done with
 	call := func(w app.Way) {
 		a.mu.Lock()
+		a.clearServiceLocked()
 		a.typed = nil
 		a.mu.Unlock()
 		actions.Current().Dial(func() { a.Call(d, w) })
 	}
 	ghostTo := func(on bool) { a.SetGhost(d.Host, on) }
-	return append(wayItems(a.LastWay(d.Host), a.Ghost(d.Host), true, false, call, ghostTo), menu.BackItem(), menu.CloseItem())
+	items = append(items, wayItems(a.LastWay(d.Host), a.Ghost(d.Host), true, false, call, ghostTo)...)
+	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
 // chooseMode opens the way to call an address typed or pasted: it shows
 // under the field (the first column's, or the Call tab's), opened at once.
-func (a *homeApp) chooseMode(d contacts.Device) {
+func (a *homeApp) chooseMode(devices []contacts.Device, raw string) {
 	a.mu.Lock()
-	a.typed = &d
+	a.clearServiceLocked()
+	if raw != "" && len(devices) == 1 {
+		a.lookupLocked(raw, devices[0])
+	}
+	a.typed = devices
+	a.dialed = ""
 	a.mu.Unlock()
 	menu.Get().GoTo(a.callPath("typed"))
 }
@@ -55,11 +83,20 @@ func (a *homeApp) chooseMode(d contacts.Device) {
 // (false: none).
 func (a *homeApp) typedItem() (menu.Item, bool) {
 	a.mu.Lock()
-	d := a.typed
+	devices := a.typed
 	a.mu.Unlock()
-	if d == nil {
+	if len(devices) == 0 {
 		return menu.Item{}, false
 	}
-	dd := *d
-	return menu.Item{Key: "typed", Text: dd.Shown(), Open: func() []menu.Item { return a.callModeMenu(dd) }}, true
+	if len(devices) == 1 {
+		d := devices[0]
+		return menu.Item{Key: "typed", Text: d.Shown(), Open: func() []menu.Item { return a.callModeMenu(d) }}, true
+	}
+	return menu.Item{Key: "typed", Text: lang.T(lang.HomeDevice), Open: func() []menu.Item {
+		items := make([]menu.Item, 0, len(devices)+2)
+		for i, d := range devices {
+			items = append(items, menu.Item{Key: "target:" + strconv.Itoa(i), Text: d.Shown(), Open: func() []menu.Item { return a.callModeMenu(d) }})
+		}
+		return append(items, menu.BackItem(), menu.CloseItem())
+	}}, true
 }

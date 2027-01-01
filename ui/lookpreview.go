@@ -25,6 +25,8 @@ func LookPreview(hidden func() bool) PreviewWatcher {
 		if _, _, ok := shown(); !ok {
 			return
 		}
+		scan, stopScan := watchPairing(cancel, func() bool { _, _, ok := shown(); return ok })
+		defer stopScan()
 		stop := api.WatchLook(shown, deliver)
 		uiprobe.PreviewStart.Inc()
 		defer func() {
@@ -39,6 +41,9 @@ func LookPreview(hidden func() bool) PreviewWatcher {
 				return
 			case <-tick.C:
 				if _, _, ok := shown(); !ok {
+					return
+				}
+				if scan != nil && !scan() {
 					return
 				}
 				RequestRedraw()

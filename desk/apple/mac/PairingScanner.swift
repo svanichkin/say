@@ -12,18 +12,21 @@ struct MacPairingScanner: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            if authorized == .authorized && !failed {
+            if authorized == .authorized && !failed && !finished {
                 Text(MenusPairingHint())
                 MacCodeCamera(found: finish, failed: { failed = true })
-                    .frame(width: 480, height: 320)
+                    .aspectRatio(1.5, contentMode: .fit)
+                    .frame(maxWidth: 640)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
             } else if authorized == .notDetermined {
                 ProgressView()
             } else {
                 Text(MenusPairingCameraError())
             }
-            Button(CallviewSettingsCancel()) { finish(nil) }.keyboardShortcut(.cancelAction)
         }
         .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .modifier(ScrollingBackdrop())
         .task {
             if authorized == .notDetermined {
                 _ = await AVCaptureDevice.requestAccess(for: .video)

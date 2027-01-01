@@ -168,7 +168,9 @@ type Item struct {
 	Icon     string      `json:"icon,omitempty"`  // "phone" (a voice call), "video" (a video call), "ghost" (one in ghost mode): an app may draw it as a round button
 	Short    string      `json:"short,omitempty"` // its name where there is little room (a tab's)
 	Field    *Field      `json:"field,omitempty"`
-	Avatar   *api.Avatar `json:"avatar,omitempty"`  // a person's picture, at the row's right
+	Avatar   *api.Avatar `json:"avatar,omitempty"` // a person's picture, at the row's right
+	QRTag    string      `json:"qrTag,omitempty"`
+	HoverQR  bool        `json:"hoverQR,omitempty"`
 	Picture  bool        `json:"picture,omitempty"` // the item is its avatar alone, round, the column's width
 	Name     string      `json:"name,omitempty"`    // its name alone (Text tells what is chosen after it)
 	Note     string      `json:"note,omitempty"`    // under its section in place: what it is for (menu.Item.Note)
@@ -552,7 +554,7 @@ func itemOf(it menu.Item) Item {
 		Online: it.Online, Offline: it.Offline, Asking: it.Asking, State: it.State, Act: it.Act, Opens: it.Open != nil, Leaf: it.Leaf, Direct: it.Direct,
 		Does: it.Do != nil, About: it.About && it.Do != nil && it.Open != nil, Camera: it.Camera, Whole: it.Whole, Hovers: it.Hover != nil, Flash: it.Flash,
 		Danger: it.Danger, Confirm: it.Confirm, Off: it.Off, Busy: it.Busy, Back: it.Back, Close: it.Close, CloseTo: it.CloseTo,
-		Need: it.Need, Filled: it.Filled, Apart: it.Apart, View: it.View, Icon: it.Icon, Short: it.Short, Picture: it.Picture, Share: it.Share != nil || it.Link != nil,
+		Need: it.Need, Filled: it.Filled, Apart: it.Apart, View: it.View, Icon: it.Icon, Short: it.Short, Picture: it.Picture, QRTag: it.QRTag, HoverQR: it.HoverQR, Share: it.Share != nil || it.Link != nil,
 		Name: it.Name, Note: it.Note, Role: it.Role, Enters: it.Enter != nil}
 	if kind, col, more := inlineOf(it); kind != "" {
 		out.InPlace, out.Items = kind, itemsOf(col)

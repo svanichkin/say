@@ -37,14 +37,9 @@ func TestHistoryMenu(t *testing.T) {
 		t.Fatalf("the calls: %s", got)
 	}
 	made, came := items[0], items[1]
-	if made.Do == nil || made.Open == nil || !made.About || made.Enter == nil || made.Leave == nil {
-		t.Fatalf("a call to an address not in the book: %+v", made)
+	if made.Do == nil || made.Open != nil || made.About {
+		t.Fatalf("unanswered call: %+v", made)
 	}
-	made.Enter() // a new contact, the address on it
-	if f := fieldOf(made.Open(), "addr:0"); f == nil || f.Value != "202::2" {
-		t.Fatalf("the new contact's address: %+v", f)
-	}
-	a.newDraft("person")()
 	if came.Do == nil || came.Open == nil || !came.About {
 		t.Fatalf("a call from Bob: calls back, tells of Bob: %+v", came)
 	}

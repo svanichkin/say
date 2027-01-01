@@ -246,3 +246,22 @@ func IsWay(ls []PageLine, i int) bool {
 // ColumnAt is the column at keys as the menu has it now, opened or not (a
 // page under the one shown, a part's beside a form over it).
 func (m *Menu) ColumnAt(keys []string) Column { return m.columnAt(keys, "") }
+
+// ShareAt shares from an inline menu without navigating into its column.
+// The preparation can outlive the page that requested it.
+func (m *Menu) ShareAt(keys []string) {
+	m.Use()
+	origin := m.Navigation().Path
+	path := pathOf(keys)
+	menus.MenuReady(path, func() {
+		m.mu.Lock()
+		share := m.share
+		visible := m.lis != nil && !m.hidden && slices.Equal(origin, m.navigationLocked().Path)
+		m.mu.Unlock()
+		if visible && share != nil {
+			if link, err := menus.MenuShare(path); err == nil {
+				share(link)
+			}
+		}
+	})
+}

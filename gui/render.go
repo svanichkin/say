@@ -608,7 +608,7 @@ func (g *game) drawAvatars(dst *ebiten.Image, panes []cells.Pane) {
 		if as.shine != (look.Shine{}) { // whole: cut as it is dressed
 			a.Edge, a.Round, a.Shine = look.Edge{}, 0, look.Shine{Noise: a.Shine.Noise}
 		}
-		key := fmt.Sprintf("%s|%s|%dx%d|%d|%v|%v|%v", a.Key, a.Initials, b.Dx(), b.Dy(), a.Round, a.Colour, a.Edge, a.Shine.Noise)
+		key := fmt.Sprintf("%s|%t|%s|%dx%d|%d|%v|%v|%v", a.Key, a.PaneQR, a.Initials, b.Dx(), b.Dy(), a.Round, a.Colour, a.Edge, a.Shine.Noise)
 		im := r.avatars[key]
 		if im == nil {
 			im = ebiten.NewImageFromImage(avatarPicture(g.in, a, b.Dx(), b.Dy(), g.ch))

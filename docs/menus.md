@@ -29,32 +29,65 @@ The first column has five lines:
 - **Call history**: the calls, newest first: ↙ incoming or ↗ outgoing, the
   name (or the address), when, and how long, or **not answered**. Enter or a
   click calls back; → (the system look: «i») opens the person's card, or the
-  card they sent in the call, waiting to be confirmed, or else a new contact
-  with the address already on it. In the system look this is the
+  card they sent for confirmation. After an answered call with an unknown
+  peer, you can save a new contact with the address from that call.
+  Unanswered calls without a card only offer a callback. In the system look this is the
   **History** tab.
 
   Each call is a plain file, so the folder can be synced:
   `history/<address>/<date time>.txt` (the address's colons are `꞉`), holding
   the length and whether it was answered, with the attributes `user.from` and
   `user.to`. A call nobody took is written once for each device called.
-- **Contacts**: your card, then the people, then `+` to add one. See
+- **Contacts**: your card, then the people and any cards awaiting confirmation. See
   [Contacts](contacts.md).
 - **Call an address**: a field. Type or paste an address and press Enter: it
   shows under the field, opened to **Call** and **Call in ghost mode**. If it
   is not an address, the line blinks.
-- **Invite a friend**: opens **Share address**, which sends a link to a page
-  that offers Say for your friend's device and then calls you (where the
-  system has no sharing, the link is copied). In the system look these two
-  are the **Call** tab, its parts at the left.
-  The link has your name, your address and your photo, made small in black and
-  white points and hidden behind the smiley: the page shows it, and nothing is
-  uploaded anywhere. The first time, making it takes a moment, and the button
-  shows a spinner. If the smiley is lost on the way, the link still works,
-  without the photo. There is no photo in the link when your card has none, or
-  when **Settings → Privacy** shows your photo to no one.
+- **Invite a friend** in the Apple system view has a **+** button. Press it
+  to create a single-use invitation valid for 48 hours. Opening the page
+  creates nothing. **Invitations** lists the newest first. Use **…** to copy,
+  share, show the QR code, edit or delete an active invitation. Use the
+  back arrow on the QR page to return to the list.
+
+  Choose **… → Edit** to name the link, set its lifetime or change the
+  number of people it admits. **Save** updates the same link and keeps
+  its count. Only a change of lifetime restarts the countdown. The back
+  arrow leaves the editor without saving. A multi-use link keeps its menu
+  while it is active. A used single-use invitation shows the contact’s
+  current name when available. The trash button removes the invitation
+  after confirmation and leaves the contact in the address book.
+
+  In the classic view, select **+** below the invitation list. Enter a name or choose a lifetime or usage limit.
+  Leaving the form creates one link. Leaving an untouched form creates none.
+  To make an unnamed, unrestricted link, explicitly select **No limit**
+  in either picker and return to the list. Open an active
+  invitation to see its QR code above the actions. Use the copy icon to
+  copy the link. Confirm deletion with the trash icon to revoke the link.
+  Existing contacts stay in the address book.
+
+  Sharing, copying and showing a QR code include the Say addresses on your
+  card and your linked devices. Your current address comes first. The page
+  opens the list in Say so the recipient can choose a device to call.
+  The QR omits the photo. The text link can include a small photo
+  when it is public without exceptions. The page reads the addresses and
+  invitation from the URL fragment.
+  Create a link for one person by setting its limit to 1. Leave either
+  the people limit or the time limit unset for unrestricted use on that
+  dimension. The first limit reached closes the invitation. Sharing the
+  same link again keeps its counter. All listed devices use one pass.
+  Enable contact sync to share changes. Two disconnected devices can
+  each accept the last use before they sync.
+  An invitation permits a new caller when **Who can call me** is **My
+  contacts**. **Never allow** and **Nobody** take priority. When you
+  answer, Say saves the invited caller's card automatically. Removing
+  the contact revokes the personal pass exchanged after answer with
+  compatible peers. **Everyone** still permits public calls.
 - **Settings**: the contacts (where they come from, your card, how names
   show), this device's label, the network, ghost mode, menu sounds and Say's
   icon (in the Dock or in the tray).
+  Under **Privacy**, open **Exceptions** for your photo, About, birthday
+  or calls. With **Everybody**, choose whom to exclude. With **Nobody**,
+  choose whom to allow. With **My contacts**, choose which list to edit first.
 
 Under a line at the bottom is `x`. In the window it hides the window; Say
 keeps waiting for calls (see [Window, tray and terminal](window.md)). In a
@@ -72,7 +105,7 @@ terminal it quits.
 | ← → on a slider | Move it a step (Esc or `<` goes back); a click on its line puts it there |
 | Pasting an address | Open the two ways to call it |
 
-A click on a line does what Enter does. On a phone or a tablet, in a menu, a
+Click an action to run it. Clicking a text field gives it focus and keeps it selected. On a phone or a tablet, in a menu, a
 swipe anywhere is the arrow that way (keep the finger down to go on), and a
 tap anywhere is Enter on the chosen line. In the window, hovering over a video
 pane during a call shows that pane's menu.
@@ -83,7 +116,7 @@ A person opens to their card: their names and nickname (fields, each saved
 as you leave it), then **Call** 📞 and **Call in ghost mode** 👻, which call
 all their devices at once (the first to answer is the call; the others stop
 ringing), then their devices by label. A device opens to its label and
-address (fields) and a call to it alone, plain or in ghost mode; this
+read-only address and a call to it alone, plain or in ghost mode; this
 device has none: it is never called. The calls cannot be chosen while you are
 off the network. People in the list show the picture on their card at the
 right, or their initials (in the system look at the left).
@@ -100,7 +133,7 @@ Each mark sits to the left of its text:
 | Mark | Meaning |
 | --- | --- |
 | ✓ (green) | On, or chosen |
-| `x` (red) | Off |
+| `x` (orange) | Off |
 | ● green / red / grey | In **Diagnostics**: works / does not / being asked |
 
 At the right of a line:
@@ -124,16 +157,19 @@ Under the line at the bottom of a menu:
 
 | Item | What it does |
 | --- | --- |
-| `+` (green) | Add (a contact, a device) |
+| `+` (green) | Add an invitation or link your own device |
 | ⧉ | Copy: a device's address; on your own card, Share (the phone: at the top) |
 | 🗑 (red) | Delete. The first press turns it into **Delete forever**; the second deletes. Moving off it, or leaving the menu, turns it back into 🗑 (a terminal: `−`; the phone: a trash can at the top) |
 | `<` | Back one column |
-| `x` (red) | Close: back to the first column (in the folders of the contacts' path: back to the path); there, hide the window or quit. In a call's menu it hangs up; on the dialling screen it cancels the call |
+| `x` (orange) | Close: back to the first column (in the folders of the contacts' path: back to the path); there, hide the window or quit. In a call's menu it hangs up; on the dialling screen it cancels the call |
 
 ## Fields
 
-A field shows what it holds; an empty one its name, in grey. When it is chosen, a blinking cursor appears,
-as in the chat. Type to change it; it is saved as you leave it. Below, an
+An empty field shows its placeholder even when selected. Only the cursor
+blinks. The first typed or pasted character replaces the placeholder.
+Clearing the field brings it back. Moving to another line keeps the edited
+value in the form. Press Enter to advance or to perform a field’s action,
+such as calling an address. Below, an
 address being typed into **Call an address**:
 
 | Window | Terminal |
@@ -161,8 +197,8 @@ address being typed into **Call an address**:
   of yours, **My card** first).
 - **Privacy**: who can see your photo, your About and your birthday, and who
   can call you; under them **Local network** and **P2P** (✓ on, `x` off):
-  what a call may turn on: finding Say in the local network, and
-  direct links (at rest both are off; see [How it works](network.md)). Also
+  local discovery for calls and linked device sync, and direct links
+  during calls (see [How it works](network.md)). Also
   in the tray's **Settings**, ticked when on. Off on the command line
   (`-nolan`, `-nodirect`), they stay off.
 - **Appearance**: how people are shown wherever Say shows them (their

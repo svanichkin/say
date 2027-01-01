@@ -98,6 +98,7 @@ func (b Bracket) Equal(o Bracket) bool {
 // picture's key ("": none), the initials shown without one, on a dim box of
 // Colour, in Colour.
 type Avatar struct {
+	PaneQR         bool // standalone QR fills its frame, including the content padding
 	Edge           look.Edge
 	Shine          look.Shine
 	Row, Col, Cols int

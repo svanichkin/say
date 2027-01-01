@@ -65,6 +65,9 @@ let ApiCallVideo = Go.ask("api.CallVideo").string
 func MenusOpenURL(_ link: String?, _ e: NSErrorPointer) -> String { let a = Go.ask("menus.OpenURL", link ?? ""); return a.done(e) ? a.string : "" }
 func MenusOpenCard(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("menus.OpenCard", path ?? "").done(e) }
 func ApiCallAddress(_ addr: String?, _ way: Int, _ inGhost: Bool, _ e: NSErrorPointer) -> Bool { Go.ask("api.CallAddress", addr ?? "", way, inGhost).done(e) }
+func MenusBeginPreview(_ id: String?) { Go.ask("menus.BeginPreview", id ?? "") }
+func MenusCancelPreview(_ id: String?) { Go.ask("menus.CancelPreview", id ?? "") }
+func MenusServicePreview(_ id: String?, _ address: String?) -> String { Go.ask("menus.ServicePreview", id ?? "", address ?? "").string }
 func MenusGhostMode() -> String { Go.ask("menus.GhostMode").string }
 func MenusWalled() -> Bool { Go.ask("menus.Walled").bool }
 func ApiHangUp() { Go.ask("api.HangUp") }
@@ -128,6 +131,7 @@ func PageviewPart(_ key: String?) { Go.ask("pageview.Part", key ?? "") }
 func PageviewPartAbout(_ key: String?) { Go.ask("pageview.PartAbout", key ?? "") }
 func PageviewBack() { Go.ask("pageview.Back") }
 func PageviewPlus() { Go.ask("pageview.Plus") }
+func PageviewInvitation(_ place: String, _ key: String, _ action: String) -> String { Go.ask("pageview.Invitation", place, key, action).string }
 func PageviewPress(_ place: String?, _ i: Int) { Go.ask("pageview.Press", place ?? "", i) }
 func PageviewFurther(_ place: String?, _ i: Int) { Go.ask("pageview.Further", place ?? "", i) }
 func PageviewChoose(_ place: String?, _ i: Int, _ k: Int) { Go.ask("pageview.Choose", place ?? "", i, k) }

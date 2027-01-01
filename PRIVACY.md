@@ -52,15 +52,24 @@ To stop direct sync with an already linked device, remove it separately.
 On supported Apple builds, the three sync switches follow your Apple
 Account through iCloud Key-Value Store. Say also uses it for enabled
 appearance and voice preferences, including voice names and effects.
-Say excludes recordings, contacts and private keys from this store.
+When contact sync is on, linked devices can also exchange encrypted
+pass records through this store. They include addresses, invitation IDs,
+usage, grants and revocations. Say excludes recordings, contact cards
+and device identity private keys from this store.
 Turning off a switch leaves existing copies in place. Changes received
 through iCloud may reach other linked devices through YggSync.
 
 Contacts stored in an iCloud address book follow your system Contacts
 settings, independently of Say.
 
+Anyone with your invitation link or QR code can read the Say addresses
+and ports on your own card and those of your linked devices. They can
+use the invitation while it remains valid. Device labels
+are omitted.
+
 During calls Say shares your own card according to your privacy settings.
-Ghost mode disables this exchange during calls.
+After an answered call, compatible peers exchange personal call passes
+separately from the card. Ghost mode disables both exchanges.
 
 ## Camera and microphone
 
@@ -72,15 +81,20 @@ your device. Say sends no camera frames to a server for recognition.
 
 A phone asleep cannot answer a call by itself, so the iPhone and Android
 apps register with Say's relay: it keeps your Yggdrasil address and the push
-token Apple or Google gave the app, and nothing else. When someone calls
+token Apple or Google gave the app. Updated phones also register a
+wake policy with address fingerprints, public verification keys and
+expiry times. The relay uses the last registered policy until it is
+replaced or removed. It does not receive private call passes. When someone calls
 you, their Say asks the relay to wake your phone with a push. The relay
 sees who asks to wake whom, but none of the call. Deleting the app ends the
 registration: its push token stops working.
 
 ## Local network
 
-Say looks for other Say on your local network (with your permission) so
-that calls between devices nearby go straight between them.
+With Local network enabled, Say uses multicast to find nearby Say devices
+during calls and linked devices between calls when sync is enabled.
+Other devices on the network can see the multicast traffic and your local
+address. Only authorized linked devices can exchange sync data.
 
 ## Children
 

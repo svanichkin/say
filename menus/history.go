@@ -18,7 +18,7 @@ import (
 // another was chosen): its column at the left of the first, a line a
 // call, the newest first. Enter (a tap) calls back as the call was made;
 // → (a system look's i) is the contact the address is on, else the card
-// it sent waiting to be confirmed, else a new contact with the address.
+// it sent waiting to be confirmed, or a new contact after an answered call.
 
 // historyShown is how many calls the column shows, the newest.
 const historyShown = 200
@@ -49,7 +49,7 @@ func (a *homeApp) historyMenu() []menu.Item {
 // callLine is a call's line: ↙ (it called us) or ↗, who (their name in
 // the book, else the address), when, how long or not answered. Enter calls
 // the address back; → the contact it is on, the card waiting from it, or
-// a new contact with it.
+// a new contact with that fixed address if the call was answered.
 func (a *homeApp) callLine(c contacts.Call, now time.Time) menu.Item {
 	sign := "↗ "
 	switch {
@@ -77,15 +77,12 @@ func (a *homeApp) callLine(c contacts.Call, now time.Time) menu.Item {
 		it.Open = func() []menu.Item { return a.personMenu(uid) }
 	case pd != nil: // their card came in the call: to confirm
 		it.Open = func() []menu.Item { return a.pendingCardMenu(pd) }
-	default: // a new contact, the address on it
-		it.Open, it.Leave = a.newPersonMenu, a.savePerson
-		it.Enter = func() {
-			a.newDraft("person")()
-			dr := a.draftFor("person")
-			a.mu.Lock()
-			dr.devs = []*contacts.Device{&d}
-			a.mu.Unlock()
-		}
+	case c.Answered:
+		it.Open = func() []menu.Item { return a.newPersonMenu(d) }
+		it.Enter = a.newDraft("person")
+		it.Leave = func() { a.savePerson(d) }
+	default:
+		it.About = false
 	}
 	return it
 }

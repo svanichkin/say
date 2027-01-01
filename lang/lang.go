@@ -21,8 +21,10 @@ const (
 	SyncAnother         Key = "SyncAnother"
 	SyncByQR            Key = "SyncByQR"
 	SyncByCode          Key = "SyncByCode"
-	SyncShowCode        Key = "SyncShowCode"
+	SyncCopyCode        Key = "SyncCopyCode"
+	SyncInvalidCode     Key = "SyncInvalidCode"
 	SyncEntry           Key = "SyncEntry"
+	SyncRenewals        Key = "SyncRenewals"
 	SyncTitle           Key = "SyncTitle"
 	SyncLink            Key = "SyncLink"
 	SyncShowQR          Key = "SyncShowQR"
@@ -139,7 +141,46 @@ const (
 	HomeShowShort       Key = "HomeShowShort"
 	HomeNoAccess        Key = "HomeNoAccess"
 	HomeInvite          Key = "HomeInvite"
-	HomeShareAddress    Key = "HomeShareAddress"
+	HomeShareLink       Key = "HomeShareLink"
+)
+
+// «Пригласить друга»: the links made, a link's own column, a new one's form
+// (menus/invite.go).
+const (
+	InviteHeading     Key = "InviteHeading"
+	InviteJoined      Key = "InviteJoined"
+	InviteExpires     Key = "InviteExpires"
+	InviteShare       Key = "InviteShare"
+	InviteCopy        Key = "InviteCopy"
+	InviteLinks       Key = "InviteLinks"
+	InviteNew         Key = "InviteNew"
+	InviteNobody      Key = "InviteNobody"
+	InviteActive      Key = "InviteActive"
+	InviteDisabled    Key = "InviteDisabled"
+	InviteExpired     Key = "InviteExpired"
+	InviteUsedUp      Key = "InviteUsedUp"
+	InvitePaused      Key = "InvitePaused"
+	InviteEmpty       Key = "InviteEmpty"
+	InviteCount       Key = "InviteCount"   // %d people invited
+	InviteCountOf     Key = "InviteCountOf" // %d of %d
+	InviteForever     Key = "InviteForever"
+	InviteUntil       Key = "InviteUntil"   // %s: a date and time
+	InviteCreated     Key = "InviteCreated" // %s: a date and time
+	InviteDisable     Key = "InviteDisable"
+	InviteDisableSure Key = "InviteDisableSure"
+	InviteFailed      Key = "InviteFailed"
+	InviteName        Key = "InviteName"
+	InviteTerm        Key = "InviteTerm"
+	InvitePeople      Key = "InvitePeople"
+	InvitePeopleOwn   Key = "InvitePeopleOwn"
+	InviteNoLimit     Key = "InviteNoLimit"
+	InviteHour        Key = "InviteHour"
+	InviteDay         Key = "InviteDay"
+	InviteTwoDays     Key = "InviteTwoDays"
+	InviteEdit        Key = "InviteEdit"
+	InviteWeek        Key = "InviteWeek"
+	InviteMonth       Key = "InviteMonth"
+	InviteCreate      Key = "InviteCreate"
 )
 
 // The first start's steps (menus/welcome.go) and Settings → Profile.
@@ -171,7 +212,7 @@ const (
 	PrivAlwaysShow  Key = "PrivAlwaysShow"
 	PrivNeverAllow  Key = "PrivNeverAllow"
 	PrivAlwaysAllow Key = "PrivAlwaysAllow"
-	PrivAdd         Key = "PrivAdd"
+	PrivExceptions  Key = "PrivExceptions"
 	HomeProfile     Key = "HomeProfile"
 )
 

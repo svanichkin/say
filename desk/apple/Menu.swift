@@ -127,6 +127,7 @@ struct MenuScreenData: Decodable {
         var place: String
         var title: String
         var kind: String // lines, dial (an address to call: its field), hello (the welcome)
+        var invitation: InvitationPage?
         var field: Field?
         var lines: [Line]?
     }
@@ -710,15 +711,23 @@ struct PageScreen: View {
         let rows = lines.filter { l in !bar.contains { $0.at == l.at } }
         let top = (s.wall?.last ?? s.pages?.last)?.place == place
         Group {
-            if let page, page.kind == "dial" {
+            if let camera = lines.first?.line, camera.item.key == "pair-camera" {
+                if top {
+                    scanner(path: camera.path)
+                }
+            } else if let page, page.kind == "dial" {
                 DialTab(placeholder: page.field?.placeholder ?? "", value: page.field?.value ?? "")
             } else {
                 ColumnList {
                     if top, s.camera == true { // our video over the page, as the window's and the tray's
                         Bare { OwnVideo(whole: s.whole == true) }
                     }
-                    ForEach(Self.blocks(rows.filter { $0.line.item.bottom != true }), id: \.first!.id) { block in
-                        LineBlock(place: place, block: block)
+                    if let invitation = page?.invitation {
+                        InvitationView(place: place, data: invitation)
+                    } else {
+                        ForEach(Self.blocks(rows.filter { $0.line.item.bottom != true }), id: \.first!.id) { block in
+                            LineBlock(place: place, block: block)
+                        }
                     }
                     let bottom = rows.filter { $0.line.item.bottom == true }
                     if !bottom.isEmpty {
@@ -753,6 +762,18 @@ struct PageScreen: View {
                 Button(l.line.item.confirm ?? l.line.text, role: .destructive) { menu.act { PageviewConfirm(place, l.at) } }
             }
         }
+    }
+
+    private func scanner(path: [String]) -> some View {
+        let submit: (String?) -> Void = { link in
+            guard let link, menu.screen.pages?.last?.place == place else { return }
+            menu.act { PageviewSetField(SayMenu.json(path), link, true) }
+        }
+        #if os(iOS)
+        return PairingScanner(embedded: true, done: submit)
+        #else
+        return MacPairingScanner(done: submit)
+        #endif
     }
 
     /// One column's part has a back of ours to the parts: a Mac's (a
@@ -852,8 +873,8 @@ struct LineRow: View {
         Group {
             switch line.kind {
             case "picture": // the person's picture: it opens its column (choose another, take one, delete)
-                if let a = item.avatar, a.uid == "pairing:qr" {
-                    PairingImage(tag: a.tag ?? "")
+                if let a = item.avatar, a.uid == "menu:qr" {
+                    MenuQRImage(tag: a.tag ?? "")
                 } else {
                     Button(action: press) { PictureView(avatar: item.avatar, busy: item.busy == true).id(line.avatarStyle).padding(.horizontal, 24) }
                         .buttonStyle(.plain)
@@ -886,26 +907,10 @@ struct LineRow: View {
                     }
                 }
             case "act": // its words, the button doing it: sharing, choosing a file, copying
-                if item.field?.choose == "pairing" {
-                    Button(action: press) {
-                        HStack {
-                            Text(line.text)
-                            Spacer()
-                            Image(systemName: actSign)
-                        }
-                        .contentShape(Rectangle())
-                    }.rowButton()
-                } else {
-                    HStack(spacing: 8) {
-                        if item.key == "pair-code" {
-                            Text(line.text).font(.system(.body, design: .monospaced))
-                                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                        } else {
-                            Text(line.text).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                        }
-                        Spacer(minLength: 8)
-                        RowIconButton(icon: actSign, busy: item.busy == true, action: press)
-                    }
+                HStack(spacing: 8) {
+                    Text(line.text).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                    Spacer(minLength: 8)
+                    RowIconButton(icon: actSign, busy: item.busy == true, action: press)
                 }
             case "menu":
                 HStack(spacing: 8) {
@@ -913,13 +918,19 @@ struct LineRow: View {
                     ActsMenu(place: place, at: at, more: line.more ?? [])
                 }
             case "link", "bar":
-                if line.further == true { // a setting opening its column (a voice): its name (a tap does it), the button opening it
+                if line.further == true {
                     HStack(spacing: 8) {
-                        label.onTapGesture { if item.does == true { press() } }
-                        RowIconButton(icon: item.about == true ? "info.circle" : "ellipsis") { menu.act { PageviewFurther(place, at) } }
+                        if item.does == true {
+                            label.onTapGesture { press() }
+                        } else {
+                            label
+                        }
+                        RowIconButton(icon: furtherIcon) { menu.act { PageviewFurther(place, at) } }
+                            .accessibilityLabel(line.text)
                     }
                 } else {
                     Button { if item.danger == true { asking = true } else { press() } } label: { label }.rowButton()
+                        .disabled(item.busy == true)
                 }
             case "title": // the page's own name: the joining screen's type (Join.swift)
                 Text(line.text).font(.title2.weight(.semibold)).frame(maxWidth: .infinity).multilineTextAlignment(.center)
@@ -960,7 +971,6 @@ struct LineRow: View {
     /// An act's button: sharing, a folder chosen, a picture, copied (a tick for a moment), copying.
     private var actSign: String {
         if item.share == true { return "square.and.arrow.up" }
-        if item.field?.choose == "pairing" { return "qrcode.viewfinder" }
         if item.field?.choose == "folder" { return "folder.badge.gearshape" }
         if item.field?.choose == "contact" { return "person.crop.circle.badge.plus" }
         if item.field?.choose == "settings" { return "gearshape" }
@@ -972,6 +982,23 @@ struct LineRow: View {
     /// The diagnostics' dot: there, not, being asked.
     private var hasDot: Bool { item.online == true || item.offline == true || item.asking == true }
 
+    private var furtherIcon: String {
+        if item.icon == "scan-qr" { return "qrcode.viewfinder" }
+        return item.about == true ? "info.circle" : "ellipsis"
+    }
+
+    private var rowSymbol: String? {
+        switch item.icon {
+        case "share": return "square.and.arrow.up"
+        case "copy-link": return line.text == item.flash ? "checkmark" : "doc.on.doc"
+        case "copy": return "doc.on.doc"
+        case "qrcode": return "qrcode"
+        case "add-link": return "plus.circle"
+        case "links": return "list.bullet"
+        default: return nil
+        }
+    }
+
     private var label: some View {
         HStack(spacing: 10) {
             if hasDot { // being asked: grey
@@ -979,11 +1006,16 @@ struct LineRow: View {
                     .frame(width: 8, height: 8)
             }
             Text(line.text)
+                .fontWeight(item.icon == "share" ? .semibold : nil)
                 .foregroundStyle(item.danger == true ? Color.red : Color.primary)
             Spacer()
             if let a = item.avatar { AvatarView(avatar: a).id(line.avatarStyle) } // at the right
-            if item.icon == "copy" { // it copies
-                Image(systemName: "doc.on.doc").foregroundStyle(Color.secondary)
+            if item.busy == true {
+                ProgressView().controlSize(.small)
+            } else if let symbol = rowSymbol {
+                Image(systemName: symbol)
+                    .foregroundStyle(item.share == true ? Color.accentColor : Color.secondary)
+                    .frame(width: 22)
             }
             if item.tick == true || item.state == "on" || item.act == "save" { // a choice made, a switch on
                 Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
@@ -1147,7 +1179,15 @@ struct FieldRow: View {
 
     var body: some View {
         Group {
-            if field.card != true && field.submit != true && !field.value.isEmpty && !editing {
+            if line.item.key == "enter-code" {
+                VStack(alignment: .leading, spacing: 8) {
+                    input
+                    if line.text != field.placeholder && !line.text.isEmpty {
+                        Text(line.text).font(.callout).foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            } else if field.card != true && field.submit != true && !field.value.isEmpty && !editing {
                 HStack(spacing: 8) {
                     words
                     RowIconButton(icon: "pencil") { text = field.value; editing = true }
@@ -1231,13 +1271,10 @@ struct FieldRow: View {
             #else
             .onAppear { text = field.value }
             #endif
-            .onSubmit {
-                menu.act { PageviewSetField(path, text, true) }
-                if field.submit == true { text = "" }
-                editing = false // Return: the line again
-            }
+            .onSubmit(submit)
             .onChange(of: text) { t in
-                guard field.submit != true && t != field.value else { return }
+                guard field.submit != true || field.typed == true else { return }
+                guard t != field.value else { return }
                 #if os(macOS)
                 if menu.resume?.keys == keys { return }
                 #endif
@@ -1260,6 +1297,14 @@ struct FieldRow: View {
                 #endif
                 if editing { DispatchQueue.main.async { focused = true } }
             }
+    }
+
+    private func submit() {
+        menu.act { PageviewSetField(path, text, true) }
+        // A valid code replaces this field with the confirmation. Keep an
+        // invalid one in place so it can be corrected without retyping.
+        if field.submit == true && line.item.key != "enter-code" { text = "" }
+        editing = false
     }
 
     /// What was typed given to the model as the field is left (a field that
@@ -1286,30 +1331,71 @@ struct DialTab: View {
     @State private var bad = false
     @State private var inGhost = false
 
+    @State private var preview = ""
+    @State private var generation: String?
+    @State private var edited = false
+
+    private func stopPreview() {
+        if let generation { MenusCancelPreview(generation) }
+        generation = nil
+    }
+
+    private func update(_ next: String, user: Bool) {
+        let pasted = next.count > text.count + 1
+        stopPreview()
+        preview = ""
+        text = next
+        edited = user
+        if user && pasted { discover() }
+    }
+
+    private func discover() {
+        guard edited, !inGhost, !text.isEmpty, generation == nil, preview.isEmpty else { return }
+        let id = UUID().uuidString, raw = text
+        MenusBeginPreview(id)
+        generation = id
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = MenusServicePreview(id, raw)
+            DispatchQueue.main.async {
+                if generation == id { generation = nil; preview = result }
+            }
+        }
+    }
+
     var body: some View {
         ColumnList {
             Block {
-                TextField(placeholder, text: $text)
+                TextField(placeholder, text: Binding(get: { text }, set: { update($0, user: true) }))
                     .addressTyping()
                     .submitLabel(.go)
-                    .onSubmit { call(ApiWayVideo) }
-                    .onAppear { if !value.isEmpty { text = value } }
-                    .onChange(of: value) { text = $0 }
+                    .onSubmit { discover() }
+                    .onAppear { if !value.isEmpty { update(value, user: false) } }
+                    .onChange(of: value) { update($0, user: false) }
                     .rowBehind(blinks: bad, clear: false)
+            }
+            if generation != nil {
+                Bare { ProgressView().controlSize(.small) }
+            } else if !preview.isEmpty {
+                Block {
+                    Text(verbatim: preview)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             Bare {
                 HStack(spacing: 12) {
                     RoundCall(icon: "phone", off: text.isEmpty, label: "") { call(ApiWayVoice) }
                     RoundCall(icon: "video", off: text.isEmpty, label: "") { call(ApiWayVideo) }
-                    RoundGhost(on: inGhost, off: false, label: MenusGhostMode()) { inGhost.toggle() }
+                    RoundGhost(on: inGhost, off: false, label: MenusGhostMode()) { stopPreview(); preview = ""; inGhost.toggle() }
                 }
             }
         }
+        .onDisappear { stopPreview() }
         .modifier(ScrollingBackdrop())
         .scrollDismissesKeyboard(.immediately)
     }
 
     private func call(_ way: Int) {
+        stopPreview()
         var e: NSError?
         if !ApiCallAddress(text.trimmingCharacters(in: .whitespaces), way, inGhost, &e) {
             bad = true
@@ -1825,24 +1911,7 @@ struct ChooseFile: ViewModifier {
     let done: (String?) -> Void
 
     func body(content: Content) -> some View {
-        if kind == "pairing" {
-            #if os(iOS)
-            content.fullScreenCover(isPresented: $asked) {
-                PairingScanner { result in
-                    asked = false
-                    done(result)
-                }
-            }
-            #else
-            content.sheet(isPresented: $asked) {
-                MacPairingScanner { result in
-                    asked = false
-                    done(result)
-                }
-                .interactiveDismissDisabled()
-            }
-            #endif
-        } else if kind == "contact" {
+        if kind == "contact" {
             content.modifier(ChooseContact(asked: $asked, done: done))
         } else if kind == "settings" {
             // Why first (the access refused can be given only there), then the
@@ -2059,28 +2128,148 @@ struct Shared: Identifiable {
 }
 
 
-/// A pairing code bypasses all portrait processing, including the face mask.
-private struct PairingImage: View {
-    let tag: String
-    @State private var code: CGImage?
+/// A QR code bypasses all portrait processing, including the face mask.
+private struct QRArtwork: View {
+    let image: CGImage
+
+    static func load(_ tag: String) -> CGImage? {
+        guard let data = MenusPhoto("menu:qr", tag),
+              let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
 
     var body: some View {
-        Group {
-            if let code {
-                Image(decorative: code, scale: 1)
-                    .renderingMode(.original)
-                    .resizable().interpolation(.none)
-                    .aspectRatio(1, contentMode: .fit)
-            }
+        Image(decorative: image, scale: 1)
+            .renderingMode(.original)
+            .resizable().interpolation(.none)
+            .aspectRatio(1, contentMode: .fit)
+            .background(Color.white)
+            .frame(maxWidth: 300)
+    }
+}
+
+private struct MenuQRImage: View {
+    let tag: String
+    @State private var code: CGImage?
+    @State private var failed = false
+
+    var body: some View {
+        // A real view must exist before the load task can run.
+        ZStack {
+            if let code { QRArtwork(image: code) }
+            else if failed { Image(systemName: "exclamationmark.triangle") }
+            else { ProgressView() }
         }
+        .aspectRatio(1, contentMode: .fit)
         .frame(maxWidth: 300)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
         .task(id: tag) {
-            code = nil
-            guard let data = MenusPhoto("pairing:qr", tag),
-                  let source = CGImageSourceCreateWithData(data as CFData, nil) else { return }
-            code = CGImageSourceCreateImageAtIndex(source, 0, nil)
+            code = QRArtwork.load(tag)
+            failed = code == nil
         }
+    }
+}
+
+struct InvitationPage: Decodable {
+    struct Link: Decodable, Identifiable {
+        let key, title, status, name, usage: String
+        let active, copied: Bool
+        let expires: Int64
+        var id: String { key }
+    }
+    let heading, add, expires, language, copy, copied, share, qr, edit, delete, confirm, failed: String
+    let links: [Link]
+    let busy: Bool
+}
+
+private struct InvitationView: View {
+    let place: String
+    let data: InvitationPage
+    @State private var deleting: InvitationPage.Link?
+    @State private var failed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Block {
+                HStack {
+                    Text(data.add)
+                    Spacer()
+                    RowIconButton(icon: "plus") { run("", "add") }
+                        .accessibilityLabel(data.add)
+                }
+                .contentShape(Rectangle())
+                .rowBehind(blinks: false, clear: false)
+            }
+            if !data.links.isEmpty {
+                HeadedBlock(title: data.heading) {
+                    ForEach(data.links) { link in
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                if !link.name.isEmpty { Text(link.name) }
+                                Text(link.copied ? data.copied : status(link))
+                                    .foregroundStyle(link.name.isEmpty ? Color.primary : Color.secondary)
+                                if !link.usage.isEmpty {
+                                    Text(link.usage).foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer(minLength: 4)
+                            if link.active {
+                                actions(link)
+                            } else {
+                                RowIconButton(icon: "trash") { deleting = link }
+                                    .accessibilityLabel(data.delete)
+                            }
+                        }
+                        .rowBehind(blinks: false, clear: false)
+                    }
+                }
+            }
+        }
+        .confirmationDialog(data.confirm, isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { link in
+            Button(data.delete, role: .destructive) { run(link.key, "delete") }
+        } message: { link in Text(link.title) }
+        .alert(data.failed, isPresented: $failed) {}
+        .task(id: data.links.map(\.expires)) {
+            while !Task.isCancelled, let end = data.links.map(\.expires).filter({ $0 > 0 }).min() {
+                let seconds = max(1, min(60, Double(end) - Date().timeIntervalSince1970))
+                do { try await Task.sleep(nanoseconds: UInt64(seconds * 1e9)) } catch { return }
+                SayMenu.shared.refresh()
+            }
+        }
+    }
+
+    private func status(_ link: InvitationPage.Link) -> String {
+        guard link.expires > 0 else { return link.status }
+        let seconds = Double(link.expires) - Date().timeIntervalSince1970
+        guard seconds > 0 else { return link.status }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = Locale(identifier: data.language)
+        formatter.dateTimeStyle = .numeric
+        let interval: DateComponents
+        if seconds > 86400 { interval = DateComponents(day: Int(ceil(seconds / 86400))) }
+        else if seconds > 3600 { interval = DateComponents(hour: Int(ceil(seconds / 3600))) }
+        else { interval = DateComponents(minute: Int(ceil(seconds / 60))) }
+        return data.expires.replacingOccurrences(of: "%@", with: formatter.localizedString(from: interval))
+    }
+
+    private func actions(_ link: InvitationPage.Link) -> some View {
+        Menu {
+            Button { run(link.key, "copy") } label: { Label(data.copy, systemImage: "doc.on.doc") }.disabled(data.busy)
+            Button { run(link.key, "share") } label: { Label(data.share, systemImage: "square.and.arrow.up") }.disabled(data.busy)
+            Button { run(link.key, "show-qr") } label: { Label(data.qr, systemImage: "qrcode") }
+            Button { run(link.key, "edit") } label: { Label(data.edit, systemImage: "pencil") }
+            Divider()
+            Button(role: .destructive) { deleting = link } label: { Label(data.delete, systemImage: "trash") }
+        } label: { Image(systemName: "ellipsis").imageScale(.medium).frame(width: 20, height: 18) }
+        .menuStyle(.button).buttonStyle(.bordered).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel(link.title)
+    }
+
+    private func run(_ key: String, _ action: String) {
+        let result = PageviewInvitation(place, key, action)
+        if result.isEmpty { failed = true }
+        SayMenu.shared.refresh()
     }
 }

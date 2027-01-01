@@ -8,12 +8,16 @@ Say carries its own [Yggdrasil](https://yggdrasil-network.github.io/) node
 ([ygg](https://github.com/svanichkin/ygg)); no separate daemon is needed. An
 address comes from its owner's public key, and all traffic is encrypted end
 to end by Yggdrasil. Peers in the same local network (or on the same machine)
-find each other by multicast and connect directly. At rest Say keeps this
-off, and direct links too: it shows no one its local or public address. A
-call turns them on for its time, as **Local network** and **P2P** in the
-settings (or `-nolan`, `-nodirect`) allow, unless it is in ghost mode, and
-the end of the call turns them off. So two machines with only a local
-network between them and no internet do not find each other at rest.
+find each other by multicast and connect directly. With **Local network** enabled, linked devices can also
+discover each other between calls for enabled sync categories. They use a
+separate discovery group. Other nodes on the LAN can still see multicast
+traffic and the local address. Offline sync needs a network that allows
+IPv6 multicast and connections between clients.
+
+Calls use the common Say discovery group. **P2P** enables direct links
+over the internet only during calls. Ghost mode disables both kinds of
+discovery and direct links. Use `-nolan` or `-nodirect` to disable the
+corresponding feature.
 
 ## Direct calls
 

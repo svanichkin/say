@@ -132,15 +132,12 @@ func TestMenuForm(t *testing.T) {
 	if text, _ := m.Shown(len(m.Columns())-1, top(m).Items[top(m).Cur]); text != Trash {
 		t.Fatalf("after moving off it reads %q", text)
 	}
-	m.Back()
-	at(t, m, "+") // a new person's form
-	m.Enter()
-	at(t, m, "given")
+	at(t, m, "middle")
 	for _, r := range "Rob" {
 		m.Type(r)
 	}
 	m.Down() // leaving the field sets it
-	js, _ := menus.Menu(`["contacts","+"]`)
+	js, _ := menus.Menu(`["contacts","p:BOB"]`)
 	if !strings.Contains(js, `"value":"Rob"`) {
 		t.Fatalf("the name typed: %s", js)
 	}
@@ -204,41 +201,18 @@ func startMenu(t *testing.T, dir string) {
 	}
 }
 
-// A new person's form, a name typed and nothing else: the first try to
-// leave (Esc, what is typed set) makes the empty address blink and stays;
-// the second leaves.
 func TestMenuNeed(t *testing.T) {
-	startMenu(t, t.TempDir())
+	startLooks(t)
 	m := NewMenu(nil)
 	defer m.Stop()
-	at(t, m, "contacts")
-	m.Enter()
-	at(t, m, "+")
-	m.Enter()
-	at(t, m, "given")
-	for _, r := range "Anna" {
-		m.Type(r)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.cols = append(m.cols, Column{Keys: []string{"draft"}, Items: []menus.Item{{Key: "given", Field: &menus.Field{Need: "name"}}}})
+	if m.mayLeaveLocked() || len(m.blink) == 0 {
+		t.Fatal("first attempt should mark missing name")
 	}
-	m.Back()
-	if n := len(m.Columns()); n != 3 {
-		t.Fatalf("left the form with the address empty: %d columns", n)
-	}
-	js, _ := menus.Menu(`["contacts","+"]`)
-	if !strings.Contains(js, `"value":"Anna"`) {
-		t.Fatalf("the name typed not set as Esc left the field: %s", js)
-	}
-	blinking := false
-	for _, it := range top(m).Items {
-		if _, gone := m.Shown(len(m.Columns())-1, it); gone && strings.HasPrefix(it.Key, "addr") {
-			blinking = true
-		}
-	}
-	if !blinking {
-		t.Fatal("the empty address does not blink")
-	}
-	m.Back()
-	if n := len(m.Columns()); n != 2 {
-		t.Fatalf("the second try did not leave: %d columns", n)
+	if !m.mayLeaveLocked() {
+		t.Fatal("second attempt should leave")
 	}
 }
 
@@ -452,4 +426,24 @@ func welcomedConf(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return filepath.Join(d, "c.json")
+}
+
+func TestClassicPairingHeadings(t *testing.T) {
+	items := []menus.Item{
+		{Key: "title", Role: menus.RoleTitle},
+		{Key: "qr-title", Role: menus.RoleSection},
+		{Key: "scan", Camera: true, Whole: true},
+		{Key: "invite", Hovers: true, HoverQR: true},
+		{Key: "code-title", Role: menus.RoleSection, Apart: true},
+		{Key: "enter-code", Field: &menus.Field{}},
+		{Key: "copy-code", Does: true, Act: menus.ActCopy, Bottom: true},
+		{Key: "<", Back: true}, {Key: "x", Close: true},
+	}
+	if len(new(Menu).visibleItems(items)) != len(items) {
+		t.Fatal("native menu lost its headings")
+	}
+	rows := (&Menu{classic: true}).visibleItems(items)
+	if got := keysOf(Column{Items: rows}); got != "scan invite enter-code copy-code < x" || NavFrom(rows) != 3 || Reads(rows[3]) != Copy {
+		t.Fatalf("classic pairing menu: %s", got)
+	}
 }

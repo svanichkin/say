@@ -112,7 +112,7 @@ func homeFace(a *api.Avatar) look.Face {
 	if a == nil {
 		return look.FaceNow()
 	}
-	if a.UID == menus.PairingQR {
+	if a.UID == menus.MenuQR {
 		return look.Face{Chosen: true, Form: look.FormSquare}
 	}
 	return look.FaceOf(a.UID)
@@ -252,15 +252,15 @@ func PixelPhoto(key string, w, h int) image.Image {
 // call, 📽 a video call, 👻 one in ghost mode), two cells after a blank one.
 const homeIconCols = 3
 
-var homeIconRunes = map[string]string{"phone": "📞", "video": "📽", "ghost": "👻", "copy": model.Copy}
+var homeIconRunes = map[string]string{"phone": "📞", "video": "📽", "ghost": "👻", "copy": model.Copy, "copy-link": model.Copy, "share": "↗", "qrcode": "▦", "add-link": "+", "links": "☰"}
 
 // homeTermIcons are the icons in a terminal: text characters a cell wide
 // (its own font draws emoji as pictures of their own).
-var homeTermIcons = map[string]string{"phone": "✆", "video": "▶", "ghost": "⊘", "copy": model.Copy}
+var homeTermIcons = map[string]string{"phone": "✆", "video": "▶", "ghost": "⊘", "copy": model.Copy, "copy-link": model.Copy, "share": "↗", "qrcode": "▦", "add-link": "+", "links": "☰"}
 
 // homeIconWidth is the cells the icon adds to the item's text.
 func homeIconWidth(it menus.Item) int {
-	if homeIconRunes[it.Icon] == "" {
+	if it.Bottom || homeIconRunes[it.Icon] == "" {
 		return 0
 	}
 	return homeIconCols

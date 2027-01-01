@@ -369,15 +369,27 @@ func (a *homeApp) privacyMenu(sec string, apart bool) []menu.Item {
 	if !apart {
 		return append(items, menu.BackItem(), menu.CloseItem())
 	}
-	never, always := apartNames(sec)
-	first := true
-	if r.HasNever() {
-		items = append(items, a.apartItem(sec, "never", never, len(r.Never), first))
-		first = false
+	// Skip the extra choice when the rule has only one direction.
+	var exceptions menu.Item
+	switch {
+	case r.HasNever() && r.HasAlways():
+		exceptions = menu.Item{Key: "exceptions", Open: func() []menu.Item {
+			r := a.Store().Privacy(sec)
+			never, always := apartNames(sec)
+			return []menu.Item{
+				a.apartItem(sec, "never", never, len(r.Never)),
+				a.apartItem(sec, "always", always, len(r.Always)),
+				menu.BackItem(), menu.CloseItem(),
+			}
+		}}
+		labelExceptions(&exceptions, lang.PrivExceptions, len(r.Never)+len(r.Always))
+	case r.HasNever():
+		exceptions = a.apartItem(sec, "never", lang.PrivExceptions, len(r.Never))
+	default:
+		exceptions = a.apartItem(sec, "always", lang.PrivExceptions, len(r.Always))
 	}
-	if r.HasAlways() {
-		items = append(items, a.apartItem(sec, "always", always, len(r.Always), first))
-	}
+	exceptions.Apart = true
+	items = append(items, exceptions)
 	return append(items, menu.BackItem(), menu.CloseItem())
 }
 
@@ -388,19 +400,22 @@ func (a *homeApp) setPrivacy(sec string, r contacts.Rule) {
 	menu.Refresh()
 }
 
-// apartItem is «Never …» or «Always …» and how many are there (Add while
-// none), opening them to choose.
-func (a *homeApp) apartItem(sec, list string, name lang.Key, n int, apart bool) menu.Item {
-	right := lang.T(lang.PrivAdd)
+func labelExceptions(it *menu.Item, name lang.Key, n int) {
+	it.Name = lang.T(name)
+	it.Text = it.Name
 	if n > 0 {
-		right = strconv.Itoa(n)
+		it.Text += " " + strconv.Itoa(n)
 	}
-	return menu.Item{Key: list, Text: lang.T(name) + " " + right, Name: lang.T(name), Apart: apart,
-		Open: func() []menu.Item { return a.apartMenu(sec, list) }, Leave: func() {
-			a.mu.Lock()
-			a.wallFind = ""
-			a.mu.Unlock()
-		}}
+}
+
+func (a *homeApp) apartItem(sec, list string, name lang.Key, n int) menu.Item {
+	it := menu.Item{Key: list, Open: func() []menu.Item { return a.apartMenu(sec, list) }, Leave: func() {
+		a.mu.Lock()
+		a.wallFind = ""
+		a.mu.Unlock()
+	}}
+	labelExceptions(&it, name, n)
+	return it
 }
 
 // apartMenu is the people to put apart: the book's, then those who called

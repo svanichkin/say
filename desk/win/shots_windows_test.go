@@ -88,7 +88,7 @@ func TestShots(t *testing.T) {
 			call(pShowWindow, wnd.main, swShow)
 			redraw()
 		}) // twice: the first is the program's own start
-		for i, page := range [][]string{{"contacts"}, {"contacts", "BOB"}, {"contacts", "+"}, {"dial"}, {"settings"}, {"settings", "interface"}, {"settings", "device"}, {"settings", "contacts"}, {"settings", "contacts", "mine"}} {
+		for i, page := range [][]string{{"contacts"}, {"contacts", "BOB"}, {"contacts", "me"}, {"dial"}, {"settings"}, {"settings", "interface"}, {"settings", "device"}, {"settings", "contacts"}, {"settings", "contacts", "mine"}} {
 			wait(func() {
 				if len(page) == 2 && page[1] == "BOB" {
 					wnd.m.Open(page[:1], false)

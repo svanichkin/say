@@ -24,6 +24,7 @@ import (
 // flashes or blinks. Its items are api's (found by their paths of keys);
 // Own items end the first column (the window's own: Open Say, Quit).
 type Menu struct {
+	classic bool
 	mu      sync.Mutex
 	cols    []Column
 	own     []Own
@@ -109,8 +110,13 @@ const (
 // NewMenu is the menu at its first column, own items at its end; it hears
 // the core's menu (menus.ListenMenu) beside other views (the tray's, the
 // window's: each a model of its own).
-func NewMenu(own []Own) *Menu {
-	m := &Menu{own: own, flashes: map[string]flash{}, blink: map[string]time.Time{}}
+func NewMenu(own []Own) *Menu { return newMenu(own, false) }
+
+// NewClassicMenu builds the columns shared by the classic window and terminal.
+func NewClassicMenu() *Menu { return newMenu(nil, true) }
+
+func newMenu(own []Own, classic bool) *Menu {
+	m := &Menu{classic: classic, own: own, flashes: map[string]flash{}, blink: map[string]time.Time{}}
 	m.cols = []Column{m.columnAt(nil, "")}
 	m.Listen()
 	return m
@@ -214,7 +220,7 @@ func (m *Menu) shownLocked(key string, it menus.Item) (text string, gone bool) {
 		text = Sign(it)
 	case it.Confirm != "" && key != "" && m.armed == key: // no key: a column not open, shown beside
 		text = it.Confirm
-	case flashing && time.Now().Before(f.until):
+	case !it.Busy && flashing && time.Now().Before(f.until):
 		text = f.text
 	default:
 		text = Reads(it)
@@ -407,12 +413,7 @@ func (m *Menu) move(d int) {
 		m.soundLocked("move")
 	}
 	m.mu.Unlock()
-	m.playSound()
-	if set != nil {
-		set()
-	}
-	m.hover()
-	m.changed()
+	m.selectionChanged(set)
 }
 
 // Choose puts the cursor on item i of the column on top (the pointer came
@@ -430,9 +431,17 @@ func (m *Menu) Choose(i int) {
 	m.armed = ""
 	m.soundLocked("move") // the pointer moved onto it: heard as the keys' move
 	m.mu.Unlock()
+	m.selectionChanged(set)
+}
+
+// A field may update a draft without notifying any other view. Rebuild
+// the snapshot before the next keystroke can start from the old value.
+func (m *Menu) selectionChanged(set func()) {
 	m.playSound()
 	if set != nil {
 		set()
+		m.refresh()
+		return
 	}
 	m.hover()
 	m.changed()
@@ -462,17 +471,21 @@ func (m *Menu) Point(i int) {
 	}
 }
 
-// Click is a click on item i of the column on top: chosen and entered (one
-// not to be chosen: nothing).
+// Click chooses and activates an action. A classic text field takes
+// focus without submitting or advancing to the next row.
 func (m *Menu) Click(i int) {
 	m.mu.Lock()
-	ok := choosable(m.cols[len(m.cols)-1].Items, i)
+	items := m.cols[len(m.cols)-1].Items
+	ok := choosable(items, i)
+	focus := ok && m.classic && Types(items[i]) && !m.choosesLocked(items[i].Field.Choose)
 	m.mu.Unlock()
 	if !ok {
 		return
 	}
 	m.Choose(i)
-	m.Enter()
+	if !focus {
+		m.Enter()
+	}
 }
 
 // Away is a click on nothing of the menu: what was typed in the field is
@@ -919,6 +932,10 @@ func (m *Menu) SetField(keys []string, v string, done bool) {
 			continue
 		}
 		if it.Field.Submit {
+			if !done && it.Field.Preview {
+				menus.MenuPreview(pathOf(keys), v)
+				return
+			}
 			if !done || strings.TrimSpace(v) == "" {
 				return
 			}
@@ -1037,6 +1054,17 @@ func (e events) Dialled() {
 
 // ---- inside ----
 
+// Remove page headings before calculating cursor positions and dividers.
+// The items belong to this column, decoded from its own menu response.
+func (m *Menu) visibleItems(items []menus.Item) []menus.Item {
+	if !m.classic {
+		return items
+	}
+	return slices.DeleteFunc(items, func(it menus.Item) bool {
+		return it.Role == menus.RoleSection || it.Role == menus.RoleTitle
+	})
+}
+
 // columnAt is the column at keys, at the item key (else its Start item);
 // the first column with the own items at its end, before x.
 func (m *Menu) columnAt(keys []string, at string) Column {
@@ -1048,8 +1076,13 @@ func (m *Menu) columnAt(keys []string, at string) Column {
 	if js, err := menus.Menu(string(b)); err == nil {
 		json.Unmarshal([]byte(js), &items)
 	}
+	items = m.visibleItems(items)
 	shown := items[:0:0]
 	for _, it := range items {
+		// Invitations already have a separate clipboard action.
+		if it.Icon == "share" && it.Share && m.share == nil {
+			continue
+		}
 		// A file to choose with no chooser here: a line of its
 		// placeholder opening the core's folders and files.
 		if it.Field != nil && it.Field.Choose != "" && it.Opens && !m.choosesLocked(it.Field.Choose) {
@@ -1588,7 +1621,7 @@ func firstOr(keys []string, def string) string {
 // are chosen. A line that only tells something (Diagnostics'), or cannot be
 // done now (Off: a call to a device not there), is not.
 func Acts(it menus.Item) bool {
-	return it.Back || it.Close || it.Field != nil || !it.Off && (it.Opens || it.Does || it.Share || it.Hovers)
+	return it.Back || it.Close || it.Field != nil || !it.Off && (it.Opens || it.Does || it.Share || it.Hovers || it.Camera)
 }
 
 func choosable(items []menus.Item, i int) bool { return i >= 0 && i < len(items) && Acts(items[i]) }
@@ -1618,9 +1651,9 @@ func nearest(items []menus.Item, i int) int {
 
 // OpensFurther reports whether the item opens a column of its own (not a
 // field typed in, nor one not to be chosen, nor the line's own items) and
-// has nothing at its right already (a picture, a call's icon): its >.
+// has room for a button. The scanner icon belongs on that button.
 func OpensFurther(it menus.Item) bool {
-	return it.Opens && !it.Direct && !it.Leaf && it.Field == nil && !it.Off && !it.Back && !it.Close && !it.Bottom && it.Icon == "" && it.Avatar == nil
+	return it.Opens && !it.Direct && !it.Leaf && it.Field == nil && !it.Off && !it.Back && !it.Close && !it.Bottom && (it.Icon == "" || it.Icon == "scan-qr") && it.Avatar == nil
 }
 
 // Chosen reports whether the item is one of a column of choices that is

@@ -667,21 +667,27 @@ func (s *softPixels) composeAvatars(r image.Rectangle) {
 		if dr.Empty() {
 			continue
 		}
-		var sp *softPane
+		var mask *image.Alpha
+		var bounds image.Rectangle
 		for _, p := range s.panes {
 			if inPane(sa.a, p.p) {
-				sp = p
+				mask, bounds = p.mask, p.bounds
+				if sa.a.PaneQR && p.dotMask != nil {
+					// The background mask reaches the inner line, including
+					// the half rows above and below the menu cells.
+					mask, bounds = p.dotMask, p.dotBox
+				}
 				break
 			}
+		}
+		if mask != nil {
+			dr = dr.Intersect(bounds)
 		}
 		for y := dr.Min.Y; y < dr.Max.Y; y++ {
 			for x := dr.Min.X; x < dr.Max.X; x++ {
 				m := 255
-				if sp != nil && sp.mask != nil {
-					if !image.Pt(x, y).In(sp.bounds) {
-						continue
-					}
-					m = int(sp.mask.Pix[(y-sp.bounds.Min.Y)*sp.mask.Stride+x-sp.bounds.Min.X])
+				if mask != nil {
+					m = int(mask.Pix[(y-bounds.Min.Y)*mask.Stride+x-bounds.Min.X])
 				}
 				c := sa.pic.Pix[sa.pic.PixOffset(x-sa.box.Min.X, y-sa.box.Min.Y):]
 				a := int(c[3]) * m / 255

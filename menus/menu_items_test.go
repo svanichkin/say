@@ -60,36 +60,29 @@ func TestChangeFolder(t *testing.T) {
 	}
 }
 
-// A new person: names, + opens a device (label, address); nothing written
-// while the form is open, the card made as it is left (with a name and an
-// address); the form starts afresh.
 func TestNewPerson(t *testing.T) {
 	a := newHome(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
-	plus := item(t, a.contactsMenu(), "+")
-	plus.Enter()
-	item(t, plus.Open(), "given").Field.Set("Anna")
-	if got := keysOf(a.newPersonMenu()); got != "photo given family middle nick label:0 addr:0 < x" {
+	entry := a.callLine(contacts.Call{Peer: "201::5", Answered: true}, time.Now())
+	entry.Enter()
+	item(t, entry.Open(), "given").Field.Set("Anna")
+	if got := keysOf(entry.Open()); got != "photo given family middle nick label addr < x" {
 		t.Fatalf("the form: %s", got)
 	}
-	item(t, a.newPersonMenu(), "label:0").Field.Set("home")
-	item(t, a.newPersonMenu(), "addr:0").Field.Set("[201::5]:7001")
+	item(t, entry.Open(), "label").Field.Set("home")
 	if len(a.Store().Snapshot().People) != 0 {
 		t.Fatal("written while the form is open")
 	}
-	eventually(t, "another pair", func() bool {
-		return keysOf(a.newPersonMenu()) == "photo given family middle nick label:0 addr:0 label:1 addr:1 < x"
-	})
-	if got := a.newPersonMenu(); got[5].Field.Value != "home" || got[6].Field.Value != "[201::5]:7001" {
-		t.Fatalf("the device in the form: %q %q", got[5].Field.Value, got[6].Field.Value)
+	if addr := item(t, entry.Open(), "addr"); addr.Field != nil || addr.Text != "201::5" {
+		t.Fatalf("call peer: %+v", addr)
 	}
-	plus.Leave() // out of the form: made
+	entry.Leave() // out of the form: made
 	eventually(t, "Anna written", func() bool { return len(a.Store().Snapshot().People) == 1 })
 	p := a.Store().Snapshot().People[0]
-	if p.Given != "Anna" || len(p.Devices) != 1 || p.Devices[0] != (contacts.Device{Label: "home", Host: "201::5", Port: 7001}) {
+	if p.Given != "Anna" || len(p.Devices) != 1 || p.Devices[0] != (contacts.Device{Label: "home", Host: "201::5", Port: contacts.DefaultPort}) {
 		t.Fatalf("Anna: %+v", p)
 	}
-	plus.Enter()
-	if got := keysOf(a.newPersonMenu()); got != "photo given family middle nick label:0 addr:0 < x" || a.newPersonMenu()[1].Field.Value != "" {
+	entry.Enter()
+	if got := keysOf(entry.Open()); got != "photo given family middle nick label addr < x" || entry.Open()[1].Field.Value != "" {
 		t.Fatalf("the form after: %s", got)
 	}
 }

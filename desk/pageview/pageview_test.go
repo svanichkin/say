@@ -1,42 +1,58 @@
 package pageview
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/menus"
 	"github.com/svanichkin/saycore/api"
 	"github.com/svanichkin/saycore/contacts"
 	"github.com/svanichkin/saycore/core"
 )
 
-type events struct{ changed, asked atomic.Int32 }
+type events struct {
+	changed, asked atomic.Int32
+	shared         chan string
+}
+type clipboard chan string
+
+func (c clipboard) Copy(text string) { c <- text }
+func (c clipboard) CopyFile(string)  {}
 
 func (e *events) Changed()          { e.changed.Add(1) }
 func (e *events) Sound(string)      {}
 func (e *events) Show(bool)         {}
-func (e *events) Share(string)      {}
+func (e *events) Share(link string) { e.shared <- link }
 func (e *events) ChooseFile(string) {}
 func (e *events) Ask(string)        { e.asked.Add(1) }
 
 // start makes the menu in a system look, the bridge over it.
-func start(t *testing.T) *events {
+func start(t *testing.T, calls ...contacts.Call) *events {
 	t.Helper()
 	core.LoadPrefs("", false, false)
 	menus.SetLook(func() (bool, bool) { return false, true }, func(bool) {})
 	t.Cleanup(func() { menus.SetLook(nil, nil); Stop() })
-	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: welcomedConf(t), Contacts: t.TempDir(), Port: 7777}); err != nil {
+	dir := t.TempDir()
+	for _, c := range calls {
+		if _, err := contacts.WriteCall(filepath.Join(dir, "history"), c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: welcomedConf(t), Contacts: dir, Port: 7777}); err != nil {
 		t.Fatal(err)
 	}
 	if err := menus.StartMenu(); err != nil {
 		t.Fatal(err)
 	}
-	e := &events{}
+	e := &events{shared: make(chan string, 2)}
 	Start(e)
 	return e
 }
@@ -60,7 +76,7 @@ func keysOf[T any](xs []T, key func(T) string) string {
 
 // The tabs, each its sign by what it is; the Call tab's parts: the address
 // to call (its page the call's, the field's words with it), the history
-// and the invitation, whose one line shares the link.
+// and the invitation, with its link, QR and creation form.
 func TestCallTab(t *testing.T) {
 	e := start(t)
 	s := shown(t, 800)
@@ -75,28 +91,120 @@ func TestCallTab(t *testing.T) {
 	if len(s.Pages) != 1 || s.Pages[0].Kind != "dial" || s.Pages[0].Field == nil || s.Pages[0].Field.Placeholder == "" {
 		t.Fatalf("the address's page %+v", s.Pages)
 	}
+	app, err := api.TheApp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Store().SetSelf("200::1")
 	Part("invite")
 	s = shown(t, 800)
 	pg := s.Pages[len(s.Pages)-1]
-	if s.Part != "invite" || len(pg.Lines) != 1 || pg.Lines[0].Kind != "act" || !pg.Lines[0].Item.Share {
-		t.Fatalf("the invitation's page %+v", pg)
+	if pg.Invitation == nil {
+		t.Fatal("expected invitation page")
 	}
-	Press(pg.Place, 0) // no address of ours off the network: nothing to share (menus' TestCallTab shares it)
+	if len(pg.Invitation.Links) != 0 && (runtime.GOOS == "darwin" || runtime.GOOS == "ios") {
+		t.Fatal("automatic invitation")
+	}
+	if Invitation(pg.Place, "", "add") != "ok" {
+		t.Fatal("plus failed")
+	}
+	s = shown(t, 800)
+	pg = s.Pages[len(s.Pages)-1]
+	first := pg.Invitation.Links[0].Key
+	if len(s.Pages) != 1 || pg.Invitation.Links[0].Expires == 0 || app.Store().Invitations()[0].Limit != 1 {
+		t.Fatal("expected one-time invitation in place")
+	}
+	if Invitation(pg.Place, "", "add") != "ok" {
+		t.Fatal("second invitation")
+	}
+	s = shown(t, 800)
+	cards := s.Pages[0].Invitation
+	if cards == nil || len(cards.Links) < 2 || cards.Links[1].Key != first {
+		t.Fatalf("invitation order: %+v", cards)
+	}
+	c := make(clipboard, 2)
+	menus.SetClipboard(c)
+	defer menus.SetClipboard(nil)
+	pass := contacts.PassText(app.Store().InvitationSecret(strings.TrimPrefix(first, "l:")))
+	for _, action := range []string{"share", "copy"} {
+		Invitation(pg.Place, first, action)
+		var got string
+		select {
+		case got = <-e.shared:
+			if action != "share" {
+				t.Fatal("copy opened sheet")
+			}
+		case got = <-c:
+			if action != "copy" {
+				t.Fatal("share copied")
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal(action)
+		}
+		if pass == "" || !strings.Contains(got, pass) {
+			t.Fatal("wrong invitation", action)
+		}
+	}
+	tag := menus.InvitationQR(first)
+	if Invitation(pg.Place, first, "show-qr") != "ok" {
+		t.Fatal("open QR")
+	}
+	s = shown(t, 800)
+	if len(s.Pages) != 2 || s.Pages[0].Place != pg.Place || s.Pages[0].Invitation == nil || s.Pages[1].Title != lang.T(lang.SyncShowQR) || len(s.Pages[1].Lines) == 0 {
+		t.Fatalf("expected QR directly over invitations: %+v", s.Pages)
+	}
+	qr := s.Pages[1].Lines[0]
+	if qr.Kind != "picture" || qr.Item.Avatar == nil || qr.Item.Avatar.Tag != tag || len(menus.Photo(menus.MenuQR, tag)) == 0 {
+		t.Fatalf("wrong QR: %+v", qr)
+	}
+	Back()
+	s = shown(t, 800)
+	if len(s.Pages) != 1 || s.Pages[0].Place != pg.Place || s.Pages[0].Invitation == nil {
+		t.Fatal("back did not return to invitations")
+	}
+	Part("dial")
+	s = shown(t, 800)
+	if s.Part != "dial" || Invitation(pg.Place, first, "delete") != "" {
+		t.Fatal("stale action after navigation")
+	}
+	Part("invite")
+	s = shown(t, 800)
+	if Invitation(s.Pages[0].Place, first, "delete") != "ok" {
+		t.Fatal("delete failed")
+	}
+	links := app.Store().Invitations()
+	if !links[0].Active || app.Store().InvitationSecret(strings.TrimPrefix(first, "l:")) != nil {
+		t.Fatal("wrong invitation deleted")
+	}
 	if e.changed.Load() == 0 {
 		t.Fatal("never told to draw again")
 	}
 }
 
-// A form over a part (its +): the part's page under it, the form on top;
-// back: the part's page alone.
-func TestStack(t *testing.T) {
-	start(t)
+func contactFromHistory(t *testing.T) (*events, screen) {
+	t.Helper()
+	e := start(t, contacts.Call{Peer: "201::5", Answered: true, At: time.Now()})
 	s := shown(t, 800)
-	if s.Tab != "contacts" || s.Part != "me" {
-		t.Fatalf("first: tab %q part %q", s.Tab, s.Part)
+	if s.Tab != "contacts" || s.Part != "me" || s.Plus {
+		t.Fatalf("contacts: tab %q part %q plus %v", s.Tab, s.Part, s.Plus)
 	}
-	Plus()
-	s = shown(t, 800)
+	Tab("call")
+	shown(t, 800)
+	Part("history")
+	pg := shown(t, 800).Pages[0]
+	for i, l := range pg.Lines {
+		if l.Item.About {
+			Further(pg.Place, i)
+			return e, shown(t, 800)
+		}
+	}
+	t.Fatal("missing answered call")
+	return nil, screen{}
+}
+
+// The contact form opens over the history. Back returns to the calls.
+func TestStack(t *testing.T) {
+	_, s := contactFromHistory(t)
 	if len(s.Pages) != 2 || s.Pages[0].Place == s.Pages[1].Place {
 		t.Fatalf("the form over the part: %d pages", len(s.Pages))
 	}
@@ -113,13 +221,10 @@ func TestStack(t *testing.T) {
 // first and stays; yes leaves it. Typed in no more (SetField), back asks
 // nothing.
 func TestTypingAsks(t *testing.T) {
-	e := start(t)
-	shown(t, 800)
-	Plus()
-	s := shown(t, 800)
+	e, s := contactFromHistory(t)
 	var path string
 	for _, l := range s.Pages[1].Lines {
-		if l.Kind == "field" && l.Item.Field != nil && l.Item.Field.Need != "" {
+		if l.Kind == "field" && l.Item.Field != nil && l.Item.Key == "label" {
 			b, _ := json.Marshal(append(append([]string{}, l.Keys...), l.Item.Key))
 			path = string(b)
 			break
@@ -128,10 +233,10 @@ func TestTypingAsks(t *testing.T) {
 	if path == "" {
 		t.Fatal("the form has no field to fill")
 	}
-	Typing(path, "Ann")
+	Typing(path, "phone")
 	Back()
 	if e.asked.Load() != 1 || len(shown(t, 800).Pages) != 2 {
-		t.Fatalf("back with a name typed: asked %d", e.asked.Load())
+		t.Fatalf("back with a label typed: asked %d", e.asked.Load())
 	}
 	Answer(true)
 	if s = shown(t, 800); len(s.Pages) != 1 {
@@ -357,4 +462,188 @@ func TestContactListSyncedStyle(t *testing.T) {
 	if row(bob).Style != before.Style {
 		t.Fatal("reset did not restore inherited style")
 	}
+}
+
+func TestDisabledInvitationCard(t *testing.T) {
+	start(t)
+	app, err := api.TheApp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := app.Store()
+	st.SetSelf("200::1")
+	id, err := st.CreateInvitation("", 1, time.Hour)
+	if err != nil || st.DisableInvitation(id) != nil {
+		t.Fatal("disable")
+	}
+	shown(t, 800)
+	Tab("call")
+	shown(t, 800)
+	Part("invite")
+	s := shown(t, 800)
+	pg := s.Pages[len(s.Pages)-1]
+	card := pg.Invitation
+	if card == nil || len(card.Links) != 1 || card.Links[0].Active || card.Links[0].Status != lang.T(lang.InviteDisabled) {
+		t.Fatalf("disabled: %+v", card)
+	}
+	key := card.Links[0].Key
+	for _, a := range []string{"copy", "share", "show-qr"} {
+		if Invitation(pg.Place, key, a) != "" {
+			t.Fatal(a)
+		}
+	}
+	if Invitation(pg.Place, key, "delete") != "ok" {
+		t.Fatal("remove disabled")
+	}
+	s = shown(t, 800)
+	if s.Pages[0].Invitation == nil || len(s.Pages[0].Invitation.Links) != 0 || len(st.Invitations()) != 0 {
+		t.Fatal("expected empty list")
+	}
+	if Invitation(s.Pages[0].Place, "", "add") != "ok" {
+		t.Fatal("plus after removal")
+	}
+	s = shown(t, 800)
+	in := st.Invitations()[0]
+	if in.Limit != 1 || in.Expires.Sub(in.Created) != 48*time.Hour {
+		t.Fatal("wrong invitation defaults")
+	}
+	issued := st.InvitationSecret(in.ID)
+	_, accept := st.AdmitCall("201::1", func(secret []byte) bool { return bytes.Equal(secret, issued) })
+	if accept == nil || !accept() {
+		t.Fatal("not accepted")
+	}
+	st.ReceivedInvited("201::1", []byte("BEGIN:VCARD\nVERSION:3.0\nFN:Bob Smith\nN:Smith;Bob;;;\nURL:say:[201::1]\nEND:VCARD\n"))
+	s = shown(t, 800)
+	used := s.Pages[0].Invitation.Links[0]
+	if used.Active || used.Expires != 0 || !strings.Contains(used.Status, "Bob") {
+		t.Fatalf("used: %+v", used)
+	}
+	if Invitation(pg.Place, used.Key, "delete") != "ok" || len(st.Invitations()) != 0 {
+		t.Fatal("delete used")
+	}
+
+	// Multi-use links keep their actions while they have capacity.
+	legacy, err := st.CreateInvitation("", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret := st.InvitationSecret(legacy)
+	_, accept = st.AdmitCall("201::2", func(p []byte) bool { return bytes.Equal(p, secret) })
+	if accept == nil || !accept() {
+		t.Fatal("legacy pass")
+	}
+	s = shown(t, 800)
+	if !s.Pages[0].Invitation.Links[0].Active || st.InvitationSecret(legacy) == nil {
+		t.Fatal("legacy invitation state")
+	}
+}
+
+func TestEditInvitation(t *testing.T) {
+	start(t)
+	shown(t, 800)
+	Tab("call")
+	shown(t, 800)
+	Part("invite")
+	app, _ := api.TheApp()
+	app.Store().SetSelf("200::1")
+	place := shown(t, 800).Pages[0].Place
+	if Invitation(place, "", "add") != "ok" {
+		t.Fatal("add")
+	}
+	key := shown(t, 800).Pages[0].Invitation.Links[0].Key
+	open := func() page {
+		if Invitation(place, key, "edit") != "ok" {
+			t.Fatal("edit")
+		}
+		s := shown(t, 800)
+		if len(s.Pages) != 2 || s.Pages[1].Title != lang.T(lang.InviteEdit) {
+			t.Fatalf("pages %d title %s", len(s.Pages), s.Pages[len(s.Pages)-1].Title)
+		}
+		return s.Pages[1]
+	}
+	p := open()
+	if len(p.Lines) != 4 || p.Lines[0].Kind != "field" || p.Lines[1].Kind != "choice" || !p.Lines[2].Further || p.Lines[3].Kind != "link" {
+		t.Fatalf("editor rows: %s", keysOf(p.Lines, func(l line) string { return l.Kind }))
+	}
+	if got := keysOf(p.Lines, func(l line) string { return l.Item.Key }); got != "inv:name inv:term inv:people inv:save" {
+		t.Fatal(got)
+	}
+	Set(p.Place, 0, "discard", true)
+	Back()
+	if len(shown(t, 800).Pages) != 1 || app.Store().Invitations()[0].Name != "" {
+		t.Fatal("back saved changes")
+	}
+	p = open()
+	if p.Lines[0].Item.Field.Value != "" || len(p.Lines[1].Choices) < 4 || p.Lines[1].Choices[p.Lines[1].Ticked].Text != lang.T(lang.InviteTwoDays) {
+		t.Fatalf("default term: %s / %d choices", p.Lines[1].Text, len(p.Lines[1].Choices))
+	}
+	Set(p.Place, 0, "Friends", false)
+	Choose(p.Place, 1, 1)
+	Further(p.Place, 2)
+	s := shown(t, 800)
+	if len(s.Pages) != 3 {
+		t.Fatalf("limit pages %d", len(s.Pages))
+	}
+	Press(s.Pages[2].Place, 2)
+	Back()
+	p = shown(t, 800).Pages[1]
+	Press(p.Place, 3)
+	s = shown(t, 800)
+	links := app.Store().Invitations()
+	if len(s.Pages) != 1 || s.Pages[0].Invitation == nil || len(links) != 1 || links[0].Name != "Friends" || links[0].Lifetime != time.Hour || links[0].Limit != 2 || s.Pages[0].Invitation.Links[0].Key != key {
+		t.Fatalf("saved: %d pages %+v", len(s.Pages), links)
+	}
+}
+
+func TestInvitationUsageThroughExpiry(t *testing.T) {
+	start(t)
+	app, err := api.TheApp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := app.Store()
+	st.SetSelf("200::1")
+	shown(t, 800)
+	Tab("call")
+	shown(t, 800)
+	Part("invite")
+	shown(t, 800)
+	id, err := st.CreateInvitation("Group", 3, 3*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret := st.InvitationSecret(id)
+	end := st.Invitations()[0].Expires
+	check := func(n int, active bool) {
+		t.Helper()
+		pg := shown(t, 800).Pages[0]
+		row := pg.Invitation.Links[0]
+		if row.Active != active || row.Usage != lang.T(lang.InviteCountOf, n, 3) || row.Name != "Group" {
+			t.Fatalf("wrong usage: %+v", row)
+		}
+		if active {
+			if row.Expires != end.Unix() {
+				t.Fatal("countdown lost")
+			}
+			return
+		}
+		if row.Status != lang.T(lang.InviteExpired) || row.Expires != 0 {
+			t.Fatalf("expired: %+v", row)
+		}
+		for _, action := range []string{"copy", "share", "show-qr"} {
+			if Invitation(pg.Place, row.Key, action) != "" {
+				t.Fatal(action)
+			}
+		}
+	}
+	check(0, true)
+	for i, host := range []string{"201::1", "201::2"} {
+		_, accept := st.AdmitCall(host, func(p []byte) bool { return bytes.Equal(p, secret) })
+		if accept == nil || !accept() {
+			t.Fatal(host)
+		}
+		check(i+1, true)
+	}
+	time.Sleep(time.Until(end) + 10*time.Millisecond)
+	check(2, false)
 }

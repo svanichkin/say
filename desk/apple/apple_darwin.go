@@ -339,6 +339,9 @@ func init() {
 		"api.CallAddress": func(a arguments) answer {
 			return acts(func() error { return actions.Current().DialAddress(a.text(0), a.int(1), a.on(2)) })
 		},
+		"menus.BeginPreview":       func(a arguments) answer { menus.BeginPreview(a.text(0)); return answer{} },
+		"menus.CancelPreview":      func(a arguments) answer { menus.CancelPreview(a.text(0)); return answer{} },
+		"menus.ServicePreview":     func(a arguments) answer { return value(menus.ServicePreview(a.text(0), a.text(1))) },
 		"menus.GhostMode":          func(arguments) answer { return value(menus.GhostMode()) },
 		"menus.Walled":             func(arguments) answer { return value(menus.Walled()) },
 		"api.HangUp":               func(arguments) answer { return does(actions.Current().HangUp) },
@@ -476,6 +479,7 @@ func init() {
 		"pageview.PartAbout":   func(a arguments) answer { pageview.PartAbout(a.text(0)); return answer{} },
 		"pageview.Back":        func(arguments) answer { return does(pageview.Back) },
 		"pageview.Plus":        func(arguments) answer { return does(pageview.Plus) },
+		"pageview.Invitation":  func(a arguments) answer { return value(pageview.Invitation(a.text(0), a.text(1), a.text(2))) },
 		"pageview.Press":       func(a arguments) answer { pageview.Press(a.text(0), a.int(1)); return answer{} },
 		"pageview.Further":     func(a arguments) answer { pageview.Further(a.text(0), a.int(1)); return answer{} },
 		"pageview.Choose":      func(a arguments) answer { pageview.Choose(a.text(0), a.int(1), a.int(2)); return answer{} },

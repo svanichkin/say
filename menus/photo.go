@@ -66,8 +66,12 @@ const draftUID = "draft:"
 // form the card is being made in (JPEG, PNG, GIF; nil: none): a screen cuts
 // and scales it as it likes.
 func Photo(uid, tag string) []byte {
-	if uid == PairingQR {
-		return pairingPicture(tag)
+	if uid == MenuQR {
+		a, err := theMenu()
+		if err != nil {
+			return nil
+		}
+		return a.qrPicture(tag)
 	}
 	form, making := strings.CutPrefix(uid, draftUID)
 	if !making {

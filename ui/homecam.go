@@ -155,6 +155,24 @@ func (layout homeLayout) homeCamPlace(items []menus.Item, cur, width, top, botto
 	return cols, rows, (place - rows) / 2, mid, true
 }
 
+// Reserve the same space for the camera and the square pairing QR.
+func (layout homeLayout) pairingPlace(items []menus.Item, width, top, bottom int) (cols, rows, qrWidth, first int, ok bool) {
+	height := layout.homeSlot(items, len(items)-1) + 1
+	available := bottom - top + 1 - height - 4 // outer edges and the gap between panes
+	cols = min(width+2*homePadCols(), (2*available*homeCamW)/homeCamH)
+	rows = (cols*homeCamH + homeCamW) / (2 * homeCamW)
+	if rows < homeCamMinRows {
+		return 0, 0, 0, 0, false
+	}
+	qrWidth = width
+	for qrWidth > 1 && homeSpan(invitePicture(""), qrWidth) > available {
+		qrWidth -= 2
+	}
+	reserved := max(rows, homeSpan(invitePicture(""), qrWidth))
+	first = top + 1 + (available-reserved)/2 + reserved + inviteGap
+	return cols, rows, qrWidth, first, true
+}
+
 // writeHomeCam draws the picture, its bottom row 4 rows over first (the
 // column's first item's), centred on the column (centre).
 func writeHomeCam(cv *canvas, first, centre, cols, rows, screenCols, round int, whole bool, now time.Time) {

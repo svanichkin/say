@@ -122,7 +122,7 @@ func TestMeByMark(t *testing.T) {
 	if sn.Me == nil || sn.Me.UID != "ME-4" || !sn.Me.Has("200::9") || sn.Me.Devices[0].Label != sn.Kind {
 		t.Fatalf("our card: %+v", sn.Me)
 	}
-	if menu := a.contactsMenu(); menu[0].Text != "mr.Geek" || len(menu) != 4 { // me, +, <, x: not twice
+	if menu := a.contactsMenu(); menu[0].Text != "mr.Geek" || len(menu) != 3 { // me, <, x: not twice
 		t.Fatalf("the contacts: %q and %d more", menu[0].Text, len(menu)-1)
 	}
 	if err := a.Store().TakeAsMe("ME-5"); err != nil {
@@ -215,13 +215,18 @@ func TestPersonAndDeviceMenus(t *testing.T) {
 		"item1.URL:say:[201::1]\nitem1.X-ABLabel:home\nitem2.URL:say:[201::2]:7001\nitem2.X-ABLabel:phone\nEND:VCARD\n")
 	a := newHome(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
 	m := a.personMenu("BOB")
-	if got := keysOf(m); got != "photo given family middle nick about plain video ghost dev:0 dev:1 + del < x" || m[6].Icon != "phone" || m[7].Icon != "video" || m[8].Icon != "" || m[8].State != menu.Off || !m[7].Start || m[6].Start ||
-		!m[6].Apart || m[7].Apart || m[9].Text != "home" || !m[9].Apart || m[10].Apart || m[11].Act != menu.ActAdd || !m[12].Danger {
+	if got := keysOf(m); got != "photo given family middle nick about ghost dev:0 dev:1 plain video del < x" || m[6].State != menu.Off || m[7].Text != "home" || !m[7].Apart || m[8].Apart || !m[11].Danger {
 		t.Fatalf("Bob's column: %s", got)
+	}
+	for key, icon := range map[string]string{"plain": "phone", "video": "video"} {
+		it := item(t, m, key)
+		if !it.Bottom || it.Text != "" || it.Icon != icon || it.Start != (key == "video") || it.Apart {
+			t.Fatal(key)
+		}
 	}
 	called := make(chan []contacts.Device, 1)
 	a.SetDial(func(ctx context.Context, ds []contacts.Device) error { called <- ds; return nil })
-	m[6].Do() // a call to all his devices
+	item(t, m, "plain").Do() // a call to all his devices
 	select {
 	case ds := <-called:
 		if len(ds) != 2 || ds[0].Host != "201::1" || ds[1].Host != "201::2" {
@@ -232,61 +237,59 @@ func TestPersonAndDeviceMenus(t *testing.T) {
 	}
 	eventually(t, "the call over", func() bool { return !a.Calling() })
 	m[1].Field.Set("Robert")
-	phone := m[10].Open()
-	if got := keysOf(phone); got != "label addr link braille plain video ghost del < x" || phone[1].Field.Value != "[201::2]:7001" || !phone[4].Apart {
-		t.Fatalf("the phone: %s, its address %q", got, phone[1].Field.Value)
+	phone := item(t, m, "dev:1").Open()
+	if got := keysOf(phone); got != "label addr ghost copy plain video del < x" || phone[1].Field != nil || phone[1].Text != "[201::2]:7001" {
+		t.Fatal(got)
 	}
 	var copied copier
 	menu.SetClipboard(&copied)
 	defer menu.SetClipboard(nil)
-	// Its links copied from their lines: the address and port, and the same in Braille.
-	if phone[2].Do(); copied != "say://[201::2]:7001" || phone[2].Icon != "copy" || phone[2].Flash == "" || phone[2].Text != "[201::2]:7001" {
-		t.Fatalf("its link copied: %q, %+v", copied, phone[2])
+	for _, it := range phone[3:6] {
+		if !it.Bottom || it.Text != "" || it.Apart || it.Do == nil {
+			t.Fatal(it.Key)
+		}
 	}
-	if phone[3].Do(); copied != copier(contacts.Device{Host: "201::2", Port: 7001}.BrailleLink()) || phone[3].Icon != "copy" {
-		t.Fatalf("its Braille link copied: %q", copied)
+	if phone[3].Do(); copied != "say://[201::2]:7001" || phone[3].Act != menu.ActCopy || phone[3].Flash == "" || phone[4].Icon != "phone" || phone[5].Icon != "video" {
+		t.Fatal("classic device actions", copied)
 	}
-	// A system look's card: the address field while edited, the links while
-	// read, set apart (Say's own look shows all four).
-	if phone[1].View != "edit" || phone[2].View != "read" || phone[3].View != "read" || !phone[2].Apart || phone[0].View != "" {
-		t.Fatalf("views: %q %q %q %q", phone[0].View, phone[1].View, phone[2].View, phone[3].View)
+	// The system interface retains both labelled link rows.
+	a.SetHooks(screenHooks{Look: func() (bool, bool) { return false, true }})
+	m = a.personMenu("BOB")
+	if got := keysOf(m); got != "photo given family middle nick about plain video ghost dev:0 dev:1 del < x" || m[6].Bottom || m[6].Text == "" {
+		t.Fatal(got)
 	}
-	// An address being typed: the links show it, nothing written; Enter
-	// writes it, the preview gone.
-	phone[1].Field.Preview("[201::9]:7001")
-	if got := a.deviceMenu("BOB", "dev:1"); got[2].Text != "[201::9]:7001" || got[1].Field.Value != "[201::2]:7001" {
-		t.Fatalf("previewed: %q, the field %q", got[2].Text, got[1].Field.Value)
+	phone = item(t, m, "dev:1").Open()
+	if got := keysOf(phone); got != "label link braille plain video ghost del < x" || !phone[3].Apart {
+		t.Fatal(got)
 	}
-	phone[1].Field.Preview("[201:9g") // not an address: the links as they are
-	if got := a.deviceMenu("BOB", "dev:1"); got[2].Text != "[201::2]:7001" {
-		t.Fatalf("a half address previewed: %q", got[2].Text)
+	for _, it := range phone[1:3] {
+		if it.View != "read" || it.Field != nil || it.Icon != "copy" {
+			t.Fatalf("read-only link: %+v", it)
+		}
 	}
-	phone[1].Field.Preview("201::9")
-	phone[1].Field.Set("[201::2]:7001") // set as it was: the preview gone
-	if got := a.deviceMenu("BOB", "dev:1"); got[2].Text != "[201::2]:7001" {
-		t.Fatalf("after Enter: %q", got[2].Text)
+	if phone[1].Do(); copied != "say://[201::2]:7001" || phone[1].Flash == "" || phone[1].Text != "[201::2]:7001" {
+		t.Fatal(copied)
+	}
+	if phone[2].Do(); copied != copier(contacts.Device{Host: "201::2", Port: 7001}.BrailleLink()) {
+		t.Fatal(copied)
 	}
 	phone[0].Field.Set("mobile")
 	p := a.Store().Snapshot().ByUID("BOB")
 	if p.Given != "Robert" || p.Devices[1].Label != "mobile" {
 		t.Fatalf("after editing: %q %+v", p.Given, p.Devices)
 	}
-	a.deviceMenu("BOB", "dev:0")[1].Field.Set("") // the home's address erased: it stays
-	if p := a.Store().Snapshot().ByUID("BOB"); len(p.Devices) != 2 {
-		t.Fatalf("after erasing: %+v", p.Devices)
-	}
-	a.deviceMenu("BOB", "dev:0")[7].Do() // 🗑: the home off the card
+	item(t, a.deviceMenu("BOB", "dev:0"), "del").Do() // 🗑: the home off the card
 	if p := a.Store().Snapshot().ByUID("BOB"); len(p.Devices) != 1 || p.Devices[0].Label != "mobile" {
 		t.Fatalf("after erasing: %+v", p.Devices)
 	}
-	a.deviceMenu("BOB", "dev:1")[7].Do() // −: the last device off the card
+	item(t, a.deviceMenu("BOB", "dev:1"), "del").Do() // −: the last device off the card
 	if p := a.Store().Snapshot().ByUID("BOB"); len(p.Devices) != 0 {
 		t.Fatalf("after −: %+v", p.Devices)
 	}
 	a.createMeMenu()[1].Field.Set("mr.Geek")
 	if me := a.Store().Snapshot().Me; me != nil {
-		if got := keysOf(a.personMenu(me.UID)); !strings.HasSuffix(got, "share + < x") {
-			t.Fatalf("our own card: %s (+, no 🗑)", got)
+		if got := keysOf(a.personMenu(me.UID)); !strings.HasSuffix(got, "share < x") {
+			t.Fatalf("our own card: %s (no 🗑)", got)
 		}
 	}
 }
@@ -321,9 +324,20 @@ func TestMyCardFirst(t *testing.T) {
 	}
 	for i, d := range sn.Me.Devices {
 		if d.Host == sn.Self {
-			addr := a.deviceMenu(sn.Me.UID, a.devices.keys(sn.Me)[i])[1]
-			if addr.Text != "[200::1]:7001" || addr.Do == nil || addr.Flash != lang.T(lang.HomeCopied) {
-				t.Fatalf("this device's address: %+v", addr)
+			rows := a.deviceMenu(sn.Me.UID, a.devices.keys(sn.Me)[i])
+			if got := keysOf(rows); got != "label copy < x" {
+				t.Fatal(got)
+			}
+			var copied copier
+			menu.SetClipboard(&copied)
+			defer menu.SetClipboard(nil)
+			action := item(t, rows, "copy")
+			if !action.Bottom || action.Act != menu.ActCopy || action.Flash != lang.T(lang.HomeCopied) || action.Do == nil {
+				t.Fatal("missing copy action for this device")
+			}
+			action.Do()
+			if copied != "say://[200::1]:7001" {
+				t.Fatalf("copied %q", copied)
 			}
 		}
 	}
@@ -340,19 +354,18 @@ func TestDevicesCalled(t *testing.T) {
 	writeCard(t, filepath.Join(dir, "ann.vcf"), "BEGIN:VCARD\nVERSION:3.0\nUID:ANN\nFN:Ann\nitem1.URL:say:[201::3]\nEND:VCARD\n")
 	a := newHome(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
 	// Bob's card has this device: it is ours (a call to the others, Share).
-	// A device's calls are its third to fifth after its two links (this
-	// device's column has none).
+	// Only the other devices offer calls.
 	callOff := func(i int) bool {
 		c := a.deviceMenu("BOB", a.devices.keys(a.Store().Snapshot().Me)[i])
-		return c[4].Off || c[5].Off || c[6].Off
+		return item(t, c, "plain").Off || item(t, c, "video").Off
 	}
-	if m := a.personMenu("BOB"); len(m) != 16 || m[6].Key != "plain" || keysOf(a.deviceMenu("BOB", "dev:2")) != "label link braille < x" {
+	if m := a.personMenu("BOB"); len(m) != 15 || !strings.HasSuffix(keysOf(m), "share plain video < x") || keysOf(a.deviceMenu("BOB", "dev:2")) != "label copy < x" {
 		t.Fatalf("the card: %s", keysOf(a.personMenu("BOB")))
 	}
 	for _, peers := range []int{1, 0, 2} {
 		a.SetPeers(peers)
 		off := peers == 0
-		if callOff(0) != off || callOff(1) != off || a.personMenu("BOB")[6].Off != off || a.personMenu("ANN")[6].Off != off {
+		if callOff(0) != off || callOff(1) != off || item(t, a.personMenu("BOB"), "plain").Off != off || item(t, a.personMenu("ANN"), "video").Off != off {
 			t.Fatalf("%d peers: the calls Off: %v %v", peers, callOff(0), callOff(1))
 		}
 		n := 2
@@ -469,7 +482,16 @@ func TestSelectionAfterRefresh(t *testing.T) {
 	a := newHome(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
 	person := a.contactsMenu()[1]
 	card := person.Open()
-	phone := card[10]
+	firstDevice := func(rows []menu.Item) string {
+		for _, row := range rows {
+			if strings.HasPrefix(row.Key, "dev:") {
+				return row.Key
+			}
+		}
+		t.Fatal("no devices")
+		return ""
+	}
+	phone := item(t, card, "dev:1")
 	if _, err := a.Store().Update("BOB", func(p *contacts.Person) {
 		p.Given = "Robert"
 		p.Devices[0], p.Devices[1] = p.Devices[1], p.Devices[0]
@@ -480,19 +502,11 @@ func TestSelectionAfterRefresh(t *testing.T) {
 	if renamed.Key != person.Key || renamed.Text == person.Text {
 		t.Fatalf("rename: %q -> %q, key %q -> %q", person.Text, renamed.Text, person.Key, renamed.Key)
 	}
-	if got := renamed.Open()[9].Key; got != phone.Key {
+	if got := firstDevice(renamed.Open()); got != phone.Key {
 		t.Fatalf("reordered key %q, want %q", got, phone.Key)
 	}
-	if got := phone.Open()[1].Field.Value; got != "201::2" {
-		t.Fatalf("stale open: %s", got)
-	}
-	phone.Open()[1].Field.Set("[201::3]:7001")
-	if got := phone.Open()[1].Field.Value; got != "[201::3]:7001" {
-		t.Fatalf("address edit: %s", got)
-	}
-	phone.Open()[1].Field.Set("") // erased: the device stays (🗑 takes it off)
-	if got := phone.Open()[1].Field.Value; got != "[201::3]:7001" {
-		t.Fatalf("erased address: %s", got)
+	if got := phone.Open()[1]; got.Field != nil || got.Text != "201::2" {
+		t.Fatalf("reordered device: %+v", got)
 	}
 	for _, it := range phone.Open() {
 		if it.Key == "del" {
@@ -502,39 +516,7 @@ func TestSelectionAfterRefresh(t *testing.T) {
 	if got := keysOf(phone.Open()); got != "< x" {
 		t.Fatalf("removed device redirected: %s", got)
 	}
-	if got := renamed.Open()[9].Key; got != card[9].Key {
+	if got := firstDevice(renamed.Open()); got != firstDevice(card) {
 		t.Fatalf("survivor changed key: %q", got)
-	}
-}
-
-// + on a card adds a device: its label and address, put on the card as the
-// form is left; without an address (or with one already there) nothing is.
-func TestAddDevice(t *testing.T) {
-	dir := t.TempDir()
-	writeCard(t, filepath.Join(dir, "bob.vcf"), "BEGIN:VCARD\nVERSION:3.0\nUID:BOB\nFN:Bob\nitem1.URL:say:[201::1]\nEND:VCARD\n")
-	a := newHome(filepath.Join(t.TempDir(), "c.json"), dir, "200::1", 7777)
-	add := a.addDeviceItem("BOB")
-	add.Enter()
-	m := add.Open()
-	if got := keysOf(m); got != "label addr < x" || m[1].Field.Need != "addr" {
-		t.Fatalf("the form: %s", got)
-	}
-	m[0].Field.Set("laptop")
-	m[1].Field.Set("[201::5]:7001")
-	add.Leave()
-	if p := a.Store().Snapshot().ByUID("BOB"); len(p.Devices) != 2 || p.Devices[1].Label != "laptop" || p.Devices[1].Port != 7001 {
-		t.Fatalf("added: %+v", p.Devices)
-	}
-	for _, addr := range []string{"", "nonsense", "[201::1]"} {
-		add.Enter()
-		m = add.Open()
-		if m[1].Field.Value != "" {
-			t.Fatalf("a new form keeps %q", m[1].Field.Value)
-		}
-		m[1].Field.Set(addr)
-		add.Leave()
-		if p := a.Store().Snapshot().ByUID("BOB"); len(p.Devices) != 2 {
-			t.Fatalf("%q added: %+v", addr, p.Devices)
-		}
 	}
 }

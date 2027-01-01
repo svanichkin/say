@@ -207,7 +207,7 @@ type tab struct {
 // A synced contact style changes independently of the photo tag. Keep
 // the photo cache and row identity stable when only the style changes.
 func avatarStyle(it menus.Item) string {
-	if it.Avatar == nil || it.Avatar.UID == "" || it.Avatar.UID == menus.PairingQR {
+	if it.Avatar == nil || it.Avatar.UID == "" || it.Avatar.UID == menus.MenuQR {
 		return ""
 	}
 	data := menus.PersonLook(it.Avatar.UID)
@@ -234,11 +234,12 @@ type dialField struct {
 }
 
 type page struct {
-	Place string     `json:"place"`
-	Title string     `json:"title"`
-	Kind  string     `json:"kind"`
-	Field *dialField `json:"field,omitempty"`
-	Lines []line     `json:"lines"`
+	Invitation *invitationPage `json:"invitation,omitempty"`
+	Place      string          `json:"place"`
+	Title      string          `json:"title"`
+	Kind       string          `json:"kind"`
+	Field      *dialField      `json:"field,omitempty"`
+	Lines      []line          `json:"lines"`
 }
 
 type line struct {
@@ -321,6 +322,12 @@ type shownPage struct {
 	lines        []model.PageLine
 }
 
+// The native invitation list already includes the links and their actions.
+// Skip the intermediate list and link columns for QR and editing.
+func invitationDetail(keys []string) bool {
+	return len(keys) >= 5 && keys[0] == "call" && keys[1] == "invite" && keys[2] == "links" && (keys[4] == "show-qr" || keys[4] == "edit")
+}
+
 // stackOf is the pages of the tab shown, the part's first, the one on top
 // last (s's): those under it kept by a look that pushes pages (a Mac's,
 // an iPhone's stack).
@@ -330,13 +337,19 @@ func stackOf(w *model.Way, m *model.Menu, s model.Shown) []shownPage {
 	if len(cs) < 3 { // the part's page is the one shown
 		return []shownPage{top}
 	}
+	// Keep the same identity when a visible page moves under another.
+	top.place = placeOf(cs[len(cs)-1].Keys, s.From.Key)
 	var under []shownPage
 	if keys := cs[2].Keys; len(keys) > 1 && keys[1] != w.Part { // a form over the part (its +): the part's page under it
 		if pg, ok := partPage(w, m, cs); ok {
 			under = append(under, pg)
 		}
 	}
-	for i := 2; i < len(cs)-1; i++ {
+	end := len(cs) - 1
+	for i := 2; i < end; i++ {
+		if invitationDetail(cs[end].Keys) && (i == 3 || i == 4) {
+			continue
+		}
 		from := opener(cs[i-1], cs[i].Keys)
 		under = append(under, shownPage{
 			place: placeOf(cs[i].Keys, from.Key),
@@ -393,6 +406,9 @@ func pageOf(m *model.Menu, pg shownPage) page {
 	if pg.kind == model.PageDial && pg.from.Field != nil {
 		out.Field = &dialField{Placeholder: pg.from.Field.Placeholder, Value: pg.from.Field.Value}
 	}
+	if len(pg.lines) > 0 && slices.Equal(pg.lines[0].Keys, []string{"call", "invite"}) {
+		out.Invitation = invitationOf(m, pg.lines[0])
+	}
 	pages[pg.place] = pg.lines
 	ks, _ := model.Rows(pg.lines)
 	for i, l := range pg.lines {
@@ -423,6 +439,10 @@ func Back() {
 	with(func(w *model.Way, m *model.Menu) {
 		if menus.Walled() { // the steps' pages: the menu's own back
 			m.Back()
+			return
+		}
+		if path := m.Navigation().Path; len(path) == 5 && invitationDetail(path) {
+			m.Open(path[:2], false)
 			return
 		}
 		w.Back()
@@ -593,3 +613,85 @@ func Restore(nav model.Navigation) (ok bool) {
 
 // Use: the user acts in this look: the menu's answers come to it.
 func Use() { with(func(_ *model.Way, m *model.Menu) { m.Use() }) }
+
+type invitationPage struct {
+	Links    []menus.InviteCard `json:"links"`
+	Heading  string             `json:"heading"`
+	Add      string             `json:"add"`
+	Expires  string             `json:"expires"`
+	Language string             `json:"language"`
+	Copy     string             `json:"copy"`
+	Copied   string             `json:"copied"`
+	Share    string             `json:"share"`
+	QR       string             `json:"qr"`
+	Edit     string             `json:"edit"`
+	Delete   string             `json:"delete"`
+	Confirm  string             `json:"confirm"`
+	Failed   string             `json:"failed"`
+	Busy     bool               `json:"busy"`
+}
+
+func invitationOf(m *model.Menu, l model.PageLine) *invitationPage {
+	links := menus.InviteCards()
+	if links == nil {
+		return nil
+	}
+	copied := lang.T(lang.HomeCopied)
+	for i := range links {
+		keys := append(slices.Clone(l.Keys), "links", links[i].Key)
+		text, _ := m.ShownAt(keys, menus.Item{Key: "copy", Busy: l.Item.Busy})
+		links[i].Copied = text == copied
+	}
+	return &invitationPage{
+		Links: links, Heading: lang.T(lang.InviteHeading), Add: lang.T(lang.HomeInvite),
+		Expires: lang.T(lang.InviteExpires, "%@"), Language: lang.Language(),
+		Copy: lang.T(lang.Copy), Copied: copied, Share: lang.T(lang.InviteShare), QR: lang.T(lang.SyncShowQR), Edit: lang.T(lang.InviteEdit),
+		Delete: lang.T(lang.HomeDelete), Confirm: lang.T(lang.HomeDeleteForever), Failed: lang.T(lang.InviteFailed), Busy: l.Item.Busy,
+	}
+}
+
+// Invitation acts on a stable row key. QR opens the selected link’s page.
+func Invitation(place, key, action string) (result string) {
+	with(func(_ *model.Way, m *model.Menu) {
+		l, ok := lineAt(place, 0)
+		if !ok || !slices.Equal(l.Keys, []string{"call", "invite"}) || !slices.Equal(m.Navigation().Path, l.Keys) {
+			return
+		}
+		m.Use()
+		switch action {
+		case "add", "delete":
+			if menus.ChangeInvitation(key, action == "add") {
+				result = "ok"
+			}
+			return
+		}
+		keys := append(slices.Clone(l.Keys), "links", key)
+		b, _ := json.Marshal(keys)
+		js, err := menus.Menu(string(b))
+		var items []menus.Item
+		if err != nil || json.Unmarshal([]byte(js), &items) != nil {
+			return
+		}
+		for _, it := range items {
+			if it.Key != action || it.Off || it.Busy {
+				continue
+			}
+			switch action {
+			case "show-qr", "edit":
+				if !m.Open(append(keys, it.Key), true) {
+					m.Open(l.Keys, false)
+					return
+				}
+			case "share":
+				m.ShareAt(append(keys, it.Key))
+			case "copy":
+				m.Do(keys, it)
+			default:
+				return
+			}
+			result = "ok"
+			return
+		}
+	})
+	return result
+}

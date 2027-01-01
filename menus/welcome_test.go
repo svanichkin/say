@@ -104,10 +104,15 @@ func TestWall(t *testing.T) {
 	}
 	// Settings → Privacy: the people apart too.
 	calls := a.privacyMenu(contacts.PrivCalls, true)
-	if got := keysOf(calls); got != "mode: mode:contacts mode:nobody never always < x" || !itemByKey(t, calls, "mode:contacts").Tick {
+	if got := keysOf(calls); got != "mode: mode:contacts mode:nobody exceptions < x" || !itemByKey(t, calls, "mode:contacts").Tick {
 		t.Fatalf("our contacts: %s", got)
 	}
-	if got := itemByKey(t, calls, "always").Text; got != lang.T(lang.PrivAlwaysAllow)+" "+lang.T(lang.PrivAdd) {
+	group := itemByKey(t, calls, "exceptions")
+	if group.Text != lang.T(lang.PrivExceptions) || keysOf(group.Open()) != "never always < x" {
+		t.Fatal(group.Text, keysOf(group.Open()))
+	}
+	calls = group.Open()
+	if got := itemByKey(t, calls, "always").Text; got != lang.T(lang.PrivAlwaysAllow) {
 		t.Fatalf("always, none: %q", got)
 	}
 	never := itemByKey(t, calls, "never").Open()
@@ -119,11 +124,11 @@ func TestWall(t *testing.T) {
 	if r := a.Store().Privacy(contacts.PrivCalls); len(r.Never) != 0 || len(r.Always) != 1 {
 		t.Fatalf("Bob always: %+v", r)
 	}
-	if got := itemByKey(t, a.privacyMenu(contacts.PrivCalls, true), "always").Text; got != lang.T(lang.PrivAlwaysAllow)+" 1" {
+	if got := itemByKey(t, group.Open(), "always").Text; got != lang.T(lang.PrivAlwaysAllow)+" 1" {
 		t.Fatalf("always, one: %q", got)
 	}
-	if got := keysOf(a.privacyMenu(contacts.PrivPhoto, true)); got != "mode: mode:contacts mode:nobody never < x" {
-		t.Fatalf("the photo: %s", got)
+	if got := itemByKey(t, a.privacyMenu(contacts.PrivCalls, true), "exceptions").Text; got != lang.T(lang.PrivExceptions)+" 1" {
+		t.Fatal(got)
 	}
 	done := itemByKey(t, a.Root(), "w:done")
 	if done.Off {
@@ -288,6 +293,31 @@ func TestWallSameCard(t *testing.T) {
 	for _, w := range b.written {
 		if !strings.Contains(w, `"id":"7"`) || !strings.Contains(w, "Annie") || strings.Contains(w, `"image"`) {
 			t.Fatalf("not the card it was filled in from: %s", w)
+		}
+	}
+}
+
+func TestPrivacyExceptions(t *testing.T) {
+	a := newHome(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
+	for _, sec := range contacts.PrivSections {
+		for mode, key := range map[string]string{contacts.ModeAll: "never", contacts.ModeNobody: "always", contacts.ModeContacts: "exceptions"} {
+			itemByKey(t, a.privacyMenu(sec, true), "mode:"+mode).Do()
+			rows := a.privacyMenu(sec, true)
+			if got := keysOf(rows); got != "mode: mode:contacts mode:nobody "+key+" < x" {
+				t.Fatal(sec, mode, got)
+			}
+			it := itemByKey(t, rows, key)
+			if it.Text != lang.T(lang.PrivExceptions) || it.Name != it.Text || !it.Apart {
+				t.Fatal(sec, mode, it.Text)
+			}
+			next := it.Open()
+			if key == "exceptions" {
+				if keysOf(next) != "never always < x" || next[0].Text == next[1].Text {
+					t.Fatal(sec, keysOf(next))
+				}
+			} else if next[0].Field == nil {
+				t.Fatal("expected people search", sec, mode)
+			}
 		}
 	}
 }

@@ -258,6 +258,9 @@ var hoverMenu struct {
 // showed.
 func HoverAt(col, row int) {
 	if !api.ChatConnected() {
+		if pixelMode && col > 0 && row > 0 && HomeShown() {
+			hoverPairing(col, row)
+		}
 		return
 	}
 	vp := viewportNone

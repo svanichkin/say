@@ -203,8 +203,7 @@ func cellIndex(row, sub string) int {
 	return utf8.RuneCountInString(row[:at])
 }
 
-// The address field chosen shows the chat's blinking cursor, no
-// placeholder; on and off in turn.
+// The hint stays visible through both blink phases until actual input.
 func TestHomeFieldCursor(t *testing.T) {
 	startMenu(t)
 	homeKey(keys.Down)
@@ -219,11 +218,29 @@ func TestHomeFieldCursor(t *testing.T) {
 		t.Fatal("a field chosen, no blink")
 	}
 	now := time.Now()
-	if on := at(now); !strings.Contains(on, "▏") || strings.Contains(on, lang.T(lang.HomeDial)) {
-		t.Fatalf("the empty field chosen: the cursor, no placeholder: %q", on)
+	hint := lang.T(lang.HomeDial)
+	if on := at(now); !strings.Contains(on, "▏"+hint) {
+		t.Fatalf("empty field lost its hint: %q", on)
 	}
-	if off := at(now.Add(-cursorBlinkPeriod)); strings.Contains(off, "▏") {
-		t.Fatalf("the cursor off: %q", off)
+	if off := at(now.Add(-cursorBlinkPeriod)); strings.Contains(off, "▏") || !strings.Contains(off, hint) {
+		t.Fatalf("hint blinked with cursor: %q", off)
+	}
+	homeKey('2')
+	if typed := at(time.Now()); strings.Contains(typed, hint) || !strings.Contains(typed, "2▏") {
+		t.Fatalf("first character did not replace the hint: %q", typed)
+	}
+	homeKey(0x7f)
+	if cleared := at(time.Now()); !strings.Contains(cleared, "▏"+hint) {
+		t.Fatalf("hint missing after clearing: %q", cleared)
+	}
+}
+
+func TestEmptyDraftPlaceholder(t *testing.T) {
+	layout := homeLayout{editing: true}
+	it := menus.Item{Field: &menus.Field{Value: "1", Suffix: "%", Placeholder: "Введите код"}}
+	text, _ := layout.homeLine(it, true, true, [3]int{})
+	if !strings.HasSuffix(text, it.Field.Placeholder) || strings.Contains(text, "%") || layout.homeColumnWidth([]menus.Item{it}) < utf8.RuneCountInString(text) {
+		t.Fatalf("cleared draft: %q", text)
 	}
 }
 
@@ -236,4 +253,150 @@ func welcomedConf(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return filepath.Join(d, "c.json")
+}
+
+func TestClassicInvitationEditor(t *testing.T) {
+	startMenu(t)
+	m := homeModel()
+	if !m.Open([]string{"invite", "+"}, true) {
+		t.Fatal("opening invitation form")
+	}
+	old := pixelMode
+	pixelMode = true
+	defer func() { pixelMode = old }()
+	check := func(want string) {
+		t.Helper()
+		layout := readHomeLayout(m)
+		col := layout.stack[len(layout.stack)-1]
+		if col.items[0].Key != "inv:name" {
+			t.Fatal("wrong field")
+		}
+		line, _ := layout.homeLine(col.items[0], col.cur == 0, true, [3]int{})
+		if !strings.Contains(line, want) || (want != lang.T(lang.InviteName) && strings.Contains(line, lang.T(lang.InviteName))) {
+			t.Fatalf("name row %q, want %q (selection %d)", line, want, col.cur)
+		}
+	}
+	hint := lang.T(lang.InviteName)
+	check(hint)
+	m.Click(0)
+	if it, ok := homeCurrent(m); !ok || it.Key != "inv:name" {
+		t.Fatal("click left the name field")
+	}
+	homeKey('Я')
+	check("Я")
+	homeKey(keys.Down)
+	check("Я")
+	homeKey(keys.Up)
+	check("Я")
+	homePaste("на")
+	check("Яна")
+	m.Choose(1)
+	check("Яна")
+	m.Choose(0)
+	for range 3 {
+		homeKey(0x7f)
+	}
+	check(hint)
+	homeKey('\r')
+	check(hint)
+	m.Choose(0)
+	homePaste("Друзья")
+	m.Choose(3)
+	check("Друзья")
+	layout := readHomeLayout(m)
+	form := layout.stack[len(layout.stack)-1]
+	if homeChoices(form.items) || len(form.items) != 5 || !form.items[3].Back || !form.items[4].Close {
+		t.Fatal("new invitation must have only back and close below the line")
+	}
+	if len(menus.InviteCards()) != 0 {
+		t.Fatal("draft saved before leaving")
+	}
+	m.Enter()
+	if !slices.Equal(m.Navigation().Path, []string{"invite"}) {
+		t.Fatal("did not return to list")
+	}
+	cards := menus.InviteCards()
+	if len(cards) != 1 || cards[0].Title != "Друзья" {
+		t.Fatalf("created invitations: %+v", cards)
+	}
+	m.Enter()
+	check(hint)
+	m.Back()
+	if len(menus.InviteCards()) != 1 {
+		t.Fatal("empty draft saved on back")
+	}
+	m.Enter()
+	homePaste("Семья")
+	m.Back()
+	if cards := menus.InviteCards(); len(cards) != 2 || cards[0].Title != "Семья" {
+		t.Fatal("last edit lost on back")
+	}
+	m.Enter()
+	m.Choose(1)
+	m.Enter()
+	if it, ok := homeCurrent(m); !ok || it.Key != "t:0s" {
+		t.Fatal("expected unlimited lifetime")
+	}
+	m.Enter()
+	if len(m.Navigation().Path) == 3 {
+		m.Back()
+	}
+	if len(menus.InviteCards()) != 2 {
+		t.Fatal("leaving the picker saved the draft")
+	}
+	m.Choose(4)
+	m.Enter()
+	if len(menus.InviteCards()) != 3 {
+		t.Fatal("explicit unlimited choice lost on close")
+	}
+}
+
+func TestClassicInviteLimit(t *testing.T) {
+	startMenu(t)
+	m := homeModel()
+	if !m.Open([]string{"invite", "+", "inv:people"}, true) {
+		t.Fatal("opening limit picker")
+	}
+	old := pixelMode
+	pixelMode = true
+	defer func() { pixelMode = old }()
+	layout := readHomeLayout(m)
+	col := layout.stack[len(layout.stack)-1]
+	i := slices.IndexFunc(col.items, func(it menus.Item) bool { return it.Key == "n:own" })
+	if i < 0 {
+		t.Fatal("missing custom limit")
+	}
+	width := layout.homeColumnWidth(col.items)
+	m.Click(i)
+	hint := lang.T(lang.InvitePeopleOwn)
+	check := func(want string) {
+		t.Helper()
+		const cols, rows = 110, 31
+		line := rowsOf(homeANSI(cols, rows), rows, cols)[(rows+1)/2]
+		if !strings.Contains(line, want) {
+			t.Fatalf("wanted %q on selected row: %q", want, line)
+		}
+	}
+	check(hint)
+	homePaste("100001")
+	homeKey(keys.Up)
+	homeKey(keys.Down)
+	check(hint)
+	homePaste("37")
+	check("37")
+	homeKey(keys.Up)
+	layout = readHomeLayout(m)
+	col = layout.stack[len(layout.stack)-1]
+	if layout.homeColumnWidth(col.items) != width || !homeChoices(col.items) {
+		t.Error("custom limit changed the layout")
+	}
+	m.Back()
+	m.Enter()
+	check("37")
+	homeKey(0x7f)
+	homeKey(0x7f)
+	check(hint)
+	homeKey(keys.Up)
+	homeKey(keys.Down)
+	check(hint)
 }

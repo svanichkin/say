@@ -14,18 +14,22 @@ import (
 // card's file (.vcf) opened in Say: the system hands it to the app, the app
 // to these.
 
-// OpenLink opens a say: link: a device in the book at its address, the card
-// of the person (known: true); an address no one in the book has, its
-// address in the Call tab's field with that tab shown, ready to call (the
-// address, for a look with a field of its own: OpenURL's).
+// OpenLink opens a choice of targets for a multi-device invitation. For
+// a single address it shows the matching card or fills the dial field.
+// A true result means navigation has already been handled.
 func (a *homeApp) OpenLink(link string) (contacts.Device, bool, error) {
 	if a.openPair(link) {
 		return contacts.Device{}, true, nil
 	}
-	d, err := contacts.ParseDevice(link) // the address in Braille too
+	devices, err := a.takeInvite(link) // the address in Braille too; an invitation's pass kept
 	if err != nil {
 		return contacts.Device{}, false, err
 	}
+	if len(devices) > 1 {
+		a.chooseMode(devices, "")
+		return contacts.Device{}, true, nil
+	}
+	d := devices[0]
 	host := d.Host
 	sn := a.Store().Snapshot()
 	show := func(keys []string) (contacts.Device, bool, error) {
@@ -49,6 +53,24 @@ func (a *homeApp) OpenLink(link string) (contacts.Device, bool, error) {
 	menu.Get().GoTo(a.callPath("dial")) // the Call tab, the field chosen (its own column's item: no column)
 	return d, false, nil
 }
+
+// Additional addresses are optional, after the name and before the
+// portrait. Linked devices validate the same invitation after sync.
+func (a *homeApp) takeInvite(s string) ([]contacts.Device, error) {
+	devices, pass, err := contacts.ParseInviteTargets(s)
+	if err != nil {
+		return nil, err
+	}
+	if pass != nil {
+		if err := a.Store().KeepInvitation(devices, pass); err != nil {
+			return nil, err
+		}
+	}
+	return devices, nil
+}
+
+// WithoutPass is a link opened, for a log: an invitation's pass left out.
+func WithoutPass(link string) string { return contacts.WithoutPass(link) }
 
 // OpenCard takes the card in the file at path (a .vcf opened in Say) among
 // the pending ones and opens it there: confirm it, add it to someone, or

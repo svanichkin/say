@@ -40,8 +40,8 @@ The same call in a terminal, the video drawn in text cells:
 - **Built for bad networks.** The send rate follows the path as WebRTC's
   does, a lost packet costs only itself, and NAT hole punching finds a
   direct link.
-- **Quiet when idle.** Between calls Say shows no one its local or public
-  address; the local network and the direct link are opened only for a call.
+- **Offline sync.** Linked devices can find each other on a local network
+  between calls, even without internet access. You can turn off local discovery.
 - **Chat and files** during a call, as fast as the path allows: a file is asked about before it comes, and either side can stop it.
 - **No one sees whether you are online**: Say asks no one and tells no one.
   A call goes to all of a person's devices at once and rings before it is
@@ -139,16 +139,12 @@ older versions cannot show its picture. Update both sides.
    Then the home screen opens with **Contacts**, the field **Call an
    address** and **Settings**. **Settings → Profile** changes your card and
    who sees your photo later.
-2. Open your card, first in **Contacts**: Enter on this device's address
-   copies it, and **Share** (⧉) gives your card away as a `.vcf`. Send it to
-   a friend; opening the card or a `say:` link in Say offers to call.
-   Or, under **Call an address**, choose **Invite a friend** → **Share
-   address**: it sends a link to a page that offers Say for your friend's
-   device and then calls you from it. Where the system has no sharing, the
-   link is copied.
-3. Your friend types or pastes it into **Call an address**, then chooses
-   **Call** (or **Call in ghost mode**). You see **INCOMING CALL**; choose
-   **Accept the call** to answer.
+2. Open **Invite a friend** and select **+**. In the classic interface,
+   enter a name or choose a limit and leave the form. Open the invitation
+   and share its link or QR code with your friend.
+3. Your friend opens the invitation or pastes the link into **Call an
+   address** and calls you. Choose **Accept the call** to answer.
+   To link your own devices, open **Settings → Synchronization**.
 
 ![The home screen](docs/images/gui-contacts.png)
 
@@ -211,3 +207,9 @@ Say is dual-licensed:
 ### Donate
 
 Monero 41uoDd1PNKm7j4LaBHHZ77ZPbEwEJzaRHhjEqFtKLZeWjd4sNfs3mtpbw1mcQrnNLBKWSJgui9ELEUz217Ui6kF13SmF4t5
+
+## Call passes
+
+[Protocol 27](https://github.com/svanichkin/sayproto/blob/main/docs/asking.md#12-call-passes)
+adds personal passes after answer. Protocol 26 supports invitation proofs.
+Linked devices share pass records when contact sync is enabled.
