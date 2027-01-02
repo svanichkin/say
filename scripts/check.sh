@@ -16,7 +16,7 @@ export PATH=/opt/homebrew/bin:$PATH
 export GOFLAGS=-tags=nobignum
 pkgs=("$@")
 if [ ${#pkgs[@]} -eq 0 ]; then
-	pkgs=(./app ./cmd/say ./cmd/sayapp ./cells ./term ./clip ./tones ./look ./lang/... ./menus/... ./photo ./ui ./keys ./gui ./hud ./fonts ./desk/...)
+	pkgs=(./app ./cmd/say ./cmd/sayapp ./cells ./term ./clip ./tones ./look ./lang/... ./internal/... ./menus/... ./photo ./ui ./keys ./gui ./hud ./fonts ./desk/...)
 fi
 failed=0
 step() { # name, then the command; shows its first lines on failure

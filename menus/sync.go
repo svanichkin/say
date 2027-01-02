@@ -2,8 +2,8 @@ package menus
 
 import (
 	"fmt"
+	"github.com/svanichkin/say/internal/syncprefs"
 	"github.com/svanichkin/saycore/contacts"
-	"github.com/svanichkin/saycore/ghost"
 	"github.com/svanichkin/saycore/prefs"
 	"runtime"
 	"strings"
@@ -57,19 +57,10 @@ func sharePreferencesLocked() {
 	if menuApp == nil {
 		return
 	}
-	store := menuApp.Store()
-	appearance := prefs.Store{Groups: map[string]prefs.Group{"mask": ghost.MaskPreference()}, Refresh: menu.Refresh}
+	syncprefs.Share(menuApp.Store(), menuPreferences(), facePreference)
 	if facePreference.Read != nil {
-		appearance.Groups["face"] = facePreference
 		go applySharedLook()
 	}
-	voice := prefs.Store{Groups: map[string]prefs.Group{"voices": ghost.VoicePreference()}, Refresh: menu.Refresh}
-	store.SharePreferences(contacts.Preferences{
-		General: menuPreferences(), Appearance: appearance,
-		Voice: voice,
-		Lock:  &prefs.Lock, Changes: prefs.Changes,
-	})
-	store.ConfigureCloud(appearance, voice)
 }
 
 func (a *homeApp) syncMenu() []menu.Item {

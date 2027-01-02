@@ -3,7 +3,6 @@ package menus
 import (
 	"encoding/json"
 	"errors"
-	"github.com/svanichkin/saycore/core"
 	"github.com/svanichkin/saycore/prefs"
 	"log"
 	"os"
@@ -122,7 +121,7 @@ func writeMenuLocked(k string, at int64) error {
 }
 
 func menuPreferences() prefs.Store {
-	groups := core.NetworkPreferences()
+	groups := make(map[string]prefs.Group)
 	for _, k := range []string{"sounds", "lookup", "shortcuts", "classic"} {
 		groups[k] = prefs.Group{Read: func() ([]byte, time.Time, error) {
 			sounds.Lock()
