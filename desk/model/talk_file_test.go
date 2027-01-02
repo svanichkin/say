@@ -54,3 +54,16 @@ func TestFileLineActs(t *testing.T) {
 		t.Error("lines compared wrong")
 	}
 }
+
+func TestFileQueueActionsAndResumeConsent(t *testing.T) {
+	queued := fileActs(api.File{QueueID: 92, State: api.FileWaiting}, true)
+	if len(queued) != 1 || queued[0].Key != "cancel:92" {
+		t.Fatal(queued)
+	}
+	for _, verified := range []bool{false, true} {
+		acts := fileActs(api.File{State: api.FileOffered, Verified: verified}, false)
+		if (len(acts) == 3 && acts[1].Key == FileResume) != verified {
+			t.Fatal(verified, acts)
+		}
+	}
+}

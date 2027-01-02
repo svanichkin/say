@@ -24,6 +24,27 @@ The person you call learns your Yggdrasil address. Unless you call in ghost
 mode, they may also learn your IP address (for a direct link), your device's
 name and your contact card. In ghost mode they learn only your address.
 
+## Interrupted file transfers
+
+If you accept a file with resume enabled, Say can keep a partial copy
+and a recovery record in your local profile for ten minutes. If Say is
+closed, it removes expired parts on the next start. Restarting the app
+does not resume a transfer automatically. Both people need a new call and
+the recipient must accept the file again. Blocking a caller does not erase
+an existing partial copy immediately.
+
+## Service lookup
+
+Automatic service lookup is off by default. In the classic interface and
+the native Apple and Android call screens you can ask for a preview of an
+unknown Say address. You can also enable automatic lookup under **Settings →
+Privacy → Service lookup** on this device.
+
+A lookup reveals your Yggdrasil address and Say version to the destination.
+Opening a public Micron link sends the selected page path to the same
+destination. Say does not send contact details or form values in these
+requests. Looking at a personal About page never opens its links.
+
 ## Contacts
 
 Say reads your address book (with your permission) to show the people you
@@ -81,10 +102,14 @@ your device. Say sends no camera frames to a server for recognition.
 
 A phone asleep cannot answer a call by itself, so the iPhone and Android
 apps register with Say's relay: it keeps your Yggdrasil address and the push
-token Apple or Google gave the app. Updated phones also register a
+token Apple or Google gave the app. Your phone must also register a
 wake policy with address fingerprints, public verification keys and
-expiry times. The relay uses the last registered policy until it is
-replaced or removed. It does not receive private call passes. When someone calls
+expiry times. A phone can authorize linked devices that sync contacts
+to send their own call exclusions as address fingerprints. The relay
+can see which devices exchange those restrictions. A linked device can
+remove only its own exclusions. The last received rules stay in effect
+until updated or removed. Say checks access again on the phone.
+The relay does not receive private call passes. When someone calls
 you, their Say asks the relay to wake your phone with a push. The relay
 sees who asks to wake whom, but none of the call. Deleting the app ends the
 registration: its push token stops working.

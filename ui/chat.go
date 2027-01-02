@@ -148,7 +148,7 @@ const chatActGap = 3
 // chatActMark is an act's mark and its colour: ✓ green takes the file,
 // x red (an x with words) declines or stops it (CLAUDE.md, Интерфейс 7).
 func chatActMark(key string) (string, [3]int) {
-	if key == model.FileAccept {
+	if key == model.FileAccept || key == model.FileResume {
 		return "✓", look.Green
 	}
 	return "x", look.Red

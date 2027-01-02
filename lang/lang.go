@@ -11,6 +11,8 @@ import (
 
 // The menus' (package home).
 const (
+	ServiceLookup       Key = "ServiceLookup"
+	ServiceNotice       Key = "ServiceNotice"
 	SyncAuto            Key = "SyncAuto"
 	SyncDirect          Key = "SyncDirect"
 	SyncExternal        Key = "SyncExternal"
@@ -346,6 +348,8 @@ const (
 	PeerSaid         Key = "PeerSaid"
 	NotRegular       Key = "NotRegular"
 	WaitFile         Key = "WaitFile"
+	FileResume       Key = "FileResume"
+	FileLegacy       Key = "FileLegacy"
 	UnknownCodec     Key = "UnknownCodec"
 	Codecs           Key = "Codecs"
 )

@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "Søg efter tjenester",
+  "ServiceNotice": "Ved søgning kan modtageren se din Yggdrasil-adresse og Say-version.",
   "SyncOS": "Styresystem",
   "SyncLinked": "Dato for tilknytning",
   "SyncAuto": "Automatisk",
@@ -121,7 +123,9 @@
   "TxFailed": "Afsendelse af filen %s mislykkedes: %s",
   "PeerSaid": "modparten: %s",
   "NotRegular": "kun almindelige filer kan sendes",
-  "WaitFile": "Vent, til den aktuelle fil er sendt: %s",
+  "WaitFile": "I kø · %s",
+  "FileResume": "Genoptag i 10 min",
+  "FileLegacy": "Uden kontrol og genoptagelse",
   "UnknownCodec": "Modparten sender tale som %s, som denne version af Say ikke kan afkode. Opdater begge sider til samme version.",
   "Codecs": "Tale: du sender %s, modparten sender %s.",
   "MicOff": "Mikrofonen er slået fra",

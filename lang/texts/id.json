@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "Pencarian layanan",
+  "ServiceNotice": "Saat mencari, penerima dapat melihat alamat Yggdrasil dan versi Say Anda.",
   "SyncOS": "Sistem operasi",
   "SyncLinked": "Tanggal ditautkan",
   "SyncAuto": "Otomatis",
@@ -121,7 +123,9 @@
   "TxFailed": "Gagal mengirim berkas %s: %s",
   "PeerSaid": "lawan bicara: %s",
   "NotRegular": "hanya berkas biasa yang bisa dikirim",
-  "WaitFile": "Tunggu sampai berkas saat ini terkirim: %s",
+  "WaitFile": "Dalam antrean · %s",
+  "FileResume": "Bisa dilanjutkan 10 menit",
+  "FileLegacy": "Tanpa verifikasi atau pelanjutan",
   "UnknownCodec": "Lawan bicara mengirim suara sebagai %s, yang tidak bisa didekode oleh versi Say ini. Perbarui kedua sisi ke versi yang sama.",
   "Codecs": "Suara: kamu mengirim %s, lawan bicara mengirim %s.",
   "MicOff": "Mikrofon mati",

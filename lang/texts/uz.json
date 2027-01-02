@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "Xizmatlarni qidirish",
+  "ServiceNotice": "Qidiruv vaqtida qabul qiluvchi Yggdrasil manzilingiz va Say versiyasini koʻradi.",
   "SyncOS": "Operatsion tizim",
   "SyncLinked": "Ulangan sana",
   "SyncAuto": "Avtomatik",
@@ -121,7 +123,9 @@
   "TxFailed": "%s faylini yuborib bo‘lmadi: %s",
   "PeerSaid": "suhbatdosh: %s",
   "NotRegular": "faqat oddiy fayllarni yuborish mumkin",
-  "WaitFile": "Joriy fayl yuborilguncha kuting: %s",
+  "WaitFile": "Navbatda · %s",
+  "FileResume": "10 daqiqa davom ettirish",
+  "FileLegacy": "Tekshirish va davom ettirish yo‘q",
   "UnknownCodec": "Suhbatdosh ovozni %s ko‘rinishida yuboradi, Say’ning bu versiyasi uni dekodlay olmaydi. Ikkala tomonni bir xil versiyaga yangilang.",
   "Codecs": "Ovoz: siz %s yuborasiz, suhbatdosh — %s.",
   "MicOff": "Mikrofon o‘chirilgan",

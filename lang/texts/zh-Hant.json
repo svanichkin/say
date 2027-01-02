@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "搜尋服務",
+  "ServiceNotice": "搜尋時，對方會看到你的 Yggdrasil 位址和 Say 版本。",
   "SyncOS": "作業系統",
   "SyncLinked": "連結日期",
   "SyncAuto": "自動",
@@ -121,7 +123,9 @@
   "TxFailed": "傳送檔案 %s 失敗：%s",
   "PeerSaid": "對方：%s",
   "NotRegular": "只能傳送一般檔案",
-  "WaitFile": "請等待目前的檔案傳送完畢：%s",
+  "WaitFile": "排隊中 · %s",
+  "FileResume": "10 分鐘內可續傳",
+  "FileLegacy": "無校驗或續傳",
   "UnknownCodec": "對方以 %s 傳送語音，此版本的 Say 無法解碼。請將雙方更新到同一版本。",
   "Codecs": "語音：你傳送 %s，對方傳送 %s。",
   "MicOff": "麥克風已關閉",

@@ -296,7 +296,7 @@ func said(ls []model.Line) {
 			for _, a := range l.Acts {
 				local, key := l.Local, a.Key
 				b := C.gtk_button_new_with_label(str(a.Text))
-				if key == model.FileAccept {
+				if key == model.FileAccept || key == model.FileResume {
 					class(b, "suggested-action")
 				} else {
 					class(b, "destructive-action")

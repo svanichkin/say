@@ -920,6 +920,20 @@ func (m *Menu) ToFirst() {
 
 // ---- a field typed in natively (the system skin's) ----
 
+// LookupDial uses the current dial field so both desktop layouts keep the
+// same opt-in, warning and navigation as the shared address menu.
+func (m *Menu) LookupDial(raw string, ghost bool) {
+	raw = strings.TrimSpace(raw)
+	if ghost || !menus.CanLookupService(raw) {
+		return
+	}
+	cs := m.Columns()
+	if len(cs) == 0 || len(cs) > 2 {
+		return
+	}
+	m.SetField(append(slices.Clone(cs[len(cs)-1].Keys), "dial"), raw, true)
+}
+
 // SetField sets the field at keys to v; one that does something with its
 // value (an address called) only when done (Return).
 func (m *Menu) SetField(keys []string, v string, done bool) {

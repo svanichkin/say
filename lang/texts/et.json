@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "Teenuste otsing",
+  "ServiceNotice": "Otsingu ajal näeb saaja sinu Yggdrasili aadressi ja Say versiooni.",
   "SyncOS": "Operatsioonisüsteem",
   "SyncLinked": "Linkimise kuupäev",
   "SyncAuto": "Automaatne",
@@ -121,7 +123,9 @@
   "TxFailed": "Faili %s saatmine nurjus: %s",
   "PeerSaid": "vestluskaaslane: %s",
   "NotRegular": "saata saab ainult tavalisi faile",
-  "WaitFile": "Oota, kuni praegune fail on saadetud: %s",
+  "WaitFile": "Järjekorras · %s",
+  "FileResume": "Jätkatav 10 min",
+  "FileLegacy": "Kontrolli ja jätkamiseta",
   "UnknownCodec": "Vestluskaaslane saadab häält kujul %s, mida see Say versioon dekodeerida ei oska. Uuenda mõlemad pooled samale versioonile.",
   "Codecs": "Hääl: sina saadad %s, vestluskaaslane saadab %s.",
   "MicOff": "Mikrofon on väljas",

@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "Palveluhaku",
+  "ServiceNotice": "Haussa vastaanottaja näkee Yggdrasil-osoitteesi ja Say-versiosi.",
   "SyncOS": "Käyttöjärjestelmä",
   "SyncLinked": "Linkityspäivä",
   "SyncAuto": "Automaattinen",
@@ -121,7 +123,9 @@
   "TxFailed": "Tiedoston %s lähetys epäonnistui: %s",
   "PeerSaid": "toinen osapuoli: %s",
   "NotRegular": "vain tavallisia tiedostoja voi lähettää",
-  "WaitFile": "Odota, että nykyinen tiedosto on lähetetty: %s",
+  "WaitFile": "Jonossa · %s",
+  "FileResume": "Jatkettavissa 10 min",
+  "FileLegacy": "Ei tarkistusta tai jatkamista",
   "UnknownCodec": "Toinen osapuoli lähettää ääntä muodossa %s, jota tämä Say-versio ei osaa purkaa. Päivitä molemmat osapuolet samaan versioon.",
   "Codecs": "Ääni: sinä lähetät %s, toinen osapuoli lähettää %s.",
   "MicOff": "Mikrofoni on pois päältä",

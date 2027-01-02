@@ -612,8 +612,8 @@ func drawOwn() {
 // Mac's tab: the field, then round buttons: a call by voice, by video, ghost
 // mode's switch. Enter calls by video.
 var dial struct {
-	edit, voice, video, ghost widget
-	on, ghostOn               bool
+	edit, voice, video, ghost, info widget
+	on, ghostOn                     bool
 }
 
 func makeDial() widget {
@@ -623,13 +623,17 @@ func makeDial() widget {
 	connect(ptr(dial.edit), "changed", dialTyped)
 	dial.voice = class(iconButton("call-start-symbolic", "", func() { dialCall(api.WayVoice) }), "say-round")
 	dial.video = class(iconButton("camera-video-symbolic", "", func() { dialCall(api.WayVideo) }), "say-round")
+	dial.info = class(iconButton("dialog-information-symbolic", "", func() {
+		win.m.LookupDial(textIn(dial.edit), dial.ghostOn)
+	}), "say-round")
 	dial.ghost = class(iconButton("security-high-symbolic", "", func() {
 		dial.ghostOn = !dial.ghostOn
 		classIf(dial.ghost, dial.ghostOn, "say-lit")
+		dialTyped()
 	}), "say-round")
 	group := C.adw_preferences_group_new()
 	C.adw_preferences_group_add((*C.AdwPreferencesGroup)(ptr(group)), dial.edit)
-	return boxOf(down, 18, group, shares(dial.voice, dial.video, dial.ghost))
+	return boxOf(down, 18, group, shares(dial.voice, dial.video, dial.ghost, dial.info))
 }
 
 func showDial(on bool, it menus.Item) {
@@ -638,6 +642,7 @@ func showDial(on bool, it menus.Item) {
 		tip(dial.voice, lang.T(lang.CallPlain)) // in the language now chosen
 		tip(dial.video, lang.T(lang.CallVideo))
 		tip(dial.ghost, menus.GhostMode())
+		tip(dial.info, menus.ServiceLookupName()+" · "+menus.ServiceLookupNotice())
 		C.adw_preferences_row_set_title(rowOf(dial.edit), str(it.Field.Placeholder))
 		if !dial.on {
 			C.gtk_widget_grab_focus(dial.edit)
@@ -649,7 +654,9 @@ func showDial(on bool, it menus.Item) {
 
 // dialTyped: the call buttons only with an address typed.
 func dialTyped() {
-	some := strings.TrimSpace(textIn(dial.edit)) != ""
+	addr := strings.TrimSpace(textIn(dial.edit))
+	some := addr != ""
+	enable(dial.info, !dial.ghostOn && menus.CanLookupService(addr))
 	enable(dial.voice, some)
 	enable(dial.video, some)
 }

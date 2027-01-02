@@ -52,7 +52,7 @@ func TestMenu(t *testing.T) {
 	m.Enter()
 	at(t, m, "privacy")
 	m.Enter()
-	if got := keysOf(top(m)); !strings.HasSuffix(got, "lan p2p < x") {
+	if got := keysOf(top(m)); !strings.HasSuffix(got, "lan p2p services < x") {
 		t.Fatalf("the privacy: %s", got)
 	}
 	lan := core.LAN()

@@ -95,7 +95,7 @@ func drawBubbles(s *canvas, w, top int) int {
 				chat.acts = append(chat.acts, chatAct{r: box, local: l.Local, key: a.Key})
 				if s != nil && y+ah > top && y < top+s.h {
 					fill, ink := theme.cSelected, theme.cDanger
-					if a.Key == model.FileAccept {
+					if a.Key == model.FileAccept || a.Key == model.FileResume {
 						fill = accent()
 						ink = contrasting(fill)
 					}

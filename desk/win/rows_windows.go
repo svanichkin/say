@@ -682,6 +682,9 @@ func paneProc(m uint32, wp, lp uintptr) (uintptr, bool) {
 		case wnd.back:
 			action(d, "\uE72B", normal)
 			return 1, true
+		case dial.info:
+			roundButton(d, signInfo, roundPlain)
+			return 1, true
 		case dial.voice:
 			roundButton(d, signVoice, roundPlain)
 			return 1, true

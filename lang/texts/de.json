@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "Dienstsuche",
+  "ServiceNotice": "Bei der Suche sieht die Gegenstelle deine Yggdrasil-Adresse und Say-Version.",
   "SyncOS": "Betriebssystem",
   "SyncLinked": "Verknüpft am",
   "SyncAuto": "Automatisch",
@@ -121,7 +123,9 @@
   "TxFailed": "Senden der Datei %s fehlgeschlagen: %s",
   "PeerSaid": "Gegenstelle: %s",
   "NotRegular": "nur normale Dateien können gesendet werden",
-  "WaitFile": "Warte, bis die aktuelle Datei gesendet ist: %s",
+  "WaitFile": "In Warteschlange · %s",
+  "FileResume": "10 Min. fortsetzbar",
+  "FileLegacy": "Ohne Prüfsumme und Fortsetzung",
   "UnknownCodec": "Die Gegenstelle sendet Sprache als %s, was diese Say-Version nicht dekodieren kann. Bringe beide Seiten auf dieselbe Version.",
   "Codecs": "Sprache: du sendest %s, die Gegenstelle sendet %s.",
   "MicOff": "Mikrofon ist aus",

@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "Vyhľadávanie služieb",
+  "ServiceNotice": "Pri vyhľadávaní príjemca uvidí vašu adresu Yggdrasil a verziu Say.",
   "SyncOS": "Operačný systém",
   "SyncLinked": "Dátum prepojenia",
   "SyncAuto": "Automaticky",
@@ -121,7 +123,9 @@
   "TxFailed": "Odoslanie súboru %s zlyhalo: %s",
   "PeerSaid": "protistrana: %s",
   "NotRegular": "odoslať sa dajú len bežné súbory",
-  "WaitFile": "Počkaj, kým sa odošle aktuálny súbor: %s",
+  "WaitFile": "V poradí · %s",
+  "FileResume": "Obnovenie do 10 min",
+  "FileLegacy": "Bez overenia a obnovenia",
   "UnknownCodec": "Protistrana posiela hlas ako %s, ktorý táto verzia Say nevie dekódovať. Aktualizuj obe strany na rovnakú verziu.",
   "Codecs": "Hlas: posielaš %s, protistrana posiela %s.",
   "MicOff": "Mikrofón je vypnutý",

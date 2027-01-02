@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "Service lookup",
+  "ServiceNotice": "Lookup reveals your Yggdrasil address and Say version to the recipient.",
   "SyncOS": "Operating system",
   "SyncLinked": "Date linked",
   "SyncAuto": "Automatic",
@@ -121,7 +123,9 @@
   "TxFailed": "File send failed: %s: %s",
   "PeerSaid": "peer: %s",
   "NotRegular": "only regular files can be sent",
-  "WaitFile": "Wait until the current file is sent: %s",
+  "WaitFile": "Queued · %s",
+  "FileResume": "Resumable for 10 min",
+  "FileLegacy": "No checksum or resume",
   "UnknownCodec": "The peer sends voice as %s, which this Say version cannot decode. Update both sides to the same version.",
   "Codecs": "Voice: you send %s, the peer sends %s.",
   "MicOff": "Microphone is off",

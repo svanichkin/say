@@ -19,7 +19,9 @@ var sounds struct {
 	sync.Mutex
 	path   string
 	loaded bool
-	Off    bool `json:"sounds_off"`
+	Off    bool       `json:"sounds_off"`
+	Lookup bool       `json:"lookup_services,omitempty"`
+	Pins   []shortcut `json:"service_shortcuts,omitempty"`
 }
 
 // loadSounds reads the switch beside the settings' file cfg (once for
@@ -27,14 +29,24 @@ var sounds struct {
 func loadSounds(cfg string) {
 	sounds.Lock()
 	defer sounds.Unlock()
-	if cfg == "" || sounds.loaded && sounds.path == strings.TrimSuffix(cfg, filepath.Ext(cfg))+"-menu.json" {
+	if cfg == "" {
+		sounds.loaded = false
+		sounds.path = ""
+		sounds.Lookup = false
+		sounds.Pins = nil
 		return
 	}
-	sounds.loaded, sounds.Off = true, false // on, until a file says not
+	if sounds.loaded && sounds.path == strings.TrimSuffix(cfg, filepath.Ext(cfg))+"-menu.json" {
+		return
+	}
+	sounds.Pins = nil
+	sounds.loaded, sounds.Off, sounds.Lookup = true, false, false // on, until a file says not
 	base := strings.TrimSuffix(cfg, filepath.Ext(cfg))
 	sounds.path = base + "-menu.json"
 	if data, err := os.ReadFile(sounds.path); err == nil {
 		if err := json.Unmarshal(data, &sounds); err != nil {
+			sounds.Lookup = false
+			sounds.Pins = nil
 			log.Printf("[menu] %s: %v", sounds.path, err)
 		}
 		return
@@ -59,15 +71,30 @@ func MenuSounds() bool {
 func SetMenuSounds(on bool) {
 	sounds.Lock()
 	sounds.Off = !on
-	path := sounds.path
-	data, _ := json.Marshal(struct {
-		Off bool `json:"sounds_off"`
-	}{sounds.Off})
-	sounds.Unlock()
-	if path != "" {
-		if err := os.WriteFile(path, data, 0o644); err != nil {
-			log.Printf("[menu] the sounds' switch not kept: %v", err)
+	saveMenuPrefs()
+}
+
+// ServiceLookupEnabled is a local, opt-in preference. It is not synchronized.
+func ServiceLookupEnabled() bool {
+	sounds.Lock()
+	defer sounds.Unlock()
+	return sounds.Lookup
+}
+
+func setServiceLookup(on bool) {
+	sounds.Lock()
+	sounds.Lookup = on
+	saveMenuPrefs()
+}
+
+// Called with sounds locked. Serialize both switches together.
+func saveMenuPrefs() {
+	if sounds.path != "" {
+		data, _ := json.Marshal(&sounds)
+		if err := os.WriteFile(sounds.path, data, 0600); err != nil {
+			log.Printf("[menu] settings not kept: %v", err)
 		}
 	}
+	sounds.Unlock()
 	menu.Refresh()
 }

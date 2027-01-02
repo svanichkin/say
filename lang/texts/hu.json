@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "Szolgáltatáskeresés",
+  "ServiceNotice": "Kereséskor a címzett látja az Yggdrasil-címedet és a Say verzióját.",
   "SyncOS": "Operációs rendszer",
   "SyncLinked": "Összekapcsolás dátuma",
   "SyncAuto": "Automatikus",
@@ -121,7 +123,9 @@
   "TxFailed": "A(z) %s fájl küldése sikertelen: %s",
   "PeerSaid": "másik fél: %s",
   "NotRegular": "csak normál fájlok küldhetők",
-  "WaitFile": "Várd meg, amíg az aktuális fájl elküldődik: %s",
+  "WaitFile": "Sorban · %s",
+  "FileResume": "10 percig folytatható",
+  "FileLegacy": "Ellenőrzés és folytatás nélkül",
   "UnknownCodec": "A másik fél %s formátumban küldi a hangot, amit a Say ezen verziója nem tud dekódolni. Frissítsd mindkét oldalt ugyanarra a verzióra.",
   "Codecs": "Hang: te %s formátumban küldesz, a másik fél %s formátumban.",
   "MicOff": "A mikrofon ki van kapcsolva",

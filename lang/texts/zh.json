@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "搜索服务",
+  "ServiceNotice": "搜索时，对方将看到你的 Yggdrasil 地址和 Say 版本。",
   "SyncOS": "操作系统",
   "SyncLinked": "关联日期",
   "SyncAuto": "自动",
@@ -121,7 +123,9 @@
   "TxFailed": "发送文件 %s 失败：%s",
   "PeerSaid": "对方：%s",
   "NotRegular": "只能发送普通文件",
-  "WaitFile": "请等待当前文件发送完毕：%s",
+  "WaitFile": "队列中 · %s",
+  "FileResume": "10 分钟内可续传",
+  "FileLegacy": "不支持校验或续传",
   "UnknownCodec": "对方以 %s 发送语音，此版本的 Say 无法解码。请将双方更新到同一版本。",
   "Codecs": "语音：你发送 %s，对方发送 %s。",
   "MicOff": "麦克风已关闭",

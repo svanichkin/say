@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "Sök efter tjänster",
+  "ServiceNotice": "Vid sökning ser mottagaren din Yggdrasil-adress och Say-version.",
   "SyncOS": "Operativsystem",
   "SyncLinked": "Länkad den",
   "SyncAuto": "Automatiskt",
@@ -121,7 +123,9 @@
   "TxFailed": "Sändning av filen %s misslyckades: %s",
   "PeerSaid": "motparten: %s",
   "NotRegular": "bara vanliga filer kan skickas",
-  "WaitFile": "Vänta tills den aktuella filen har skickats: %s",
+  "WaitFile": "I kö · %s",
+  "FileResume": "Återuppta inom 10 min",
+  "FileLegacy": "Utan kontroll eller återupptagning",
   "UnknownCodec": "Motparten skickar röst som %s, vilket den här versionen av Say inte kan avkoda. Uppdatera båda sidor till samma version.",
   "Codecs": "Röst: du skickar %s, motparten skickar %s.",
   "MicOff": "Mikrofonen är av",

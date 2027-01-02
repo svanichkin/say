@@ -339,17 +339,29 @@ func init() {
 		"api.CallAddress": func(a arguments) answer {
 			return acts(func() error { return actions.Current().DialAddress(a.text(0), a.int(1), a.on(2)) })
 		},
-		"menus.BeginPreview":       func(a arguments) answer { menus.BeginPreview(a.text(0)); return answer{} },
-		"menus.CancelPreview":      func(a arguments) answer { menus.CancelPreview(a.text(0)); return answer{} },
-		"menus.ServicePreview":     func(a arguments) answer { return value(menus.ServicePreview(a.text(0), a.text(1))) },
-		"menus.GhostMode":          func(arguments) answer { return value(menus.GhostMode()) },
-		"menus.Walled":             func(arguments) answer { return value(menus.Walled()) },
-		"api.HangUp":               func(arguments) answer { return does(actions.Current().HangUp) },
-		"menus.PairingHint":        func(arguments) answer { return value(menus.PairingHint()) },
-		"menus.PairingCameraError": func(arguments) answer { return value(menus.PairingCameraError()) },
-		"menus.PairingCode":        func(a arguments) answer { return value(menus.PairingCode(a.text(0))) },
-		"menus.Photo":              func(a arguments) answer { return answer{bytes: menus.Photo(a.text(0), a.text(1))} },
-		"api.Noise":                func(a arguments) answer { return answer{bytes: api.Noise(a.int(0), a.int(1))} },
+		"menus.BeginPreview":  func(a arguments) answer { menus.BeginPreview(a.text(0)); return answer{} },
+		"menus.CancelPreview": func(a arguments) answer { menus.CancelPreview(a.text(0)); return answer{} },
+		"menus.SetServiceShortcut": func(a arguments) answer {
+			return value(menus.SetServiceShortcut(a.text(0), a.on(1)))
+		},
+		"menus.ServiceQuery": func(a arguments) answer {
+			return value(menus.ServiceQuery(a.text(0), a.text(1), a.text(2)))
+		},
+		"menus.ServiceDocument": func(a arguments) answer {
+			return value(menus.ServiceDocument(a.text(0), a.text(1), a.text(2), a.text(3)))
+		},
+		"menus.ServiceLookupEnabled": func(arguments) answer { return value(menus.ServiceLookupEnabled()) },
+		"menus.ServiceLookupName":    func(arguments) answer { return value(menus.ServiceLookupName()) },
+		"menus.ServiceLookupNotice":  func(arguments) answer { return value(menus.ServiceLookupNotice()) },
+		"menus.CanLookupService":     func(a arguments) answer { return value(menus.CanLookupService(a.text(0))) },
+		"menus.GhostMode":            func(arguments) answer { return value(menus.GhostMode()) },
+		"menus.Walled":               func(arguments) answer { return value(menus.Walled()) },
+		"api.HangUp":                 func(arguments) answer { return does(actions.Current().HangUp) },
+		"menus.PairingHint":          func(arguments) answer { return value(menus.PairingHint()) },
+		"menus.PairingCameraError":   func(arguments) answer { return value(menus.PairingCameraError()) },
+		"menus.PairingCode":          func(a arguments) answer { return value(menus.PairingCode(a.text(0))) },
+		"menus.Photo":                func(a arguments) answer { return answer{bytes: menus.Photo(a.text(0), a.text(1))} },
+		"api.Noise":                  func(a arguments) answer { return answer{bytes: api.Noise(a.int(0), a.int(1))} },
 
 		"menu.edit": func(a arguments) answer {
 			var keys []string

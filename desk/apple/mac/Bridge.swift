@@ -67,7 +67,21 @@ func MenusOpenCard(_ path: String?, _ e: NSErrorPointer) -> Bool { Go.ask("menus
 func ApiCallAddress(_ addr: String?, _ way: Int, _ inGhost: Bool, _ e: NSErrorPointer) -> Bool { Go.ask("api.CallAddress", addr ?? "", way, inGhost).done(e) }
 func MenusBeginPreview(_ id: String?) { Go.ask("menus.BeginPreview", id ?? "") }
 func MenusCancelPreview(_ id: String?) { Go.ask("menus.CancelPreview", id ?? "") }
-func MenusServicePreview(_ id: String?, _ address: String?) -> String { Go.ask("menus.ServicePreview", id ?? "", address ?? "").string }
+func MenusSetServiceShortcut(_ payload: String, _ on: Bool) -> Bool {
+    Go.ask("menus.SetServiceShortcut", payload, on).bool
+}
+
+func MenusServiceQuery(_ id: String, _ address: String, _ payload: String) -> String {
+    Go.ask("menus.ServiceQuery", id, address, payload).string
+}
+
+func MenusServiceDocument(_ id: String, _ address: String, _ path: String, _ rev: String) -> String {
+    Go.ask("menus.ServiceDocument", id, address, path, rev).string
+}
+func MenusServiceLookupEnabled() -> Bool { Go.ask("menus.ServiceLookupEnabled").bool }
+func MenusServiceLookupName() -> String { Go.ask("menus.ServiceLookupName").string }
+func MenusServiceLookupNotice() -> String { Go.ask("menus.ServiceLookupNotice").string }
+func MenusCanLookupService(_ raw: String) -> Bool { Go.ask("menus.CanLookupService", raw).bool }
 func MenusGhostMode() -> String { Go.ask("menus.GhostMode").string }
 func MenusWalled() -> Bool { Go.ask("menus.Walled").bool }
 func ApiHangUp() { Go.ask("api.HangUp") }

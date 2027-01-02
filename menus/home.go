@@ -247,7 +247,7 @@ func (a *homeApp) callItems() []menu.Item {
 	if a.classicLook() {
 		invite.Open, invite.Enter = a.classicInvites, nil
 	}
-	return append(items, a.historyItem(), invite)
+	return append(append(items, a.historyItem(), invite), a.shortcuts("calls")...)
 }
 
 // callMenu is a system look's Call tab: its parts at the left.
@@ -310,6 +310,7 @@ func (a *homeApp) contactsMenu() []menu.Item {
 		it.Apart = i == 0 // our card above, set apart
 		items = append(items, it)
 	}
+	items = append(items, a.shortcuts("contacts")...)
 	if n := len(sn.Pending); n > 0 {
 		items = append(items, menu.Item{Key: "pending", Text: lang.T(lang.HomePending) + " " + strconv.Itoa(n), Open: a.pendingMenu})
 	}
@@ -429,7 +430,7 @@ func (a *homeApp) personMenu(uid string) []menu.Item {
 		name("family", p.Family, lang.HomeFamily, "name", func(p *contacts.Person, v string) { p.Family = v }),
 		name("middle", p.Middle, lang.HomeMiddle, "", func(p *contacts.Person, v string) { p.Middle = v }),
 		name("nick", p.Nick, lang.HomeNick, "name", func(p *contacts.Person, v string) { p.Nick = v }),
-		name("about", p.About, lang.HomeAbout, "", func(p *contacts.Person, v string) { p.About = v }),
+		a.aboutItem(uid),
 	}
 	if it, ok := a.personLookItem(p); ok {
 		items = append(items, it)
@@ -691,6 +692,7 @@ func (a *homeApp) settingsMenu() []menu.Item {
 	if own != nil {
 		items = append(items, own()...)
 	}
+	items = append(items, a.shortcuts("settings")...)
 	items = append(items, a.diagItem()) // last: how Say is connected
 	return append(items, menu.BackItem(), menu.CloseItem())
 }

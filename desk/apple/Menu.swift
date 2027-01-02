@@ -1339,33 +1339,102 @@ struct DialTab: View {
     @State private var bad = false
     @State private var inGhost = false
 
-    @State private var preview = ""
+    private struct ServicePage: Codable {
+        struct Pin: Codable {
+            let label, payload: String
+            let on: Bool
+        }
+        let pins: [Pin]?
+        struct Line: Codable {
+            let field, value, kind, submit: String?
+            let checked: Bool?
+            let text: String
+            let heading: Bool?
+            let target: String?
+        }
+        let lines: [Line]
+        let rev: Int
+    }
+
+    private struct Query: Encodable {
+        let page: ServicePage
+        let at: Int
+        let edits: [String:String]
+    }
+    @State private var pins: [String:Bool] = [:]
+    @State private var fields: [String:String] = [:]
+    @State private var pages: [ServicePage] = []
     @State private var generation: String?
     @State private var edited = false
+    @State private var failed = false
 
     private func stopPreview() {
         if let generation { MenusCancelPreview(generation) }
         generation = nil
+        failed = false
     }
 
     private func update(_ next: String, user: Bool) {
         let pasted = next.count > text.count + 1
         stopPreview()
-        preview = ""
+        pins.removeAll(); fields.removeAll(); pages.removeAll()
         text = next
         edited = user
-        if user && pasted { discover() }
+        if user && pasted && MenusServiceLookupEnabled() { discover() }
     }
 
-    private func discover() {
-        guard edited, !inGhost, !text.isEmpty, generation == nil, preview.isEmpty else { return }
-        let id = UUID().uuidString, raw = text
+    private func discover(path: String = "", at: Int? = nil) {
+        guard edited, !inGhost, generation == nil, pages.count <= 16,
+              path.isEmpty == pages.isEmpty, MenusCanLookupService(text) else { return }
+        let id = UUID().uuidString, raw = text, rev = String(pages.last?.rev ?? 0)
+        var payload: String?
+        if let at, let page = pages.last {
+            guard let data = try? JSONEncoder().encode(Query(page: page, at: at, edits: fields)) else { return }
+            payload = String(decoding: data, as: UTF8.self)
+        }
+        let request = payload
         MenusBeginPreview(id)
+        failed = false
         generation = id
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = MenusServicePreview(id, raw)
+            let result = request.map { MenusServiceQuery(id, raw, $0) } ?? MenusServiceDocument(id, raw, path, rev)
+            let page = try? JSONDecoder().decode(ServicePage.self, from: Data(result.utf8))
             DispatchQueue.main.async {
-                if generation == id { generation = nil; preview = result }
+                guard generation == id else { return }
+                generation = nil
+                if let page { fields.removeAll(); pages.append(page) } else { failed = true }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func serviceRow(_ page: ServicePage, _ line: ServicePage.Line, _ i: Int) -> some View {
+        let key = String(i)
+        if let field = line.field {
+            if let kind = line.kind {
+                let on = fields[key].map { $0 == "1" } ?? (line.checked == true)
+                HStack {
+                    Text(verbatim: line.text)
+                    Spacer()
+                    RowIconButton(icon: on ? "checkmark.circle.fill" : "circle") {
+                        if kind == "radio" {
+                            for j in page.lines.indices where page.lines[j].field == field { fields[String(j)] = "0" }
+                        }
+                        fields[key] = on && kind != "radio" ? "0" : "1"
+                    }
+                }
+            } else {
+                TextField(line.text, text: Binding(get: { fields[key] ?? line.value ?? "" }, set: { fields[key] = $0 }))
+            }
+        } else {
+            HStack {
+                Text(verbatim: line.text).fontWeight(line.heading == true ? .semibold : .regular)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let path = line.target, pages.count <= 16 {
+                    RowIconButton(icon: line.submit == nil ? "ellipsis" : "paperplane") {
+                        discover(path: path, at: line.submit == nil ? nil : i)
+                    }
+                }
             }
         }
     }
@@ -1376,24 +1445,51 @@ struct DialTab: View {
                 TextField(placeholder, text: Binding(get: { text }, set: { update($0, user: true) }))
                     .addressTyping()
                     .submitLabel(.go)
-                    .onSubmit { discover() }
+                    .onSubmit { if MenusServiceLookupEnabled() { discover() } }
                     .onAppear { if !value.isEmpty { update(value, user: false) } }
                     .onChange(of: value) { update($0, user: false) }
                     .rowBehind(blinks: bad, clear: false)
             }
             if generation != nil {
                 Bare { ProgressView().controlSize(.small) }
-            } else if !preview.isEmpty {
+            } else if let page = pages.last {
                 Block {
-                    Text(verbatim: preview)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if pages.count > 1 {
+                        HStack {
+                            RowIconButton(icon: "chevron.left") { fields.removeAll(); pages.removeLast(); failed = false }
+                            Text(verbatim: pages[pages.count - 2].lines.first?.text ?? "")
+                        }
+                    }
+                    ForEach(page.pins ?? [], id: \.payload) { pin in
+                        Toggle(isOn: Binding(get: { pins[pin.payload] ?? pin.on }, set: { value in
+                            if MenusSetServiceShortcut(pin.payload, value) { pins[pin.payload] = value }
+                        })) { Text(verbatim: pin.label) }
+                    }
+                    ForEach(page.lines.indices, id: \.self) { i in
+                        let line = page.lines[i]
+                        serviceRow(page, line, i)
+                    }
                 }
+            } else if edited && !inGhost && MenusCanLookupService(text) {
+                Block {
+                    HStack {
+                        Text(verbatim: MenusServiceLookupName())
+                        Spacer()
+                        RowIconButton(icon: "magnifyingglass") { discover() }
+                    }
+                    if !MenusServiceLookupEnabled() {
+                        Text(verbatim: MenusServiceLookupNotice()).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if failed {
+                Bare { Image(systemName: "exclamationmark.triangle").foregroundStyle(.secondary) }
             }
             Bare {
                 HStack(spacing: 12) {
                     RoundCall(icon: "phone", off: text.isEmpty, label: "") { call(ApiWayVoice) }
                     RoundCall(icon: "video", off: text.isEmpty, label: "") { call(ApiWayVideo) }
-                    RoundGhost(on: inGhost, off: false, label: MenusGhostMode()) { stopPreview(); preview = ""; inGhost.toggle() }
+                    RoundGhost(on: inGhost, off: false, label: MenusGhostMode()) { stopPreview(); pins.removeAll(); fields.removeAll(); pages.removeAll(); inGhost.toggle() }
                 }
             }
         }

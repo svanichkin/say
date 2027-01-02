@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "Pretraživanje usluga",
+  "ServiceNotice": "Pri pretraživanju primatelj vidi vašu adresu Yggdrasil i verziju aplikacije Say.",
   "SyncOS": "Operacijski sustav",
   "SyncLinked": "Datum povezivanja",
   "SyncAuto": "Automatski",
@@ -121,7 +123,9 @@
   "TxFailed": "Slanje datoteke %s nije uspjelo: %s",
   "PeerSaid": "sugovornik: %s",
   "NotRegular": "mogu se slati samo obične datoteke",
-  "WaitFile": "Pričekaj da se trenutna datoteka pošalje: %s",
+  "WaitFile": "Na čekanju · %s",
+  "FileResume": "Nastavak do 10 min",
+  "FileLegacy": "Bez provjere i nastavka",
   "UnknownCodec": "Sugovornik šalje glas kao %s, što ova verzija Saya ne može dekodirati. Ažuriraj obje strane na istu verziju.",
   "Codecs": "Glas: ti šalješ %s, sugovornik šalje %s.",
   "MicOff": "Mikrofon je isključen",

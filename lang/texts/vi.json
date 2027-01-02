@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "Tìm dịch vụ",
+  "ServiceNotice": "Khi tìm kiếm, người nhận sẽ thấy địa chỉ Yggdrasil và phiên bản Say của bạn.",
   "SyncOS": "Hệ điều hành",
   "SyncLinked": "Ngày liên kết",
   "SyncAuto": "Tự động",
@@ -121,7 +123,9 @@
   "TxFailed": "Không gửi được tệp %s: %s",
   "PeerSaid": "bên kia: %s",
   "NotRegular": "chỉ gửi được tệp thông thường",
-  "WaitFile": "Hãy chờ tệp hiện tại gửi xong: %s",
+  "WaitFile": "Đang chờ · %s",
+  "FileResume": "Tiếp tục trong 10 phút",
+  "FileLegacy": "Không kiểm tra hoặc tiếp tục",
   "UnknownCodec": "Bên kia gửi giọng nói dạng %s, phiên bản Say này không giải mã được. Hãy cập nhật cả hai bên lên cùng một phiên bản.",
   "Codecs": "Giọng nói: bạn gửi %s, bên kia gửi %s.",
   "MicOff": "Micrô đang tắt",

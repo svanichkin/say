@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "Carian perkhidmatan",
+  "ServiceNotice": "Semasa carian, penerima melihat alamat Yggdrasil dan versi Say anda.",
   "SyncOS": "Sistem pengendalian",
   "SyncLinked": "Tarikh dipautkan",
   "SyncAuto": "Automatik",
@@ -121,7 +123,9 @@
   "TxFailed": "Gagal menghantar fail %s: %s",
   "PeerSaid": "rakan bual: %s",
   "NotRegular": "hanya fail biasa boleh dihantar",
-  "WaitFile": "Tunggu sehingga fail semasa dihantar: %s",
+  "WaitFile": "Dalam giliran · %s",
+  "FileResume": "Sambung dalam 10 min",
+  "FileLegacy": "Tiada pengesahan atau sambungan semula",
   "UnknownCodec": "Rakan bual menghantar suara sebagai %s, yang tidak dapat dinyahkod oleh versi Say ini. Kemas kini kedua-dua pihak ke versi yang sama.",
   "Codecs": "Suara: anda menghantar %s, rakan bual menghantar %s.",
   "MicOff": "Mikrofon dimatikan",

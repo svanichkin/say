@@ -60,7 +60,14 @@ func (a *homeApp) callModeMenu(d contacts.Device) []menu.Item {
 		a.mu.Unlock()
 		actions.Current().Dial(func() { a.Call(d, w) })
 	}
-	ghostTo := func(on bool) { a.SetGhost(d.Host, on) }
+	ghostTo := func(on bool) {
+		if on {
+			a.mu.Lock()
+			a.clearServiceLocked()
+			a.mu.Unlock()
+		}
+		a.SetGhost(d.Host, on)
+	}
 	items = append(items, wayItems(a.LastWay(d.Host), a.Ghost(d.Host), true, false, call, ghostTo)...)
 	return append(items, menu.BackItem(), menu.CloseItem())
 }
@@ -68,9 +75,10 @@ func (a *homeApp) callModeMenu(d contacts.Device) []menu.Item {
 // chooseMode opens the way to call an address typed or pasted: it shows
 // under the field (the first column's, or the Call tab's), opened at once.
 func (a *homeApp) chooseMode(devices []contacts.Device, raw string) {
+	lookup := raw != "" && len(devices) == 1 && CanLookupService(raw)
 	a.mu.Lock()
 	a.clearServiceLocked()
-	if raw != "" && len(devices) == 1 {
+	if lookup {
 		a.lookupLocked(raw, devices[0])
 	}
 	a.typed = devices
@@ -90,7 +98,14 @@ func (a *homeApp) typedItem() (menu.Item, bool) {
 	}
 	if len(devices) == 1 {
 		d := devices[0]
-		return menu.Item{Key: "typed", Text: d.Shown(), Open: func() []menu.Item { return a.callModeMenu(d) }}, true
+		return menu.Item{Key: "typed", Text: d.Shown(), Open: func() []menu.Item { return a.callModeMenu(d) }, Leave: func() {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			if p := a.service; p != nil && p.target == d && p.loading {
+				p.cancel()
+				a.service = &serviceResult{target: d, raw: p.raw, cancel: func() {}}
+			}
+		}}, true
 	}
 	return menu.Item{Key: "typed", Text: lang.T(lang.HomeDevice), Open: func() []menu.Item {
 		items := make([]menu.Item, 0, len(devices)+2)

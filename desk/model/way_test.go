@@ -303,3 +303,56 @@ func TestWayWall(t *testing.T) {
 		t.Fatal("welcomed: no tabs")
 	}
 }
+
+func TestDialServiceConsent(t *testing.T) {
+	core.LoadPrefs("", false, false)
+	if testing.Short() {
+		t.Skip("starts a Yggdrasil node")
+	}
+	dir := t.TempDir()
+	if err := api.Configure(&api.Settings{AudioCodec: "opus", Menu: welcomedConf(t), Contacts: dir, ContactsFixed: true, NoLAN: true, NoDirect: true, Key: filepath.Join(dir, "key.json"), Port: 7777}); err != nil {
+		t.Fatal(err)
+	}
+	defer api.Stop()
+	if err := menus.StartMenu(); err != nil {
+		t.Fatal(err)
+	}
+	if err := api.Start(); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(3 * time.Second); !menus.CanLookupService("202::11") && time.Now().Before(end); {
+		time.Sleep(time.Millisecond * 10)
+	}
+	if !menus.CanLookupService("202::11") {
+		t.Fatal("test address unavailable")
+	}
+	m := NewMenu(nil)
+	defer m.Stop()
+	w := NewWay(m)
+	menus.SetLook(func() (bool, bool) { return false, true }, func(bool) {})
+	t.Cleanup(func() { menus.SetLook(nil, nil) })
+	m.refresh()
+	w.ChooseTab("call")
+	w.Now(true)
+	w.ChoosePart("dial")
+	if s := w.Now(true); s.Kind != PageDial {
+		t.Fatalf("dial missing %v", w.Navigation())
+	}
+	m.LookupDial("202::11", true)
+	m.LookupDial("invalid", false)
+	if w.Now(true).Kind != PageDial {
+		t.Fatal("ghost or invalid lookup opened a service")
+	}
+	m.LookupDial("202::11", false)
+	for end := time.Now().Add(time.Second); len(m.Columns()) < 3 && time.Now().Before(end); {
+		time.Sleep(time.Millisecond)
+	}
+
+	s := w.Now(true)
+	for _, line := range s.Lines {
+		if line.Item.Key == "service:notice" {
+			return
+		}
+	}
+	t.Fatalf("missing service warning %v", w.Navigation())
+}

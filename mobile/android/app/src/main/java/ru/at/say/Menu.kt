@@ -69,6 +69,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import ru.at.say.core.api.Api
@@ -961,24 +962,128 @@ fun DialTab(placeholder: String, value: String) {
     var text by remember(value) { mutableStateOf(value) }
     var bad by remember { mutableStateOf(false) }
     var ghost by remember { mutableStateOf(false) }
+    var edited by remember(value) { mutableStateOf(false) }
+    val pins = remember(value) { androidx.compose.runtime.mutableStateMapOf<String,Boolean>() }
+    val edits = remember(value) { androidx.compose.runtime.mutableStateMapOf<String,String>() }
+    var pages by remember(value) { mutableStateOf(emptyList<JSONObject>()) }
+    var task by remember(value) { mutableStateOf<String?>(null) }
+    var failed by remember(value) { mutableStateOf(false) }
+    fun clear() {
+        task?.let { Menus.cancelPreview(it) }
+        task = null
+        pins.clear()
+        edits.clear()
+        pages = emptyList()
+        failed = false
+    }
+    val previewScope = rememberCoroutineScope()
+    fun lookup(path: String = "", at: Int? = null) {
+        if (ghost || !edited || task != null || !Menus.canLookupService(text) ||
+            pages.size > 16 || path.isEmpty() != pages.isEmpty()) return
+        failed = false
+        task = java.util.UUID.randomUUID().toString()
+        val id = task!!
+        val address = text
+        val rev = pages.lastOrNull()?.optInt("rev") ?: 0
+        val payload = at?.let { JSONObject().put("page", pages.last()).put("at", it).put("edits", JSONObject(edits.toMap())).toString() }
+        Menus.beginPreview(id)
+        previewScope.launch {
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                if (payload == null) Menus.serviceDocument(id, address, path, rev.toString()) else Menus.serviceQuery(id, address, payload)
+            }
+            if (task == id) {
+                task = null
+                val page = runCatching { JSONObject(result) }.getOrNull()
+                if (page != null) { edits.clear(); pages = pages + page } else failed = true
+            }
+        }
+    }
+    DisposableEffect(value) {
+        onDispose { task?.let { Menus.cancelPreview(it) } }
+    }
     LaunchedEffect(bad) { if (bad) { kotlinx.coroutines.delay(600); bad = false } }
     fun call(way: Long) {
+        clear()
         try { Api.callAddress(text.trim(), way, ghost) } catch (_: Exception) { bad = true }
     }
     ColumnList {
         Block {
             Box(Modifier.background(if (bad) MaterialTheme.colorScheme.error.copy(alpha = 0.3f) else Color.Transparent)) {
                 Behind {
-                    PlainInput(text, { text = it }, placeholder, Modifier.weight(1f),
+                    PlainInput(text, {
+                        val pasted = it.length > text.length + 1
+                        clear()
+                        text = it
+                        edited = true
+                        if (pasted && Menus.serviceLookupEnabled()) lookup()
+                    }, placeholder, Modifier.weight(1f),
                         KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                        KeyboardActions(onGo = { call(Api.WayVideo) }))
+                        KeyboardActions(onGo = { if (Menus.serviceLookupEnabled()) lookup() }))
                 }
             }
         }
+        if (task != null) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        } else if (pages.isNotEmpty()) {
+            Block {
+                if (pages.size > 1) Behind {
+                    RowIcon(Icons.AutoMirrored.Filled.ArrowBack) { edits.clear(); pages = pages.dropLast(1); failed = false }
+                }
+                val offers = pages.last().optJSONArray("pins")
+                if (offers != null) for (j in 0 until offers.length()) {
+                    val pin = offers.getJSONObject(j)
+                    val payload = pin.getString("payload")
+                    Behind {
+                        Text(pin.getString("label"), Modifier.weight(1f))
+                        androidx.compose.material3.Switch(pins[payload] ?: pin.optBoolean("on"), { on ->
+                            if (Menus.setServiceShortcut(payload, on)) pins[payload] = on
+                        })
+                    }
+                }
+                val lines = pages.last().getJSONArray("lines")
+                for (i in 0 until lines.length()) {
+                    val line = lines.getJSONObject(i)
+                    val target = line.optString("target")
+                    Behind {
+                        val k = i.toString()
+                        val field = line.optString("field")
+                        val kind = line.optString("kind")
+                        if (field.isNotEmpty() && kind.isEmpty()) {
+                            PlainInput(edits[k] ?: line.optString("value"), { edits[k] = it }, line.getString("text"),
+                                Modifier.weight(1f), KeyboardOptions.Default, KeyboardActions.Default)
+                        } else Text(line.getString("text"), Modifier.weight(1f),
+                            fontWeight = if (line.optBoolean("heading")) FontWeight.SemiBold else FontWeight.Normal)
+                        if (kind.isNotEmpty()) {
+                            val checked = edits[k]?.let { it == "1" } ?: line.optBoolean("checked")
+                            val change: () -> Unit = {
+                                if (kind == "radio") for (j in 0 until lines.length()) {
+                                    if (lines.getJSONObject(j).optString("field") == field) edits[j.toString()] = "0"
+                                }
+                                edits[k] = if (checked && kind != "radio") "0" else "1"
+                            }
+                            if (kind == "radio") androidx.compose.material3.RadioButton(checked, change)
+                            else androidx.compose.material3.Checkbox(checked, { change() })
+                        }
+                        if (target.isNotEmpty() && pages.size <= 16) RowIcon(Icons.Filled.MoreHoriz) {
+                            lookup(target, if (line.has("submit")) i else null)
+                        }
+                    }
+                }
+            }
+        } else if (edited && !ghost && Menus.canLookupService(text)) {
+            Block {
+                Behind {
+                    Text(Menus.serviceLookupName(), Modifier.weight(1f))
+                    RowIcon(Icons.Filled.Search) { lookup() }
+                }
+                if (!Menus.serviceLookupEnabled()) Behind { Text(Menus.serviceLookupNotice()) }
+            }
+        }
+        if (failed) Icon(Icons.Filled.Warning, null)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             RoundCall("phone", text.isEmpty(), "") { call(Api.WayVoice) }
             RoundCall("video", text.isEmpty(), "") { call(Api.WayVideo) }
-            RoundGhost(ghost, false, Menus.ghostMode()) { ghost = !ghost }
+            RoundGhost(ghost, false, Menus.ghostMode()) { clear(); ghost = !ghost }
         }
     }
 }

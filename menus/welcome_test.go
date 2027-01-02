@@ -154,7 +154,7 @@ func TestProfile(t *testing.T) {
 	if got := keysOf(a.profileMenu()); got != "me card < x" {
 		t.Fatalf("the profile: %s", got)
 	}
-	if got := keysOf(itemByKey(t, a.settingsMenu(), "privacy").Open()); got != "priv:photo priv:about priv:birthday priv:calls lan p2p < x" {
+	if got := keysOf(itemByKey(t, a.settingsMenu(), "privacy").Open()); got != "priv:photo priv:about priv:birthday priv:calls lan p2p services < x" {
 		t.Fatalf("the privacy: %s", got)
 	}
 }

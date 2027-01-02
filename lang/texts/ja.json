@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "サービス検索",
+  "ServiceNotice": "検索すると相手にあなたのYggdrasilアドレスとSayのバージョンが伝わります。",
   "SyncOS": "OS",
   "SyncLinked": "リンク日",
   "SyncAuto": "自動",
@@ -121,7 +123,9 @@
   "TxFailed": "ファイル %s を送信できませんでした：%s",
   "PeerSaid": "相手：%s",
   "NotRegular": "送信できるのは通常のファイルだけです",
-  "WaitFile": "現在のファイルの送信が終わるまでお待ちください：%s",
+  "WaitFile": "待機中 · %s",
+  "FileResume": "10分間再開可能",
+  "FileLegacy": "検証・再開不可",
   "UnknownCodec": "相手は音声を %s で送っていますが、このバージョンの Say ではデコードできません。両側を同じバージョンに更新してください。",
   "Codecs": "音声：あなたは %s、相手は %s を送信。",
   "MicOff": "マイクはオフです",

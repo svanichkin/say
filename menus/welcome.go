@@ -349,6 +349,11 @@ func (a *homeApp) privacySections(apart bool) []menu.Item {
 		net := NetItems() // a block of its own
 		net[0].Apart = true
 		items = append(items, net...)
+		items = append(items, menu.Item{Key: "services", Text: ServiceLookupName(), Open: func() []menu.Item {
+			on := ServiceLookupEnabled()
+			lines := paragraph("notice", ServiceLookupNotice())
+			return append(lines, menu.Item{Key: "lookup", Text: ServiceLookupName(), State: menu.SwitchOf(on), Do: func() { setServiceLookup(!on) }}, menu.BackItem(), menu.CloseItem())
+		}})
 	}
 	return append(items, menu.BackItem(), menu.CloseItem())
 }

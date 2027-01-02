@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -249,7 +250,13 @@ func (c *Call) conversation() *session.Calls {
 // FileAct does act (FileAccept, FileDecline, FileCancel) to the file of a
 // line: ours (local) or the peer's; false: nothing to do it to now.
 func (c *Call) FileAct(local bool, act string) bool {
+	if id, ok := strings.CutPrefix(act, "cancel:"); ok && local {
+		n, err := strconv.ParseUint(id, 10, 64)
+		return err == nil && api.ChatCancelQueuedFile(n)
+	}
 	switch act {
+	case FileResume:
+		return !local && api.ChatAcceptResumableFile()
 	case FileAccept:
 		return !local && api.ChatAcceptFile()
 	case FileDecline:

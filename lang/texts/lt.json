@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "Paslaugų paieška",
+  "ServiceNotice": "Ieškant gavėjas matys jūsų „Yggdrasil“ adresą ir „Say“ versiją.",
   "SyncOS": "Operacinė sistema",
   "SyncLinked": "Susiejimo data",
   "SyncAuto": "Automatiškai",
@@ -121,7 +123,9 @@
   "TxFailed": "Nepavyko išsiųsti failo %s: %s",
   "PeerSaid": "pašnekovas: %s",
   "NotRegular": "siųsti galima tik įprastus failus",
-  "WaitFile": "Palauk, kol bus išsiųstas dabartinis failas: %s",
+  "WaitFile": "Eilėje · %s",
+  "FileResume": "Tęsti per 10 min.",
+  "FileLegacy": "Be tikrinimo ir tęsimo",
   "UnknownCodec": "Pašnekovas siunčia balsą kaip %s, kurio ši Say versija negali iškoduoti. Atnaujink abi puses iki tos pačios versijos.",
   "Codecs": "Balsas: tu siunti %s, pašnekovas siunčia %s.",
   "MicOff": "Mikrofonas išjungtas",

@@ -1,0 +1,10 @@
+AllowUsers say
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+AuthenticationMethods publickey
+AuthorizedKeysFile /etc/ssh/say.pub
+DisableForwarding yes
+PermitTunnel no
+PermitUserEnvironment no
+ForceCommand /usr/local/bin/say

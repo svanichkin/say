@@ -95,6 +95,7 @@ func SameLines(a, b []Line) bool { return slices.EqualFunc(a, b, Line.Same) }
 
 // A file's line's acts (Act.Key).
 const (
+	FileResume  = "resume"
 	FileAccept  = "accept"  // the peer's file offered: take it
 	FileDecline = "decline" // the peer's file offered: no
 	FileCancel  = "cancel"  // a file going (ours offered or sent, theirs coming): stop it
@@ -117,6 +118,10 @@ func lineOf(m api.Message) Line {
 func fileActs(f api.File, ours bool) []Act {
 	act := func(key string, k lang.Key) Act { return Act{Key: key, Text: lang.T(k)} }
 	switch {
+	case ours && f.State == api.FileWaiting && f.QueueID != 0:
+		return []Act{act(fmt.Sprintf("cancel:%d", f.QueueID), lang.FileStop)}
+	case !ours && f.State == api.FileOffered && f.Verified:
+		return []Act{act(FileAccept, lang.FileTake), act(FileResume, lang.FileResume), act(FileDecline, lang.FileDecline)}
 	case !ours && f.State == api.FileOffered:
 		return []Act{act(FileAccept, lang.FileTake), act(FileDecline, lang.FileDecline)}
 	case !ours && f.State == api.FileReceiving, ours && (f.State == api.FileAsking || f.State == api.FileSending):
@@ -130,9 +135,17 @@ func fileText(f api.File, ours bool) string {
 	case api.FileWaiting:
 		return lang.T(lang.WaitFile, f.Name)
 	case api.FileOffered:
-		return lang.T(lang.FileOffer, f.Name, formatBytes(f.Total))
+		text := lang.T(lang.FileOffer, f.Name, formatBytes(f.Total))
+		if f.Legacy {
+			text += " · " + lang.T(lang.FileLegacy)
+		}
+		return text
 	case api.FileAsking:
-		return lang.T(lang.FileAsking, f.Name, formatBytes(f.Total))
+		text := lang.T(lang.FileAsking, f.Name, formatBytes(f.Total))
+		if f.Legacy {
+			text += " · " + lang.T(lang.FileLegacy)
+		}
+		return text
 	case api.FileDeclined:
 		if f.AtPeer {
 			return lang.T(lang.FilePeerDeclined, f.Name)

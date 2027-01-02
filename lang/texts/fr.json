@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "Recherche de services",
+  "ServiceNotice": "La recherche révèle votre adresse Yggdrasil et votre version de Say au destinataire.",
   "SyncOS": "Système d’exploitation",
   "SyncLinked": "Date d’association",
   "SyncAuto": "Automatique",
@@ -121,7 +123,9 @@
   "TxFailed": "Échec de l'envoi du fichier %s : %s",
   "PeerSaid": "correspondant : %s",
   "NotRegular": "seuls les fichiers ordinaires peuvent être envoyés",
-  "WaitFile": "Attends la fin de l'envoi du fichier en cours : %s",
+  "WaitFile": "En attente · %s",
+  "FileResume": "Reprise sous 10 min",
+  "FileLegacy": "Sans vérification ni reprise",
   "UnknownCodec": "Le correspondant envoie la voix en %s, que cette version de Say ne sait pas décoder. Mets les deux côtés à la même version.",
   "Codecs": "Voix : tu envoies %s, le correspondant envoie %s.",
   "MicOff": "Le micro est coupé",

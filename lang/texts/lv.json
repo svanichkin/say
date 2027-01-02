@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "Pakalpojumu meklēšana",
+  "ServiceNotice": "Meklēšanas laikā saņēmējs redz jūsu Yggdrasil adresi un Say versiju.",
   "SyncOS": "Operētājsistēma",
   "SyncLinked": "Saistīšanas datums",
   "SyncAuto": "Automātiski",
@@ -121,7 +123,9 @@
   "TxFailed": "Neizdevās nosūtīt failu %s: %s",
   "PeerSaid": "sarunbiedrs: %s",
   "NotRegular": "sūtīt var tikai parastus failus",
-  "WaitFile": "Pagaidi, kamēr pašreizējais fails tiek nosūtīts: %s",
+  "WaitFile": "Rindā · %s",
+  "FileResume": "Atsākt 10 min laikā",
+  "FileLegacy": "Bez pārbaudes un atsākšanas",
   "UnknownCodec": "Sarunbiedrs sūta balsi kā %s, ko šī Say versija nevar dekodēt. Atjaunini abas puses uz vienu versiju.",
   "Codecs": "Balss: tu sūti %s, sarunbiedrs sūta %s.",
   "MicOff": "Mikrofons ir izslēgts",

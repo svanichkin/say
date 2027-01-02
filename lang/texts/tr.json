@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "Hizmet arama",
+  "ServiceNotice": "Arama sırasında alıcı Yggdrasil adresinizi ve Say sürümünüzü görür.",
   "SyncOS": "İşletim sistemi",
   "SyncLinked": "Bağlanma tarihi",
   "SyncAuto": "Otomatik",
@@ -121,7 +123,9 @@
   "TxFailed": "%s dosyası gönderilemedi: %s",
   "PeerSaid": "karşı taraf: %s",
   "NotRegular": "yalnızca normal dosyalar gönderilebilir",
-  "WaitFile": "Geçerli dosyanın gönderilmesini bekle: %s",
+  "WaitFile": "Sırada · %s",
+  "FileResume": "10 dk içinde sürdür",
+  "FileLegacy": "Doğrulama ve sürdürme yok",
   "UnknownCodec": "Karşı taraf sesi %s olarak gönderiyor; Say'in bu sürümü bunu çözemiyor. İki tarafı da aynı sürüme güncelle.",
   "Codecs": "Ses: sen %s gönderiyorsun, karşı taraf %s gönderiyor.",
   "MicOff": "Mikrofon kapalı",

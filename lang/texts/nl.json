@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "Diensten zoeken",
+  "ServiceNotice": "Bij het zoeken ziet de ontvanger je Yggdrasil-adres en Say-versie.",
   "SyncOS": "Besturingssysteem",
   "SyncLinked": "Gekoppeld op",
   "SyncAuto": "Automatisch",
@@ -121,7 +123,9 @@
   "TxFailed": "Verzenden van bestand %s mislukt: %s",
   "PeerSaid": "andere kant: %s",
   "NotRegular": "alleen gewone bestanden kunnen worden verzonden",
-  "WaitFile": "Wacht tot het huidige bestand is verzonden: %s",
+  "WaitFile": "In wachtrij · %s",
+  "FileResume": "10 min hervatbaar",
+  "FileLegacy": "Zonder controle of hervatten",
   "UnknownCodec": "De andere kant stuurt spraak als %s, wat deze versie van Say niet kan decoderen. Zet beide kanten op dezelfde versie.",
   "Codecs": "Spraak: jij stuurt %s, de andere kant stuurt %s.",
   "MicOff": "Microfoon staat uit",

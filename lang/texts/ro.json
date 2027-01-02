@@ -1,4 +1,6 @@
 {
+  "ServiceLookup": "Căutare servicii",
+  "ServiceNotice": "La căutare, destinatarul vede adresa ta Yggdrasil și versiunea Say.",
   "SyncOS": "Sistem de operare",
   "SyncLinked": "Data asocierii",
   "SyncAuto": "Automat",
@@ -121,7 +123,9 @@
   "TxFailed": "Trimiterea fișierului %s a eșuat: %s",
   "PeerSaid": "celălalt: %s",
   "NotRegular": "se pot trimite doar fișiere obișnuite",
-  "WaitFile": "Așteaptă să se trimită fișierul curent: %s",
+  "WaitFile": "În așteptare · %s",
+  "FileResume": "Reluare în 10 min",
+  "FileLegacy": "Fără verificare sau reluare",
   "UnknownCodec": "Celălalt trimite vocea ca %s, pe care această versiune de Say nu o poate decoda. Actualizează ambele părți la aceeași versiune.",
   "Codecs": "Voce: tu trimiți %s, celălalt trimite %s.",
   "MicOff": "Microfonul este oprit",
