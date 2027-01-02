@@ -6,6 +6,7 @@ import (
 	"github.com/svanichkin/sayproto/discovery"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/svanichkin/say/internal/micron"
 	"github.com/svanichkin/saycore/contacts"
@@ -143,5 +144,54 @@ func TestApprovedShortcut(t *testing.T) {
 	raw, _ = json.Marshal(b)
 	if SetServiceShortcut(string(raw), true) {
 		t.Fatal("unknown placement")
+	}
+}
+
+func TestSharedMenuPreferences(t *testing.T) {
+	sounds.Lock()
+	path, loaded, off, lookup, pins, classic, edited := sounds.path, sounds.loaded, sounds.Off, sounds.Lookup, sounds.Pins, sounds.Classic, sounds.Edited
+	sounds.Unlock()
+	defer func() {
+		sounds.Lock()
+		sounds.path, sounds.loaded, sounds.Off, sounds.Lookup, sounds.Pins, sounds.Classic, sounds.Edited = path, loaded, off, lookup, pins, classic, edited
+		sounds.Unlock()
+	}()
+	a, b := t.TempDir()+"/a.json", t.TempDir()+"/b.json"
+	loadSounds(a)
+	SetMenuSounds(false)
+	setServiceLookup(true)
+	chooseLook(func(bool) {}, true)
+	slot := shortcut{"202::11", discovery.Slot{At: "calls", Path: "/page/index.mu", Label: "Help"}, 1, "/page/index.mu"}
+	raw, _ := json.Marshal(slot)
+	if !SetServiceShortcut(string(raw), true) {
+		t.Fatal("pin")
+	}
+	store := menuPreferences()
+	for _, k := range []string{"sounds", "lookup", "shortcuts"} {
+		loadSounds(a)
+		value, at, e := store.Groups[k].Read()
+		if e != nil || at.IsZero() {
+			t.Fatal(k, e)
+		}
+		loadSounds(b)
+		if err := store.SetAt(k, value, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	loadSounds(a)
+	value, at, e := store.Groups["classic"].Read()
+	if e != nil || at.IsZero() || string(value) != "true" {
+		t.Fatal("missing interface preference")
+	}
+	loadSounds(b)
+	if MenuSounds() || !ServiceLookupEnabled() || !pinned(slot) {
+		t.Fatal("lost remote settings on restart")
+	}
+	if err := store.SetAt("shortcuts", []byte(`[{"Address":"invalid"}]`), at); err == nil || !pinned(slot) {
+		t.Fatal("bad shortcut replaced saved data")
+	}
+	SetMenuSounds(true)
+	if err := store.SetAt("sounds", []byte("false"), at.Add(-time.Hour)); err != nil || !MenuSounds() {
+		t.Fatal("old update")
 	}
 }

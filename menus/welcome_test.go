@@ -163,9 +163,7 @@ func TestProfile(t *testing.T) {
 // says so, WaitWelcomed waits for them (and gives up with its context).
 func TestWaitWelcomed(t *testing.T) {
 	a := newWalled(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
-	was := menuApp
-	menuApp = a
-	defer func() { menuApp = was }()
+	useTestMenu(t, a)
 	if !Walled() {
 		t.Fatal("a new Say is not walled")
 	}

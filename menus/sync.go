@@ -54,16 +54,20 @@ func ShareAppearance(face prefs.Group) {
 	sharePreferencesLocked()
 }
 func sharePreferencesLocked() {
-	if menuApp == nil || facePreference.Read == nil {
+	if menuApp == nil {
 		return
 	}
 	store := menuApp.Store()
-	appearance := prefs.Store{Groups: map[string]prefs.Group{"face": facePreference, "mask": ghost.MaskPreference()}, Refresh: menu.Refresh}
+	appearance := prefs.Store{Groups: map[string]prefs.Group{"mask": ghost.MaskPreference()}, Refresh: menu.Refresh}
+	if facePreference.Read != nil {
+		appearance.Groups["face"] = facePreference
+		go applySharedLook()
+	}
 	voice := prefs.Store{Groups: map[string]prefs.Group{"voices": ghost.VoicePreference()}, Refresh: menu.Refresh}
 	store.SharePreferences(contacts.Preferences{
-		Appearance: appearance,
-		Voice:      voice,
-		Lock:       &prefs.Lock, Changes: prefs.Changes,
+		General: menuPreferences(), Appearance: appearance,
+		Voice: voice,
+		Lock:  &prefs.Lock, Changes: prefs.Changes,
 	})
 	store.ConfigureCloud(appearance, voice)
 }

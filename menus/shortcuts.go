@@ -9,6 +9,7 @@ import (
 	"github.com/svanichkin/say/lang"
 	"github.com/svanichkin/say/menus/menu"
 	"github.com/svanichkin/saycore/contacts"
+	"github.com/svanichkin/saycore/prefs"
 	"github.com/svanichkin/sayproto/discovery"
 )
 
@@ -51,6 +52,7 @@ func SetServiceShortcut(payload string, on bool) bool {
 	if json.Unmarshal([]byte(payload), &b) != nil || !b.valid() {
 		return false
 	}
+	prefs.Lock.Lock()
 	sounds.Lock()
 	i := slices.IndexFunc(sounds.Pins, b.same)
 	if on {
@@ -60,12 +62,13 @@ func SetServiceShortcut(payload string, on bool) bool {
 			sounds.Pins = append(sounds.Pins, b)
 		} else {
 			sounds.Unlock()
+			prefs.Lock.Unlock()
 			return false
 		}
 	} else if i >= 0 && sounds.Pins[i] == b {
 		sounds.Pins = slices.Delete(sounds.Pins, i, i+1)
 	}
-	saveMenuPrefs()
+	saveMenuPrefs("shortcuts")
 	return true
 }
 

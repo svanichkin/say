@@ -23,7 +23,7 @@ Links in About are inert. Do not put secrets in comments.
 
 Use the Calls address field to enter an unknown Yggdrasil endpoint. Search
 with the lookup control or opt into automatic lookup under **Settings →
-Privacy → Service lookup**. The setting is local. Ghost mode disables lookup.
+Privacy → Service lookup**. The setting follows your linked devices. Ghost mode disables lookup.
 On Windows and GTK, use the information button beside the call controls to open the address menu.
 
 The entry page comes from the Micron v1 UI in IAM. Only an explicit
@@ -60,7 +60,7 @@ The RPC limit is 4096 bytes including framing. The application rejects
 ambiguous names and never retries a submission on its own.
 
 A service may offer one shortcut per location (calls, contacts, settings).
-A user toggles each offer separately. The local profile can keep up to 32.
+A user toggles each offer separately. Up to 32 approved shortcuts sync between linked devices.
 Opening a menu or hovering over a shortcut makes no network request.
 Use the control beside the service name to load a saved page. A changed
 UI revision requires reopening the service by address and approving again.

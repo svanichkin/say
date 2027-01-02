@@ -38,7 +38,7 @@ an existing partial copy immediately.
 Automatic service lookup is off by default. In the classic interface and
 the native Apple and Android call screens you can ask for a preview of an
 unknown Say address. You can also enable automatic lookup under **Settings →
-Privacy → Service lookup** on this device.
+Privacy → Service lookup**. This choice applies across linked devices.
 
 A lookup reveals your Yggdrasil address and Say version to the destination.
 Opening a public Micron link sends the selected page path to the same
@@ -70,6 +70,15 @@ same Apple Account verify their addresses over Yggdrasil before linking.
 This lets them exchange the enabled data without a QR code.
 To stop direct sync with an already linked device, remove it separately.
 
+Linked devices also exchange call and profile privacy rules, exceptions,
+name display order, network preferences, interface style, menu sounds,
+service lookup preferences and shortcuts. The exceptions carry Say addresses
+and stable card identifiers. The devices use their own local address book
+identifiers to show names. The three sync switches control their respective
+data categories. They also synchronize across linked devices. Local file
+paths, operating system permissions, private keys and command line overrides
+stay on the device.
+
 On supported Apple builds, the three sync switches follow your Apple
 Account through iCloud Key-Value Store. Say also uses it for enabled
 appearance and voice preferences, including voice names and effects.
@@ -100,15 +109,13 @@ your device. Say sends no camera frames to a server for recognition.
 
 ## Waking a phone for a call
 
-A phone asleep cannot answer a call by itself, so the iPhone and Android
-apps register with Say's relay: it keeps your Yggdrasil address and the push
-token Apple or Google gave the app. Your phone must also register a
-wake policy with address fingerprints, public verification keys and
-expiry times. A phone can authorize linked devices that sync contacts
-to send their own call exclusions as address fingerprints. The relay
-can see which devices exchange those restrictions. A linked device can
-remove only its own exclusions. The last received rules stay in effect
-until updated or removed. Say checks access again on the phone.
+The phone registers its Apple or Google push token and the devices it
+trusts to deliver call rules. With contact sync enabled, a trusted linked
+device can send the latest signed wake policy while the phone sleeps.
+The policy includes address fingerprints, public verification keys, expiry
+times and the revision of the call rules. The relay keeps one policy per
+phone. It does not synchronize devices or receive other preferences.
+Changes take effect there after delivery. Say checks access again locally.
 The relay does not receive private call passes. When someone calls
 you, their Say asks the relay to wake your phone with a push. The relay
 sees who asks to wake whom, but none of the call. Deleting the app ends the

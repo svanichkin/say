@@ -19,9 +19,7 @@ func bob(a *homeApp) portrait { return a.cardPortrait(a.Store().Snapshot().ByUID
 // the card (a person's, ours), and can be taken off before.
 func TestPhotoOfNewCard(t *testing.T) {
 	a := newHome(filepath.Join(t.TempDir(), "c.json"), t.TempDir(), "200::1", 7777)
-	was := menuApp
-	menuApp = a // Photo asks the menu shown
-	defer func() { menuApp = was }()
+	useTestMenu(t, a)
 	defer SetMakeFace(func([]byte) []byte { return []byte{1} })()
 	file := filepath.Join(t.TempDir(), "anna.png")
 	f, _ := os.Create(file)

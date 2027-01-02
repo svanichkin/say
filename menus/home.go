@@ -750,8 +750,8 @@ func (a *homeApp) lookItem() (menu.Item, bool) {
 	return menu.Item{Key: "skin", Text: lang.T(lang.HomeSkin) + " " + name, Name: lang.T(lang.HomeSkin), Inline: true, Open: func() []menu.Item {
 		on, _ := h.Look()
 		return []menu.Item{
-			{Key: "classic", Text: lang.T(lang.HomeSkinClassic), Tick: on, Start: on, Do: func() { h.SetLook(true) }},
-			{Key: "system", Text: lang.T(lang.HomeSkinSystem), Tick: !on, Start: !on, Do: func() { h.SetLook(false) }},
+			{Key: "classic", Text: lang.T(lang.HomeSkinClassic), Tick: on, Start: on, Do: func() { chooseLook(h.SetLook, true) }},
+			{Key: "system", Text: lang.T(lang.HomeSkinSystem), Tick: !on, Start: !on, Do: func() { chooseLook(h.SetLook, false) }},
 			menu.BackItem(), menu.CloseItem(),
 		}
 	}}, true

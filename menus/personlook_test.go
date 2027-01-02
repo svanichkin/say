@@ -20,8 +20,7 @@ func TestPersonLook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	was := menuApp
-	menuApp = a
+	useTestMenu(t, a)
 	SetAppearance(func(who string) []Own {
 		return []Own{{Key: "shape", Text: who, Open: func() []Own {
 			return []Own{{Key: "form", Text: "Form", InPlace: true, Open: func() []Own {
@@ -29,7 +28,7 @@ func TestPersonLook(t *testing.T) {
 			}}}
 		}}}
 	})
-	defer func() { SetAppearance(nil); menuApp = was }()
+	defer SetAppearance(nil)
 
 	for _, it := range a.personMenu(me) {
 		if it.Key == "look" {
