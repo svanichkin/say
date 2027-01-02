@@ -162,13 +162,22 @@ func (layout homeLayout) pairingPlace(items []menus.Item, width, top, bottom int
 	cols = min(width+2*homePadCols(), (2*available*homeCamW)/homeCamH)
 	rows = (cols*homeCamH + homeCamW) / (2 * homeCamW)
 	if rows < homeCamMinRows {
-		return 0, 0, 0, 0, false
+		// A short terminal may still fit the QR size hint. Keep the
+		// controls in place, but don't start a zero-size camera preview.
+		if pixelMode || layout.termQR.rows == 0 || layout.termQR.rows > available {
+			return 0, 0, 0, 0, false
+		}
+		cols, rows = 0, 0
 	}
 	qrWidth = width
-	for qrWidth > 1 && homeSpan(invitePicture(""), qrWidth) > available {
-		qrWidth -= 2
+	if !pixelMode && layout.termQR.cols > 0 {
+		qrWidth = layout.termQR.cols
+	} else {
+		for qrWidth > 1 && layout.span(invitePicture(""), qrWidth) > available {
+			qrWidth -= 2
+		}
 	}
-	reserved := max(rows, homeSpan(invitePicture(""), qrWidth))
+	reserved := max(rows, layout.span(invitePicture(""), qrWidth)+layout.termQR.lift)
 	first = top + 1 + (available-reserved)/2 + reserved + inviteGap
 	return cols, rows, qrWidth, first, true
 }

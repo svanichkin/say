@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/skip2/go-qrcode"
 	"github.com/svanichkin/saycore/contacts"
 )
 
@@ -90,6 +92,33 @@ func TestInviteQRManyDevices(t *testing.T) {
 		check(a.passInvitation(true, pass))
 		if shown := inviteQR(t, native).Avatar.Tag; shown != tag || len(a.qrPicture(tag)) == 0 {
 			t.Fatalf("%d others: a blank QR, or another in the classic look", c.others)
+		}
+	}
+}
+
+// A 50-row framed terminal leaves 36 rows above the invitation actions.
+func TestTerminalQRDevices(t *testing.T) {
+	pass := bytes.Repeat([]byte{0xff}, 16)
+	var ds []contacts.Device
+	for i := 1; i <= 4; i++ {
+		ds = append(ds, contacts.Device{Host: fmt.Sprintf("200::%d", i), Port: 7000 + i})
+		link := passLink(strings.Repeat("Я", 24), ds[0], pass, nil, ds[1:]...)
+		escaped := InvitePage + "#" + url.PathEscape(strings.TrimPrefix(link, InvitePage+"#"))
+		modules := terminalModules(escaped, 72)
+		if len(modules) == 0 || len(modules) > 72 {
+			t.Fatalf("%d devices: %d modules", i, len(modules))
+		}
+		found := false
+		for _, raw := range []string{link, passLink("", ds[0], pass, nil, ds[1:]...)} {
+			for _, level := range []qrcode.RecoveryLevel{qrcode.Medium, qrcode.Low} {
+				code, err := qrcode.New(raw, level)
+				if err == nil && reflect.DeepEqual(code.Bitmap(), modules) {
+					found = true
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("%d devices: unexpected QR content", i)
 		}
 	}
 }

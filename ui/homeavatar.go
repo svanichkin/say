@@ -91,12 +91,15 @@ func photoKey(a *api.Avatar) string {
 	return key
 }
 
-// homeSpan is the rows an item takes in a column width cells wide: one; a
+// span is the rows an item takes in a column width cells wide: one; a
 // person's picture (Picture), as wide as the column in the shape people are
 // shown in (its own: a circle; a cell half as wide as tall: half as many
 // rows) and a row's gap, half above and half below in the window (a
 // terminal: below).
-func homeSpan(it menus.Item, width int) int {
+func (layout homeLayout) span(it menus.Item, width int) int {
+	if !pixelMode && it.Picture && it.Avatar != nil && it.Avatar.UID == menus.MenuQR && layout.termQR.rows > 0 {
+		return layout.termQR.rows
+	}
 	if !it.Picture || width < 0 {
 		return 1
 	}
@@ -153,15 +156,19 @@ func homePictureWidth(items []menus.Item, w int) int {
 // terminal (the renderer's alone).
 var homeMoving bool
 
-// writeHomePicture draws a person's picture (an item of its own) over
+// writePicture draws a person's picture (an item of its own) over
 // span rows from row, width cells from col, between top and bottom: the
 // window marks it (marked on the grid with its rows; only when it begins
 // on the screen); a terminal draws the rows it has there in half
 // blocks, a cell two pixels tall, on plate (nil: the terminal's own
 // background); without a picture, a dim circle of c, the initials in c.
-func writeHomePicture(cv *canvas, it menus.Item, row, col, width, span, top, bottom, cols int, c [3]int, plate *[3]int) {
+func (layout homeLayout) writePicture(cv *canvas, it menus.Item, row, col, width, span, top, bottom, cols int, c [3]int, plate *[3]int) {
 	a := it.Avatar
 	if a == nil || row > bottom || row+span-1 < top {
+		return
+	}
+	if !pixelMode && a.UID == menus.MenuQR {
+		layout.termQR.draw(cv, row, col, width, span, top, bottom)
 		return
 	}
 	if it.Busy { // another one being put: the turning sign in its place
